@@ -702,3 +702,11 @@ SBC, captura e gerador foi de 1.374,832 s no controle e 1.380,341 s no isolado. 
 do SBC caiu de 752,25 s para 750,80 s. O cgroup total subiu 0,4%. O agregado original não
 amostrou a ocupação individual da CPU 6 e o controle não registrou as afinidades de
 cada thread da API. Um teste prospectivo deve medir ambas as evidências nos dois braços.
+
+O replay integral com gates agregados do braço API CPU 6 passou no vínculo SIP/NG,
+em 164.156.802 registros de cabeçalhos RTP, com 9.406 direções estáveis e nenhum registro
+sem vínculo na janela sustentada. Os DELETEs contabilizaram 82.078.400 pacotes de
+entrada e o mesmo total de saída, com zero erros. Os três PCAPs vincularam
+206.422, 206.455 e 206.451 pares ao mesmo diálogo. Os 4.772 CDRs foram conciliados.
+O p95 por fluxo é um gate adicional do modo estrito e permanece em auditoria.
+[Manifesto do replay](../EXECUTION_STATE.json)

@@ -1,6 +1,25 @@
 {
+  "g729_prospective_api_pair": {
+    "classification": "OFFLINE_PASS_RUNTIME_PENDING",
+    "profile": "api-affinity-v1",
+    "tested_revision": "115bf0fb79aeaa0f5588dfa52a7fbf7c455bb09d",
+    "parent_revision": "14037f4ef6fa7dd93aac51bf7117d95f5fb8bc32",
+    "patch_sha256": "90d6236318c3addb9dc0ca9be784ac129c5306b34aa73e8fdc078f910ae61db0",
+    "linux_tests_passed": 75,
+    "preflight_c1720_arms": [
+      "shared",
+      "cpu6"
+    ],
+    "supported_calls": [
+      1720,
+      2000
+    ],
+    "window_s": 300,
+    "caps": 10,
+    "calls_layout": "4x1"
+  },
   "g729_monotonic_adjudication": {
-    "classification": "OFFLINE_PARTIAL_PASS_REPLAYS_RUNNING_OR_QUEUED",
+    "classification": "FULL_REPLAY_AGGREGATE_PASS_STRICT_RUNNING",
     "capacity_eligible": false,
     "tested_revision": "14037f4ef6fa7dd93aac51bf7117d95f5fb8bc32",
     "parent_revision": "7d5c7ce962d4859e1f3221cb84a4e9283e8841fe",
@@ -52,6 +71,24 @@
         }
       ],
       "interpretation": "delays on one stream without complete egress stop on its shard"
+    },
+    "full_replay": {
+      "status": "PASS",
+      "raw_classification": "INVALID_MEASUREMENT",
+      "flow_p95_gate_applied": false,
+      "report_sha256": "c5d13d7054ab05e14afa8d3fa66bceb9f124573fba0447b5512836ada8fe41c7",
+      "headers_records": 164156802,
+      "stable_directions": 9406,
+      "unowned_in_window": 0,
+      "delete_ingress_packets": 82078400,
+      "delete_egress_packets": 82078400,
+      "delete_errors": 0,
+      "cdr_calls": 4772,
+      "recut_bound_pairs": [
+        206422,
+        206455,
+        206451
+      ]
     }
   },
   "g729_c1720_management_api_cpu6": {

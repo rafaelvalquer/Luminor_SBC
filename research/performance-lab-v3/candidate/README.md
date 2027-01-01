@@ -690,3 +690,22 @@ Use um caminho novo em armazenamento privado e preserve esse JSON para o qualifi
 quando a qualidade reprovar. O qualificador verifica a identidade do resultado original, o selo RC.1,
 a admissão, os observadores, a topologia e os mesmos deltas NG usados pelo executor.
 Preserva no relatório o veredito bruto e a inelegibilidade do diagnóstico.
+
+### Par prospectivo G.729 RC.1 com afinidade da Management API
+
+Aplique [o patch do par prospectivo](g729-prospective-api-pair.patch) após o patch de reconciliação monotônica.
+SHA-256 `90d6236318c3addb9dc0ca9be784ac129c5306b34aa73e8fdc078f910ae61db0`. Use o executor nativo RC.1 de sempre, com quatro shards e instâncias,
+SIPp 3.8.1 auditado, CDR com nice 5, MI selado, captura de 2.000.000 de pacotes por recorte
+e observador externo. Acrescente `LUMINOR_NATIVE_G729_API_PAIR=shared` no controle
+e `LUMINOR_NATIVE_G729_API_PAIR=cpu6` na candidata. Use primeiro 1.720 chamadas, 300 s,
+10 CAPS e um diretório novo por braço. O perfil aceita também c2000 com os demais
+parâmetros idênticos. Nos dois, o canário instrumentado ocorre em +148 s.
+Aguarde a drenagem e a liberação da trava entre braços. Registre a ordem e use ordem invertida
+em uma repetição antes de tomar uma decisão de capacidade.
+
+Gere um replay estrito por braço com o comando da seção anterior. Do checkout ensaiado,
+execute `python3 -B compare_g729_capacity_pair.py CONTROLE REPLAY_CONTROLE CANDIDATA REPLAY_CANDIDATA`.
+O comparador aceita apenas braços prospectivos declarados no manifesto e no resultado. Exige mesmo orçamento,
+coletores, binários, serviços, mapa de relays e carga observada dentro de 1%. Verifica afinidade efetiva da API,
+ocupação da CPU 6 e CPU do cgroup. O replay não muda o resultado bruto. O laudo permite avaliar capacidade
+somente para o braço que satisfizer todos os critérios, dentro da janela medida.

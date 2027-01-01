@@ -2,6 +2,7 @@
 
 | ID | Estado | Evidência e inferência |
 | --- | --- | --- |
+| G.729 RC.1 prospectivo 4×1, API compartilhada versus CPU 6 | PASS OFFLINE | Perfil para c1720/c2000, 75 testes e dois preflights c1720. A execução real aguarda bancada. [Revisão](EXECUTION_STATE.json) |
 | G.729 RC.1 c1720, repetição API CPU 6 | EM FILA CONDICIONAL | Inicia após replay integral se apenas o p95 por fluxo reprovar. Triagem mostra egressos concorrentes no mesmo shard durante os dois atrasos. [Estado](EXECUTION_STATE.json) |
 | G.729 RC.1, reconciliação SIP/NG monotônica com gate por fluxo | PASS OFFLINE PARCIAL | 56 testes do auditor, deltas reais de NG e recálculo RTP de ambos os braços. Replays integrais em execução e em fila. [Revisão e evidência](EXECUTION_STATE.json) |
 | G.729 RC.1 c1720, Management API na CPU 6 | INVALID_MEASUREMENT | Segundo p99 passou para 3,884/2,324 ms com login integralmente capturado. Um fluxo p95 de 5,676 ms. Vínculo convencional SIP/NG recusado. [Comparação e evidência](results/CONSOLIDACAO-FINAL.md#management-api-na-cpu-6-g729-c1720) |
