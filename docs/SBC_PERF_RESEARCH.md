@@ -1,5 +1,7 @@
 # SBC_PERF_RESEARCH.md
 
+O diagnóstico G.729 RC.1 4×1 c2000/300 s a 10 CAPS terminou com 5.052 chamadas concluídas, zero falhas SIP e zero sessões residuais. O executor marcou INVALID_MEASUREMENT. O primeiro recorte teve p99 de 12,051 ms na ida e 9,072 ms na volta. O tracefs sobrescreveu 427.049 eventos nas quatro CPUs e os dois auditores recusaram o rastreio. Os 1.951.079 eventos softirq foram 98,08% dos 1.989.243 eventos retidos. A varredura do primeiro recorte não encontrou pausa de egresso acima de 5 ms com ingresso simultâneo. A causa da latência permanece indeterminada. O próximo diagnóstico desliga a coleta softirq e preserva os eventos de escalonamento.
+
 A retomada confirmou o replay arquivado de G.729 c2000. Na NG 22250, a pausa de egresso durou 6,465 ms. Os 300 ingressos da direção de ida do shard 0 reapareceram com o payload íntegro. O p95 de drenagem foi de 4,461 ms a partir do primeiro egresso após a pausa. As outras três instâncias encaminharam 1.070 pacotes no mesmo intervalo. O diagnóstico ao vivo c2000/300 s a 10 CAPS, revisão cddaec02, começou a provisionar o SBC na sessão 21338. A causa da pausa e a aprovação de capacidade seguem pendentes.
 
 A rodada anterior Bridge 4×1 c1000/120 s parou na rampa em 728 chamadas observadas. O diretório parcial preserva 5.371.264 registros RTP, sem descartes reportados, e as amostras dos observadores. A causa da interrupção segue indeterminada. A medição é inválida por falta da janela sustentada e do manifesto terminal. A VM Debian e o canário de voz RC.2 da fila anterior também ficaram pendentes.

@@ -8218,7 +8218,35 @@
   "completion_criteria": "../performance-lab-v2/COMPLETION_CRITERIA.md",
   "g729_rc1_c2000_first_rtp_scheduler_diagnostic": {
     "revision": "0398a633ca3c3aabdd672a0053bdcde5791b726f",
-    "status": "LIVE_DIAGNOSTIC_STARTED",
+    "status": "INVALID_MEASUREMENT_TRACE_OVERRUN",
+    "terminal": {
+      "calls_completed": 5052,
+      "failed_calls": 0,
+      "residual_ng_calls": 0,
+      "sbc_cpu_pct_four_vcpus": 77.741,
+      "generator_cpu_pct_four_vcpus": 50.851,
+      "rss_mib": 547.53,
+      "sip_p99_ms": 126.397,
+      "rtp_p99_by_sample_forward_reverse_ms": [[12.051, 9.072], [3.828, 3.095], [2.902, 2.663]],
+      "rtp_sample_capture_drops": [0, 0, 0],
+      "rtp_first_sample_gaps_over_5ms_with_ingress": 0,
+      "trace_overruns": {"16": 120070, "18": 107268, "20": 102881, "22": 96830},
+      "trace_events_retained": 1989243,
+      "trace_softirq_events_retained": 1951079,
+      "quiet_native_observations": 383,
+      "quiet_external_observations": 250,
+      "executor_exit": 1,
+      "audit_exit": 1,
+      "result_sha256": "2817abb950981f0e4f9adee9bfc9fe3929e86dcc36ccf47bc54653a13d601777",
+      "sched_meta_sha256": "fcf4ee336eb29284ee452750e464ecec43c8f5d2c6e9481cb6e656582e1b50e3",
+      "audit_manifest_sha256": "7b3af23eee1ceaf4c7c2ca45fa282bb106afef2a0ecf7e4549912987f44e484d"
+    },
+    "reduced_observer_patch": {
+      "base": "cddaec022cf7ab7481954437207942d6ab61ab21",
+      "sha256": "cd83da4b4c6423a0b0c37b74c082d81e0fa81560daab28bf1c8b11879d2d5486",
+      "wsl_tests_passed": 98,
+      "softirq_collected": false
+    },
     "executor_session": 21338,
     "run_id": "g729-c2000-w300-4x1-rc1-sched-20270101-024532",
     "local_queue_session": 43597,
@@ -8255,7 +8283,7 @@
       "native",
       "external"
     ],
-    "next": "After terminal evidence, bind the observed pause and compare poller ready wait on NG 22250 and 22252."
+    "next": "Repeat the diagnostic with sched_switch and sched_wakeup only. Keep the same media gates and require zero trace overruns."
   },
   "bridge_native_udp_c1000_interrupted_ramp": {
     "classification": "INVALID_MEASUREMENT_INTERRUPTED_BEFORE_SUSTAINED_WINDOW",

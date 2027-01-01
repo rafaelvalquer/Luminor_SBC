@@ -593,3 +593,17 @@ O poller 16 reduziu o custo de CPU por pacote em 6,89% neste par exploratório. 
 O canário Luminor 128 passou a 150 chamadas por 30 s a 10 CAPS, com 502 chamadas concluídas, zero resíduos e 302 janelas de tom verificadas em 48 trechos nas duas direções. O RTPengine mapeou a biblioteca Optimized com hash de release conferido. A biblioteca Reference no gerador produziu fixtures PCMA e G.729 com os mesmos hashes da rodada Standard 128.
 
 O Luminor usou 79,828% de CPU do RTPengine em um núcleo, 53,246 µs por pacote NG e RSS de 177,64 MiB. SIP p99 de 15,281 ms, RTP p99 de ida de 52,270 ms e jitter máximo de ingresso de 3,519 ms. Frente ao Standard 128 anterior, o custo por pacote variou −0,24%, o RSS cresceu 4,25 MiB e o RTP p99 de ida cresceu 7,629 ms. O resultado direto é exploratório, com diferença de CPU pequena e RTP p99 maior no Luminor. O manifesto tem SHA-256 `9776726e473d99b3ddae956ad00824be52b8e1e038c9c85880fe218991dbed56` e a auditoria de áudio `a199535d41a8ce7865e2ac855e2162c3261945a409e73d3aca859e5aeF1dc3dc`. [Diretórios](../EXECUTION_STATE.json)
+
+## Contraprova do escalonamento G.729 c2000
+
+Use a revisão arquivada [cddaec02](https://github.com/rafaelvalquer/Luminor_SBC/commit/cddaec02)
+em uma worktree experimental. Aplique o [patch do coletor](g729-c2000-scheduler-events-only.patch)
+nessa base. Ele habilita somente os eventos de troca e despertar do escalonador
+para este perfil G.729. As outras modalidades mantêm a configuração anterior.
+O mesmo binário RTPengine, as quatro CPUs, o tap passivo e os gates de mídia
+continuam no perfil selado.
+
+O auditor exige zero eventos sobrescritos. O campo `softirq` será `null` nessa
+contraprova. O tempo atribuído pelo escalonador pode incluir softirq executada
+no contexto de uma tarefa e a espera pronta mede apenas o intervalo até o
+despacho da tarefa. A coleta permanece diagnóstica.

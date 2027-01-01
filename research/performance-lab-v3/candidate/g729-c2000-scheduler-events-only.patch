@@ -1,0 +1,129 @@
+diff --git a/benchmarks/capacity-cps10/generator/experiment.py b/benchmarks/capacity-cps10/generator/experiment.py
+index 6593fbd2..6b7fbdd5 100644
+--- a/benchmarks/capacity-cps10/generator/experiment.py
++++ b/benchmarks/capacity-cps10/generator/experiment.py
+@@ -1458,7 +1458,7 @@ def main() -> int:
+             arm_sched_trace = trace_stack.enter_context(bridge_sched_trace.observe(
+                 roots, tracefs, helper, instance, out, args.bridge_sched_slice, trace_buffer,
+                 relay_ports=relay_ports, occupancy_cpus=sbc_cpus if args.bridge_sched_cpu_occupancy else (),
+-                diagnostic_services=diagnostic_services))
++                diagnostic_services=diagnostic_services, collect_softirq=not g729_sched))
+         if args.rtpengine_p6_tracefs:
+             sys.path.insert(0, str(HERE.parents[2] / "research/performance-lab-v3/native-rtp"))
+             import recv_tracefs
+diff --git a/research/performance-lab-v3/network/audit_virtio_sched_trace.py b/research/performance-lab-v3/network/audit_virtio_sched_trace.py
+index a5f29b63..78fa8271 100644
+--- a/research/performance-lab-v3/network/audit_virtio_sched_trace.py
++++ b/research/performance-lab-v3/network/audit_virtio_sched_trace.py
+@@ -354,7 +354,7 @@ def softirq_durations(intervals, window):
+     }
+ 
+ 
+-def occupancy_report(events, tasks, by_tid, occupancy_cpus, window):
++def occupancy_report(events, tasks, by_tid, occupancy_cpus, window, *, collect_softirq):
+     scheduled, softirq, irq_stack, unpaired_exits = occupancy_intervals(events, tasks, occupancy_cpus)
+     cpus = {
+         str(cpu): {
+@@ -363,7 +363,7 @@ def occupancy_report(events, tasks, by_tid, occupancy_cpus, window):
+                 **softirq_durations(softirq[cpu], window),
+                 "trace_unpaired_entries": len(irq_stack[cpu]),
+                 "trace_unpaired_exits": unpaired_exits[cpu],
+-            },
++            } if collect_softirq else None,
+         }
+         for cpu in sorted(occupancy_cpus)
+     }
+@@ -382,9 +382,9 @@ def occupancy_report(events, tasks, by_tid, occupancy_cpus, window):
+         if pinned_cpu in occupancy_cpus:
+             wait["scheduled_ns"] = scheduled_durations(scheduled[pinned_cpu], (start, end))
+             wait["untracked_tid_scheduled_ns"] = untracked_tid_durations(scheduled[pinned_cpu], (start, end))
+-            wait["softirq"] = softirq_durations(softirq[pinned_cpu], (start, end))
++            wait["softirq"] = softirq_durations(softirq[pinned_cpu], (start, end)) if collect_softirq else None
+         poller_waits.append(wait)
+-    return {"cpus": cpus, "poller_longest_waits": poller_waits}
++    return {"cpus": cpus, "poller_longest_waits": poller_waits, "softirq_collected": collect_softirq}
+ 
+ 
+ def analyze(lines, meta, bridge, *, ready_intervals_ng_port=None):
+@@ -410,6 +410,11 @@ def analyze(lines, meta, bridge, *, ready_intervals_ng_port=None):
+     cost = integer(meta["collector_cpu_ns"], "collector_cpu_ns")
+     wall, window, uncertainty = clock_window(meta["anchors"], bridge, trace_start, trace_end)
+     events = read_events(lines, tasks, cpus, trace_start, trace_end, occupancy_cpus)
++    collect_softirq = meta.get("softirq_collected", True)
++    if type(collect_softirq) is not bool or (
++        not collect_softirq and any(event.softirq_vec is not None for event in events)
++    ):
++        raise ValueError("Os eventos softirq divergem do escopo declarado.")
+     by_tid = {
+         tid: TaskTrace(window, collect_ready_intervals=(
+             ready_intervals_ng_port is not None and task.get("ng_port") == ready_intervals_ng_port
+@@ -443,7 +448,8 @@ def analyze(lines, meta, bridge, *, ready_intervals_ng_port=None):
+         "tasks": rows,
+     }
+     if occupancy_cpus:
+-        report["cpu_occupancy"] = occupancy_report(events, tasks, by_tid, occupancy_cpus, window)
++        report["cpu_occupancy"] = occupancy_report(events, tasks, by_tid, occupancy_cpus, window,
++                                                   collect_softirq=collect_softirq)
+     if ready_intervals_ng_port is not None:
+         report["ready_intervals"] = {
+             "ng_port": ready_intervals_ng_port,
+diff --git a/research/performance-lab-v3/network/bridge_sched_trace.py b/research/performance-lab-v3/network/bridge_sched_trace.py
+index 44b5ac0c..cf0f40ef 100644
+--- a/research/performance-lab-v3/network/bridge_sched_trace.py
++++ b/research/performance-lab-v3/network/bridge_sched_trace.py
+@@ -62,7 +62,7 @@ def tid_filter(field, tids):
+ 
+ @contextmanager
+ def observe(roots, tracefs, helper, instance_name, out, plan=None, buffer_kib=8192, *,
+-            relay_ports=None, occupancy_cpus=(), diagnostic_services=None):
++            relay_ports=None, occupancy_cpus=(), diagnostic_services=None, collect_softirq=True):
+     if not re.fullmatch(r"luminor_bridge_[0-9a-f]{12}", instance_name):
+         raise ValueError("Nome inválido para a instância tracefs do Bridge.")
+     if occupancy_cpus and (relay_ports is None or plan is None or len(set(occupancy_cpus)) != 4):
+@@ -129,9 +129,10 @@ def observe(roots, tracefs, helper, instance_name, out, plan=None, buffer_kib=81
+         if occupancy_cpus:
+             cpu_filter = " || ".join(f"CPU == {cpu}" for cpu in occupancy_cpus)
+             filters["sched_switch"] += f" || ({cpu_filter})"
+-            for kind in ("softirq_entry", "softirq_exit"):
+-                filters[kind] = cpu_filter
+-                event_paths[kind] = instance / "events" / "irq" / kind
++            if collect_softirq:
++                for kind in ("softirq_entry", "softirq_exit"):
++                    filters[kind] = cpu_filter
++                    event_paths[kind] = instance / "events" / "irq" / kind
+         (out / "bridge-sched-filters.json").write_text(json.dumps(filters, indent=2) + "\n", encoding="utf-8")
+         for name, expression in filters.items():
+             event = event_paths[name]
+@@ -230,7 +231,8 @@ def observe(roots, tracefs, helper, instance_name, out, plan=None, buffer_kib=81
+              "anchors": anchors, "overruns": loss, "collector_cpu_ns": clock_cpu_ns,
+              "relay_ports": relay_ports,
+              **({"diagnostic_service_tasks": service_tasks} if service_tasks else {}),
+-             **({"occupancy_cpus": list(occupancy_cpus)} if occupancy_cpus else {}),
++             **({"occupancy_cpus": list(occupancy_cpus), "softirq_collected": collect_softirq}
++                if occupancy_cpus else {}),
+              "sampling_plan_s": plan, "sampling": sampling, "buffer_kib_per_cpu": actual_buffer_kib,
+              "tracing_start_ns": trace_start, "tracing_end_ns": trace_end},
+             indent=2,
+diff --git a/research/performance-lab-v3/network/test_audit_virtio_sched_trace.py b/research/performance-lab-v3/network/test_audit_virtio_sched_trace.py
+index 90f827f7..ebd1e241 100644
+--- a/research/performance-lab-v3/network/test_audit_virtio_sched_trace.py
++++ b/research/performance-lab-v3/network/test_audit_virtio_sched_trace.py
+@@ -196,6 +196,18 @@ class OccupancyTest(unittest.TestCase):
+         self.assertEqual(wait["untracked_tid_scheduled_ns"], {"200": 50_000_000})
+         self.assertEqual(wait["softirq"]["observed_ns"], 100_000_000)
+ 
++    def test_occupancy_without_softirq_is_explicit_and_keeps_switch_chain(self):
++        self.meta["softirq_collected"] = False
++        trace = [line for line in OCCUPANCY_TRACE if "softirq_" not in line]
++        report = analyze(trace, self.meta, BRIDGE)["cpu_occupancy"]
++        cpu = report["cpus"]["0"]
++        self.assertFalse(report["softirq_collected"])
++        self.assertIsNone(cpu["softirq"])
++        self.assertEqual(cpu["scheduled_ns"]["rtpengine"], 250_000_000)
++        self.assertIsNone(report["poller_longest_waits"][0]["softirq"])
++        with self.assertRaisesRegex(ValueError, "divergem do escopo"):
++            analyze(OCCUPANCY_TRACE, self.meta, BRIDGE)
++
+     def test_does_not_attribute_wait_to_dispatch_cpu_without_pinned_cpu(self):
+         del self.meta["tasks"][0]["pinned_cpu"]
+         occupancy = analyze(OCCUPANCY_TRACE, self.meta, BRIDGE)["cpu_occupancy"]

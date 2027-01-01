@@ -433,6 +433,10 @@ Os três intervalos do sampler que abrangem o primeiro recorte mediram até 81,9
 
 A retomada confirmou o replay arquivado de G.729 c2000. Na NG 22250, a pausa de egresso durou 6,465 ms. Os 300 ingressos da direção de ida do shard 0 reapareceram com o payload íntegro. O p95 de drenagem foi de 4,461 ms a partir do primeiro egresso após a pausa. As outras três instâncias encaminharam 1.070 pacotes no mesmo intervalo. [Hashes](../EXECUTION_STATE.json)
 
+### Primeira coleta de escalonamento G.729 c2000
+
+O diagnóstico G.729 RC.1 4×1 c2000/300 s a 10 CAPS terminou com 5.052 chamadas concluídas, zero falhas SIP e zero sessões residuais. O executor marcou INVALID_MEASUREMENT. O primeiro recorte teve p99 de 12,051 ms na ida e 9,072 ms na volta. O tracefs sobrescreveu 427.049 eventos nas quatro CPUs e os dois auditores recusaram o rastreio. Os 1.951.079 eventos softirq foram 98,08% dos 1.989.243 eventos retidos. A varredura do primeiro recorte não encontrou pausa de egresso acima de 5 ms com ingresso simultâneo. A causa da latência permanece indeterminada. O próximo diagnóstico desliga a coleta softirq e preserva os eventos de escalonamento. A CPU média do SBC foi de 77,741% sobre quatro vCPUs, com RSS de 547,53 MiB e SIP p99 de 126,397 ms. As três capturas RTP registraram zero descartes e ficaram abaixo do teto. A coleta é diagnóstica e inelegível para capacidade. [Manifesto](../EXECUTION_STATE.json)
+
 ### Ordem SIP/NG no G.729 c2000 passivo
 
 O diagnóstico da revisão bb5622e8 vinculou cada captura do sidecar ao PCAP original. O braço ETH_P_IP repetiu a falha de correlação de um ciclo NG com as duas pernas SIP. O braço ETH_P_ALL aprovou 15.156 operações NG, 10.104 pernas SIP com BYE confirmado e 1.263 chamadas por porta NG. A auditoria convencional da mídia contínua passou com 202.080.002 registros e 9.962 direções estáveis. A primeira janela teve p99 RTP direcional de 5,834 ms frente ao gate de 5 ms. A carga continua inelegível. A origem da falha do controle exige reprodução pareada. [Manifesto](../EXECUTION_STATE.json)
