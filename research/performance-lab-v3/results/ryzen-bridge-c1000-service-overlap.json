@@ -1,0 +1,443 @@
+{
+  "scope": "Pares RTP Bridge c1000/120s e intervalos instrumentados do CDR e do Console",
+  "public_clock": "timestamps realtime da mesma rodada",
+  "threshold_ms": 5,
+  "interval_guard_ms": 2,
+  "runs": [
+    {
+      "run_id": "9867f9c779",
+      "result_sha256": "44608c5cf683cf3cba7ea66f91d43ba6f9ba10e90388566b4b80bbd50ccbee35",
+      "instances": 1,
+      "service_intervals_after_sustained_ms": {
+        "cdr_at_window_start": [
+          187.969,
+          388.762
+        ],
+        "active_cdr": [
+          60204.511,
+          60505.553
+        ],
+        "console_supervisor_envelope": [
+          186.169,
+          2730.995
+        ]
+      },
+      "recuts": [
+        {
+          "pcap_sha256": "6d3a44d113cc6e31a2d9d70fb1528fe3c926d69a44d52002f4caeb5f548bb0e6",
+          "recut_ms": [
+            1728.279,
+            2928.279
+          ],
+          "p99_by_direction_ms": {
+            "forward": 0.359,
+            "reverse": 0.81
+          },
+          "matched_rtp": 120083,
+          "ambiguous_keys_excluded": 0,
+          "clock_inversions_excluded": 0,
+          "delayed_pairs_above_5ms": 0,
+          "delayed_pairs_outside_observed_service_intervals": 0,
+          "delayed_pairs_outside_intervals_with_2ms_margin": 0,
+          "delayed_first_ingress_ms": null,
+          "delayed_last_egress_ms": null,
+          "peak_pending": 173,
+          "peak_ms": 2108.591
+        },
+        {
+          "pcap_sha256": "d1378a5b89a00712c8cafcea1943502fafd9c40c0f1c2e9c2ee8f0b3f7a996fe",
+          "recut_ms": [
+            59194.812,
+            60394.812
+          ],
+          "p99_by_direction_ms": {
+            "forward": 0.18,
+            "reverse": 0.351
+          },
+          "matched_rtp": 120003,
+          "ambiguous_keys_excluded": 0,
+          "clock_inversions_excluded": 0,
+          "delayed_pairs_above_5ms": 0,
+          "delayed_pairs_outside_observed_service_intervals": 0,
+          "delayed_pairs_outside_intervals_with_2ms_margin": 0,
+          "delayed_first_ingress_ms": null,
+          "delayed_last_egress_ms": null,
+          "peak_pending": 119,
+          "peak_ms": 59581.428
+        },
+        {
+          "pcap_sha256": "e4e31b9e993b7f0bfa1a1066bcc39db958cd87cef34c76c81b382b703348fbce",
+          "recut_ms": [
+            116932.709,
+            118132.71
+          ],
+          "p99_by_direction_ms": {
+            "forward": 0.311,
+            "reverse": 0.646
+          },
+          "matched_rtp": 119968,
+          "ambiguous_keys_excluded": 0,
+          "clock_inversions_excluded": 0,
+          "delayed_pairs_above_5ms": 0,
+          "delayed_pairs_outside_observed_service_intervals": 0,
+          "delayed_pairs_outside_intervals_with_2ms_margin": 0,
+          "delayed_first_ingress_ms": null,
+          "delayed_last_egress_ms": null,
+          "peak_pending": 178,
+          "peak_ms": 117381.697
+        }
+      ]
+    },
+    {
+      "run_id": "8af52ff93e",
+      "result_sha256": "ccd89492b01f2c9ab0480bc97af2a4fcbc6f591826fd07a3717870e0c4130a4b",
+      "instances": 2,
+      "service_intervals_after_sustained_ms": {
+        "cdr_at_window_start": [
+          191.299,
+          392.116
+        ],
+        "active_cdr": [
+          60183.472,
+          60284.028
+        ],
+        "console_supervisor_envelope": [
+          189.325,
+          4568.957
+        ]
+      },
+      "recuts": [
+        {
+          "pcap_sha256": "8cff6a540661f2570e4f798bde7033b619894f8e890a3740bad27a425a9408a7",
+          "recut_ms": [
+            1694.591,
+            2894.591
+          ],
+          "p99_by_direction_ms": {
+            "forward": 2.112,
+            "reverse": 2.337
+          },
+          "matched_rtp": 119983,
+          "ambiguous_keys_excluded": 0,
+          "clock_inversions_excluded": 0,
+          "delayed_pairs_above_5ms": 0,
+          "delayed_pairs_outside_observed_service_intervals": 0,
+          "delayed_pairs_outside_intervals_with_2ms_margin": 0,
+          "delayed_first_ingress_ms": null,
+          "delayed_last_egress_ms": null,
+          "peak_pending": 352,
+          "peak_ms": 2740.529
+        },
+        {
+          "pcap_sha256": "ed8972700effb5a56ad3603f3305ae74e6cbcbeb8adeb3b71f523f696fbe6c1c",
+          "recut_ms": [
+            59177.037,
+            60377.037
+          ],
+          "p99_by_direction_ms": {
+            "forward": 4.718,
+            "reverse": 6.808
+          },
+          "matched_rtp": 119796,
+          "ambiguous_keys_excluded": 0,
+          "clock_inversions_excluded": 0,
+          "delayed_pairs_above_5ms": 2029,
+          "delayed_pairs_outside_observed_service_intervals": 1369,
+          "delayed_pairs_outside_intervals_with_2ms_margin": 1369,
+          "delayed_first_ingress_ms": 59195.706,
+          "delayed_last_egress_ms": 60246.767,
+          "peak_pending": 964,
+          "peak_ms": 60239.4
+        },
+        {
+          "pcap_sha256": "2e10e7513c6aff18e2cd31ef1eb17c0024c5d83254cfaa6508fdb2fba3b1ab5d",
+          "recut_ms": [
+            116954.605,
+            118154.605
+          ],
+          "p99_by_direction_ms": {
+            "forward": 2.134,
+            "reverse": 2.777
+          },
+          "matched_rtp": 119647,
+          "ambiguous_keys_excluded": 0,
+          "clock_inversions_excluded": 0,
+          "delayed_pairs_above_5ms": 173,
+          "delayed_pairs_outside_observed_service_intervals": 173,
+          "delayed_pairs_outside_intervals_with_2ms_margin": 173,
+          "delayed_first_ingress_ms": 117192.571,
+          "delayed_last_egress_ms": 117400.049,
+          "peak_pending": 406,
+          "peak_ms": 117395.292
+        }
+      ]
+    },
+    {
+      "run_id": "86faf4dc8b",
+      "result_sha256": "e7f7740f393c2517d59248cd32ee16cafbd6a9881e96168dbed4247871143705",
+      "instances": 2,
+      "service_intervals_after_sustained_ms": {
+        "cdr_at_window_start": [
+          201.263,
+          506.213
+        ],
+        "active_cdr": [
+          60246.667,
+          60548.391
+        ],
+        "console_supervisor_envelope": [
+          197.849,
+          3022.787
+        ]
+      },
+      "recuts": [
+        {
+          "pcap_sha256": "23f25e2d18897e8d035584554f04f3a70d22547867fec804203654f993a7885c",
+          "recut_ms": [
+            1768.605,
+            2968.605
+          ],
+          "p99_by_direction_ms": {
+            "forward": 9.472,
+            "reverse": 6.955
+          },
+          "matched_rtp": 120162,
+          "ambiguous_keys_excluded": 0,
+          "clock_inversions_excluded": 0,
+          "delayed_pairs_above_5ms": 2558,
+          "delayed_pairs_outside_observed_service_intervals": 0,
+          "delayed_pairs_outside_intervals_with_2ms_margin": 0,
+          "delayed_first_ingress_ms": 2052.089,
+          "delayed_last_egress_ms": 2627.228,
+          "peak_pending": 837,
+          "peak_ms": 2602.762
+        },
+        {
+          "pcap_sha256": "5f2e4edd504d0ab3620ef85ad50a6c51120d3f23acad7531366fb6f023761ae9",
+          "recut_ms": [
+            59240.369,
+            60440.369
+          ],
+          "p99_by_direction_ms": {
+            "forward": 2.746,
+            "reverse": 2.659
+          },
+          "matched_rtp": 120400,
+          "ambiguous_keys_excluded": 0,
+          "clock_inversions_excluded": 0,
+          "delayed_pairs_above_5ms": 71,
+          "delayed_pairs_outside_observed_service_intervals": 71,
+          "delayed_pairs_outside_intervals_with_2ms_margin": 71,
+          "delayed_first_ingress_ms": 60051.598,
+          "delayed_last_egress_ms": 60079.022,
+          "peak_pending": 588,
+          "peak_ms": 60054.482
+        },
+        {
+          "pcap_sha256": "c0fcc4df4dd60e7784b29c84faa76d7d35321c8c4f09a904a1f66265f1b91cdd",
+          "recut_ms": [
+            116952.557,
+            118152.557
+          ],
+          "p99_by_direction_ms": {
+            "forward": 3.491,
+            "reverse": 2.458
+          },
+          "matched_rtp": 119797,
+          "ambiguous_keys_excluded": 0,
+          "clock_inversions_excluded": 0,
+          "delayed_pairs_above_5ms": 455,
+          "delayed_pairs_outside_observed_service_intervals": 455,
+          "delayed_pairs_outside_intervals_with_2ms_margin": 455,
+          "delayed_first_ingress_ms": 117068.677,
+          "delayed_last_egress_ms": 118097.25,
+          "peak_pending": 596,
+          "peak_ms": 117071.801
+        }
+      ]
+    },
+    {
+      "run_id": "5bdae0d1da",
+      "result_sha256": "860b602a49e8775c29184c4d10b2590d1d5c3461b560cf9c39bd80caba9034f2",
+      "instances": 2,
+      "service_intervals_after_sustained_ms": {
+        "cdr_at_window_start": [
+          228.559,
+          429.286
+        ],
+        "active_cdr": [
+          60232.698,
+          60544.443
+        ],
+        "console_supervisor_envelope": [
+          226.497,
+          2739.065
+        ]
+      },
+      "recuts": [
+        {
+          "pcap_sha256": "8b4da8591602402548118c72bb365a3117247609c588a24809604276e317b56d",
+          "recut_ms": [
+            1735.448,
+            2935.448
+          ],
+          "p99_by_direction_ms": {
+            "forward": 5.165,
+            "reverse": 3.608
+          },
+          "matched_rtp": 120134,
+          "ambiguous_keys_excluded": 0,
+          "clock_inversions_excluded": 0,
+          "delayed_pairs_above_5ms": 847,
+          "delayed_pairs_outside_observed_service_intervals": 0,
+          "delayed_pairs_outside_intervals_with_2ms_margin": 0,
+          "delayed_first_ingress_ms": 2076.533,
+          "delayed_last_egress_ms": 2546.863,
+          "peak_pending": 450,
+          "peak_ms": 2159.572
+        },
+        {
+          "pcap_sha256": "a902c94ab3602fd81c8140b6340baba5cdfe56474d13f488cbc95de02e6f5cbf",
+          "recut_ms": [
+            59217.03,
+            60417.03
+          ],
+          "p99_by_direction_ms": {
+            "forward": 49.472,
+            "reverse": 59.188
+          },
+          "matched_rtp": 119827,
+          "ambiguous_keys_excluded": 0,
+          "clock_inversions_excluded": 0,
+          "delayed_pairs_above_5ms": 21044,
+          "delayed_pairs_outside_observed_service_intervals": 21044,
+          "delayed_pairs_outside_intervals_with_2ms_margin": 21044,
+          "delayed_first_ingress_ms": 59534.669,
+          "delayed_last_egress_ms": 60169.533,
+          "peak_pending": 2936,
+          "peak_ms": 59752.368
+        },
+        {
+          "pcap_sha256": "68e31c6b1b8da9904c7abb0e013d6333813afe29cd9f750838d80b9d38346cbb",
+          "recut_ms": [
+            116814.129,
+            118014.129
+          ],
+          "p99_by_direction_ms": {
+            "forward": 2.285,
+            "reverse": 1.981
+          },
+          "matched_rtp": 120008,
+          "ambiguous_keys_excluded": 0,
+          "clock_inversions_excluded": 0,
+          "delayed_pairs_above_5ms": 272,
+          "delayed_pairs_outside_observed_service_intervals": 272,
+          "delayed_pairs_outside_intervals_with_2ms_margin": 272,
+          "delayed_first_ingress_ms": 117491.913,
+          "delayed_last_egress_ms": 117506.24,
+          "peak_pending": 695,
+          "peak_ms": 117496.56
+        }
+      ]
+    },
+    {
+      "run_id": "2d20dd9366",
+      "result_sha256": "6a524c0945dba3cff9d8d109ef9b3c95ab74567be00daef89525f813a421ea7e",
+      "instances": 2,
+      "service_intervals_after_sustained_ms": {
+        "cdr_at_window_start": [
+          217.115,
+          418.06
+        ],
+        "active_cdr": [
+          60021.093,
+          60221.771
+        ],
+        "console_supervisor_envelope": [
+          214.618,
+          2978.33
+        ]
+      },
+      "recuts": [
+        {
+          "pcap_sha256": "66c6f50eff6bdb1582392d1154a32fcecb758a4fc2495a4c34f1dd8eaba7ad79",
+          "recut_ms": [
+            1724.139,
+            2924.139
+          ],
+          "p99_by_direction_ms": {
+            "forward": 5.197,
+            "reverse": 3.619
+          },
+          "matched_rtp": 120046,
+          "ambiguous_keys_excluded": 0,
+          "clock_inversions_excluded": 0,
+          "delayed_pairs_above_5ms": 1116,
+          "delayed_pairs_outside_observed_service_intervals": 0,
+          "delayed_pairs_outside_intervals_with_2ms_margin": 0,
+          "delayed_first_ingress_ms": 2016.205,
+          "delayed_last_egress_ms": 2483.687,
+          "peak_pending": 630,
+          "peak_ms": 2420.2
+        },
+        {
+          "pcap_sha256": "7dcb051a519239872aea43d9d8c44fe45469eacf2e4d4a13b91d1df8dc4b6401",
+          "recut_ms": [
+            59263.515,
+            60463.515
+          ],
+          "p99_by_direction_ms": {
+            "forward": 3.269,
+            "reverse": 1.661
+          },
+          "matched_rtp": 120083,
+          "ambiguous_keys_excluded": 0,
+          "clock_inversions_excluded": 0,
+          "delayed_pairs_above_5ms": 162,
+          "delayed_pairs_outside_observed_service_intervals": 162,
+          "delayed_pairs_outside_intervals_with_2ms_margin": 162,
+          "delayed_first_ingress_ms": 59351.169,
+          "delayed_last_egress_ms": 60356.906,
+          "peak_pending": 738,
+          "peak_ms": 59396.155
+        },
+        {
+          "pcap_sha256": "87917aacd1d0d559d4b4a295702597e5f353024c7c9b10d1b7f1da8bfa7c1442",
+          "recut_ms": [
+            116816.894,
+            118016.894
+          ],
+          "p99_by_direction_ms": {
+            "forward": 3.317,
+            "reverse": 2.286
+          },
+          "matched_rtp": 120185,
+          "ambiguous_keys_excluded": 0,
+          "clock_inversions_excluded": 0,
+          "delayed_pairs_above_5ms": 182,
+          "delayed_pairs_outside_observed_service_intervals": 182,
+          "delayed_pairs_outside_intervals_with_2ms_margin": 182,
+          "delayed_first_ingress_ms": 117354.262,
+          "delayed_last_egress_ms": 117400.526,
+          "peak_pending": 607,
+          "peak_ms": 117375.771
+        }
+      ]
+    }
+  ],
+  "capacity_eligible": false,
+  "auditor": "research/performance-lab-v3/profiling/audit_bridge_service_overlap.py",
+  "findings": {
+    "worst_run": "5bdae0d1da",
+    "worst_recut": "central",
+    "delayed_pairs": 21044,
+    "outside_observed_intervals_with_margin": 21044,
+    "lag_from_last_delayed_egress_to_cdr_start_ms": 63.168,
+    "control_1x4_delayed_pairs": 0,
+    "limits": [
+      "Sobreposição temporal com a janela conservadora do Console não comprova atividade interna nem causalidade.",
+      "A análise cobre somente os intervalos registrados de consultas e sonda do Console, sem excluir atividade administrativa de fundo.",
+      "Os resultados históricos mantêm suas classificações originais de capacidade."
+    ]
+  }
+}

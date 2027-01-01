@@ -1,5 +1,7 @@
 # Matriz de verificação 3.0
 
+Bridge Ryzen c1000, correlação das sondas administrativas | PASS de integridade de cinco resultados e 15 recortes. No pior central os 21.044 pares acima de 5 ms ficaram fora das janelas CDR/Console observadas. Causa da fila RTP em aberto. [Evidência](results/ryzen-bridge-c1000-service-overlap.json)
+
 Bridge Ryzen 2×2 com afinidade por poller | PASS de isolamento após falha injetada de daemon, encerramento SIP/MI, mídia e nova chamada no set saudável, máscaras preservadas e drenagem. Capacidade pendente. [Evidência](results/ryzen-bridge-pinned-daemon-failure-functional.json)
 
 Bridge Ryzen 2×2 com afinidade por poller | PASS de CANCEL, re-INVITE, RTP/RTCP, DTMF RFC4733 e drenagem em namespace WSL. Quatro máscaras conferidas. Escopo funcional. [Evidência](results/ryzen-bridge-pinned-lifecycle-functional.json)

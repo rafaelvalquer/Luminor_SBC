@@ -1,5 +1,7 @@
 # Próxima ação
 
+No Bridge 2×2 c1000 com dois recortes, preserve os horários de CDR e Console e correlacione o trace ao RTP. O pior recorte histórico acumulou 21.044 pares acima de 5 ms fora dessas janelas. Priorize o diagnóstico da espera e do serviço RTP na janela autorizada. [Evidência](results/ryzen-bridge-c1000-service-overlap.json)
+
 O canário funcional do braço fixado está concluído. Após autorização da nova pausa, faça primeiro o controle Bridge 2×2 c1000/120 s com dois recortes e investigue o vínculo de espera do poller com eventual violação de p99. Preserve a candidata fixada para comparação sob o mesmo orçamento. [Evidência](results/ryzen-bridge-c32-poller-pin-functional.json)
 
 O Ryzen voltou a ter 1.899 MiB livres em C: após compressão reversível e o preflight do controle Bridge passou. Após autorização de pausa do Khomp, confirme o estado atual da bancada, rode c1000/120 s a 10 CAPS com dois recortes e acompanhe o monitor de disco. [Evidência](results/ryzen-bridge-disk-headroom-revalidation.json)
