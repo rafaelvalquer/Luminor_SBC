@@ -1,5 +1,9 @@
 # Próxima ação
 
+Aguardar a janela exclusiva do Ryzen. As 17 fontes históricas e todos os insumos do Bridge 2×2 c1000/120 s estão conferidos. Execute o preflight antes da carga e valide os gates individuais, preservando o controle 1×4 arquivado.
+
+Se os 17 hashes de fonte do Bridge histórico forem reconstituídos, usar o 2×2 c1000/120 s como qualificação individual sem repetir o 1×4. Antes de iniciar, confirmar a liberação da bancada pelo Khomp vSBC e validar o gerador e o observador do Docker. Preservar o benchmark de controle histórico.
+
 Manter c1720/300 s como aprovação experimental com recepção por aplicação. Poller 16 c2000 não liberou c2400. Reutilizar a evidência Bridge c1000 e os limites c2000 históricos para preparar a próxima comparação independente, preservando a investigação do p99 central G.729.
 
 A candidata G.729 4×1 com `poller-size=16` iniciou a competição c2000/300 s a 10 CAPS na sessão 19720, rodada 20270101-133538. O mesmo ELF apresentou maxevents 128 no controle e 16 no preflight da candidata, com cinco leituras por braço. Passaram 44 testes offline. O ensaio mantém API na CPU 6, recepção SIPp exata e o orçamento de quatro CPUs, sem sondas do escalonador ou de filas.

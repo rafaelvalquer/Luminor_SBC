@@ -124,6 +124,24 @@ O perfil mantém as CPUs, API, SIPp e os gates de mídia da referência,
 e desabilita as sondas diagnósticas do escalonador e de filas. Consulte
 o perfil de referência com a opção de poller omitida.
 
+### Retomada Bridge c1000 no Docker
+
+Reproduza a revisão `0b9acc60569177a1876ccb5e27100c6293b3ed57`
+em uma worktree completa. Confira os 17 SHA-256 do manifesto da
+rodada de referência `bridge-c1000-w120-i1-20261228-150931-9867f9c779`.
+No checkout Windows, preserve os bytes originais de
+`sip_process_order.c`. O preflight reproduziu os 17 hashes e os
+insumos de RTPengine, OpenSIPS, SIPp 3.7.9, API, agente, CDR, Console
+e imagens Docker.
+
+Com a bancada exclusiva, use `run-full-sbc-docker.ps1 -Mode bridge
+-Calls 1000 -Window 120 -Caps 10 -Instances 2 -ScratchMiB 1536
+-PostgresTmpMiB 256 -RtpSamplePackets 1200000 -WireBufferKiB 65536`
+com o runtime, serviços, Console e SIPp do manifesto. A prova
+histórica 1×4 sustenta a escolha do patamar. O braço 2×2 passa
+pelos critérios de SIP/NG, RTP, CDR, captura, drenagem e cobertura
+do host como qualificação individual.
+
 ## Qualificação direta do gerador G.729
 
 No Ryzen, a retomada usa `run-direct-g729-worker-pacing-c2000.ps1

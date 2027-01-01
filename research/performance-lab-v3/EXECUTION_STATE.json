@@ -1,4 +1,32 @@
 {
+    "bridge_c1000_2x2_preflight_completed": {
+      "historical_revision": "0b9acc60569177a1876ccb5e27100c6293b3ed57",
+      "historical_source_hashes_verified": 17,
+      "images_bin_console_matched": true,
+      "candidate_instances": 2,
+      "candidate_calls": 1000,
+      "candidate_window_s": 120,
+      "candidate_caps": 10,
+      "preflight_status": "PASS",
+      "load_started": false,
+      "load_blocker": "khomp-lab-vsbc-1 running without dedicated CPUs"
+    },
+    "bridge_c1000_docker_2x2_preparation": {
+      "historical_revision": "0b9acc60569177a1876ccb5e27100c6293b3ed57",
+      "calls": 1000,
+      "window_s": 120,
+      "caps": 10,
+      "instances": 2,
+      "sbc_vcpus": 4,
+      "source_files_in_historical_manifest": 17,
+      "historical_binaries_images_and_console_match": true,
+      "load_started": false,
+      "docker_lab_contender": "khomp-lab-vsbc-1",
+      "contender_has_exclusive_cpuset": false,
+      "contender_cpu_observations_pct_of_one_cpu": [78.48, 9.19],
+      "contender_container_started_utc": "2027-01-01T02:29:44.569427429Z",
+      "historical_contender_cpu_during_g729": "UNKNOWN"
+    },
     "g729_poller16_candidate_terminal": {
       "tag": "20270101-133538",
       "session": 19720,

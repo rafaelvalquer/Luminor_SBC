@@ -1,5 +1,9 @@
 # Matriz de verificação 3.0
 
+Bridge 2×2 c1000/120 s, Docker Ryzen | PASS de insumos e 17 hashes de fontes. BLOCKED para carga enquanto o Khomp vSBC usar a mesma bancada. Sem execução ou comparação nova.
+
+Bridge 2×2 c1000/120 s no Docker Ryzen | PREPARAÇÃO. Imagens e binários selados conferidos. Recuperação de fontes auxiliares pendente e bancada sem exclusividade devido ao Khomp vSBC. O controle c1000 1×4 continua com adjudicação derivada auditável.
+
 G.729 4×1 c2000/300 s, poller 16, API CPU 6 | FAIL de qualidade no recorte central. Todos os quatro argv receberam o ajuste. Recepção SIPp exata, 5.052 concluídas e drenagem a zero. [Triagem e controle](results/ryzen-g729-c2000-poller16-screen.json)
 
 A candidata G.729 4×1 com `poller-size=16` iniciou a competição c2000/300 s a 10 CAPS na sessão 19720, rodada 20270101-133538. O mesmo ELF apresentou maxevents 128 no controle e 16 no preflight da candidata, com cinco leituras por braço. Passaram 44 testes offline. O ensaio mantém API na CPU 6, recepção SIPp exata e o orçamento de quatro CPUs, sem sondas do escalonador ou de filas.

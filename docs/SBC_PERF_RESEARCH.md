@@ -1,5 +1,9 @@
 # SBC_PERF_RESEARCH.md
 
+Reconstituímos o checkout Bridge histórico em uma worktree isolada e conferimos os 17 hashes de fontes, os binários, o Console e as duas imagens locais. A candidata 2×2 c1000/120 s a 10 CAPS está preparada para a qualificação individual. O Khomp vSBC continua ativo sem CPUs isoladas e o preflight manteve a carga bloqueada até uma janela exclusiva.
+
+A próxima comparação Bridge usa o 2×2 a 1.000 chamadas, 10 CAPS e 120 s, com os insumos históricos do Perfil F. Os hashes das imagens Docker, SIPp 3.7.9, RTPengine, OpenSIPS, serviços e Console conferiram. O checkout 0b9acc60 precisa recuperar os arquivos auxiliares selados. O Khomp vSBC está ativo sem cpuset exclusivo e teve amostras de 9,19% e 78,48% de uma CPU. O teste Bridge não começou. O contêiner estava ativo desde antes desta série G.729. O monitor dos ensaios não atribui CPU histórica a esse contêiner, por isso sua contribuição para a variação permanece indeterminada.
+
 O SBC G.729 4×1 com poller 16 encerrou c2000/300 s a 10 CAPS com mínimo de 2.001 chamadas em ambas as pernas, 5.052 concluídas, zero resíduos e recepção exata de 10.000 quadros por ponta. O recorte central reprovou com p99 RTP de 16,596 ms e 4.001 direções acima do p95 de 5 ms. No controle histórico de 128 eventos, o maior p99 foi 50,733 ms no primeiro recorte e houve três déficits SIPp. Mesmo ELF, SIPp, OpenSIPS e CPUs, com CPU do SBC de 74,455% no poller 16 contra 74,732% no controle. A triagem não aprova capacidade e não justifica c2400.
 
 A candidata G.729 4×1 com `poller-size=16` iniciou a competição c2000/300 s a 10 CAPS na sessão 19720, rodada 20270101-133538. O mesmo ELF apresentou maxevents 128 no controle e 16 no preflight da candidata, com cinco leituras por braço. Passaram 44 testes offline. O ensaio mantém API na CPU 6, recepção SIPp exata e o orçamento de quatro CPUs, sem sondas do escalonador ou de filas.
