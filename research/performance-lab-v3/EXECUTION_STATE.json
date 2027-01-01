@@ -1,6 +1,6 @@
 {
   "g729_prospective_api_pair": {
-    "classification": "CPU6_ARM_RUNNING",
+    "classification": "CPU6_RAW_COMPLETE_CONTROL_RUNNING",
     "profile": "api-affinity-v1",
     "tested_revision": "115bf0fb79aeaa0f5588dfa52a7fbf7c455bb09d",
     "parent_revision": "14037f4ef6fa7dd93aac51bf7117d95f5fb8bc32",
@@ -51,13 +51,62 @@
       "rejects_regressive_cgroup_usage": true,
       "requires_same_kernel_cpu_model_fixtures_and_runner": true
     },
-    "running_arm": "cpu6",
+    "running_arm": "shared",
     "run_tag": "20270101-063001",
     "runtime_revision": "115bf0fb79aeaa0f5588dfa52a7fbf7c455bb09d",
     "auditor_revision": "c322df06d3a11e70073579557a9593d139c10afd",
     "trunk_affinity_adjudication_patch_sha256": "8acdfdaf2ecaba10b8db6cfe78f3c9d8b346c26b34f90a97877fe479b6d75c04",
     "trunk_affinity_tests_linux": 43,
-    "cpu6_run": "g729-c1720-w300-4x1-rc1-prospective-cpu6-20270101-063001"
+    "cpu6_run": "g729-c1720-w300-4x1-rc1-prospective-cpu6-20270101-063001",
+    "shared_run": "g729-c1720-w300-4x1-rc1-prospective-shared-20270101-063001",
+    "cpu6_raw": {
+      "classification": "INVALID_MEASUREMENT",
+      "wire_error": "opera\u00e7\u00e3o NG fora da janela de captura",
+      "completed_calls": 4772,
+      "failed_calls": 0,
+      "caps_observed": 10.0033,
+      "active_avg": 1721.584,
+      "sip_p99_ms": 37.935,
+      "cpu_sbc_pct_of_4_vcpus": 63.129,
+      "rss_peak_mib": 526.19,
+      "residual_sessions": 0,
+      "wire_records": 164156802,
+      "wire_capture_drops": 0,
+      "cpu6_occupancy": {
+        "wall_s": 299.0,
+        "intervals": 299,
+        "avg_pct": 5.387,
+        "peak_pct": 100.0
+      },
+      "api_thread_counts": [
+        7,
+        7,
+        8,
+        8
+      ],
+      "rtp_p99_ms_by_capture_and_direction": [
+        [
+          1.333,
+          1.033
+        ],
+        [
+          2.924,
+          1.671
+        ],
+        [
+          1.774,
+          1.453
+        ]
+      ],
+      "rtp_flow_p95_above_5ms_by_capture": [
+        0,
+        0,
+        0
+      ],
+      "result_sha256": "7a8ac3d8e543ba4953ba0cffcd258f45d601cc17b3c12aa0d47f5d1a959e6864",
+      "bridge_manifest_sha256": "9c7c7f4c66d872ff7e023a4189a99f719772cb64bec2a5001bafcb053b79b6ad",
+      "wire_manifest_sha256": "f13b49447257d991bcb121334867da9f10140959c26dc89288c31c17b4bdfcb5"
+    }
   },
   "g729_monotonic_adjudication": {
     "classification": "FULL_REPLAY_STRICT_FAIL_RTP_FLOW_P95",
