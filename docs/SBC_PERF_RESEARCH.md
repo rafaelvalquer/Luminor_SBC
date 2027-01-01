@@ -12,6 +12,8 @@ A instalação de homologação na Hostinger confirmou saúde local por SSH apó
 
 O primeiro acesso HTTPS sem código foi validado na API com PostgreSQL e no Console, no contexto do pacote b303def. A hipótese de contenção, as referências de capacidade e o próximo passo da pesquisa continuam registrados abaixo.
 
+A Hostinger passou o primeiro acesso público com o Alpha c4b3b3bf. A troca administrativa preservou os processos das engines. A hipótese, os baselines e o próximo passo de desempenho continuam registrados abaixo.
+
 ## Hipótese atual
 
 A API de `43a924bf` correlacionou uma única chamada PCMA do Ryzen no Call Intelligence, Routing Trace e SIP Ladder. A prova confirmou saúde atual, armazenamento disponível e drenagem. A migração e o retorno da Hostinger seguem em ensaio isolado. Os indicadores históricos de CPS, latência, jitter, CPU e RAM permanecem vinculados às topologias originais. [Prova de observabilidade](installation/v0.1.0-qualification-report.md#call-intelligence-e-health-intelligence-no-bundle-43a924bf)

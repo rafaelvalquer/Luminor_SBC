@@ -1,5 +1,7 @@
 # Estado do projeto
 
+A Hostinger executa o Alpha `c4b3b3bf`. Pela porta HTTPS pública 8080, passaram o login inicial sem código, o bloqueio de administração até a troca, a troca da senha e a revogação da credencial inicial. Os PIDs de sinalização e mídia conferiram antes e depois. [Verificação na Hostinger](docs/installation/luminor-support-access.md#primeiro-acesso-sem-código-na-hostinger)
+
 A linha comercial foi consolidada em `develop` a partir da integração `d9fafd62`. A `main` é a branch padrão estável e a pesquisa permanece na `research/luminor-sbc-performance-v3`. [Estratégia e auditoria](docs/development/branch-consolidation.md)
 
 O pacote `b303def` remove o código de ativação do primeiro acesso por HTTPS na porta 8080. O cliente usa `admin` e `luminor` e deve trocar a senha antes de usar as funções administrativas. API com TLS e PostgreSQL, restauração do estado da conta e oito testes de sessão do Console passaram. [Primeiro acesso](docs/installation/luminor-support-access.md#primeiro-acesso-web)

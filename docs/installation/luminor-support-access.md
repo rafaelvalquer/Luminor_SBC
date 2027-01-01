@@ -81,6 +81,14 @@ Valide instalação nova e atualização do painel, troca obrigatória pela API,
 
 ## Hostinger e Lightsail
 
+### Primeiro acesso sem código na Hostinger
+
+A atualização administrativa da Hostinger selecionou o Alpha `c4b3b3bf8de0e92a55e3e93e57c138d045ed4a7d`. O SHA-256 do arquivo Alpha é `080df599a410bb7615ff5ab42cb8b30f3a8b6b189f8cbcfb02c2a2d0a6e4e14d`. A primeira tentativa retornou à revisão anterior porque a verificação do instalador encontrou também o listener do encaminhador público. Pausamos o encaminhador durante a troca administrativa e voltamos a ativá-lo antes do teste externo. O certificado TLS e os PIDs de sinalização e dos dois relays conferiram antes e depois.
+
+Um cliente fora da VPS acessou a porta pública 8080 com o certificado TLS conferido. O HTML referenciou o build da develop. O login com usuário e senha recebeu HTTP 200 e `password_change_required=true`. A sessão inicial recebeu HTTP 401 na API administrativa. Depois da troca, a sessão nova recebeu HTTP 200, a sessão temporária e a senha inicial passaram a receber HTTP 401, e um novo login com a senha escolhida recebeu HTTP 200. O SHA-256 do registro é `85fa53e35ea9fae8b3ba6c144ba7f21f584e4b9dccac126c8cf2333ee53e44a0`.
+
+### Histórico da instalação anterior
+
 O arquivo `luminor-sbc-a6684176-debian13.tar.gz` tem SHA-256 `80fb8a93a548b5ec2bdbbbcd37794fc76e18281b923a24fa34e5b6e468ea4a7c`. Seu manifesto está identificado por `e4a298a41e9c8f7c352368197ee7835dea2e35c8c9dc2ec36522c47e793eac3f`. A prova em Debian 13 QEMU sem NIC confirmou o SSH habilitado na gestão, a política de origem, o certificado público instalado, o acesso HTTPS e a troca obrigatória de senha. O índice das evidências é `27ec0c0d61acf7f87998561737ee06a3361e7e5d4960ff5a6c313675dd4fb07d`. Os arquivos, o SBOM e as evidências estão em `access-alpha-a6684176/` na bancada Windows.
 
 Na Hostinger, o SBC foi instalado com banco novo. Sinalização, mídia Standard/W2, API, agente e SSH estavam ativos. Pela estação de gestão, o acesso público SSH na porta 22 aceitou a contrachave do TPM e retornou UID 0. O mesmo código foi recusado em uma segunda sessão. Pela Lightsail, o Console em `https://10.203.94.1:8080` respondeu HTTP 200 com a verificação do certificado. O SHA-256 do PEM público do painel é `f4a4f4298ed61a08986fd99ef453f66e24fddaf181a704c474244a6ec69e480b`.
