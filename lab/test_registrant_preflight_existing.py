@@ -7,6 +7,7 @@ import subprocess
 import sys
 from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -52,6 +53,17 @@ class RegistrantTransitionTest(unittest.TestCase):
         for artifact in cases:
             with self.subTest(artifact=artifact), self.assertRaises(SOURCE["TransitionError"]):
                 SOURCE["stage_candidate"](artifact)
+
+    def test_preflight_rejects_drift_in_the_installed_compiler(self):
+        compile_profile = SOURCE["verify_agent_compiler"]
+        with patch("subprocess.run", return_value=subprocess.CompletedProcess([], 0, BASELINE, b"")) as run:
+            compile_profile(b"{}", BASELINE)
+            self.assertEqual(run.call_args.kwargs["input"], b"{}")
+        for status, result in ((0, BASELINE + b"\n"), (1, BASELINE)):
+            with self.subTest(status=status), patch(
+                "subprocess.run", return_value=subprocess.CompletedProcess([], status, result, b"")
+            ), self.assertRaises(SOURCE["TransitionError"]):
+                compile_profile(b"{}", BASELINE)
 
     def test_source_requires_matching_revisions_and_profile_bytes(self):
         profile = b'{ "trunks": [{"direction": "outbound", "transport": "udp"}] }\n'

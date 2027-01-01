@@ -141,9 +141,24 @@ def query_database(statement):
     return result.stdout
 
 
+def verify_agent_compiler(profile, artifact):
+    compiled = subprocess.run(
+        ["/usr/bin/curl", "--fail", "--silent", "--max-time", "10",
+         "--unix-socket", "/run/luminor-sbc-agent/control.sock", "--data-binary", "@-",
+         "http://localhost/v1/config/compile"],
+        input=profile, capture_output=True, timeout=12,
+        env={"PATH": "/usr/bin:/bin", "LC_ALL": "C"}, check=False,
+    )
+    if compiled.returncode or compiled.stdout != artifact:
+        raise TransitionError("O compilador instalado não reproduziu a revisão SIP ativa byte a byte.")
+
+
 def check_artifact(launcher, mode, artifact):
     check = subprocess.run(
-        ["/usr/bin/bash", str(launcher), mode, str(artifact)], capture_output=True,
+        ["/usr/bin/systemd-run", "--quiet", "--wait", "--pipe", "--collect",
+         "--property=EnvironmentFile=-/etc/luminor/sbc/signaling.env",
+         "--property=RuntimeMaxSec=35s", "/usr/bin/bash", str(launcher), mode, str(artifact)],
+        capture_output=True,
         env={"PATH": "/usr/sbin:/usr/bin:/sbin:/bin", "LC_ALL": "C"}, timeout=40, check=False,
     )
     if check.returncode:
@@ -163,6 +178,7 @@ def prepare():
         deployment, revision, profile_sha, artifact_sha, profile = verify_source(
             query_database(SOURCE_QUERY), artifact
         )
+        verify_agent_compiler(profile, artifact)
         candidate = stage_candidate(artifact)
         with tempfile.TemporaryDirectory(prefix="luminor-registrant-preflight-", dir="/run") as private:
             staged = Path(private) / "opensips.cfg"
