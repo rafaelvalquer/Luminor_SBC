@@ -14,6 +14,16 @@ grep -Fxq 'registrant-unix-v1' /etc/luminor/sbc/registrant.enabled
 entries=$(grep -E '^[0-9a-f]{64}  (registrant-admin/(broker\.py|registrant\.py|preflight-existing\.py|luminor-registrant-admin\.service)|opensips/opensips-runtime\.sh)$' SHA256SUMS)
 test "$(printf '%s\n' "$entries" | wc -l)" -eq 5
 printf '%s\n' "$entries" | sha256sum --strict --quiet -c -
+wrapper=/etc/luminor/sbc/opensips-registrant-runtime.sh
+staged=$(mktemp)
+trap 'rm -f -- "$staged"' EXIT
+python3 -IB "$alpha/registrant-admin/preflight-existing.py" --stage-admin-launcher >"$staged"
+if [[ -e $wrapper || -L $wrapper ]]; then
+    [[ ! -L $wrapper && $(stat -c '%u:%g:%a:%h' "$wrapper") == 0:0:755:1 ]]
+    cmp -s "$staged" "$wrapper"
+else
+    install -m 0755 "$staged" "$wrapper"
+fi
 python3 -IB "$alpha/registrant-admin/preflight-existing.py" --check-admin-artifact
 group=luminor-registrant-api
 getent group "$group" >/dev/null || groupadd --system "$group"
@@ -25,7 +35,7 @@ install -m 0644 -- registrant-admin/luminor-registrant-admin.service "$unit_dir/
 cat >"$signal/registrant-console.conf" <<'UNIT'
 [Service]
 Environment=LUMINOR_REGISTRANT_ADMIN=1
-BindReadOnlyPaths=/opt/luminor/sbc/alpha/current/opensips/opensips-runtime.sh:/usr/lib/luminor/sbc/opensips-runtime.sh
+BindReadOnlyPaths=/etc/luminor/sbc/opensips-registrant-runtime.sh:/usr/lib/luminor/sbc/opensips-runtime.sh
 UNIT
 cat >"$api/registrant-console.conf" <<'UNIT'
 [Service]

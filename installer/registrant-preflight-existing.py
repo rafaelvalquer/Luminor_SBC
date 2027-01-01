@@ -19,6 +19,7 @@ ACTIVE = BASE / "opensips.cfg"
 ALPHA_RELEASES = Path("/opt/luminor/sbc/alpha/releases")
 ALPHA_CURRENT = ALPHA_RELEASES.parent / "current"
 RUNTIME_LAUNCHER = Path("/usr/lib/luminor/sbc/opensips-runtime.sh")
+ADMIN_LAUNCHER = BASE / "opensips-registrant-runtime.sh"
 MARKER = b"# luminor-requires: registrant-unix-v1\n"
 MODULE_ANCHOR = b'loadmodule "b2b_entities.so"\n'
 MODULES = b'loadmodule "db_postgres.so"\nloadmodule "uac_auth.so"\nloadmodule "uac_registrant.so"\n'
@@ -187,16 +188,47 @@ def signaling_environment_flags():
     return runtime_environment_flags(Path(f"/proc/{pid.decode('ascii')}/environ").read_bytes())
 
 
+def installed_native_launcher():
+    manifest = subprocess.check_output(
+        ["/usr/bin/dpkg-query", "--control-show", "luminor-sbc-config", "md5sums"], timeout=5
+    )
+    path = re.escape(str(RUNTIME_LAUNCHER).removeprefix("/").encode("ascii"))
+    expected = re.findall(rb"(?m)^([a-f0-9]{32})  " + path + rb"$", manifest)
+    native = read_root_file(RUNTIME_LAUNCHER, MAX_ARTIFACT)
+    if expected != [hashlib.md5(native, usedforsecurity=False).hexdigest().encode("ascii")]:
+        raise TransitionError("O launcher de sinalização diverge do pacote Debian instalado.")
+    return native
+
+
+def render_admin_launcher(native, template):
+    guard_anchor = b"ladder_collector_can_receive_context() {\n"
+    output_anchor = b"    write_artifact | render_ladder_bind_context\n"
+    guard = re.search(rb"(?ms)^registrant_force_log=0\n.+?(?=^ladder_collector_can_receive_context\()", template)
+    fifo = re.search(rb"(?ms)^    if \(\(registrant_force_log\)\);.+?(?=^    if \(\(sip_inventory\)\);)", template)
+    if (not guard or not fifo or b'LUMINOR_REGISTRANT_ADMIN' in native
+            or any(native.count(anchor) != 1 for anchor in (guard_anchor, output_anchor))
+            or fifo.group().count(output_anchor) != 1
+            or b'--check-registrant-artifact)' not in native):
+        raise TransitionError("O launcher Debian não tem o contrato esperado para o controle privado.")
+    return native.replace(guard_anchor, guard.group() + guard_anchor).replace(output_anchor, fifo.group())
+
+
+def admin_launcher_contents(launcher):
+    return render_admin_launcher(installed_native_launcher(), read_root_file(launcher, MAX_ARTIFACT))
+
+
 def check_artifact(launcher, mode, artifact, *, admin=False):
     flags = signaling_environment_flags()
     if admin:
-        flags.append("--setenv=LUMINOR_REGISTRANT_ADMIN=1")
-    # Execute at the packaged runtime path so the wrapper resolves its
-    # signed capability manifests alongside the installed modules.
+        if read_root_file(ADMIN_LAUNCHER, MAX_ARTIFACT) != admin_launcher_contents(launcher):
+            raise TransitionError("O wrapper REGISTER diverge do launcher Debian atual.")
+        flags.extend(("--setenv=LUMINOR_REGISTRANT_ADMIN=1",
+                      f"--property=BindReadOnlyPaths={ADMIN_LAUNCHER}:{RUNTIME_LAUNCHER}"))
+    else:
+        installed_native_launcher()
     check = subprocess.run(
         ["/usr/bin/systemd-run", "--quiet", "--wait", "--pipe", "--collect",
          "--property=EnvironmentFile=-/etc/luminor/sbc/signaling.env",
-         f"--property=BindReadOnlyPaths={launcher}:{RUNTIME_LAUNCHER}",
          "--property=RuntimeMaxSec=35s", *flags,
          "/usr/bin/bash", str(RUNTIME_LAUNCHER), mode, str(artifact)],
         capture_output=True,
@@ -244,6 +276,8 @@ def main():
     try:
         if sys.argv[1:] == ["--check-admin-artifact"] and os.geteuid() == 0:
             check_artifact(installed_launcher(), "--check", ACTIVE, admin=True)
+        elif sys.argv[1:] == ["--stage-admin-launcher"] and os.geteuid() == 0:
+            sys.stdout.buffer.write(admin_launcher_contents(installed_launcher()))
         elif len(sys.argv) == 1:
             print(json.dumps(prepare(), sort_keys=True))
         else:

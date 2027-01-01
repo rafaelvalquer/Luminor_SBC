@@ -75,18 +75,40 @@ class RegistrantTransitionTest(unittest.TestCase):
         with self.assertRaises(SOURCE["TransitionError"]):
             SOURCE["runtime_environment_flags"](b"LUMINOR_PATCHED_MODULE_DIR=/a b\0")
 
-    def test_check_uses_installed_module_manifest_directory(self):
+    def test_admin_check_mounts_the_derived_wrapper_at_the_installed_path(self):
         check = SOURCE["check_artifact"]
         launcher = Path("/opt/luminor/sbc/alpha/current/opensips/opensips-runtime.sh")
         runtime = SOURCE["RUNTIME_LAUNCHER"]
-        with patch.dict(check.__globals__, {"signaling_environment_flags": lambda: []}), patch(
+        derived = SOURCE["ADMIN_LAUNCHER"]
+        dependencies = {
+            "signaling_environment_flags": lambda: [], "installed_native_launcher": lambda: None,
+            "read_root_file": lambda *_: b"derived", "admin_launcher_contents": lambda _: b"derived",
+        }
+        with patch.dict(check.__globals__, dependencies), patch(
             "subprocess.run", return_value=subprocess.CompletedProcess([], 0, b"", b"")
         ) as run:
             check(launcher, "--check", Path("/etc/luminor/sbc/opensips.cfg"), admin=True)
-        command = run.call_args.args[0]
-        self.assertIn(f"--property=BindReadOnlyPaths={launcher}:{runtime}", command)
-        self.assertIn("--setenv=LUMINOR_REGISTRANT_ADMIN=1", command)
-        self.assertEqual(command[-4:], ["/usr/bin/bash", str(runtime), "--check", "/etc/luminor/sbc/opensips.cfg"])
+            self.assertIn(f"--property=BindReadOnlyPaths={derived}:{runtime}", run.call_args.args[0])
+            self.assertIn("--setenv=LUMINOR_REGISTRANT_ADMIN=1", run.call_args.args[0])
+            self.assertEqual(run.call_args.args[0][-4:],
+                             ["/usr/bin/bash", str(runtime), "--check", "/etc/luminor/sbc/opensips.cfg"])
+            check(launcher, "--check-registrant-artifact", Path("/run/candidate.cfg"))
+            self.assertFalse(any("BindReadOnlyPaths" in arg for arg in run.call_args.args[0]))
+
+    def test_admin_extension_preserves_the_packaged_w2_capabilities(self):
+        native = (b"--check-registrant-artifact)\n"
+                  b"ladder_collector_can_receive_context() {\n"
+                  b"deferred_pair_release=1\nstandard_affinity_release=1\n"
+                  b"    write_artifact | render_ladder_bind_context\n")
+        template = (ROOT / "installer/opensips-runtime.sh").read_bytes()
+        derived = SOURCE["render_admin_launcher"](native, template)
+        self.assertIn(b"deferred_pair_release=1\nstandard_affinity_release=1\n", derived)
+        self.assertNotIn(b"deferred_pair_release=0", derived)
+        self.assertEqual(derived.count(b"mi_fifo.so"), 1)
+        self.assertIn(b"registrant-mi.fifo", derived)
+        self.assertEqual(derived.count(b"write_artifact | render_ladder_bind_context"), 1)
+        with self.assertRaises(SOURCE["TransitionError"]):
+            SOURCE["render_admin_launcher"](derived, template)
 
     def test_source_requires_matching_revisions_and_profile_bytes(self):
         profile = b'{ "trunks": [{"direction": "outbound", "transport": "udp"}] }\n'

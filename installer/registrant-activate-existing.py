@@ -22,6 +22,7 @@ ACTIVE = PRE["ACTIVE"]
 ACTIVE_MARKER = BASE / "registrant.enabled"
 ACTIVE_BINDINGS = BASE / "registrant-bindings.json"
 ACTIVE_PROFILE = BASE / "registrant-profile.json"
+ADMIN_WRAPPER = PRE["ADMIN_LAUNCHER"]
 JOURNAL = Path("/var/lib/luminor-registrant-transition")
 SERVICE = "luminor-sbc-signaling.service"
 API = "luminor-sbc-api.service"
@@ -44,7 +45,7 @@ SCHEMAS = {
     "registrant-create.sql": "1295df26fdc88f06355613d71d2c1e6d39cf167d197d6ce72230e9b3a8445f4e",
 }
 NEW_PATHS = (ACTIVE_MARKER, ACTIVE_BINDINGS, ACTIVE_PROFILE, RELEASE_HELPER,
-             SIGNAL_POSTGRES, SIGNAL_EDITOR, API_EDITOR, BROKER_FILE, BROKER_LINK)
+             SIGNAL_POSTGRES, SIGNAL_EDITOR, API_EDITOR, BROKER_FILE, BROKER_LINK, ADMIN_WRAPPER)
 POSTGRES_UNIT = b"[Unit]\nWants=postgresql@17-main.service\nAfter=postgresql@17-main.service\n"
 
 
@@ -343,6 +344,7 @@ def create_journal(source, artifact, candidate, launcher, schemas):
     private_write(temporary / "empty.json", b'{"registrations": []}\n')
     private_write(temporary / "bindings.json", b"{}\n")
     private_write(temporary / "broker.service", trusted["luminor-registrant-admin.service"])
+    private_write(temporary / "admin-wrapper.sh", PRE["admin_launcher_contents"](launcher))
     schema_dir = temporary / "registrant"
     schema_dir.mkdir(mode=0o700)
     for name, content in schemas.items():
@@ -371,11 +373,12 @@ def new_file_contents():
         SIGNAL_POSTGRES: POSTGRES_UNIT,
         SIGNAL_EDITOR: (
             b"[Service]\nEnvironment=LUMINOR_REGISTRANT_ADMIN=1\n"
-            b"BindReadOnlyPaths=/opt/luminor/sbc/alpha/current/opensips/opensips-runtime.sh:"
+            b"BindReadOnlyPaths=/etc/luminor/sbc/opensips-registrant-runtime.sh:"
             b"/usr/lib/luminor/sbc/opensips-runtime.sh\n"
         ),
         API_EDITOR: b"[Service]\nSupplementaryGroups=luminor-registrant-api\n",
         BROKER_FILE: PRE["read_root_file"](JOURNAL / "broker.service", 65536),
+        ADMIN_WRAPPER: PRE["read_root_file"](JOURNAL / "admin-wrapper.sh", PRE["MAX_ARTIFACT"]),
     }
 
 
