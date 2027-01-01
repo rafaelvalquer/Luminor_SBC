@@ -1580,3 +1580,13 @@ Os 46 itens reproduzem a seção 50 do plano mestre. ISOLADO indica evidência f
 | Indicadores e drenagem | A CPU do host atingiu 27,8% e a RAM usada 829 MiB. Durante a carga, a série da Visão Geral contabilizou diálogos em estabelecimento que excediam as sessões de mídia e teve lacunas. Depois da drenagem, os dois relays e o inventário SIP ficaram sem sessões. |
 | Chamada de controle após a carga | SIPp recebeu 200 no INVITE e no BYE pelo WireGuard. O HTTPS autenticado confirmou um CDR encerrado com código 200 e zero chamadas ativas após o encerramento. |
 | Gráfico de chamadas ativas | Em Chromium a 1440 e 390 px, a linha suave passou pelas amostras e o tracejado uniu os intervalos sem coleta. O HTTPS público apresentou o JavaScript idêntico ao pacote bdaba29b. |
+
+## Console 2.0 · Administração de rede
+
+| Verificação | Evidência |
+| --- | --- |
+| Inventário e interface | 20 testes no Chrome, incluindo cinco da Rede. Formulários, revisão, estados de aplicação, retorno, erros de validação, proteção de interfaces externas e layout móvel cobertos com dados controlados. |
+| Escrita e recuperação no Linux | VM Debian 13 com três boots. Dummy, VLAN, IPv4/IPv6, rotas diretas e via gateway, prioridades dos defaults, confirmação, timeout, reboot pendente e exclusão verificados. |
+| Falha parcial | Dois namespaces isolados. IPv6 duplicado em VLAN fez o executor desfazer os links que já havia criado e preservar a rede externa. |
+| API real e permissões | PostgreSQL 17 descartável e namespace isolado. Administrador validou e aplicou, operador leu e recebeu 403 na escrita. O reinício da API preservou a sessão e a operação. O executor desfez a mudança com a API desligada e o inventário restaurado conferiu ao religá-la. |
+| Hostinger | Consulta pelo HTTPS na versão 62bc47ef. Interfaces e rotas coincidiram com o estado observado. A API recusou leitura e validação anônimas. Rede, firewall e engines foram preservados. Ativação do executor privilegiado bloqueada pela revisão automática. |

@@ -145,3 +145,7 @@ TypeScript, build Vite e dez testes da suíte de monitoramento no Chrome passara
 Na Hostinger, o Alpha `bd1ebaf5` passou pelo HTTPS público em 1440 e 390 px. A tabela coincidiu com os estados reais de OpenSIPS, RTPengine Standard, RTPengine W2, Management API, Node Agent e PostgreSQL. Os seis processos estavam em execução, com sondas respondendo. O detalhe W2 abriu e a próxima amostra da Visão Geral chegou 15 segundos depois. As APIs de visão geral e histórico responderam 401 sem sessão. O histórico estava atualizado, com armazenamento disponível e um incidente crítico de sinalização aberto desde 31/12/2026 às 16h52 no horário de Brasília. A última ocorrência registrada foi no próprio início, e a sonda atual do OpenSIPS respondeu normalmente.
 
 O pacote usado teve SHA-256 `37069bd930d51bf5909c203b157544cee55ae2d0592aad715f32edfbfa1b2ab0`. Os PIDs de sinalização e mídia, as configurações, as rotas e o firewall conferiram entre o início e o fim da instalação. O JavaScript servido pelo HTTPS conferiu com o pacote instalado.
+
+## Administração de rede
+
+A página **Rede** mostra interfaces, gateways e rotas IP realmente observados pelo Node Agent. Quando o executor foi qualificado e habilitado, administradores podem revisar e aplicar rascunhos de recursos virtuais gerenciados. A Hostinger disponibiliza o inventário em modo de consulta. [Escopo, recuperação e evidências](network-administration.md)
