@@ -205,11 +205,18 @@ def render_admin_launcher(native, template):
     output_anchor = b"    write_artifact | render_ladder_bind_context\n"
     guard = re.search(rb"(?ms)^registrant_force_log=0\n.+?(?=^ladder_collector_can_receive_context\()", template)
     fifo = re.search(rb"(?ms)^    if \(\(registrant_force_log\)\);.+?(?=^    if \(\(sip_inventory\)\);)", template)
-    if (not guard or not fifo or b'LUMINOR_REGISTRANT_ADMIN' in native
+    if (not guard or not fifo
             or any(native.count(anchor) != 1 for anchor in (guard_anchor, output_anchor))
             or fifo.group().count(output_anchor) != 1
             or b'--check-registrant-artifact)' not in native):
         raise TransitionError("O launcher Debian não tem o contrato esperado para o controle privado.")
+    marker = b"LUMINOR_REGISTRANT_ADMIN"
+    if marker in native:
+        guard_block, fifo_block = guard.group(), fifo.group()
+        if (native.count(guard_block + guard_anchor) == 1 and native.count(fifo_block) == 1
+                and native.count(marker) == guard_block.count(marker) + fifo_block.count(marker)):
+            return native
+        raise TransitionError("O launcher Debian tem uma integração REGISTER divergente.")
     return native.replace(guard_anchor, guard.group() + guard_anchor).replace(output_anchor, fifo.group())
 
 

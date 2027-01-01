@@ -1,5 +1,7 @@
 # Estado do projeto
 
+O reteste em Debian 13 detectou que a implantação do broker REGISTER recusava um launcher Debian com a integração já incorporada. A preparação agora aceita os blocos esperados após conferir o pacote e continua recusando alterações no controle ou no FIFO. Os testes locais passaram e a confirmação instalada segue em reteste.
+
 O From por trunk de saída teve prova SIP em cinco cenários com os pacotes OpenSIPS 3.6.11 e W2 nap3, incluindo failover com restauração da identidade, HMR, proteção da lista Caller ID e Digest de ingresso. O instalador offline conferiu o bundle do Alpha `795bd53b`. A validação do nap3 em serviços instalados e a atualização da Hostinger seguem pendentes. [Contrato e evidências](docs/development/console-v2/sip-trunks.md#from-no-destino)
 
 O Keep Alive de trunks de Entrada passou em UDP e TCP no OpenSIPS 3.6.11 de laboratório. O Console mantém uma sonda por peer bidirecional e preserva o intervalo ao converter uma Entrada em Bidirecional. A atualização da Hostinger segue pendente. [Roteiro e evidências](docs/development/console-v2/sip-trunks.md#estado-operacional-do-keep-alive)

@@ -107,8 +107,15 @@ class RegistrantTransitionTest(unittest.TestCase):
         self.assertEqual(derived.count(b"mi_fifo.so"), 1)
         self.assertIn(b"registrant-mi.fifo", derived)
         self.assertEqual(derived.count(b"write_artifact | render_ladder_bind_context"), 1)
-        with self.assertRaises(SOURCE["TransitionError"]):
-            SOURCE["render_admin_launcher"](derived, template)
+        self.assertEqual(SOURCE["render_admin_launcher"](derived, template), derived)
+        self.assertEqual(SOURCE["render_admin_launcher"](template, template), template)
+        for modified in (
+            derived.replace(b'fifo_mode", 384', b'fifo_mode", 438'),
+            derived.replace(b"registrant_force_log=0\n", b"registrant_force_log=1\n"),
+            derived + b'LUMINOR_REGISTRANT_ADMIN=1\n',
+        ):
+            with self.subTest(modified=modified), self.assertRaises(SOURCE["TransitionError"]):
+                SOURCE["render_admin_launcher"](modified, template)
 
     def test_source_requires_matching_revisions_and_profile_bytes(self):
         profile = b'{ "trunks": [{"direction": "outbound", "transport": "udp"}] }\n'

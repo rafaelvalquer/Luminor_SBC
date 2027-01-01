@@ -1016,3 +1016,5 @@ O ensaio funcional de RTCP mux distinguiu o SDP das reofertas comuns e diferidas
 Os ensaios de SIP OPTIONS de Entrada usaram peers UDP e TCP em namespaces descartáveis. A hipótese de pesquisa, os baselines de CPS, latência, jitter, CPU e RAM e o próximo passo permanecem nas referências acima.
 
 A prova de From por destino conferiu sinalização SIP e limpeza funcional em namespace isolado. Os baselines, a hipótese e o próximo passo de pesquisa permanecem nas referências anteriores.
+
+O reteste do broker REGISTER verificou o launcher instalado em Debian 13. A hipótese, os baselines e o próximo passo de desempenho permanecem nas referências anteriores.
