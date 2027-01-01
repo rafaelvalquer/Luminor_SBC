@@ -1,5 +1,7 @@
 # SBC_PERF_RESEARCH.md
 
+A verificação dos 710 arquivos do baseline 55daf2c confirmou caminhos, modos e conteúdo em dois repositórios locais. Os 22 commits auditados da retomada tocaram apenas a área de pesquisa e o documento de continuidade. Nenhum aparece no histórico da main publicada. As 19 diferenças experimentais já existiam na revisão inicial do intervalo. A próxima carga Bridge ainda aguarda a janela autorizada. [Evidência](../research/performance-lab-v3/results/legacy-baseline-preservation-checkpoint.json)
+
 O controle Bridge c1000 e o braço com afinidade passaram no preflight antes da pausa. O verificador consulta concorrência no Windows e WSL, recursos descartáveis Docker, espaço no C: e estado do Khomp. Oito casos simulados passaram. A medição de disco é instantânea e C: tinha cerca de 683 MiB livres. O observador após a pausa ainda precisa confirmar o cgroup congelado. A próxima carga aguarda autorização. [Evidência](../research/performance-lab-v3/results/ryzen-bridge-before-khomp-pause-preflight.json)
 
 A voz RC.2 distinta por diálogo passou antes do CANCEL e após todos os re-INVITEs, em 1×4 e 2×2 com Reference e Optimized. O replay comparou 28.416 pacotes nas duas janelas, dos quais 14.208 depois da reoferta. A troca de conteúdo esperada no controle negativo foi detectada somente na fase pós-reoferta. O gate tonal continua reprovado na fixture própria, e a capacidade não foi medida neste canário. [Evidência](../research/performance-lab-v3/results/ryzen-rc2-voice-after-reoffer.json)

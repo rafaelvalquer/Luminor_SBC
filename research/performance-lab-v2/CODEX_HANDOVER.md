@@ -1,5 +1,7 @@
 # Transferência do Performance Lab 2.0
 
+Na retomada v3, a auditoria percorreu os 710 objetos Git do baseline congelado em dois repositórios locais e comparou um manifesto SHA-256 do conteúdo. O histórico checado, de 22 commits, ficou na pesquisa. Os 19 blobs experimentais divergentes já existiam antes do intervalo, e o GitHub não mostrou nenhum desses 22 commits no histórico da main observada. [Auditoria](../performance-lab-v3/results/legacy-baseline-preservation-checkpoint.json)
+
 Checkpoint inicial da pesquisa `972de0d`. Worktree Codex `.worktrees/perf-epoll-codex`.
 
 A campanha atual do SBC completo continua na [retomada do Performance Lab 3.0](../performance-lab-v3/CODEX_HANDOVER.md), com estado, hashes e resultados por bancada. Os resultados abaixo registram a transferência do laboratório 2.0.
