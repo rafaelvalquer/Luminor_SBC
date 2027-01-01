@@ -1,6 +1,6 @@
 {
   "g729_prospective_api_pair": {
-    "classification": "OFFLINE_PASS_RUNTIME_PENDING",
+    "classification": "QUEUED_AWAITING_STRICT_REPLAY",
     "profile": "api-affinity-v1",
     "tested_revision": "115bf0fb79aeaa0f5588dfa52a7fbf7c455bb09d",
     "parent_revision": "14037f4ef6fa7dd93aac51bf7117d95f5fb8bc32",
@@ -16,7 +16,32 @@
     ],
     "window_s": 300,
     "caps": 10,
-    "calls_layout": "4x1"
+    "calls_layout": "4x1",
+    "process_session": 17454,
+    "first_pair_calls": 1720,
+    "execution_order": [
+      "cpu6",
+      "shared"
+    ],
+    "condition_session": 82946,
+    "superseded_diagnostic_session": 3409,
+    "superseded_diagnostic_session_exit": 3,
+    "superseded_diagnostic_load_started": false,
+    "gate_precheck": {
+      "source": "in_memory_combination_of_bound_aggregate_replay_and_raw_flow_counters",
+      "passed": [
+        "original_capture_binding",
+        "sip_ng_order",
+        "cdr_origins",
+        "drain",
+        "delete_counters",
+        "rtp_headers",
+        "rtp_payload_samples"
+      ],
+      "failed": [
+        "rtp_payload_flow_p95"
+      ]
+    }
   },
   "g729_monotonic_adjudication": {
     "classification": "FULL_REPLAY_AGGREGATE_PASS_STRICT_RUNNING",
