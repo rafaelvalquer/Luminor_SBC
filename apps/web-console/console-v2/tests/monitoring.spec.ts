@@ -225,7 +225,7 @@ test("Health Intelligence preserva estado funcional desconhecido e lacunas", asy
   await page.getByRole("link", { name: "Health Intelligence" }).click();
   await page.getByText("Histórico e diagnóstico detalhado").click();
   await expect(page.getByRole("row", { name: /OpenSIPS.*Em execução.*Desconhecido.*Degradado/ })).toBeVisible();
-  await expect(page.getByText("Node Agent retomado")).toBeVisible();
+  await expect(page.getByText("Node Agent retomado").first()).toBeVisible();
   await expect(page.getByRole("link", { name: "SIP Ladder" })).toHaveCount(0);
 });
 
