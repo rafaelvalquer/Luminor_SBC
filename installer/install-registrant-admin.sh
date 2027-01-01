@@ -11,10 +11,10 @@ test -f /etc/luminor/sbc/registrant.enabled
 test -f /etc/luminor/sbc/registrant-bindings.json
 test -f /usr/lib/luminor/sbc/registrant.py
 grep -Fxq 'registrant-unix-v1' /etc/luminor/sbc/registrant.enabled
-entries=$(grep -E '^[0-9a-f]{64}  (registrant-admin/(broker\.py|registrant\.py|luminor-registrant-admin\.service)|opensips/opensips-runtime\.sh)$' SHA256SUMS)
-test "$(printf '%s\n' "$entries" | wc -l)" -eq 4
+entries=$(grep -E '^[0-9a-f]{64}  (registrant-admin/(broker\.py|registrant\.py|preflight-existing\.py|luminor-registrant-admin\.service)|opensips/opensips-runtime\.sh)$' SHA256SUMS)
+test "$(printf '%s\n' "$entries" | wc -l)" -eq 5
 printf '%s\n' "$entries" | sha256sum --strict --quiet -c -
-LUMINOR_REGISTRANT_ADMIN=1 bash "$alpha/opensips/opensips-runtime.sh" --check /etc/luminor/sbc/opensips.cfg
+python3 -IB "$alpha/registrant-admin/preflight-existing.py" --check-admin-artifact
 group=luminor-registrant-api
 getent group "$group" >/dev/null || groupadd --system "$group"
 unit_dir=/etc/systemd/system

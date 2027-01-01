@@ -75,6 +75,19 @@ class RegistrantTransitionTest(unittest.TestCase):
         with self.assertRaises(SOURCE["TransitionError"]):
             SOURCE["runtime_environment_flags"](b"LUMINOR_PATCHED_MODULE_DIR=/a b\0")
 
+    def test_check_uses_installed_module_manifest_directory(self):
+        check = SOURCE["check_artifact"]
+        launcher = Path("/opt/luminor/sbc/alpha/current/opensips/opensips-runtime.sh")
+        runtime = SOURCE["RUNTIME_LAUNCHER"]
+        with patch.dict(check.__globals__, {"signaling_environment_flags": lambda: []}), patch(
+            "subprocess.run", return_value=subprocess.CompletedProcess([], 0, b"", b"")
+        ) as run:
+            check(launcher, "--check", Path("/etc/luminor/sbc/opensips.cfg"), admin=True)
+        command = run.call_args.args[0]
+        self.assertIn(f"--property=BindReadOnlyPaths={launcher}:{runtime}", command)
+        self.assertIn("--setenv=LUMINOR_REGISTRANT_ADMIN=1", command)
+        self.assertEqual(command[-4:], ["/usr/bin/bash", str(runtime), "--check", "/etc/luminor/sbc/opensips.cfg"])
+
     def test_source_requires_matching_revisions_and_profile_bytes(self):
         profile = b'{ "trunks": [{"direction": "outbound", "transport": "udp"}] }\n'
         digest = SOURCE["digest"]

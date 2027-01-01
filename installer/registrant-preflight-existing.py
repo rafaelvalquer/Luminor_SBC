@@ -18,6 +18,7 @@ BASE = Path("/etc/luminor/sbc")
 ACTIVE = BASE / "opensips.cfg"
 ALPHA_RELEASES = Path("/opt/luminor/sbc/alpha/releases")
 ALPHA_CURRENT = ALPHA_RELEASES.parent / "current"
+RUNTIME_LAUNCHER = Path("/usr/lib/luminor/sbc/opensips-runtime.sh")
 MARKER = b"# luminor-requires: registrant-unix-v1\n"
 MODULE_ANCHOR = b'loadmodule "b2b_entities.so"\n'
 MODULES = b'loadmodule "db_postgres.so"\nloadmodule "uac_auth.so"\nloadmodule "uac_registrant.so"\n'
@@ -186,12 +187,18 @@ def signaling_environment_flags():
     return runtime_environment_flags(Path(f"/proc/{pid.decode('ascii')}/environ").read_bytes())
 
 
-def check_artifact(launcher, mode, artifact):
+def check_artifact(launcher, mode, artifact, *, admin=False):
+    flags = signaling_environment_flags()
+    if admin:
+        flags.append("--setenv=LUMINOR_REGISTRANT_ADMIN=1")
+    # Execute at the packaged runtime path so the wrapper resolves its
+    # signed capability manifests alongside the installed modules.
     check = subprocess.run(
         ["/usr/bin/systemd-run", "--quiet", "--wait", "--pipe", "--collect",
          "--property=EnvironmentFile=-/etc/luminor/sbc/signaling.env",
-         "--property=RuntimeMaxSec=35s", *signaling_environment_flags(),
-         "/usr/bin/bash", str(launcher), mode, str(artifact)],
+         f"--property=BindReadOnlyPaths={launcher}:{RUNTIME_LAUNCHER}",
+         "--property=RuntimeMaxSec=35s", *flags,
+         "/usr/bin/bash", str(RUNTIME_LAUNCHER), mode, str(artifact)],
         capture_output=True,
         env={"PATH": "/usr/sbin:/usr/bin:/sbin:/bin", "LC_ALL": "C"}, timeout=40, check=False,
     )
@@ -235,9 +242,12 @@ def prepare():
 
 def main():
     try:
-        if len(sys.argv) != 1:
-            raise TransitionError("Execute registrant-admin/preflight-existing.py sem argumentos.")
-        print(json.dumps(prepare(), sort_keys=True))
+        if sys.argv[1:] == ["--check-admin-artifact"] and os.geteuid() == 0:
+            check_artifact(installed_launcher(), "--check", ACTIVE, admin=True)
+        elif len(sys.argv) == 1:
+            print(json.dumps(prepare(), sort_keys=True))
+        else:
+            raise TransitionError("Uso inválido de registrant-admin/preflight-existing.py.")
     except TransitionError as error:
         raise SystemExit(str(error)) from None
     except (OSError, subprocess.SubprocessError, TypeError, ValueError):
