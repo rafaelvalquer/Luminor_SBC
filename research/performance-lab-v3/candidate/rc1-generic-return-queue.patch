@@ -1,0 +1,515 @@
+diff --git a/database/migrations/00025_rc1_generic_return.sql b/database/migrations/00025_rc1_generic_return.sql
+new file mode 100644
+index 00000000..87347f8d
+--- /dev/null
++++ b/database/migrations/00025_rc1_generic_return.sql
+@@ -0,0 +1,28 @@
++-- +goose Up
++ALTER TABLE luminor.configuration_deployments
++    DROP CONSTRAINT configuration_deployments_operation_check,
++    DROP CONSTRAINT configuration_rc1_restart_authorization,
++    ADD CONSTRAINT configuration_deployments_operation_check
++        CHECK (operation IN ('publish', 'rollback', 'rc1_publish', 'rc1_rollback', 'rc1_return_to_generic')),
++    ADD CONSTRAINT configuration_rc1_restart_authorization
++        CHECK (operation IN ('publish', 'rollback') OR restart_authorized);
++
++CREATE TABLE luminor.configuration_rc1_generic_returns (
++    deployment_id bigint PRIMARY KEY REFERENCES luminor.configuration_deployments(id),
++    expected_active_deployment_id bigint NOT NULL REFERENCES luminor.configuration_deployments(id),
++    target_deployment_id bigint NOT NULL REFERENCES luminor.configuration_deployments(id),
++    receipt_sha256 text CHECK (receipt_sha256 ~ '^[0-9a-f]{64}$'),
++    CHECK (target_deployment_id < expected_active_deployment_id AND expected_active_deployment_id < deployment_id)
++);
++
++-- +goose Down
++-- Preserve previously recorded transfers by refusing downgrade when any exist.
++ALTER TABLE luminor.configuration_deployments
++    DROP CONSTRAINT configuration_deployments_operation_check,
++    DROP CONSTRAINT configuration_rc1_restart_authorization,
++    ADD CONSTRAINT configuration_deployments_operation_check
++        CHECK (operation IN ('publish', 'rollback', 'rc1_publish', 'rc1_rollback')),
++    ADD CONSTRAINT configuration_rc1_restart_authorization
++        CHECK (operation NOT IN ('rc1_publish', 'rc1_rollback') OR restart_authorized);
++
++DROP TABLE luminor.configuration_rc1_generic_returns;
+diff --git a/internal/configuration/deployment.go b/internal/configuration/deployment.go
+index 4fa90731..54595121 100644
+--- a/internal/configuration/deployment.go
++++ b/internal/configuration/deployment.go
+@@ -185,14 +185,17 @@ func (s Store) RequestDeployment(ctx context.Context, revision, actor int64, ope
+ 	defer tx.Rollback(ctx)
+ 	var activeID int64
+ 	var activeRevision *int64
+-	var activeOperation string
++	var ordinaryOwner bool
+ 	if err := tx.QueryRow(ctx, `
+-		SELECT COALESCE(active.id, 0), active.revision_id, COALESCE(active.operation, '')
++		SELECT COALESCE(active.id, 0), active.revision_id, COALESCE(active.ordinary_owner, true)
+ 		FROM (SELECT 1) baseline
+ 		LEFT JOIN LATERAL (
+-			SELECT id, revision_id, operation FROM luminor.configuration_deployments
+-			WHERE status = 'applied' ORDER BY id DESC LIMIT 1
+-		) active ON true`).Scan(&activeID, &activeRevision, &activeOperation); err != nil {
++			SELECT d.id, d.revision_id, (d.operation IN ('publish', 'rollback') OR
++				(d.operation = 'rc1_return_to_generic' AND handback.receipt_sha256 IS NOT NULL)) AS ordinary_owner
++			FROM luminor.configuration_deployments d
++			LEFT JOIN luminor.configuration_rc1_generic_returns handback ON handback.deployment_id = d.id
++			WHERE d.status = 'applied' ORDER BY d.id DESC LIMIT 1
++		) active ON true`).Scan(&activeID, &activeRevision, &ordinaryOwner); err != nil {
+ 		return deployment, err
+ 	}
+ 	if expectedActiveID != nil && *expectedActiveID != activeID {
+@@ -209,7 +212,7 @@ func (s Store) RequestDeployment(ctx context.Context, revision, actor int64, ope
+ 	if err := CheckDeployableArtifact(artifact); err != nil {
+ 		return deployment, err
+ 	}
+-	if activeOperation != "" && activeOperation != "publish" && activeOperation != "rollback" {
++	if !ordinaryOwner {
+ 		return deployment, ErrDeploymentUnavailable
+ 	}
+ 	err = tx.QueryRow(ctx, `
+diff --git a/internal/configuration/deployment_rc1_generic_return.go b/internal/configuration/deployment_rc1_generic_return.go
+new file mode 100644
+index 00000000..60c55dfc
+--- /dev/null
++++ b/internal/configuration/deployment_rc1_generic_return.go
+@@ -0,0 +1,200 @@
++package configuration
++
++import (
++	"context"
++	"errors"
++
++	"github.com/jackc/pgx/v5"
++)
++
++type RC1GenericReturnRequest struct {
++	ExpectedActiveID   int64
++	TargetDeploymentID int64
++	RestartAuthorized  bool
++}
++
++type RC1GenericReturn struct {
++	Deployment
++	ExpectedActiveID   int64
++	TargetDeploymentID int64
++}
++
++// RequestRC1GenericReturn reserves the shared queue for the dedicated worker.
++// The target must be an actual prior ordinary application of an approved artifact.
++func (s Store) RequestRC1GenericReturn(ctx context.Context, actor int64, input RC1GenericReturnRequest) (RC1GenericReturn, error) {
++	var item RC1GenericReturn
++	if actor <= 0 || !input.RestartAuthorized || input.TargetDeploymentID <= 0 ||
++		input.ExpectedActiveID <= input.TargetDeploymentID {
++		return item, ErrDeploymentUnavailable
++	}
++	tx, err := s.beginDeploymentChange(ctx)
++	if err != nil {
++		return item, err
++	}
++	defer tx.Rollback(ctx)
++	var activeID, activeRevision int64
++	var operation string
++	err = tx.QueryRow(ctx, `
++		SELECT id, revision_id, operation FROM luminor.configuration_deployments
++		WHERE status = 'applied' ORDER BY id DESC LIMIT 1`).Scan(&activeID, &activeRevision, &operation)
++	if errors.Is(err, pgx.ErrNoRows) || (err == nil && activeID != input.ExpectedActiveID) {
++		return item, ErrActiveDeploymentChanged
++	}
++	if err != nil {
++		return item, err
++	}
++	if operation != "rc1_publish" && operation != "rc1_rollback" {
++		return item, ErrDeploymentUnavailable
++	}
++
++	var artifact string
++	err = tx.QueryRow(ctx, `
++		SELECT r.opensips_config FROM luminor.configuration_deployments d
++		JOIN luminor.configuration_revisions r ON r.id = d.revision_id
++		WHERE d.id = $1 AND d.status = 'applied' AND d.operation IN ('publish', 'rollback')
++			AND r.opensips_sha256 = encode(sha256(convert_to(r.opensips_config, 'UTF8')), 'hex')
++			AND r.profile_sha256 = encode(sha256(r.profile), 'hex')`, input.TargetDeploymentID).Scan(&artifact)
++	if errors.Is(err, pgx.ErrNoRows) {
++		return item, ErrDeploymentUnavailable
++	}
++	if err != nil {
++		return item, err
++	}
++	if err := CheckDeployableArtifact(artifact); err != nil {
++		return item, err
++	}
++	err = tx.QueryRow(ctx, `
++		WITH requested AS (
++			INSERT INTO luminor.configuration_deployments
++				(revision_id, previous_revision_id, actor_id, validation_id, operation, restart_authorized)
++			SELECT target.revision_id, $4, actor.id, latest.id, 'rc1_return_to_generic', true
++			FROM luminor.configuration_deployments target
++			JOIN luminor.configuration_validations historical ON historical.id = target.validation_id
++				AND historical.revision_id = target.revision_id AND historical.result = 'approved'
++			JOIN LATERAL (
++				SELECT id, result FROM luminor.configuration_validations
++				WHERE revision_id = target.revision_id ORDER BY id DESC LIMIT 1
++			) latest ON latest.result = 'approved'
++			JOIN luminor.users actor ON actor.id = $3 AND actor.enabled
++			JOIN luminor.role_permissions permission ON permission.role_name = actor.role_name
++				AND permission.permission = 'config:deploy'
++			WHERE target.id = $2 AND EXISTS (
++				SELECT 1 FROM luminor.configuration_rc1_deployments rc1
++				WHERE rc1.deployment_id = $1
++			)
++			ON CONFLICT DO NOTHING
++			RETURNING id, revision_id, previous_revision_id, actor_id, validation_id, operation, status,
++				restart_authorized, requested_at
++		), attached AS (
++			INSERT INTO luminor.configuration_rc1_generic_returns
++				(deployment_id, expected_active_deployment_id, target_deployment_id)
++			SELECT id, $1, $2 FROM requested
++			RETURNING deployment_id, expected_active_deployment_id, target_deployment_id
++		), audited AS (
++			INSERT INTO luminor.audit_events (actor_id, event_type, configuration_revision_id)
++			SELECT actor_id, 'config.rc1_return_to_generic.requested', revision_id FROM requested
++		)
++		SELECT id, revision_id, previous_revision_id, validation_id, operation, status, restart_authorized,
++			requested_at, expected_active_deployment_id, target_deployment_id
++		FROM requested JOIN attached ON deployment_id = id`,
++		activeID, input.TargetDeploymentID, actor, activeRevision).
++		Scan(&item.ID, &item.RevisionID, &item.PreviousRevisionID, &item.ValidationID, &item.Operation,
++			&item.Status, &item.RestartAuthorized, &item.RequestedAt, &item.ExpectedActiveID, &item.TargetDeploymentID)
++	if errors.Is(err, pgx.ErrNoRows) {
++		return item, ErrDeploymentUnavailable
++	}
++	if err != nil {
++		return item, err
++	}
++	return item, tx.Commit(ctx)
++}
++
++func (s Store) ClaimRC1GenericReturn(ctx context.Context) (RC1GenericReturn, error) {
++	var item RC1GenericReturn
++	err := s.Pool.QueryRow(ctx, `
++		WITH claimed AS (
++			UPDATE luminor.configuration_deployments AS d SET status = 'applying'
++			FROM luminor.configuration_rc1_generic_returns AS handback
++			WHERE d.id = handback.deployment_id AND d.status = 'pending' AND d.operation = 'rc1_return_to_generic'
++			RETURNING d.id, d.revision_id, d.previous_revision_id, d.actor_id, d.validation_id, d.operation,
++				d.status, d.restart_authorized, d.requested_at, handback.expected_active_deployment_id,
++				handback.target_deployment_id
++		), audited AS (
++			INSERT INTO luminor.audit_events (actor_id, event_type, configuration_revision_id)
++			SELECT actor_id, 'config.rc1_return_to_generic.applying', revision_id FROM claimed
++		)
++		SELECT id, revision_id, previous_revision_id, validation_id, operation, status, restart_authorized,
++			requested_at, expected_active_deployment_id, target_deployment_id FROM claimed`).
++		Scan(&item.ID, &item.RevisionID, &item.PreviousRevisionID, &item.ValidationID, &item.Operation,
++			&item.Status, &item.RestartAuthorized, &item.RequestedAt, &item.ExpectedActiveID, &item.TargetDeploymentID)
++	if errors.Is(err, pgx.ErrNoRows) {
++		return item, ErrNotFound
++	}
++	return item, err
++}
++
++// CompleteRC1GenericReturn records a receipt digest verified by its caller.
++// An idempotent success acknowledges the operation, not current runtime ownership.
++func (s Store) CompleteRC1GenericReturn(ctx context.Context, id int64, status string, receipt string) error {
++	if id <= 0 || (status != "applied" && status != "failed" && status != "recovery_required") ||
++		(status == "applied" && !rc1GenerationPattern.MatchString(receipt)) ||
++		(status != "applied" && receipt != "") {
++		return ErrDeploymentState
++	}
++	tx, err := s.beginDeploymentChange(ctx)
++	if err != nil {
++		return err
++	}
++	defer tx.Rollback(ctx)
++
++	var recordedStatus string
++	var recordedReceipt *string
++	err = tx.QueryRow(ctx, `
++		SELECT d.status, handback.receipt_sha256 FROM luminor.configuration_deployments d
++		JOIN luminor.configuration_rc1_generic_returns handback ON handback.deployment_id = d.id
++		WHERE d.id = $1 AND d.operation = 'rc1_return_to_generic'`, id).Scan(&recordedStatus, &recordedReceipt)
++	if errors.Is(err, pgx.ErrNoRows) {
++		return ErrDeploymentState
++	}
++	if err != nil {
++		return err
++	}
++	if recordedStatus == "applied" && status == "applied" && recordedReceipt != nil && *recordedReceipt == receipt {
++		return tx.Commit(ctx)
++	}
++	row, err := tx.Exec(ctx, `
++		WITH completed AS (
++			UPDATE luminor.configuration_deployments d SET status = $2,
++				finished_at = CASE WHEN $2 = 'recovery_required' THEN NULL ELSE CURRENT_TIMESTAMP END
++			FROM luminor.configuration_rc1_generic_returns handback
++			WHERE d.id = $1 AND d.operation = 'rc1_return_to_generic' AND handback.deployment_id = d.id
++				AND (d.status = 'applying' OR (d.status = 'recovery_required' AND $2 IN ('applied', 'failed')))
++				AND ($2 = 'recovery_required' OR handback.expected_active_deployment_id = (
++					SELECT id FROM luminor.configuration_deployments WHERE status = 'applied' ORDER BY id DESC LIMIT 1
++				))
++				AND ($2 <> 'applied' OR (
++					EXISTS (
++						SELECT 1 FROM luminor.users actor
++						JOIN luminor.role_permissions perm ON perm.role_name = actor.role_name
++						WHERE actor.id = d.actor_id AND actor.enabled AND perm.permission = 'config:deploy'
++					)
++					AND d.validation_id = (
++						SELECT CASE WHEN result = 'approved' THEN id END FROM luminor.configuration_validations
++						WHERE revision_id = d.revision_id ORDER BY id DESC LIMIT 1
++					)
++				))
++			RETURNING d.id, d.revision_id, d.actor_id, d.status
++		), bound AS (
++			UPDATE luminor.configuration_rc1_generic_returns handback SET receipt_sha256 = $3
++			FROM completed WHERE handback.deployment_id = completed.id AND completed.status = 'applied'
++		)
++		INSERT INTO luminor.audit_events (actor_id, event_type, configuration_revision_id)
++		SELECT actor_id, 'config.rc1_return_to_generic.' || status, revision_id FROM completed`, id, status, receipt)
++	if err != nil {
++		return err
++	}
++	if row.RowsAffected() != 1 {
++		return ErrDeploymentState
++	}
++	return tx.Commit(ctx)
++}
+diff --git a/internal/configuration/deployment_rc1_handoff_integration_test.go b/internal/configuration/deployment_rc1_handoff_integration_test.go
+new file mode 100644
+index 00000000..e15dd2f4
+--- /dev/null
++++ b/internal/configuration/deployment_rc1_handoff_integration_test.go
+@@ -0,0 +1,233 @@
++package configuration
++
++import (
++	"context"
++	"errors"
++	"os"
++	"strings"
++	"testing"
++	"time"
++
++	"github.com/jackc/pgx/v5/pgxpool"
++)
++
++func TestRC1RollbackRetainsQueueOwnership(t *testing.T) {
++	dsn := os.Getenv("LUMINOR_LAB_RC1_HANDOFF_DSN")
++	if dsn == "" {
++		t.Skip("requires an empty, disposable PostgreSQL database with RC.1 migrations")
++	}
++	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
++	defer cancel()
++	pool, err := pgxpool.New(ctx, dsn)
++	if err != nil {
++		t.Fatal(err)
++	}
++	defer pool.Close()
++	store := Store{Pool: pool}
++	state, err := store.GetDeploymentState(ctx)
++	if err != nil || state.Active != nil || state.Latest != nil {
++		t.Fatalf("expected isolated database with no deployments: %+v, %v", state, err)
++	}
++	var actor, revision, approval int64
++	err = pool.QueryRow(ctx, `
++		WITH actor AS (
++			INSERT INTO luminor.users (username, password_hash, role_name)
++			VALUES ('rc1-handoff-fixture', '$argon2id$disabled-fixture', 'admin') RETURNING id
++		), revision AS (
++			INSERT INTO luminor.configuration_revisions
++				(description, profile, profile_sha256, opensips_config, opensips_sha256)
++			VALUES ('RC.1 handback fixture', convert_to('{}', 'UTF8'),
++				encode(sha256(convert_to('{}', 'UTF8')), 'hex'), '# ordinary fixture',
++				encode(sha256(convert_to('# ordinary fixture', 'UTF8')), 'hex'))
++			RETURNING id
++		), approval AS (
++			INSERT INTO luminor.configuration_validations (revision_id, result)
++			SELECT id, 'approved' FROM revision RETURNING id, revision_id
++		)
++		SELECT actor.id, approval.revision_id, approval.id FROM approval CROSS JOIN actor`).Scan(&actor, &revision, &approval)
++	if err != nil {
++		t.Fatal(err)
++	}
++	var emptyActive int64
++	baseline, err := store.RequestDeployment(ctx, revision, actor, "publish", true, &emptyActive)
++	if err != nil {
++		t.Fatal(err)
++	}
++	ordinary, err := store.ClaimDeployment(ctx)
++	if err != nil || ordinary.ID != baseline.ID {
++		t.Fatalf("ordinary baseline claim: %+v, %v", ordinary, err)
++	}
++	if err := store.CompleteDeployment(ctx, baseline.ID, "applied"); err != nil {
++		t.Fatal(err)
++	}
++
++	oneInstance, fourInstances := strings.Repeat("1", 64), strings.Repeat("4", 64)
++	var candidateRevision, candidateApproval int64
++	err = pool.QueryRow(ctx, `
++		WITH draft AS (
++			INSERT INTO luminor.configuration_revisions
++				(description, profile, profile_sha256, opensips_config, opensips_sha256)
++			SELECT 'Four-instance fixture', profile, profile_sha256, '# RC.1 fixture',
++				encode(sha256(convert_to('# RC.1 fixture', 'UTF8')), 'hex')
++			FROM luminor.configuration_revisions WHERE id = $1 RETURNING id
++		)
++		INSERT INTO luminor.configuration_validations (revision_id, result)
++		SELECT id, 'approved' FROM draft RETURNING revision_id, id`, revision).Scan(&candidateRevision, &candidateApproval)
++	if err != nil {
++		t.Fatal(err)
++	}
++	_, err = pool.Exec(ctx, `
++		WITH generations AS (
++			INSERT INTO luminor.configuration_rc1_generations
++				(generation_sha256, revision_id, validation_id, base_opensips_sha256, sealed_opensips_sha256)
++			SELECT generation.sha, r.id, generation.approval, r.opensips_sha256, generation.sha
++			FROM (VALUES ($4::text, $1::bigint, $2::bigint), ($5::text, $6::bigint, $7::bigint))
++				generation(sha, revision, approval)
++			JOIN luminor.configuration_revisions r ON r.id = generation.revision
++			RETURNING generation_sha256
++		)
++		INSERT INTO luminor.configuration_rc1_baselines (deployment_id, generation_sha256)
++		SELECT $3, generation_sha256 FROM generations WHERE generation_sha256 = $4`,
++		revision, approval, baseline.ID, oneInstance, fourInstances, candidateRevision, candidateApproval)
++	if err != nil {
++		t.Fatal(err)
++	}
++
++	applyRC1 := func(operation, generation string, activeID int64) RC1Deployment {
++		t.Helper()
++		item, err := store.RequestRC1Deployment(ctx, actor, operation, RC1Request{
++			TargetGeneration: generation, ExpectedActiveID: activeID, RestartAuthorized: true,
++		})
++		if err != nil {
++			t.Fatal(err)
++		}
++		claimed, err := store.ClaimRC1Deployment(ctx)
++		if err != nil || claimed.ID != item.ID || claimed.Operation != "rc1_"+operation {
++			t.Fatalf("RC.1 claim: %+v, %v", claimed, err)
++		}
++		// Close the database action without suggesting the runtime has been exercised.
++		if err := store.CompleteRC1Deployment(ctx, claimed.ID, "applied"); err != nil {
++			t.Fatal(err)
++		}
++		return claimed
++	}
++	candidate := applyRC1("publish", fourInstances, baseline.ID)
++	rollback := applyRC1("rollback", oneInstance, candidate.ID)
++
++	for _, operation := range []string{"publish", "rollback"} {
++		if _, err := store.RequestDeployment(ctx, revision, actor, operation, true, &rollback.ID); !errors.Is(err, ErrDeploymentUnavailable) {
++			t.Fatalf("ordinary %s after RC.1 rollback: got %v, want %v", operation, err, ErrDeploymentUnavailable)
++		}
++	}
++	if _, err := store.ClaimDeployment(ctx); !errors.Is(err, ErrNotFound) {
++		t.Fatalf("ordinary executor can claim work after refused request: %v", err)
++	}
++	state, err = store.GetDeploymentState(ctx)
++	if err != nil || state.Active == nil || state.Latest == nil || state.Active.ID != rollback.ID ||
++		state.Active.Operation != "rc1_rollback" || state.Latest.ID != rollback.ID {
++		t.Fatalf("refused requests changed the queue state: %+v, %v", state, err)
++	}
++
++	active := applyRC1("publish", fourInstances, rollback.ID)
++	request := RC1GenericReturnRequest{ExpectedActiveID: active.ID, TargetDeploymentID: baseline.ID, RestartAuthorized: true}
++	stale := request
++	stale.ExpectedActiveID = candidate.ID
++	if _, err := store.RequestRC1GenericReturn(ctx, actor, stale); !errors.Is(err, ErrActiveDeploymentChanged) {
++		t.Fatalf("stale return request: %v", err)
++	}
++	badTarget := request
++	badTarget.TargetDeploymentID = candidate.ID
++	if _, err := store.RequestRC1GenericReturn(ctx, actor, badTarget); !errors.Is(err, ErrDeploymentUnavailable) {
++		t.Fatalf("RC.1 deployment was accepted as an ordinary return target: %v", err)
++	}
++	handback, err := store.RequestRC1GenericReturn(ctx, actor, request)
++	if err != nil || handback.Status != "pending" || handback.ExpectedActiveID != active.ID ||
++		handback.TargetDeploymentID != baseline.ID || handback.Operation != "rc1_return_to_generic" ||
++		handback.RevisionID != revision || handback.PreviousRevisionID == nil || *handback.PreviousRevisionID != candidateRevision {
++		t.Fatalf("return authorization: %+v, %v", handback, err)
++	}
++	if _, err := store.RequestRC1GenericReturn(ctx, actor, request); !errors.Is(err, ErrDeploymentUnavailable) {
++		t.Fatalf("a second return acquired the unresolved slot: %v", err)
++	}
++	if _, err := store.ClaimDeployment(ctx); !errors.Is(err, ErrNotFound) {
++		t.Fatalf("ordinary executor claimed the return: %v", err)
++	}
++	if _, err := store.ClaimRC1Deployment(ctx); !errors.Is(err, ErrNotFound) {
++		t.Fatalf("RC.1 topology executor claimed the return: %v", err)
++	}
++	claimed, err := store.ClaimRC1GenericReturn(ctx)
++	if err != nil || claimed.ID != handback.ID || claimed.Status != "applying" {
++		t.Fatalf("return executor claim: %+v, %v", claimed, err)
++	}
++	if _, err := store.ClaimRC1GenericReturn(ctx); !errors.Is(err, ErrNotFound) {
++		t.Fatalf("return could be claimed twice: %v", err)
++	}
++	if err := store.CompleteDeployment(ctx, claimed.ID, "applied"); !errors.Is(err, ErrDeploymentState) {
++		t.Fatalf("ordinary executor completed the return: %v", err)
++	}
++	if err := store.CompleteRC1Deployment(ctx, claimed.ID, "applied"); !errors.Is(err, ErrDeploymentState) {
++		t.Fatalf("RC.1 topology executor completed the return: %v", err)
++	}
++	if err := store.CompleteRC1GenericReturn(ctx, claimed.ID, "applied", ""); !errors.Is(err, ErrDeploymentState) {
++		t.Fatalf("return completed without a receipt: %v", err)
++	}
++	if err := store.CompleteRC1GenericReturn(ctx, claimed.ID, "recovery_required", ""); err != nil {
++		t.Fatal(err)
++	}
++	state, err = store.GetDeploymentState(ctx)
++	if err != nil || state.Active == nil || state.Latest == nil || state.Active.ID != active.ID ||
++		state.Latest.ID != claimed.ID || state.Latest.Status != "recovery_required" {
++		t.Fatalf("return in recovery changed ownership: %+v, %v", state, err)
++	}
++	if _, err := store.RequestDeployment(ctx, revision, actor, "publish", true, &active.ID); !errors.Is(err, ErrDeploymentUnavailable) {
++		t.Fatalf("ordinary request during return recovery: %v", err)
++	}
++
++	receipt := strings.Repeat("a", 64)
++	if _, err := pool.Exec(ctx, `UPDATE luminor.users SET enabled = false WHERE id = $1`, actor); err != nil {
++		t.Fatal(err)
++	}
++	if err := store.CompleteRC1GenericReturn(ctx, claimed.ID, "applied", receipt); !errors.Is(err, ErrDeploymentState) {
++		t.Fatalf("revoked actor could finalize a return: %v", err)
++	}
++	recovering, err := store.GetDeployment(ctx, claimed.ID)
++	if err != nil || recovering.Status != "recovery_required" || recovering.FinishedAt != nil {
++		t.Fatalf("revoked actor released the unresolved slot: %+v, %v", recovering, err)
++	}
++	if _, err := pool.Exec(ctx, `UPDATE luminor.users SET enabled = true WHERE id = $1`, actor); err != nil {
++		t.Fatal(err)
++	}
++	// Inject the receipt only at the Store boundary. The systemd proof is a separate gate.
++	if err := store.CompleteRC1GenericReturn(ctx, claimed.ID, "applied", receipt); err != nil {
++		t.Fatal(err)
++	}
++	if err := store.CompleteRC1GenericReturn(ctx, claimed.ID, "applied", receipt); err != nil {
++		t.Fatalf("lost commit acknowledgement could not be reconciled: %v", err)
++	}
++	if err := store.CompleteRC1GenericReturn(ctx, claimed.ID, "applied", strings.Repeat("b", 64)); !errors.Is(err, ErrDeploymentState) {
++		t.Fatalf("different receipt replaced the durable receipt: %v", err)
++	}
++	if _, err := store.RequestRC1Deployment(ctx, actor, "publish", RC1Request{
++		TargetGeneration: fourInstances, ExpectedActiveID: claimed.ID, RestartAuthorized: true,
++	}); !errors.Is(err, ErrDeploymentUnavailable) {
++		t.Fatalf("RC.1 reentry without a baseline was accepted: %v", err)
++	}
++	resumed, err := store.RequestDeployment(ctx, revision, actor, "publish", true, &claimed.ID)
++	if err != nil || resumed.PreviousRevisionID == nil || *resumed.PreviousRevisionID != revision {
++		t.Fatalf("ordinary request after applied return: %+v, %v", resumed, err)
++	}
++	ordinary, err = store.ClaimDeployment(ctx)
++	if err != nil || ordinary.ID != resumed.ID || ordinary.Operation != "publish" {
++		t.Fatalf("ordinary worker did not resume: %+v, %v", ordinary, err)
++	}
++	if err := store.CompleteDeployment(ctx, resumed.ID, "applied"); err != nil {
++		t.Fatal(err)
++	}
++	if err := store.CompleteRC1GenericReturn(ctx, claimed.ID, "applied", receipt); err != nil {
++		t.Fatalf("historical acknowledgement: %v", err)
++	}
++	state, err = store.GetDeploymentState(ctx)
++	if err != nil || state.Active == nil || state.Active.ID != resumed.ID {
++		t.Fatalf("historical acknowledgement changed the active deployment: %+v, %v", state, err)
++	}
++}

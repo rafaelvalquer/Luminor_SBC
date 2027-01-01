@@ -190,6 +190,23 @@ com as seções Up de 00001–00006 e 00024 e aponte
 `go test -count=1 -run '^TestRC1RollbackRetainsQueueOwnership$' ./internal/configuration`.
 [Patch](../candidate/rc1-rollback-queue-ownership-test.patch) · [Evidência](rc1-rollback-queue-ownership.json)
 
+O estágio seguinte implementa `rc1_return_to_generic` na fila experimental
+e passou no PostgreSQL 17.12 com revisões distintas. A operação ganhou
+reivindicação própria, ocupa o mesmo slot da fila e libera o fluxo genérico
+somente após registrar estado aplicado e digest do recibo na mesma transação.
+O teste injeta o recibo no Store. A prova de runtime precisa produzi-lo e
+verificá-lo, vinculado à origem, ao alvo e à operação. Um ACK idempotente
+confirma a operação histórica e a limpeza local ainda deve confirmar o
+deployment ativo atual.
+
+Aplique a migração 00025 antes do binário. Para repetir o teste do Store,
+use o patch completo no checkout `2c57e292` e inclua a seção Up de 00025
+no PostgreSQL descartável além das migrações acima. A rechecagem de
+aprovação e ator pela transação terminal observa um snapshot. A regra para
+revogação concorrente e a retomada autorizada do mesmo pedido precisam
+ser definidas com o executor de runtime antes da integração.
+[Patch da fila](../candidate/rc1-generic-return-queue.patch) · [Evidência](rc1-generic-return-queue-contract.json)
+
 A alternativa em revisão usa uma operação explícita na fila compartilhada,
 reivindicada pelo executor RC.1. O pedido fixa o ID ativo esperado e uma
 revisão genérica aprovada e aplicada anteriormente, com seu vínculo de

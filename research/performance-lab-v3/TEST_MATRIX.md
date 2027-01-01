@@ -1,5 +1,7 @@
 # Matriz de verificação 3.0
 
+RC.1 transferência da fila com revisões distintas | PASS experimental no PostgreSQL 17.12. Slot e reivindicação exclusivos, estado de recuperação preservado, recibo obrigatório e retorno ao worker genérico após aplicar. Prova de runtime em VM pendente. [Evidência](results/rc1-generic-return-queue-contract.json)
+
 RC.1 rollback, contrato de propriedade no PostgreSQL 17.12 | PASS da regressão do Store com banco descartável. Publicação e rollback genéricos recusados após `rc1_rollback`, sem mudança do registro ativo ou nova reivindicação pelo worker genérico. Handback integrado pendente. [Evidência](results/rc1-rollback-queue-ownership.json)
 
 RC.1 pacote c1640, propriedade da fila após rollback | Revisão e rechecagem da prova de VM. Deployment 6 voltou ao runtime 1×4 com systemd e manteve o tipo `rc1_rollback`. Handback ao executor genérico pendente de implementação e prova integrada. [Gates](results/RC1-G729-PREFLIGHT.md#retorno-da-rc1-ao-executor-genérico)

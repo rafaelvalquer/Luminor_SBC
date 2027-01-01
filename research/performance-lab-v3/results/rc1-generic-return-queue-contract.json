@@ -1,0 +1,45 @@
+{
+  "status": "PASS_EXPERIMENTAL_QUEUE_CONTRACT",
+  "source_revision": "2c57e292cae0a75cfe34d4eeca802625835ac7f2",
+  "local_implementation_commit": "d5244ad92e85a686fcc50ecfcfc7db63c80dfd63",
+  "scope": "Fila Go e PostgreSQL descartável sem rede, com recibo de runtime simulado no Store",
+  "go": "go1.26.12 linux/amd64",
+  "postgres": "17.12",
+  "migrations": [
+    "00001",
+    "00002",
+    "00003",
+    "00004",
+    "00005",
+    "00006",
+    "00024",
+    "00025"
+  ],
+  "test": "TestRC1RollbackRetainsQueueOwnership",
+  "queue": "rc1_return_to_generic",
+  "verified": [
+    "revisões genérica e RC.1 distintas",
+    "ativo obsoleto",
+    "alvo RC.1 recusado",
+    "slot único",
+    "reivindicação e conclusão exclusivas",
+    "recibo obrigatório",
+    "estado recovery_required",
+    "ator desabilitado antes da conclusão",
+    "repetição idempotente sem alterar ativo posterior",
+    "retomada do worker ordinário",
+    "reentrada RC.1 sem baseline recusada"
+  ],
+  "boundary": "O Store verifica o estado, o formato e a persistência do digest. O futuro executor precisa verificar o recibo e o runtime antes de finalizar.",
+  "deployment_order": "Aplicar migração 00025 antes de usar o binário desta revisão.",
+  "pending": [
+    "integração API e worker",
+    "diário local e exclusão dos dois executores",
+    "revogação concorrente entre snapshots e reautorização no mesmo pedido",
+    "boot e transferência com diálogo ativo",
+    "VM com systemd, SIP, RTP e CDR"
+  ],
+  "patch_sha256": "669890f4fe2d94e756641e430cccf5ff98f7808baa69a300ee5454bb22ca7b46",
+  "test_binary_sha256": "0e76261a7853a9424ce03ed0512825c4aa9b79e139003e6291398450b6c0f901",
+  "capacity_eligible": false
+}

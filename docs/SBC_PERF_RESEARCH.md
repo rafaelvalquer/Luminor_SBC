@@ -1,5 +1,7 @@
 # SBC_PERF_RESEARCH.md
 
+A operação experimental `rc1_return_to_generic` passou no PostgreSQL 17.12 com revisões distintas, recuperação, recusa de ator desabilitado e retomada do worker genérico após o recibo. A prova injeta o recibo no Store. A integração do executor e a prova em VM com SIP, mídia e CDR seguem pendentes. [Evidência](../research/performance-lab-v3/results/rc1-generic-return-queue-contract.json)
+
 A regressão do Store RC.1 passou no PostgreSQL 17.12 descartável. Após o rollback para 1×4, publicação e rollback genéricos foram recusados, o worker genérico não recebeu trabalho e o registro ativo permaneceu `rc1_rollback`. O patch preserva a regressão para a futura transferência da fila. [Evidência](../research/performance-lab-v3/results/rc1-rollback-queue-ownership.json)
 
 O relatório privado da VM RC.1 confirmou o hash publicado e os deployments 1, 5 e 6. A revisão do código mostrou que o rollback 1×4 do deployment 6 mantém a propriedade da fila na RC.1. A prova pendente de retorno ao executor genérico agora explicita os gates de runtime, reconciliação, chamada ativa, concorrência e remoção do pacote. [Revisão e gates](../research/performance-lab-v3/results/RC1-G729-PREFLIGHT.md#retorno-da-rc1-ao-executor-genérico)
