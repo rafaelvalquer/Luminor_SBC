@@ -35,7 +35,7 @@ verify_order() {
     local before
     before=$(systemctl show -p Before --value "$unit")
     [[ " $before " != *' sockets.target '* ]] || return 1
-    systemd-analyze verify multi-user.target "$unit"
+    systemd-analyze verify --man=no multi-user.target "$unit"
 }
 
 if grep -Fxq 'DefaultDependencies=no' "$path" && grep -Fxq 'WantedBy=multi-user.target' "$path"; then
@@ -54,7 +54,7 @@ checkpoint=$(mktemp -d /root/luminor-web-boot.XXXXXXXX)
 cp -p -- "$path" "$checkpoint/original.socket"
 sed -e '/^\[Unit\]$/a DefaultDependencies=no\nConflicts=shutdown.target\nBefore=shutdown.target' \
     -e 's/^WantedBy=sockets.target$/WantedBy=multi-user.target/' "$path" >"$checkpoint/$unit"
-systemd-analyze verify "$checkpoint/$unit"
+systemd-analyze verify --man=no "$checkpoint/$unit"
 
 rollback() {
     local status=$?
