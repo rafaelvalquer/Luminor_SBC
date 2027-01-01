@@ -2,6 +2,7 @@
 
 | ID | Estado | Evidência e inferência |
 | --- | --- | --- |
+| G.729 c1860/300 s, API CPU 6 a 10 CAPS | INVALID_MEASUREMENT | Recepção SIPp exata em 4.912 chamadas. RTP p99 central de 5,796 ms; o replay integral parou na correlação SIP/NG. [Evidências](EXECUTION_STATE.json) |
 | G.729 c1860/300 s, 4×1 CPU 6, 10 CAPS | EM EXECUÇÃO | Gate de reprovação c2000 abriu o refinamento. Sessão 42192, rodada `20270101-094929`. |
 | G.729 c2000/300 s, 4×1 CPU 6, 10 CAPS | FAIL DE MÍDIA | 5.052 concluídas, 318 direções com hiatos e três pernas SIPp com déficit. SIP/NG, CDR, DELETE e drenagem PASS. [Laudo agregado](results/CONSOLIDACAO-FINAL.md#g729-c2000-com-api-na-cpu-6) |
 | Bridge 1×4 c1000/120 s no Ryzen, 10 CAPS | ADJUDICAÇÃO DERIVADA PASS | 12 critérios de prova nos laudos arquivados, 2.252 chamadas e p99 RTP direcional de até 0,810 ms. Invalidação convencional preservada. [Laudo](results/ryzen-bridge-c1000-historical-control.json) |

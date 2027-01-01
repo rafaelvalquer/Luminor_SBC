@@ -1,4 +1,35 @@
 {
+    "g729_c1860_raw_result_and_replay_stop": {
+      "run_tag": "20270101-094929",
+      "classification": "INVALID_MEASUREMENT",
+      "raw_result_sha256": "b2d6b20fb08c9121d114214737c9a310ac6578548b0265c5c4c64947e35ce23a",
+      "active_min_calls": 1860,
+      "active_mean_calls": 1861.123,
+      "completed_calls": 4912,
+      "failed_calls": 0,
+      "residual_sessions": 0,
+      "observed_caps": 10.0033,
+      "sbc_cpu_percent_of_four_vcpus": 69.253,
+      "sbc_rss_peak_mib": 537.39,
+      "generator_cpu_percent_of_four_cpus": 51.524,
+      "frames_per_application_leg": 9300,
+      "receiver_exact_status": "PASS",
+      "udp_receive_buffer_errors": 0,
+      "rtp_directional_max_p99_ms_by_recut": [1.801, 5.796, 2.647],
+      "rtp_p95_violations_by_recut": [0, 344, 0],
+      "rtp_backlog_report": "results/ryzen-g729-c1860-rtp-backlog.json",
+      "rtp_backlog_sha256": "57ee8891562eb31eb839135bae2d69bab9191b1268cf8fbec7488270a132d8bc",
+      "replay_finished_with_error": "ciclo NG sem duas pernas SIP completas e correlacionadas",
+      "first_order_divergence": {
+        "shard": 1,
+        "ng_port": 22251,
+        "relationship": "NG OFFER ACK before outbound INVITE",
+        "invite_minus_ack_monotonic_us": -116.025,
+        "invite_minus_ack_wall_us": 84.162,
+        "wall_sidecar_ack_invite_frames": [15593, 15594],
+        "original_pcap_ack_invite_frames": [15459, 15460]
+      }
+    },
     "g729_c2000_final_replay_and_c1860_launch": {
       "c2000_status": "FAIL",
       "c2000_capacity_eligible": false,

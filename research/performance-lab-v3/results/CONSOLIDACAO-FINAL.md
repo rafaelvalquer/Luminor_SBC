@@ -956,6 +956,33 @@ Para reproduzir o pareamento com os brutos privados, use
 revisão `e630484a` e passe o diretório c2000 para
 [audit_g729_rtp_backlog.py](../profiling/audit_g729_rtp_backlog.py).
 
+### G.729 c1860 com API na CPU 6
+
+A janela de 300 s a 10 CAPS sustentou ao menos 1.860 chamadas em cada
+perna SIP. Foram 4.912 encerramentos, nenhuma falha SIP, zero
+resíduos e 9.300 quadros G.729 recebidos em cada ponta de todas as
+chamadas. A CPU do SBC foi de 69,253% do orçamento de quatro vCPUs,
+com RSS de 537,39 MiB. O SIP p99 do executor foi 52,725 ms.
+
+O p99 RTP direcional máximo por recorte foi de 1,801, 5,796 e
+2,647 ms. O recorte central incluiu o login completo do Console e
+registrou p95 acima de 5 ms em 22 direções de ida e 322 de volta no
+shard 0. O [pareamento independente](ryzen-g729-c1860-rtp-backlog.json)
+observou p99 agregado de 5,340 ms no centro. A associação temporal
+com o login não atribui a causa do atraso. O resultado bruto é
+`INVALID_MEASUREMENT` e a auditoria integral encerrou por falha na
+correlação SIP/NG. O maior patamar experimental aprovado com recepção
+exata continua sendo c1720.
+
+A primeira divergência do replay ocorreu no shard 1, NG 22251. O
+coletor monotônico colocou o INVITE de saída 116,025 µs antes do
+ACK do OFFER NG. Os dois PCAPs civis colocaram o mesmo ACK 84,162 µs
+antes do INVITE, tanto por timestamp quanto por ordem física dos
+quadros. Os datagramas ocorreram uma única vez em cada fonte e o
+vínculo por SDP identificou as mesmas pernas. Os coletores discordam
+sobre um par causal durante o diálogo. A exceção para probes NG
+independentes de arranque fica fora desse escopo.
+
 ### Controle 1×4 para uma comparação equivalente
 
 Os dois resultados manifestados do G.729 c624/300 s a 10 CAPS, SIPp

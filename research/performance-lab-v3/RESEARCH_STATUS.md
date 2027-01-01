@@ -1,5 +1,7 @@
 # Estado da pesquisa 3.0
 
+C1860 concluiu 4.912 chamadas e recepção SIPp exata. A qualidade reprovou no recorte central por p99 RTP reverso de 5,796 ms e 344 fluxos acima do p95 de 5 ms. O replay integral não emitiu veredito por divergência na correlação SIP/NG. [Evidências](EXECUTION_STATE.json)
+
 O replay G.729 c2000 fechou com reprovação em mídia e recepção exata. O c1860 com a mesma topologia, API na CPU 6 e SIPp selado entrou em carga na sessão 42192. [Vínculos](EXECUTION_STATE.json)
 
 O controle Bridge c1000 1×4 foi reavaliado com os manifestos e replays arquivados. Os 12 critérios derivados passaram, com p99 RTP direcional de até 0,810 ms. O resultado original e a inelegibilidade para comparação automática de capacidade foram preservados. [Laudo](results/ryzen-bridge-c1000-historical-control.json)
