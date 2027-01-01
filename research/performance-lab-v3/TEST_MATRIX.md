@@ -1,5 +1,7 @@
 # Matriz de verificação 3.0
 
+G.729 Ryzen 4×1 c1720/600 s, localização temporal dos hiatos | PASS em 20 regressões offline dos auditores e do comparador. Replay integral histórico em execução. O veredito de mídia da rodada original continua FAIL. [Procedimento](profiling/G729-GAP-INTERVALS.md)
+
 Bridge 2×2 c1000/120 s com dois recortes | PASS do preflight pós-recuperação. 8.224 hashes conferidos e 1.744 MiB livres em C:. Nova carga pendente. [Evidência](results/ryzen-bridge-disk-recovery-r3-verified.json)
 
 RC.1 Debian 13 amd64 c1640 | PASS da restauração da fonte e da reconstrução byte a byte do pacote da VM. Bundle incremental com pré-requisito 55daf2c e oito arquivos normalizados para LF. Capacidade do pacote pendente. [Evidência](results/rc1-c1640-source-bundle-reproducibility.json)

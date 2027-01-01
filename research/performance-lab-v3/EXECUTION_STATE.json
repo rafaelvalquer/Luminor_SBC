@@ -1,4 +1,16 @@
-{"latest_bridge_poller_pin_preflight":{
+{"g729_c1720_w600_gap_intervals": {
+  "status": "RUNNING_OFFLINE_REPLAY",
+  "runtime_and_baseline_auditor": "20f258e134af41146debfe5f9f2414cec8f9d287",
+  "wsl_distro": "LuminorP7Debian13",
+  "python_pid": 34,
+  "exec_session": 65333,
+  "local_output_leaf": "gap-interval-replay.tdtDLfS0",
+  "benchmark_started": false,
+  "khomp_paused": false,
+  "next": "Verificar o término e comparar o replay anotado com o laudo integral arquivado.",
+  "procedure": "profiling/G729-GAP-INTERVALS.md"
+},
+"latest_bridge_poller_pin_preflight":{
   "branch": "research/luminor-sbc-performance-v3",
   "preceding_evidence_commit": "a11c8972",
   "historical_revision": "0b9acc60569177a1876ccb5e27100c6293b3ed57",

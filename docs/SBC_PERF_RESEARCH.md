@@ -1,5 +1,7 @@
 # SBC_PERF_RESEARCH.md
 
+O diagnóstico offline G.729 c1720/600 s usa a revisão histórica 20f258e1 e registra os limites dos maiores hiatos por direção. A versão atual do auditor recusou o vínculo SIP/NG para esta captura. O replay histórico está em execução sob a trava de laboratório, sem nova carga. O comparador exige que o relatório seja idêntico ao arquivado após retirar os intervalos adicionados. [Procedimento](../research/performance-lab-v3/profiling/G729-GAP-INTERVALS.md)
+
 O C: voltou a 1.744 MiB livres por compressão NTFS reversível de oito cópias históricas. Conferiram 8.224 hashes. O preflight do Bridge 2×2 passou após a recuperação, com o Khomp ativo. A rodada d5231fc28b segue inválida e a repetição com dois recortes aguarda nova janela de pausa. [Evidência](../research/performance-lab-v3/results/ryzen-bridge-disk-recovery-r3-verified.json)
 
 A restauração do bundle privado do RC.1 c1640 recuperou o commit 2c57e292 e a árvore exata sobre o baseline 55daf2c. A reconstrução com Go 1.26.12, dpkg-deb 1.22.22 e os finais LF verificados em oito arquivos produziu o mesmo SHA-256 do pacote instalado na VM. Os hashes, a receita e o normalizador foram registrados. Resta medir a capacidade do pacote no SBC completo. [Evidência](../research/performance-lab-v3/results/rc1-c1640-source-bundle-reproducibility.json)

@@ -1,5 +1,7 @@
 # Estado da pesquisa 3.0
 
+Roda offline o replay histórico do G.729 c1720/600 s com os intervalos dos maiores hiatos de ingresso e egresso. O auditor atual recusou o vínculo SIP/NG, por isso a reprodução usa 20f258e1 com um patch apenas de diagnóstico e preserva o laudo anterior. [Procedimento](profiling/G729-GAP-INTERVALS.md)
+
 Reconstituímos o checkout Bridge histórico em uma worktree isolada e conferimos os 17 hashes de fontes, os binários, o Console e as duas imagens locais. A candidata 2×2 c1000/120 s a 10 CAPS está preparada para a qualificação individual. O Khomp vSBC continua ativo sem CPUs isoladas e o preflight manteve a carga bloqueada até uma janela exclusiva.
 
 A próxima comparação Bridge usa o 2×2 a 1.000 chamadas, 10 CAPS e 120 s, com os insumos históricos do Perfil F. Os hashes das imagens Docker, SIPp 3.7.9, RTPengine, OpenSIPS, serviços e Console conferiram. O checkout 0b9acc60 precisa recuperar os arquivos auxiliares selados. O Khomp vSBC está ativo sem cpuset exclusivo e teve amostras de 9,19% e 78,48% de uma CPU. O teste Bridge não começou. O contêiner estava ativo desde antes desta série G.729. O monitor dos ensaios não atribui CPU histórica a esse contêiner, por isso sua contribuição para a variação permanece indeterminada.

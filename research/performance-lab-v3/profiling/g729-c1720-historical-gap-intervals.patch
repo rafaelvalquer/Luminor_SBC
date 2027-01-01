@@ -1,0 +1,27 @@
+diff --git a/research/performance-lab-v3/multi-instance/audit_p4_rtp_headers.py b/research/performance-lab-v3/multi-instance/audit_p4_rtp_headers.py
+index 0dcdd7a..7208994 100644
+--- a/research/performance-lab-v3/multi-instance/audit_p4_rtp_headers.py
++++ b/research/performance-lab-v3/multi-instance/audit_p4_rtp_headers.py
+@@ -97,4 +97,5 @@ class Stream:
+     window_packets: int = 0
+     max_gap_s: float = 0.0
++    max_gap_start: float | None = None
+     duplicates: int = 0
+     reordered: int = 0
+@@ -121,4 +122,5 @@ class Stream:
+                 if gap > self.max_gap_s:
+                     self.max_gap_s = gap
++                    self.max_gap_start = self.last
+         self.seen[byte] |= bit
+         if self.highest_index is None or index > self.highest_index:
+@@ -255,4 +257,10 @@ def audit(packets, sessions, window, expected_records, recorder_interval, *, cod
+         direction = directions[index]
+         rows[index] = direction.report(start, stop)
++        if rows[index]["long_media_gap"]:
++            rows[index]["max_gap_intervals_epoch"] = {
++                name: ([stream.max_gap_start, stream.max_gap_start + stream.max_gap_s]
++                       if stream.max_gap_start is not None else None)
++                for name, stream in (("ingress", direction.ingress), ("egress", direction.egress))
++            }
+         if quiet_frames is not None:
+             session = sessions[direction.daemon, direction.call_end]

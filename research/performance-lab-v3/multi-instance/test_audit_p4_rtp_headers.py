@@ -70,9 +70,10 @@ class HeaderAuditTests(unittest.TestCase):
         self.assertEqual(incomplete["status"], "FAIL")
         self.assertEqual(incomplete["pre_bye_quiet"]["qualified_directions"], 0)
 
-    def replay(self, packets, count=None, codec="PCMA"):
+    def replay(self, packets, count=None, codec="PCMA", *, include_gap_intervals=False):
         with patch("audit_p4_rtp_headers._ipv4_udp", side_effect=lambda raw, _: raw):
-            return audit(packets, {(22250, 5.1): MEDIA}, WINDOW, count or len(packets), (0.6, 5.5), codec=codec)
+            return audit(packets, {(22250, 5.1): MEDIA}, WINDOW, count or len(packets), (0.6, 5.5),
+                         codec=codec, include_gap_intervals=include_gap_intervals)
 
     def test_continuous_pass_through_requires_correct_payload_type_and_size(self):
         for codec, pt, size in (("PCMU", 0, 200), ("G729", 18, 60)):
@@ -113,6 +114,18 @@ class HeaderAuditTests(unittest.TestCase):
         self.assertEqual(report["totals"]["long_media_gap"], 1)
         self.assertEqual(report["totals"]["ingress_without_egress"], 0)
         self.assertEqual(report["totals"]["ingress_sequence_gaps"], 0)
+
+    def test_gap_intervals_locate_both_legs_without_changing_verdict(self):
+        packets = frames(pause=True)
+        report = self.replay(packets, include_gap_intervals=True)
+        forward, reverse = report["directions"]
+        intervals = forward.pop("max_gap_intervals_epoch")
+        self.assertAlmostEqual(intervals["ingress"][0], 2.976)
+        self.assertAlmostEqual(intervals["ingress"][1], 3.346)
+        self.assertAlmostEqual(intervals["egress"][0], 2.986)
+        self.assertAlmostEqual(intervals["egress"][1], 3.356)
+        self.assertNotIn("max_gap_intervals_epoch", reverse)
+        self.assertEqual(report, self.replay(packets))
 
     def replay_long(self, packets, sessions):
         with patch("audit_p4_rtp_headers._ipv4_udp", side_effect=lambda raw, _: raw):

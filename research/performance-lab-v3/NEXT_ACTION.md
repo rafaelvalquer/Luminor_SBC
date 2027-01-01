@@ -1,5 +1,7 @@
 # Próxima ação
 
+Acompanhar o replay offline de hiatos G.729 c1720/600 s até o fim. Conferir o comparador contra o laudo histórico e medir sobreposição por instância. O controle Bridge continua dependente da janela de pausa. [Procedimento](profiling/G729-GAP-INTERVALS.md)
+
 Na próxima janela autorizada, confira novamente o espaço e a concorrência e execute o Bridge 2×2 c1000/120 s a 10 CAPS com dois recortes. O preflight pós-recuperação passou com 1.744 MiB livres em C: e Khomp ativo. Preserve a proteção de disco durante a rodada. [Evidência](results/ryzen-bridge-disk-recovery-r3-verified.json)
 
 Com janela autorizada, use o launcher do controle Bridge c1000 com as verificações antes da pausa e mantenha a proteção de disco durante os dois recortes. O preflight de 2×2 livre e fixado já foi exercitado sem pausar o Khomp. [Evidência](results/ryzen-bridge-before-khomp-pause-preflight.json)

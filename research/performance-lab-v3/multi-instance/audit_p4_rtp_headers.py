@@ -94,6 +94,7 @@ class Stream:
     window_high: int | None = None
     window_packets: int = 0
     max_gap_s: float = 0.0
+    max_gap_start: float | None = None
     duplicates: int = 0
     reordered: int = 0
 
@@ -112,8 +113,9 @@ class Stream:
             self.window_high = index if self.window_high is None else max(index, self.window_high)
             self.duplicates += duplicate
             self.reordered += (not duplicate and self.highest_index is not None and index < self.highest_index)
-            if not duplicate and self.last is not None:
-                self.max_gap_s = max(self.max_gap_s, at - self.last)
+            if not duplicate and self.last is not None and at - self.last > self.max_gap_s:
+                self.max_gap_s = at - self.last
+                self.max_gap_start = self.last
         self.seen[byte] |= bit
         self.highest_index = index if self.highest_index is None else max(index, self.highest_index)
         self.first = at if self.first is None else min(at, self.first)
@@ -123,6 +125,11 @@ class Stream:
         observed = int.from_bytes(self.in_window or b"", "little")
         opposite = int.from_bytes(other.seen or b"", "little")
         return (observed & ~opposite).bit_count()
+
+    def max_gap_interval(self):
+        if self.max_gap_start is None:
+            return None
+        return [self.max_gap_start, self.max_gap_start + self.max_gap_s]
 
     def sequence_gaps(self):
         if self.window_low is None:
@@ -216,7 +223,7 @@ def flow_index(sessions, window):
 
 
 def audit(packets, sessions, window, expected_records, recorder_interval, *, codec="PCMA", quiet_frames=None,
-          marker_frames=None):
+          marker_frames=None, include_gap_intervals=False):
     start, stop = window
     if not all(map(math.isfinite, window)) or not 0 < stop - start <= MAX_WINDOW_S:
         raise ValueError(f"janela RTP inválida ou acima de {MAX_WINDOW_S} s")
@@ -239,6 +246,11 @@ def audit(packets, sessions, window, expected_records, recorder_interval, *, cod
         nonlocal qualified_quiet, quiet_failures, minimum_bye_s, minimum_delete_s
         direction = directions[index]
         rows[index] = direction.report(start, stop)
+        if include_gap_intervals and rows[index]["long_media_gap"]:
+            rows[index]["max_gap_intervals_epoch"] = {
+                "ingress": direction.ingress.max_gap_interval(),
+                "egress": direction.egress.max_gap_interval(),
+            }
         if quiet_frames is not None:
             session = sessions[direction.daemon, direction.call_end]
             if start <= session["offered"] and session["closed"] <= stop:

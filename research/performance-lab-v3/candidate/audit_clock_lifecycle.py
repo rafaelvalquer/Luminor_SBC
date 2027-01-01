@@ -160,7 +160,8 @@ def reuse_wire_report(run, result, captured, window, count, recorder_hashes, cod
     return report
 
 
-def media_replay(run, result, sidecar, records, origin, media_sessions, codec, *, validate_payload=False, wire_report=None):
+def media_replay(run, result, sidecar, records, origin, media_sessions, codec, *, validate_payload=False,
+                 wire_report=None, include_gap_intervals=False):
     # Use the original wall timestamp of each matched control packet for RTP association.
     # NG and SIP causality have already been verified on the monotonic timeline.
     wall = {frame: timestamp / 1e9 for timestamp, frame in pcap_records(
@@ -196,7 +197,7 @@ def media_replay(run, result, sidecar, records, origin, media_sessions, codec, *
     if not reused:
         headers = audit_headers(_iter_pcap(capture, strict_records=True), captured, window, count, interval, codec=codec,
                                 quiet_frames=result["schedule"].get("p4_quiet_media_frames_per_direction"),
-                                marker_frames=marker_frames)
+                                marker_frames=marker_frames, include_gap_intervals=include_gap_intervals)
     markers = [wall[records[0][1]], wall[records[-1][1]]]
     if any(abs(left - right) > 2e-6 for left, right in zip(markers, headers["recorder_marker_epochs"], strict=True)):
         raise ValueError("Marcadores da captura RTP divergentes dos datagramas no sidecar.")
@@ -216,7 +217,7 @@ def media_replay(run, result, sidecar, records, origin, media_sessions, codec, *
 
 def replay(run, *, include_media=False, allow_independent_sip_ties=False, allow_independent_ng_ping_ties=False,
            bind_original=False, validate_payload=False,
-           wire_report=None, verify_cdr=False):
+           wire_report=None, verify_cdr=False, include_gap_intervals=False):
     if verify_cdr and not bind_original:
         raise ValueError("A conciliação CDR exige vínculo com o PCAP original.")
     bridge = run / "bridge/result.json"
@@ -275,7 +276,8 @@ def replay(run, *, include_media=False, allow_independent_sip_ties=False, allow_
         output["cdr_origins"] = reconcile_origins(bridge.parent, result, cdr_packets, len(sessions), hashes)
     if include_media:
         output["supplemental_media"] = media_replay(run, result, control, records, origin, sessions, codec,
-                                                    validate_payload=validate_payload, wire_report=wire_report)
+                                                    validate_payload=validate_payload, wire_report=wire_report,
+                                                    include_gap_intervals=include_gap_intervals)
     if bind_original:
         output["original_capture_binding"] = binding
         window = result["window"]
@@ -306,6 +308,8 @@ def main():
                         help="revalida os três recortes de payload e o p99 RTP com os diálogos projetados")
     parser.add_argument("--reuse-wire-report", type=Path,
                         help="reusa a auditoria contínua se os mapas RTP projetado e original forem idênticos")
+    parser.add_argument("--rtp-gap-intervals", action="store_true",
+                        help="inclui os limites do maior hiato por perna das direções reprovadas pelo gate de hiato")
     parser.add_argument("--verify-cdr", action="store_true",
                         help="concilia as origens do journal CDR com as pernas SIP monotônicas")
     args = parser.parse_args()
@@ -313,13 +317,16 @@ def main():
         parser.error("--validate-payload exige --media e --bind-original")
     if args.reuse_wire_report and not (args.media and args.bind_original):
         parser.error("--reuse-wire-report exige --media e --bind-original")
+    if args.rtp_gap_intervals and (not args.media or not args.bind_original or args.reuse_wire_report):
+        parser.error("--rtp-gap-intervals exige --media e --bind-original, sem reuso do laudo RTP")
     if args.verify_cdr and not args.bind_original:
         parser.error("--verify-cdr exige --bind-original")
     try:
         report = replay(args.run, include_media=args.media, allow_independent_sip_ties=args.allow_independent_sip_ties,
                         allow_independent_ng_ping_ties=args.allow_independent_ng_ping_ties,
                         bind_original=args.bind_original, validate_payload=args.validate_payload,
-                        wire_report=args.reuse_wire_report, verify_cdr=args.verify_cdr)
+                        wire_report=args.reuse_wire_report, verify_cdr=args.verify_cdr,
+                        include_gap_intervals=args.rtp_gap_intervals)
         print(json.dumps(report, indent=2))
     except (OSError, EOFError, ValueError, KeyError, TypeError, zlib.error) as error:
         print(str(error), file=sys.stderr)
