@@ -1,5 +1,7 @@
 # Próxima ação
 
+Após a etapa G.729, qualificar Bridge c2000/300 s a 10 CAPS com captura ampliada, orçamento igual e bancada exclusiva. As reprovações anteriores em c2000 incluem latência superior a 5 ms mesmo com a captura contínua íntegra no 2×2. O aumento de scratch atende ao teto dos recortes e a latência continua sujeita ao gate existente.
+
 Recolher o replay G.729 c1720 do braço compartilhado na sessão 55557 e o laudo pareado. O replay CPU 6 aprovou todos os onze critérios. A sessão 87813 inicia c2000 somente com a recepção exata nos dois braços e todos os critérios do candidato aprovados no laudo final.
 
 Concluir o replay integral do par G.729 c1720 na sessão 55557. A fila 87813 admite c2000 apenas com recepção integral nos dois braços e aprovação completa do CPU 6. O controle 1×4 tem launcher, insumos e comparador verificados offline. Preserve o par c624 e mantenha a fila de carga exclusiva no Ryzen.

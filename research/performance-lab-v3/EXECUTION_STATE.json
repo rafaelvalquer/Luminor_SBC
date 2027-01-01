@@ -1,4 +1,22 @@
 {
+    "bridge_native_c2000_scratch_preflight": {
+      "classification": "OFFLINE_PASS_LOAD_PENDING",
+      "source_base": "e630484ae4544aafd78cb52aad484c864fdc4ef4",
+      "validated_revision": "daaa71333d08a1213b43edf86da5034e1adfc8d2",
+      "patch_sha256": "b22b8c720fe77da03319be9b9698111ff316a28e0f5668669c32321dc127d245",
+      "sipp_sha256": "d903da291250c18eaad8ae3f06bc2783797c00af65c5a7f8024aa70264ff58a8",
+      "calls": 2000,
+      "window_s": 300,
+      "caps": 10,
+      "sip_shards": 4,
+      "instances_preflight": [1, 2, 4],
+      "packet_cap": 2000000,
+      "scratch_mib": 1749,
+      "min_available_memory_kib": 2716672,
+      "simulated_cases": 18,
+      "live_input_cases": 5,
+      "load_started": false
+    },
     "g729_sipp_rx_pair_cpu6_full_replay": {
       "classification": "PASS_INTEGRAL_REPLAY_PAIR_PENDING",
       "auditor": "e630484ae4544aafd78cb52aad484c864fdc4ef4",

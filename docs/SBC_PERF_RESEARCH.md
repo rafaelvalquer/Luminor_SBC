@@ -1,5 +1,7 @@
 # SBC_PERF_RESEARCH.md
 
+O preflight Bridge c2000/300 s a 10 CAPS confirmou o SIPp 3.7.9 selado e o scratch de 1.749 MiB para três recortes de até dois milhões de pacotes. A revisão `daaa7133` passou em 18 casos simulados e cinco verificações de insumos e memória offline. O 4×1 c752/300 s e o 2×2 c688/300 s continuam como aprovações no Ryzen. O c2000 histórico com o SBC completo excedeu o limite de latência nos recortes disponíveis. Próxima ação em Bridge: qualificar o perfil em bancada exclusiva após a etapa G.729.
+
 A fila c2000 reconhece agora os dois nomes publicados para o replay pareado, incluindo `prospective-pair-startup-replay.json`, e exige o SHA-256 usado no laudo. Oito testes offline passaram, incluindo um caso com os dois arquivos presentes e alteração do replay vinculado.
 
 O replay integral G.729 4×1 c1720/300 s a 10 CAPS, API na CPU 6, passou em SIP/NG, CDR, drenagem, contadores e mídia. Foram comprovados 4.772 ciclos de chamada, 82.078.400 pacotes de entrada e de saída via DELETE, zero erros e 164.156.802 registros RTP auditados. O p99 RTP por recorte chegou a 4,234 ms. A prova de recepção contou 8.600 quadros por ponta de cada chamada. O replay do braço compartilhado está ativo na sessão 55557 e a exploração c2000 permanece na fila 87813. O replay de c2000 usará o auditor `e630484a`, com a prova de arranque ativada apenas se o laudo primário de controle estiver ausente.

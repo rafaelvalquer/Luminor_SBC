@@ -1,5 +1,40 @@
 # Engine experimental do laboratório
 
+## Captura nativa Bridge c2000
+
+O [patch de scratch](bridge-c2000-native-scratch.patch) aplica-se sobre
+`e630484ae4544aafd78cb52aad484c864fdc4ef4`. Seu SHA-256 é
+`b22b8c720fe77da03319be9b9698111ff316a28e0f5668669c32321dc127d245`.
+A revisão validada offline foi `daaa71333d08a1213b43edf86da5034e1adfc8d2`.
+
+O perfil usa PCMA a 20 ms, quatro shards, 2.000 chamadas, 10 CAPS e
+300 s de janela sustentada. Registre os insumos e mantenha as mesmas
+CPUs, o SIPp 3.7.9 recuperado com SHA-256
+`d903da291250c18eaad8ae3f06bc2783797c00af65c5a7f8024aa70264ff58a8`,
+o observador externo e os limites de captura nos braços. Use uma pasta
+de evidência nova por execução. O exemplo seleciona 4×1. Passe `2`
+para 2×2 ou `1` para 1×4, após encerrar a execução e liberar a bancada.
+
+```bash
+cand=research/performance-lab-v3/candidate
+export LUMINOR_NATIVE_REVISION="$(git rev-parse HEAD)"
+export LUMINOR_NATIVE_EXTERNAL_OBSERVATIONS="$observations"
+export LUMINOR_DOCKER_SIPP_SHA256=d903da291250c18eaad8ae3f06bc2783797c00af65c5a7f8024aa70264ff58a8
+export LUMINOR_NATIVE_SHARD_COUNT=4 LUMINOR_DOCKER_RTP_SAMPLE_PACKETS=2000000
+LUMINOR_NATIVE_BRIDGE_C2000_SCRATCH=1 bash "$cand/run-full-sbc-native.sh" \
+    "$rootfs" "$runtime" "$services" "$console" "$sipp" "$out" bridge 2000 300 4 10
+```
+
+O launcher registra 1.749 MiB de scratch e recusa a execução quando
+`MemAvailable` estiver abaixo de 2.716.672 KiB. A captura contínua
+usa arquivos gzip e os três recortes preservam o teto documentado.
+Classifique a rodada pelos critérios já aplicados de SIP, RTP, CDR,
+latência, captura e concorrência. A prova no fio e os recortes de
+payload sustentam alegações de encaminhamento. Contagem por aplicação
+requer a qualificação do receptor PCMA. A validação em carga está
+pendente. Para retornar à configuração de scratch anterior, retire o
+opt-in.
+
 ## Controle G.729 1×4 com recepção SIPp
 
 Aplique [o patch](g729-single-relay-control.patch) sobre a revisão

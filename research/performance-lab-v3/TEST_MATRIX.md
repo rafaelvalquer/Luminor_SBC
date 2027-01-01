@@ -1,5 +1,7 @@
 # Matriz de verificação 3.0
 
+Bridge c2000 nativo, 300 s a 10 CAPS: PASS no preflight offline de 1×4, 2×2 e 4×1, com SIPp 3.7.9 conferido e margem para ampliar os três recortes. O guard passou em 18 casos simulados. Janela de SBC completo pendente. [Reprodução](candidate/README.md#captura-nativa-bridge-c2000)
+
 Gate c2000: PASS em oito testes do gate e do laudo exploratório. Rejeita replay alterado mesmo na presença de outro arquivo conhecido. Aceita o nome do replay produzido pela sessão 55557 quando o SHA-256 confere.
 
 G.729 4×1 c1720/300 s, API CPU 6, 10 CAPS: PASS no replay SIP/NG e RTP integral. CDR, drenagem, contadores DELETE, cabeçalhos contínuos e recortes passaram. Veredito pareado pendente do segundo replay. [Vínculo e SHA-256](EXECUTION_STATE.json)

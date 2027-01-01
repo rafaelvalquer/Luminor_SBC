@@ -2,6 +2,7 @@
 
 | ID | Estado | Evidência e inferência |
 | --- | --- | --- |
+| Bridge c2000 nativo, 1×4/2×2/4×1, 300 s a 10 CAPS | PREPARADO OFFLINE | Scratch 1.749 MiB, teto de dois milhões e guarda de memória. SIPp 3.7.9 verificado. Carga aguarda bancada após G.729. [Reprodução](candidate/README.md#captura-nativa-bridge-c2000) |
 | G.729 4×1 c1720/300 s, API na CPU 6 | PASS NO REPLAY INTEGRAL | 4.772 ciclos SIP/NG e CDR, 82.078.400 pacotes de entrada e de saída, p99 RTP de até 4,234 ms. Veredito pareado pendente. [Vínculo e SHA-256](EXECUTION_STATE.json) |
 | G.729 1×4 c1720/300 s a 10 CAPS com recepção SIPp | PREPARADO OFFLINE | Revisão `a6c224b4`, 132 testes e preflight dos insumos. Um RTPengine, quatro CPUs, quatro shards, API na CPU 6 e pool 24000–32607. Comparação em carga pendente. [Reprodução](candidate/README.md#controle-g729-1×4-com-recepção-sipp) |
 | G.729 4×1 c1720/300 s, SIPp com recepção na aplicação | EM EXECUÇÃO | Canário e preflight aprovados. SBC completo Ryzen, 10 CAPS, ordem CPU 6 e compartilhada, sessão 91385. [Reprodução](candidate/README.md#recepção-rtp-na-aplicação-sipp) |

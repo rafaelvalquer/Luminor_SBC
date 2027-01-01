@@ -1,5 +1,7 @@
 # Estado da pesquisa 3.0
 
+O perfil nativo Bridge c2000 tem margem documentada para a captura e passou nos preflights offline nas três topologias. Os recortes mantêm o limite de qualidade aprovado. A nova carga espera a conclusão da etapa G.729. [Reprodução](candidate/README.md#captura-nativa-bridge-c2000)
+
 O laudo monotônico integral do G.729 c1720/300 s com API na CPU 6 passou. Foram 4.772 chamadas, 82.078.400 pacotes em cada lado dos contadores DELETE, zero erros e p99 RTP direcional de até 4,234 ms. O segundo replay já começou e o laudo pareado continua pendente. [Vínculo da evidência](EXECUTION_STATE.json)
 
 O 1×4 experimental G.729 c1720 está disponível com opt-in na revisão `a6c224b4`. A prova offline inclui selo, admissão, paridade do pool de portas, comparador e preflight dos insumos. As suítes Linux passaram em 132 testes. A rodada 1×4 ainda está pendente. [Reprodução](candidate/README.md#controle-g729-1×4-com-recepção-sipp)
