@@ -1,5 +1,7 @@
 # Estado da pesquisa 3.0
 
+O diagnóstico direto G.729 c2000/300 s terminou com PASS em 50 tarefas RTP por worker e FAIL em 25. Os dois braços completaram 5.052 chamadas e receberam 10.000 quadros por ponta. O braço de 25 caiu a 1.997 simultâneas, teve 22 threads por processo contra 12 e consumiu 43,3045% de quatro CPUs contra 38,8351%. A comparação mantém 50 tarefas para os testes do SBC. [Comparação direta](results/ryzen-g729-direct-c2000-worker-pacing-pair.json)
+
 O braço direto de 50 tarefas RTP por worker passou, com 2.000 chamadas simultâneas por 300 s, 9,9933 CAPS, 5.052 concluídas e 10.000 quadros por ponta. Zero RcvbufErrors, sequência íntegra nos três recortes e observadores aprovados. O braço de 25 iniciou na mesma sessão 47669. A comparação mede o gerador SIPp isolado.
 
 O primeiro braço direto do SIPp, 50 tarefas RTP por worker, foi invalidado quando outra VM da regressão host-cdr.sh ocupou a bancada. A janela de sustentação não começou e o braço de 25 tarefas não rodou. A sessão 47669 voltou à fila com preflight aprovado, exige a regressão encerrada e 180 s consecutivos de bancada livre. [Estado e hashes](EXECUTION_STATE.json)

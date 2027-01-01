@@ -1056,3 +1056,23 @@ O 4×1 c1720/300 s continua como o maior patamar experimental
 aprovado com recepção por aplicação nas duas pontas. O c1640/600 s
 permanece como evidência anterior de dez minutos com auditoria de
 encaminhamento.
+
+### Qualificação direta do gerador G.729 a 2.000 chamadas
+
+Cada braço usou as mesmas quatro CPUs, 10 CAPS, 300 segundos de
+sustentação e o mesmo binário SIPp. Os dois completaram 5.052
+chamadas e registraram 10.000 quadros em cada ponta, zero erros de
+buffer UDP, zero saltos de sequência nos recortes e capturas
+íntegras. [Comparação e hashes](ryzen-g729-direct-c2000-worker-pacing-pair.json)
+
+| Tarefas RTP por worker | Mínimo ativo | CAPS | Threads por processo | CPU das quatro CPUs | Maior p99 entre quadros | Resultado |
+| ---: | ---: | ---: | ---: | ---: | ---: | --- |
+| 50 | 2.000 | 9,9933 | 12 | 38,8351% | 23,699 ms | PASS |
+| 25 | 1.997 | 9,9833 | 22 | 43,3045% | 21,794 ms | FAIL |
+
+Com 25 tarefas, o p99 de intervalo entre quadros caiu nos três
+recortes, mas o patamar de simultaneidade falhou e o custo de CPU
+subiu 11,51%. O gerador permanece com 50 tarefas. Os intervalos
+medidos são de cadência de envio do teste direto. A coleta seguinte
+usa SBC completo e tracefs para investigar a NG 22253, na qual se
+concentraram os hiatos do c1720/600 s.

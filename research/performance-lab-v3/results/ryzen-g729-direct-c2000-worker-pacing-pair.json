@@ -1,0 +1,219 @@
+{
+  "scope": "direct_sipp_g729_worker_pacing_pair",
+  "sbc_capacity_eligible": false,
+  "calls_nominal": 2000,
+  "window_s": 300,
+  "caps_nominal": 10,
+  "generator_cpus": [
+    24,
+    26,
+    28,
+    30
+  ],
+  "arms": [
+    {
+      "rtp_threadtasks": 50,
+      "status": "PASS",
+      "worker_comparison_eligible": true,
+      "plan_sha256": "03f4bfbc77af2b8c5126bebf01787dd891d3980f58618567bc201c297eb47110",
+      "report_sha256": "d6edf1cddca5dd99af5e16f5e18daaf1e0da0e44868fcdcd897fcffd894ffe46",
+      "capture_sha256": "e17295d605dfa821cfd6adccce17b797a43f7dc861676045588c56cdf24a5b63",
+      "cadence_sha256": "3b997daf423604d6ec69bd840eda0059bc5692fa018ff8d7c94714629ada49ce",
+      "caps": 9.9933,
+      "established_cps": 9.9933,
+      "min_active": 2000,
+      "attempted": 5052,
+      "completed": 5052,
+      "failed": 0,
+      "receive_status": "PASS",
+      "application_frames_per_leg": 10000,
+      "udp_receive_buffer_errors": 0,
+      "rtp_cadence": {
+        "rtp-1": {
+          "uac_to_uas": {
+            "interval_p99_ms": 20.666,
+            "interval_p999_ms": 21.318,
+            "max_interval_ms": 21.79,
+            "intervals_above_guard": 0,
+            "flows": 2012,
+            "sequence_gaps": 0,
+            "clock_inversions": 0,
+            "invalid_rtp_timestamp_steps": 0
+          },
+          "uas_to_uac": {
+            "interval_p99_ms": 20.616,
+            "interval_p999_ms": 21.235,
+            "max_interval_ms": 21.317,
+            "intervals_above_guard": 0,
+            "flows": 2012,
+            "sequence_gaps": 0,
+            "clock_inversions": 0,
+            "invalid_rtp_timestamp_steps": 0
+          }
+        },
+        "rtp-2": {
+          "uac_to_uas": {
+            "interval_p99_ms": 20.538,
+            "interval_p999_ms": 21.067,
+            "max_interval_ms": 21.997,
+            "intervals_above_guard": 0,
+            "flows": 2012,
+            "sequence_gaps": 0,
+            "clock_inversions": 0,
+            "invalid_rtp_timestamp_steps": 0
+          },
+          "uas_to_uac": {
+            "interval_p99_ms": 20.492,
+            "interval_p999_ms": 20.853,
+            "max_interval_ms": 21.822,
+            "intervals_above_guard": 0,
+            "flows": 2012,
+            "sequence_gaps": 0,
+            "clock_inversions": 0,
+            "invalid_rtp_timestamp_steps": 0
+          }
+        },
+        "rtp-3": {
+          "uac_to_uas": {
+            "interval_p99_ms": 23.699,
+            "interval_p999_ms": 30.427,
+            "max_interval_ms": 32.03,
+            "intervals_above_guard": 0,
+            "flows": 2012,
+            "sequence_gaps": 0,
+            "clock_inversions": 0,
+            "invalid_rtp_timestamp_steps": 0
+          },
+          "uas_to_uac": {
+            "interval_p99_ms": 22.828,
+            "interval_p999_ms": 30.231,
+            "max_interval_ms": 32.825,
+            "intervals_above_guard": 0,
+            "flows": 2012,
+            "sequence_gaps": 0,
+            "clock_inversions": 0,
+            "invalid_rtp_timestamp_steps": 0
+          }
+        }
+      },
+      "generator_resources": {
+        "threads_per_process": [
+          12,
+          12,
+          12,
+          12,
+          12,
+          12,
+          12,
+          12
+        ],
+        "cpu_seconds": 466.0209,
+        "cpu_pct_of_generator_allocation": 38.8351,
+        "run_queue_seconds_all_threads": 160.0809,
+        "run_queue_seconds_max_per_thread": 6.3521
+      }
+    },
+    {
+      "rtp_threadtasks": 25,
+      "status": "FAIL",
+      "worker_comparison_eligible": false,
+      "plan_sha256": "2e3f076d23ca87b5045cd3d291d8343fa81cd99c4291a10eca36cbb52ad6d043",
+      "report_sha256": "49e4ad7740e17a6d17c4fb297101557ad0adf2d1b6038e35d29b199fb944604a",
+      "capture_sha256": "f46211f68f13fa2398ae41ff521e8431c8b2825299382d5ecb94f86676889647",
+      "cadence_sha256": "6772d95e21aa4f4ff8b61371bc29bc9a4452669c20de87d7dbddc7097d15142c",
+      "caps": 9.9833,
+      "established_cps": 9.9833,
+      "min_active": 1997,
+      "attempted": 5052,
+      "completed": 5052,
+      "failed": 0,
+      "receive_status": "PASS",
+      "application_frames_per_leg": 10000,
+      "udp_receive_buffer_errors": 0,
+      "rtp_cadence": {
+        "rtp-1": {
+          "uac_to_uas": {
+            "interval_p99_ms": 20.262,
+            "interval_p999_ms": 20.395,
+            "max_interval_ms": 20.738,
+            "intervals_above_guard": 0,
+            "flows": 2012,
+            "sequence_gaps": 0,
+            "clock_inversions": 0,
+            "invalid_rtp_timestamp_steps": 0
+          },
+          "uas_to_uac": {
+            "interval_p99_ms": 20.193,
+            "interval_p999_ms": 20.349,
+            "max_interval_ms": 20.678,
+            "intervals_above_guard": 0,
+            "flows": 2012,
+            "sequence_gaps": 0,
+            "clock_inversions": 0,
+            "invalid_rtp_timestamp_steps": 0
+          }
+        },
+        "rtp-2": {
+          "uac_to_uas": {
+            "interval_p99_ms": 20.406,
+            "interval_p999_ms": 20.764,
+            "max_interval_ms": 21.434,
+            "intervals_above_guard": 0,
+            "flows": 2012,
+            "sequence_gaps": 0,
+            "clock_inversions": 0,
+            "invalid_rtp_timestamp_steps": 0
+          },
+          "uas_to_uac": {
+            "interval_p99_ms": 20.288,
+            "interval_p999_ms": 20.592,
+            "max_interval_ms": 21.194,
+            "intervals_above_guard": 0,
+            "flows": 2012,
+            "sequence_gaps": 0,
+            "clock_inversions": 0,
+            "invalid_rtp_timestamp_steps": 0
+          }
+        },
+        "rtp-3": {
+          "uac_to_uas": {
+            "interval_p99_ms": 21.726,
+            "interval_p999_ms": 25.188,
+            "max_interval_ms": 30.446,
+            "intervals_above_guard": 0,
+            "flows": 2008,
+            "sequence_gaps": 0,
+            "clock_inversions": 0,
+            "invalid_rtp_timestamp_steps": 0
+          },
+          "uas_to_uac": {
+            "interval_p99_ms": 21.794,
+            "interval_p999_ms": 24.851,
+            "max_interval_ms": 34.062,
+            "intervals_above_guard": 0,
+            "flows": 2008,
+            "sequence_gaps": 0,
+            "clock_inversions": 0,
+            "invalid_rtp_timestamp_steps": 0
+          }
+        }
+      },
+      "generator_resources": {
+        "threads_per_process": [
+          22,
+          22,
+          22,
+          22,
+          22,
+          22,
+          22,
+          22
+        ],
+        "cpu_seconds": 519.6544,
+        "cpu_pct_of_generator_allocation": 43.3045,
+        "run_queue_seconds_all_threads": 128.1881,
+        "run_queue_seconds_max_per_thread": 4.8399
+      }
+    }
+  ]
+}

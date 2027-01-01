@@ -1,5 +1,7 @@
 # Matriz de verificação 3.0
 
+SIPp G.729 direto c2000/300 s, Ryzen, 10 CAPS | 50 tarefas PASS. 25 tarefas FAIL por mínimo de 1.997 ativas. Ambos passaram na recepção de quadros e nas capturas. Diagnóstico do SBC com 50 tarefas iniciou na sessão 69161. [Comparação](results/ryzen-g729-direct-c2000-worker-pacing-pair.json)
+
 O braço direto de 50 tarefas RTP por worker passou, com 2.000 chamadas simultâneas por 300 s, 9,9933 CAPS, 5.052 concluídas e 10.000 quadros por ponta. Zero RcvbufErrors, sequência íntegra nos três recortes e observadores aprovados. O braço de 25 iniciou na mesma sessão 47669. A comparação mede o gerador SIPp isolado.
 
 SIPp direto c2000/300 s, braço 50 | INVALID_MEASUREMENT por QEMU concorrente no ramp-up. Braço 25 não iniciado. Repetição em fila 47669. [Estado](EXECUTION_STATE.json)

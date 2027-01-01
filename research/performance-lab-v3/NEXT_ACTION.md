@@ -1,5 +1,7 @@
 # Próxima ação
 
+Acompanhar o diagnóstico c2000/300 s da sessão 69161. Vincular tracefs e primeiro recorte pela janela monotônica, conferir perda e eventos de espera pronta no poller da NG 22253. Preservar a marcação de diagnóstico. A comparação direta mantém 50 tarefas SIPp por worker.
+
 O braço direto de 50 tarefas RTP por worker passou, com 2.000 chamadas simultâneas por 300 s, 9,9933 CAPS, 5.052 concluídas e 10.000 quadros por ponta. Zero RcvbufErrors, sequência íntegra nos três recortes e observadores aprovados. O braço de 25 iniciou na mesma sessão 47669. A comparação mede o gerador SIPp isolado.
 
 O primeiro braço direto do SIPp, 50 tarefas RTP por worker, foi invalidado quando outra VM da regressão host-cdr.sh ocupou a bancada. A janela de sustentação não começou e o braço de 25 tarefas não rodou. A sessão 47669 voltou à fila com preflight aprovado, exige a regressão encerrada e 180 s consecutivos de bancada livre. Recolher o laudo do braço 50 e a prova de tráfego antes de aceitar a comparação com 25. O tracefs do SBC continua aguardando a qualificação do gerador.

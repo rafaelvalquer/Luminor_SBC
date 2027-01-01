@@ -1,4 +1,17 @@
 {
+    "g729_direct_worker_pair_complete_and_scheduler_run_started": {
+      "direct_pair_tag": "20270101-112139.bfc25a03",
+      "direct_pair_session": 47669,
+      "direct_pair_session_terminal": true,
+      "direct_pair_summary": "results/ryzen-g729-direct-c2000-worker-pacing-pair.json",
+      "tasks_50": {"status": "PASS", "min_active": 2000, "caps": 9.9933, "cpu_pct_of_four": 38.8351},
+      "tasks_25": {"status": "FAIL", "min_active": 1997, "caps": 9.9833, "cpu_pct_of_four": 43.3045},
+      "selected_rtp_threadtasks": 50,
+      "scheduler_diagnostic_tag": "20270101-114628",
+      "scheduler_diagnostic_session": 69161,
+      "scheduler_diagnostic_status": "RUNNING",
+      "scheduler_diagnostic_capacity_eligible": false
+    },
     "g729_direct_worker50_pass_worker25_started": {
       "run_tag": "20270101-112139.bfc25a03",
       "session": 47669,
