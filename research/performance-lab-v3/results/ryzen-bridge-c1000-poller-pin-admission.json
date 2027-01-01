@@ -11,7 +11,8 @@
     },
     "research/performance-lab-v3/candidate/docker-isolated.sh": {
       "two_recut_control_sha256": "7fe815633ffe070e19fcea2e7511de43880f5f5b94c0837b591a7ea67ee45079",
-      "patched_sha256": "0abf402af9afadffb502c731f29fe5fddeedfc5eb35e5789924cbb8232e6f4e9"
+      "patched_sha256": "f0cb39a2d43a3b5e43e9102cb5334133b5863c128f1cefd9c1501fb197d813c5",
+      "runtime_line_endings": "LF"
     },
     "research/performance-lab-v3/candidate/run-full-sbc-docker.ps1": {
       "two_recut_control_sha256": "b5f15b2be5157516941d21d5cc96feff4120c0e0ad0dfadaacd71cf2dcd006a2",
@@ -25,11 +26,13 @@
     "bash -n com normalização CRLF",
     "identidade de processo divergente rejeitada",
     "conjunto inválido de vCPUs rejeitado",
-    "dois TIDs reais fixados e lidos novamente; afinidade auxiliar preservada"
+    "dois TIDs reais fixados e lidos novamente; afinidade auxiliar preservada",
+    "bash -n direto no script LF por bind mount somente leitura do E:",
+    "preflight das duas imagens, ELF, sipp, serviços, Console e 20 arquivos de fonte"
   ],
   "guard": "Ajuste aplicado após confirmação de NG e antes de iniciar OpenSIPS ou a oferta. O coletor existente compara os mesmos TIDs e máscaras durante a sustentação. Uma falha impede a progressão do executor e aciona a limpeza dos filhos.",
   "runtime_test": "Contêiner descartável, sem rede, somente leitura e sem capabilities. Threads sintéticas.",
-  "activation": "Aplicar primeiro o patch dos dois recortes e conferir os hashes de controle. Aplicar este patch em cópia independente e acrescentar -PinMediaPollers à invocação do runner de pesquisa, junto de -SchedDiagnostic -SchedFirstAndCentral.",
+  "activation": "Aplicar primeiro o patch dos dois recortes e conferir os hashes de controle. Aplicar este patch em cópia independente e acrescentar -PinMediaPollers à invocação do runner de pesquisa, junto de -SchedDiagnostic -SchedFirstAndCentral. Preserve LF em docker-isolated.sh. O executor Docker copia e chama esse script diretamente.",
   "rollback": "Retomar o runner selado dos dois recortes em uma nova execução sem o switch.",
   "baseline": "O recorte central arquivado teve RTP p99 de 3,269/1,661 ms, quatro esperas prontas entre 5,696 e 6,206 ms e nenhuma conclusão causal sobre a falha do primeiro recorte.",
   "new_load": false,

@@ -1,4 +1,19 @@
-{
+{"latest_bridge_poller_pin_preflight":{
+  "branch": "research/luminor-sbc-performance-v3",
+  "preceding_evidence_commit": "a11c8972",
+  "historical_revision": "0b9acc60569177a1876ccb5e27100c6293b3ed57",
+  "current_benchmark_running": false,
+  "khomp_state": "running",
+  "primary_next_action": "Controle Bridge 2×2 c1000/120 s a 10 CAPS, com dois traces, após janela autorizada e preflight.",
+  "pinned_arm": "Checkout separado do controle, preflight PASS, smoke de componente PASS, SBC completo pendente.",
+  "evidence": "results/ryzen-bridge-c1000-poller-pin-admission.json",
+  "local_launcher_sha256": "8eac4f6ec13986b48b9574dd6d4f3d913c2721daec0274578c8a008938952155",
+  "local_window_wrapper_sha256": "d287ab1b775376935bc205dabe4d28aba92215fa7bafc99e73e72c9ec89f31d8",
+  "historical_unmodified_sources_verified": 13,
+  "diagnostic_sources_verified": 7,
+  "c_free_bytes_observed": 834584576,
+  "disk_guard_threshold_bytes": 268435456
+},
     "bridge_external_contender_observer_preflight": {
       "historical_source_hashes_preserved": 17,
       "observer": "candidate/observe-bridge-external-contention.ps1",
