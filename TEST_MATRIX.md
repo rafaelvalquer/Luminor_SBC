@@ -1567,3 +1567,13 @@ Os 46 itens reproduzem a seção 50 do plano mestre. ISOLADO indica evidência f
 | Telefonia real em rede isolada | OpenSIPS 3.6.11, RTPengine, SIPp e PostgreSQL 17 confirmaram duas chamadas, BYE com 200, números gravados no início lógico e origem omitida com Privacy id. |
 | Migração e retorno | PostgreSQL 17 confirmou migração repetível, replay e restaurações 24→25 e 25→25. A tentativa administrativa isolada foi recusada e retornou à revisão anterior antes da instalação com migrações. |
 | Hostinger | 9c73853c, schema 25 e coletor v1. Pelo HTTPS público passaram os ativos, a autenticação, o histórico, os filtros combinados, o catálogo de nós e o CSV. Sem inserção de dados de teste na VPS. |
+
+## Validação operacional do Console na Hostinger
+
+| Verificação | Evidência |
+| --- | --- |
+| Trunks publicados | O teste com PostgreSQL confirmou a leitura da revisão aplicada em coluna bytea. Pelo HTTPS público, a revisão 26349cb2 listou wg_lab e local_lab. O estado da sonda ainda não chega à Visão Geral. |
+| SIP OPTIONS | A revisão SIP aplicada habilitou a sonda de local_lab. O receptor temporário respondeu 200 e o OpenSIPS registrou a transição para up. |
+| Chamadas e CDRs | Três chamadas privadas PCMA concluíram o INVITE e o BYE com 200. A série reportou 0, 1 e 0 chamadas. A busca combinada acumulou três CDRs encerrados com SIP Ladder. |
+| Carga diagnóstica | A 10 CPS por cinco minutos, 3.000 tentativas geraram 250 chamadas concluídas e 2.750 respostas 503. O W2 chegou a 50 sessões de mídia na amostra e registrou esgotamento do intervalo configurado de 200 portas. O gerador registrou pico de 100 chamadas em processamento, incluindo tentativas em estabelecimento. |
+| Indicadores e drenagem | A CPU do host atingiu 27,8% e a RAM usada 829 MiB. Durante a carga, a série da Visão Geral contabilizou diálogos em estabelecimento que excediam as sessões de mídia e teve lacunas. Depois da drenagem, os dois relays e o inventário SIP ficaram sem sessões. |

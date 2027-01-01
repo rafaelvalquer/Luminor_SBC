@@ -54,7 +54,7 @@ test("usa o histórico de uma hora da API, preserva lacunas e navega à configur
   await expect(main.getByText("Atualizado", { exact: true })).toBeVisible();
   await expect(main.getByText("Última coleta", { exact: false }).locator("time")).toHaveAttribute("datetime", timestamp(0));
   await expect(main.getByRole("region", { name: "Chamadas ativas" })).toContainText("26");
-  await expect(main.getByRole("img", { name: /Chamadas ativas na última hora. 5 amostras, com interrupções/ })).toBeVisible();
+  await expect(main.getByRole("img", { name: /Chamadas ativas na última hora. 5 amostras, com interrupções na série indicadas por linhas tracejadas/ })).toBeVisible();
   await expect(main.getByRole("img", { name: /Uso de CPU na última hora. 4 amostras, com interrupções/ })).toBeVisible();
   await expect(main.getByRole("region", { name: "Uso de CPU" })).toContainText("18,5%");
   await expect(main.getByRole("region", { name: "Uso de memória" })).toContainText("—");
