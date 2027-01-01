@@ -29,5 +29,19 @@
       "Routing r2",
       "RTCP W2"
     ]
+  },
+  "durable_v1_target_compilation": {
+    "scope": "Compilação offline de dois perfis sintéticos com --rc2-draft",
+    "target_policy": {
+      "level": "essential",
+      "cdr_journal_format": "v1"
+    },
+    "target_profile_sha256": "fa734a0b66e9fe754084cdfbbe3555a6baae1ce1e0e8de61b2f270c06ffa3b9d",
+    "target_artifact_sha256": "f735644af099795b4a360ec39827dab37b43dc2cb30dd338682dfde3be2c8a51",
+    "rc1_base_profile_sha256": "7351707ae8edb8a0327d52393fd852b1a4a3d3e70c03cf1d566e8937ee7d753d",
+    "rc1_base_artifact_sha256": "ec924b859ee4ea572dc568433928184c0cc908880704754e4384d65ad1f8d00d",
+    "target_cdr_subscription_count": 1,
+    "rc1_base_cdr_subscription_count": 0,
+    "required_spool_environment_missing_rejected": true
   }
 }

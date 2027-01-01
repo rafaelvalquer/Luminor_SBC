@@ -1,5 +1,7 @@
 # Próxima ação
 
+O preflight Bridge passou após recuperar o disco. Uma nova regressão NAP iniciou depois dessa verificação no WSL e impediu a admissão de outra VM. Preserve o Khomp e a regressão, e refaça o preflight na próxima janela autorizada. O destino genérico Essential v1 e a base RC.1 independente passaram na compilação offline e esperam prova com o spool genérico real. [Compilação](results/rc1-generic-return-observability.json) · [Preflight](results/ryzen-bridge-c1000-disk-preflight-after-compression.json)
+
 O preflight Bridge voltou a passar com aproximadamente 1.678 MiB livres no C:. Oito worktrees com resultados idênticos foram compactadas com SHA-256 antes e depois. Aguardando janela autorizada para c1000/120 s a 10 CAPS com dois recortes. Revalide espaço e exclusividade imediatamente antes da pausa. [Evidência](results/ryzen-bridge-c1000-disk-preflight-after-compression.json)
 
 A confirmação do diálogo ativo está concluída. Na próxima janela autorizada, revalide espaço e exclusividade do Ryzen para Bridge 2×2 c1000/120 s a 10 CAPS com dois recortes. Após a VM, C: tinha 617 MiB livres. Para ampliar a integração RC.1, qualifique o CDR genérico pelo perfil de observabilidade e a janela entre commit e ACK antes da promoção. [Prova instalada](results/rc1-generic-return-live-reconcile.json) · [Admissão Bridge](results/ryzen-bridge-c1000-disk-admission.json)
