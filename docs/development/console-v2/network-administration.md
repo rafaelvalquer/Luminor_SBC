@@ -36,3 +36,9 @@ Antes de um retorno de versão do Alpha, consulte a operação em andamento e ag
 - TypeScript, build Vite, Go com detector de concorrência e `go vet` passaram. No Chrome passaram 20 cenários, incluindo cinco da página Rede. O teste opcional de publicação SIP ficou desabilitado na execução padrão.
 - A Hostinger recebeu o pacote Alpha `62bc47ef`, SHA-256 `33eb950b5ef2d4c5785b0a3e1620472a5fd32f61e3f496049a844d836d055cd7`. O retorno aponta para `bd1ebaf5`. O checkpoint e o dump administrativo ficam em `/root/luminor-network-readonly-62bc47ef.beKZYvxe`, na VPS. A troca verificou ausência de chamadas ativas e preservou PIDs SIP/RTP, redes IPv4 e IPv6, rotas, firewall, Netplan e WireGuard. O HTTPS pelo enlace WireGuard respondeu antes e depois.
 - Em desktop e celular, a página instalada exibiu `lo`, `eth0`, `lum-v010` e dois gateways padrão do Linux. Seis serviços responderam às sondas, e a API recusou leitura e validação anônimas. A revisão automática de autorização bloqueou a ativação do executor privilegiado na VPS. A implantação disponibilizou o inventário em modo de consulta, e nenhum parâmetro real de rede foi alterado.
+
+## Ativação do executor na Hostinger
+
+Após autorização explícita do proprietário, o executor do Alpha `62bc47ef` foi habilitado com `CAP_NET_ADMIN` e perfil vazio. O socket ficou restrito ao grupo `luminor-network-api`. A Management API reiniciou para obter a permissão do socket. O executor ficou ativo e habilitado para os próximos boots. O Chrome confirmou o editor de VLAN, incluindo a interface pai elegível, e a presença dos controles de gateways e rotas. A criação de rotas depende de uma interface gerenciada habilitada no rascunho.
+
+As verificações no navegador não enviaram requisições de escrita. O inventário e o perfil gerenciado conferiram antes e depois. IPs, rotas, Netplan, WireGuard, firewall e PIDs das engines SIP/RTP também conferiram. O registro privado da ativação está em `/root/luminor-network-enable.4fCU6aqG`.

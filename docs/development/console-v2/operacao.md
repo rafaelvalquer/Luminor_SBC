@@ -148,4 +148,4 @@ O pacote usado teve SHA-256 `37069bd930d51bf5909c203b157544cee55ae2d0592aad715f3
 
 ## Administração de rede
 
-A página **Rede** mostra interfaces, gateways e rotas IP realmente observados pelo Node Agent. Quando o executor foi qualificado e habilitado, administradores podem revisar e aplicar rascunhos de recursos virtuais gerenciados. A Hostinger disponibiliza o inventário em modo de consulta. [Escopo, recuperação e evidências](network-administration.md)
+A página **Rede** mostra interfaces, gateways e rotas IP realmente observados pelo Node Agent. Quando o executor foi qualificado e habilitado, administradores podem revisar e aplicar rascunhos de recursos virtuais gerenciados. Na Hostinger, a ativação autorizada conferiu os controles com o perfil vazio e sem enviar mudanças de rede. [Escopo, recuperação e evidências](network-administration.md)

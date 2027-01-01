@@ -1,6 +1,6 @@
 # Estado do projeto
 
-A Hostinger executa o Alpha `62bc47ef` com a página Rede em modo de consulta. O Chrome confirmou interfaces, IPs, gateways IPv4 e IPv6 e rotas reais. A escrita gerenciada e o retorno foram validados em Debian isolado. A revisão automática bloqueou a ativação do executor privilegiado na Hostinger. A atualização preservou rede, firewall, WireGuard e processos SIP e RTP. [Administração de rede](docs/development/console-v2/network-administration.md#evidências-da-revisão-62bc47ef)
+A Hostinger executa o Alpha `62bc47ef` com a escrita gerenciada da página Rede habilitada após autorização explícita. O Chrome confirmou o editor de VLAN e os controles para o administrador, sem envio de escrita. A configuração gerenciada segue vazia e o inventário real, as rotas, o firewall, o WireGuard e os processos SIP/RTP conferiram antes e depois. [Administração de rede](docs/development/console-v2/network-administration.md#ativação-do-executor-na-hostinger)
 
 O Alpha `bd1ebaf5` introduziu a nova Health Intelligence na Hostinger. Pelo HTTPS público, o Chrome conferiu seis componentes saudáveis, detalhes do W2, histórico real e renovação automática da coleta. Naquele ensaio, o histórico persistente mostrava um incidente de sinalização aberto desde 31/12/2026, apesar da sonda atual saudável. [Detalhes](docs/development/console-v2/operacao.md#health-intelligence--painel-operacional)
 
