@@ -1,5 +1,29 @@
 # Engine experimental do laboratório
 
+## Escalonamento e filas UDP no G.729 c2000
+
+O [patch de diagnóstico](g729-c2000-api6-trace-diagnostic.patch) aplica-se
+sobre `2fd4106b8638f370344e3490eefd6ba49806580e`. Seu SHA-256 é
+`9857928eff9727c257bdf51c945ec3454bb3c9c9981a229220206866a13ff663`.
+A revisão validada offline é `7ca8fee9880178e9884f1bc7c74f20b6938eb651`.
+
+O launcher aceita `LUMINOR_NATIVE_SCHED_DIAGNOSTIC=api6` no perfil
+G.729 RC.1 c2000/300 s, 10 CAPS, 4×1, quatro shards, API na CPU 6 e
+recepção SIPp exata. Os recorders, Console, CDR, SIPp e isolamento da
+bancada seguem o perfil de carga. O trace é privado, dura 6 s e usa
+relógio monotônico, 8.192 KiB por CPU e a ocupação das quatro CPUs
+de mídia. O laudo de escalonamento exige o primeiro recorte,
+observação local e externa e zero perda na janela de diagnóstico.
+
+O coletor `sample-native-rtp-udp-queues.py` aceita um manifesto
+`relays` com PID de host, `start_ticks`, porta NG e limites RTP dos
+quatro daemons. Permite alinhar a janela via `--start-monotonic-ns`
+e produz agregados de filas por relay, custo de amostragem e perdas
+de cobertura. Ele é executado separadamente do launcher, em CPU
+observadora qualificada. A coleta real e o custo das sondas ainda
+precisam ser medidos. O trace fica identificado como diagnóstico
+inelegível para capacidade.
+
 ## Qualificação direta do gerador G.729
 
 O [patch de pacing do SIPp](sipp-worker-pacing-qualification.patch)

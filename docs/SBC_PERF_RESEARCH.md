@@ -1,5 +1,7 @@
 # SBC_PERF_RESEARCH.md
 
+Na confirmação G.729 c1720/600 s, a amostra mais recente registrou 4.089 pernas UAC e 4.089 UAS completas, todas com 8.600 quadros PT 18 e zero erros de buffer UDP. Os relays tinham 430/431/431/430 sessões. A janela ainda está em execução na sessão 71634. A comparação direta do gerador 50→25 tarefas por worker está na fila 99431 e exige o laudo terminal da confirmação mais a trava livre. O diagnóstico em tracefs c2000 CPU 6 passou em 122 testes offline e no preflight nativo. A coleta curta de filas UDP também passou em testes sintéticos. A instrumentação permanece pendente de uso controlado, com coleta separada da capacidade.
+
 O canário direto do SIPp c24/10 s passou com 176 chamadas completas, 120 quadros G.729 em cada ponta de cada chamada, zero erros de buffer e três recortes íntegros. A primeira tentativa foi invalidada pelo fechamento prematuro da captura SIP e do TSV externo. A segunda resolveu os dois problemas. Liberada a bancada, iniciou a confirmação do SBC completo G.729 4×1 c1720/600 s a 10 CAPS com API CPU 6 e recepção exata, sessão 71634 e rodada `20270101-101000`.
 
 A confirmação G.729 c1720/600 s a 10 CAPS, API na CPU 6 e recepção SIPp exata, passou no preflight e em 13 regressões de admissão e laudo. Reutiliza o mesmo SIPp e a revisão c1720/300 s aprovada. A bancada aguarda o término do canário separado do gerador antes de iniciar essa carga.

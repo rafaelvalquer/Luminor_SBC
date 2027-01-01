@@ -1,4 +1,22 @@
 {
+    "g729_c1720_w600_partial_and_diagnostics_queue": {
+      "c1720_session": 71634,
+      "partial_receiver_records_per_side": 4089,
+      "partial_receiver_mismatches": 0,
+      "rtp_frames_per_application_leg": 8600,
+      "active_relay_sessions_sample": [430, 431, 431, 430],
+      "partial_udp_receive_buffer_errors": 0,
+      "direct_generator_pair_session": 99431,
+      "direct_generator_pair_status": "WAITING_FOR_TERMINAL_REPLAY",
+      "direct_generator_arms_worker_tasks": [50, 25],
+      "direct_generator_pair_started": false,
+      "trace_revision": "7ca8fee9880178e9884f1bc7c74f20b6938eb651",
+      "trace_patch_sha256": "9857928eff9727c257bdf51c945ec3454bb3c9c9981a229220206866a13ff663",
+      "trace_offline_tests_passed": 122,
+      "trace_native_preflight": "PASS",
+      "trace_load_started": false,
+      "udp_queue_runtime_collection_started": false
+    },
     "sipp_worker_pacing_canary_and_exact_sustained_c1720": {
       "pacing_qualification_revision": "1e18fe4382737d8090f297a9f75e99d33998794d",
       "pacing_qualification_patch_sha256": "46b54dbcb237f749cf3b5d8cce6825b45d771ee7985659db86c7123cceec04d3",

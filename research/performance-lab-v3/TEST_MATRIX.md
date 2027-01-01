@@ -1,5 +1,7 @@
 # Matriz de verificação 3.0
 
+Diagnóstico c2000 CPU 6: PASS em 122 regressões e no preflight nativo, com tracefs opt-in e sampler UDP sintético. Coleta real e sobrecarga pendentes. Confirmação c1720/600 s ativa, com 4.089 registros parciais por lado e zero divergências na recepção. Comparação direta do gerador na fila 99431.
+
 SIPp direto c24/10 s, 50 tarefas por worker: PASS na segunda tentativa, com 176 chamadas, 120 quadros por ponta e três recortes RTP sem descartes. Comparação longa 50/25 pendente. G.729 c1720/600 s no SBC completo iniciou em sessão exclusiva 71634. [Estado](EXECUTION_STATE.json)
 
 G.729 4×1 CPU 6, c1860/300 s a 10 CAPS: INVALID_MEASUREMENT bruto, recepção SIPp exata PASS e recorte RTP central reprovado. Replay integral encerrado por ciclo SIP/NG incompleto. [Vínculo e métricas](EXECUTION_STATE.json)
