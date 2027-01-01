@@ -16,6 +16,10 @@ def assess(run, replay_bytes):
         or report["duration_s"] != 300
     ):
         raise ValueError("A prova exploratória exige c2000, 300 s e 10 CAPS")
+    reception = report.get("sipp_application_receive")
+    if (report.get("criteria", {}).get("sipp_application_receive") not in ("PASS", "FAIL")
+            or reception is None or reception.get("expected_packets_per_call") != 10_000):
+        raise ValueError("A prova exploratória exige os 10.000 quadros por ponta no laudo do SIPp")
     return {
         **report,
         "scope": "p4_rc1_prospective_c2000_exploratory",

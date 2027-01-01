@@ -1,4 +1,23 @@
 {
+    "g729_c2000_exact_application_queue": {
+      "classification": "PARTIAL_APPLICATION_RECEIPT_EXACT_C2000_CONDITIONALLY_QUEUED",
+      "run_tag": "20270101-080503",
+      "runtime_revision": "20f258e134af41146debfe5f9f2414cec8f9d287",
+      "auditor_revision": "52b3680853282d7743bb782ac9de25709116503f",
+      "incomplete_cpu6_application_logs": {
+        "uac_dialogues_reported": 2733,
+        "uas_dialogues_reported": 2733,
+        "packets_per_dialogue_at_both_ends": 8600,
+        "first_payload_type": 18
+      },
+      "upstream_pair_session": 91385,
+      "exact_pair_audit_session": 10697,
+      "c2000_conditional_session": 87813,
+      "c2000_preflight_passed": true,
+      "c2000_exploratory_expected_application_frames": 10000,
+      "c2000_gate_and_assessor_linux_tests": 7,
+      "c2000_started": false
+    },
     "g729_sipp_exact_application_receive": {
       "classification": "LIVE_UDP_SAMPLES_CLEAN_AWAITING_EXACT_APPLICATION_REPLAY",
       "auditor_revision": "52b3680853282d7743bb782ac9de25709116503f",

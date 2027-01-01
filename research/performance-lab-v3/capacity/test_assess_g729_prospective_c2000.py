@@ -9,12 +9,13 @@ class ProspectiveC2000Test(unittest.TestCase):
     def test_keeps_the_arm_gates_and_forbids_eligibility(self, audit):
         for status in ("PASS", "FAIL"):
             with self.subTest(status=status):
-                criteria = {"rtp_payload_flow_p95": status}
+                criteria = {"rtp_payload_flow_p95": status, "sipp_application_receive": "PASS"}
                 audit.return_value = (
                     {"duration_s": 300},
                     {"revision": "verified-runtime"},
                     {"requested_calls": 2000, "requested_caps": 10, "duration_s": 300,
-                     "status": status, "criteria": criteria, "replay_sha256": "bound-replay"},
+                     "status": status, "criteria": criteria, "replay_sha256": "bound-replay",
+                     "sipp_application_receive": {"expected_packets_per_call": 10_000}},
                 )
                 result = assess("run", b"strict replay")
                 audit.assert_called_with("run", b"strict replay", "cpu6")
@@ -23,6 +24,16 @@ class ProspectiveC2000Test(unittest.TestCase):
                 self.assertEqual(result["criteria"], criteria)
                 self.assertEqual(result["replay_sha256"], "bound-replay")
                 self.assertEqual(result["runtime_revision"], "verified-runtime")
+
+    @patch("assess_g729_prospective_c2000.arm_result")
+    def test_rejects_missing_or_incompatible_application_evidence(self, audit):
+        normal = {"requested_calls": 2000, "requested_caps": 10, "duration_s": 300,
+                  "criteria": {"sipp_application_receive": "PASS"}}
+        for evidence in ({}, {"expected_packets_per_call": 8600}):
+            with self.subTest(evidence=evidence):
+                audit.return_value = ({}, {}, {**normal, "sipp_application_receive": evidence})
+                with self.assertRaisesRegex(ValueError, "10.000 quadros"):
+                    assess("run", b"replay")
 
     @patch("assess_g729_prospective_c2000.arm_result")
     def test_rejects_other_call_rates_targets_and_windows(self, audit):

@@ -875,3 +875,10 @@ da revisão nova com os diretórios e replays compartilhado e CPU 6.
 Grave o resultado adicional como `prospective-pair-exact-verdict.json`
 no diretório CPU 6, preservando o laudo original. Esse é o arquivo exigido
 pela condição de partida do c2000. Os 28 testes offline passaram.
+
+O laudo individual do c2000 usa o auditor com contagem exata e exige
+10.000 quadros por chamada em cada ponta, a 20 ms. O resultado continua
+exploratório até uma comparação pareada com os mesmos insumos e critérios.
+A sessão de partida aguarda o laudo exato vinculado ao identificador
+c1720 e exige recepção integral nos dois braços, além dos critérios da
+candidata CPU 6.
