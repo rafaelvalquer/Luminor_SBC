@@ -572,6 +572,15 @@ def validate_trunk_pair_routes(pairs, routes):
             raise ValueError(f"{route.inbound}: a route cannot send calls back through its paired outbound trunk")
 
 
+SOURCE_USER_FIELDS = {
+    "always": (),
+    "from": ("$fU",),
+    "to": ("$tU",),
+    "request_uri": ("$rU",),
+    "from_or_to": ("$fU", "$tU"),
+}
+
+
 def read_trunks(rows, listener, sip_listeners=None, endpoints=None, *, groups=None,
                 referenced_endpoints=None, allow_public=False, trunk_pairs=None):
     if not isinstance(rows, list) or not rows:
@@ -606,7 +615,7 @@ def read_trunks(rows, listener, sip_listeners=None, endpoints=None, *, groups=No
         if isinstance(row, dict) and "reuse_tls_flow" in row:
             fields += ("reuse_tls_flow",)
         if isinstance(row, dict):
-            fields += tuple(field for field in ("max_caps", "max_sessions", "caller_id", "source_group") if field in row)
+            fields += tuple(field for field in ("max_caps", "max_sessions", "caller_id", "source_group", "source_user_match", "ignore_source_port") if field in row)
         require_fields(row, fields)
         name = row["id"]
         if not isinstance(name, str) or not re.fullmatch(r"[a-z][a-z0-9_-]{0,31}", name) or name in trunks:
@@ -663,6 +672,13 @@ def read_trunks(rows, listener, sip_listeners=None, endpoints=None, *, groups=No
             if not isinstance(secret_env, str) or not re.fullmatch(r"LUMINOR_SIP_[A-Z0-9_]{1,64}", secret_env):
                 raise ValueError(f"{name}: Digest secret_env requires a LUMINOR_SIP_ variable")
             digest[name] = settings
+        if "source_user_match" in row:
+            mode = row["source_user_match"]
+            if direction != "inbound" or not isinstance(mode, str) or mode not in SOURCE_USER_FIELDS:
+                raise ValueError(f"{name}: source_user_match requires a supported inbound user check")
+        if "ignore_source_port" in row:
+            if direction != "inbound" or transport != "udp" or type(row["ignore_source_port"]) is not bool:
+                raise ValueError(f"{name}: ignore_source_port requires an inbound UDP trunk and a Boolean value")
         if "caller_id" in row:
             if direction != "inbound":
                 raise ValueError(f"{name}: caller_id is supported only on inbound trunks")
@@ -1796,8 +1812,23 @@ def selected_route_id(route, index):
     return route.v2.id if route.v2 else f"legacy-{index + 1}"
 
 
+def render_source_user_checks(source_user_matches):
+    lines = []
+    for name, mode in sorted(source_user_matches.items()):
+        fields = SOURCE_USER_FIELDS[mode]
+        if not fields:
+            continue
+        missing = " && ".join(f'({field} == NULL || {field} == "")' for field in fields)
+        lines.extend([
+            f'if ($var(ingress_trunk) == "{name}" && {missing}) {{',
+            '    send_reply(403, "SIP Source User Required");',
+            "    exit;", "}",
+        ])
+    return lines
+
+
 def render_routes(routes, listener, digest, caller_id, b2b_profiles, domain_proxy, session_policies, direction_caps,
-                  number_normalization, capture_hmr, *, sip_inventory=False, routing_trace=False, routing_unmatched=False, routing_availability=False,
+                  number_normalization, capture_hmr, *, source_user_matches=None, sip_inventory=False, routing_trace=False, routing_unmatched=False, routing_availability=False,
                   trace_provenance=False, trace_evaluation=False, advertised_ip=None, setup_timeout=None, trunk_listeners=None):
     destination_check = f'$rd != "{listener}"'
     if advertised_ip is not None:
@@ -1812,6 +1843,7 @@ def render_routes(routes, listener, digest, caller_id, b2b_profiles, domain_prox
              "if ($retcode == -3) {",
              '    send_reply(400, "Invalid Max-Forwards");', "    exit;", "}"]
     lines.extend(render_digest_policies(digest))
+    lines.extend(render_source_user_checks(source_user_matches or {}))
     v2_ingresses = {route.inbound for route in routes if route.v2}
     lines.extend(render_caller_id_policies(caller_id, listener, v2_ingresses))
     lines.extend(render_number_normalization(
@@ -3437,8 +3469,11 @@ def compile_profile(profile, config, *, ng_context_identity=False, rc2_affinity=
         routes, session_limits, group_limits, direction_limits, profiles, engine_session_limits)
     response_rules = [rule for rule in header_rules if rule.response]
     mappings = read_response_code_map(profile.get("response_code_map", {}))
+    source_user_matches = {row["id"]: row["source_user_match"] for row in profile["trunks"]
+                           if "source_user_match" in row}
+    ignore_source_ports = {row["id"] for row in profile["trunks"] if row.get("ignore_source_port")}
     destinations = render_routes(routes, listener, digest, caller_id, b2b_profiles, domain_proxy, route_policies, direction_caps,
-                                 number_normalization, bool(header_rules or mappings), sip_inventory=sip_inventory,
+                                 number_normalization, bool(header_rules or mappings), source_user_matches=source_user_matches, sip_inventory=sip_inventory,
                                  routing_trace=routing_trace,
                                  routing_unmatched=routing_unmatched, routing_availability=routing_availability,
                                  trace_provenance=trace_provenance, trace_evaluation=trace_evaluation, advertised_ip=advertised_ip,
@@ -3502,7 +3537,7 @@ event_route[E_RTPENGINE_NOTIFICATION] {
         ingress.append('$var(local_sip_destination) = 0;')
     for name, (direction, ip, port, transport) in sorted(trunks.items()):
         if direction == "inbound":
-            source_port = f" && $sp == {port}" if transport == "udp" else ""
+            source_port = f" && $sp == {port}" if transport == "udp" and name not in ignore_source_ports else ""
             source_match = f'$si == "{ip}"'
             if name in source_networks:
                 ranges = [f'$si == {network}' for network in source_networks[name]]

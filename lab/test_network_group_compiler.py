@@ -63,6 +63,32 @@ class NetworkGroupsTest(unittest.TestCase):
         self.assertNotIn("edge.invalid", config)
         self.assertNotIn("carrier.invalid", config)
 
+    def test_source_user_filter_follows_digest_and_default_preserves_legacy_bytes(self):
+        settings = profile()
+        original = compile_profile(settings)
+        settings["trunks"][0].update(source_user_match="always", ignore_source_port=False)
+        self.assertEqual(compile_profile(settings), original)
+        settings["trunks"][0].update(source_user_match="from_or_to", ignore_source_port=True)
+        config = compile_profile(settings)
+        self.assertNotIn("$sp == 5060", config)
+        self.assertIn('$si == 192.0.2.64/29', config)
+        self.assertLess(config.index('proxy_authorize("lab.invalid")'),
+                        config.index('send_reply(403, "SIP Source User Required")'))
+
+    def test_invalid_ingress_policy_is_rejected(self):
+        for index, field, value in (
+            (0, "source_user_match", ["from"]),
+            (0, "source_user_match", "pai"),
+            (1, "source_user_match", "from"),
+            (0, "ignore_source_port", 1),
+            (1, "ignore_source_port", True),
+        ):
+            with self.subTest(trunk=index, field=field, value=value):
+                settings = profile()
+                settings["trunks"][index][field] = value
+                with self.assertRaisesRegex(ValueError, field):
+                    compile_profile(settings)
+
     def test_public_peers_require_the_boolean_opt_in_and_named_listeners(self):
         for value in (None, "true", 1, False):
             with self.subTest(value=value):
