@@ -137,9 +137,19 @@ if [[ $management_address && (-e $management_dropin || -L $management_dropin) ]]
     [[ -f $management_dropin && ! -L $management_dropin &&
        $(stat -c '%u:%g:%a:%h' "$management_dropin") == 0:0:644:1 ]] || exit 69
 fi
+credential_transition=
+if [[ $management_address && -f $management_dropin ]]; then
+    if grep -Fxq "$legacy_credential" "$management_dropin"; then
+        if ((password_only)); then credential_transition=remove; fi
+    elif ((!password_only)); then
+        credential_transition=restore
+    fi
+fi
 if [[ $management_address ]] && ((!password_only)); then
-    if [[ ! -f $management_dropin || ! -f $config/initial-activation-code ]] ||
-       ! grep -Fxq "$legacy_credential" "$management_dropin"; then
+    legacy_code=$config/initial-activation-code
+    if [[ ! -f $management_dropin || ! -f $legacy_code || -L $legacy_code ||
+          $(stat -c '%u:%g:%a:%h' "$legacy_code") != 0:0:600:1 ||
+          ${management_values[1]:-} != LUMINOR_ALPHA_ACTIVATION_SOURCE=?* ]]; then
         echo 'O Alpha anterior requer configuração legada de primeiro acesso. Use um pacote compatível com HTTPS sem código.' >&2
         exit 69
     fi
@@ -865,13 +875,17 @@ chmod 0644 "/etc/systemd/system/$target" "/etc/systemd/system/$api.d/alpha.conf"
     "/etc/systemd/system/$agent.d/alpha.conf" "/etc/systemd/system/$cluster.d/luminor-alpha.conf"
 fi
 
-if [[ $management_address && -f $management_dropin ]] && ((password_only)) &&
-   grep -Fxq "$legacy_credential" "$management_dropin"; then
+if [[ $credential_transition ]]; then
     temporary=$(mktemp "${management_dropin%/*}/.management.XXXXXXXX")
     backup=$(mktemp "${management_dropin%/*}/.previous.XXXXXXXX")
     cp -p -- "$management_dropin" "$backup"
     management_backup=$backup
-    awk -v credential="$legacy_credential" '$0 != credential' "$management_dropin" >"$temporary"
+    if [[ $credential_transition == remove ]]; then
+        awk -v credential="$legacy_credential" '$0 != credential' "$management_dropin" >"$temporary"
+    else
+        cat "$management_dropin" >"$temporary"
+        printf '\n[Service]\n%s\n' "$legacy_credential" >>"$temporary"
+    fi
     chmod 0644 "$temporary"
     mv -Tf -- "$temporary" "$management_dropin"
 elif [[ $management_address && ! -e $management_dropin && ! -L $management_dropin ]]; then
