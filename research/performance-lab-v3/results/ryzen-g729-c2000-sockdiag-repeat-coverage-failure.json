@@ -1,0 +1,57 @@
+{
+  "scope": "diagnostic_sockdiag_observer_coverage_failure",
+  "tag": "20270101-123520",
+  "capacity_eligible": false,
+  "observer_status": "INVALID_DIAGNOSTIC",
+  "observer_queue_sha256": "399ad5d3f9d8d9c4ab7e61fdbec3f725e85210b965c903870221b72fa48b8639",
+  "observer_status_sha256": "97cd371918108965a6943822553f6413cade47bea368af2850ec6af56cf715bc",
+  "sbc_result_sha256": "b0696d483c850e0cae4ccfadbe7035a4e07d8810a19cf1a29c8dfd1215538882",
+  "samples": 281,
+  "missed_slots": 19,
+  "max_gap_ms": 60.197944,
+  "required_max_gap_ms": 60,
+  "max_scan_ms": 40.81059,
+  "head_without_samples_ms": 0.105563,
+  "tail_without_samples_ms": 4.186669,
+  "initial_sockets": 2004,
+  "stable_sockets": 1940,
+  "queue_observer_covered_rtp_sample": 1,
+  "dominant_rtp_sample": 2,
+  "peak_pending_pairs_by_recut": [
+    360,
+    11282,
+    1039
+  ],
+  "p99_directional_by_recut": [
+    {
+      "forward": 2.025,
+      "reverse": 2.008
+    },
+    {
+      "forward": 72.401,
+      "reverse": 71.338
+    },
+    {
+      "forward": 4.938,
+      "reverse": 4.485
+    }
+  ],
+  "sbc_raw_classification": "FAIL",
+  "sbc_completed_calls": 5052,
+  "sbc_caps": 10.0,
+  "sbc_min_uac_active": 1998,
+  "sbc_min_uas_active": 1999,
+  "sbc_cpu_percent_of_four": 76.776,
+  "sbc_peak_rss_mib": 548.77,
+  "receiver_verdict": "FAIL",
+  "receiver_legs_with_frame_count_mismatch": 4.0,
+  "udp_receive_buffer_errors": 0,
+  "timing_seconds_after_sustained_start": {
+    "peak_rtp_first": 1.7871301,
+    "peak_rtp_center": 150.837123,
+    "cdr_query_end": 150.324706,
+    "console_login_response": 150.725966,
+    "console_sse_request": 150.793897,
+    "console_sse_headers": 150.872544
+  }
+}

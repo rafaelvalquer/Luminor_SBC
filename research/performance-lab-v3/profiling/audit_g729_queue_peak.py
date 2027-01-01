@@ -24,6 +24,9 @@ def audit(run, peak_path):
         or result.get("native_sockdiag_requested") is not True
         or result.get("sched_diagnostic_profile") != "g729-c2000-api6"
         or request["scope"] != "g729-c2000-api6"
+        or peak["rtp_sample"] != result.get("bridge_sched_rtp_sample")
+        or peak["rtp_sample"] != request.get("rtp_sample", 1)
+        or peak["rtp_sample"] != verdict.get("rtp_sample", 1)
         or verdict["status"] != "PASS_DIAGNOSTIC" or verdict["ng_port"] != 22253
         or verdict["cpu_affinity"] != [0] or verdict["smt"] != [0, 1] or verdict["nice"] != 19
         or verdict["sampler_exit_status"] != 0 or verdict["report_sha256"] != report_hash
@@ -74,6 +77,7 @@ def audit(run, peak_path):
         "scope": "diagnostic_sockdiag_queues_near_rtp_peak",
         "capacity_eligible": False,
         "ng_port": 22253,
+        "rtp_sample": peak["rtp_sample"],
         "result_sha256": result_hash,
         "rtp_peak_summary_sha256": peak_hash,
         "sampler_status_sha256": verdict_hash,

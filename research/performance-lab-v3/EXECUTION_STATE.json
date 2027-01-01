@@ -1,4 +1,19 @@
 {
+    "g729_sockdiag_retry_terminal_and_central_peak": {
+      "tag": "20270101-123520",
+      "session": 45011,
+      "session_terminal": true,
+      "raw_sbc_verdict": "FAIL",
+      "queue_observer_verdict": "INVALID_DIAGNOSTIC",
+      "queue_max_gap_ms": 60.197944,
+      "queue_max_gap_limit_ms": 60,
+      "queue_head_without_samples_ms": 0.105563,
+      "summary": "results/ryzen-g729-c2000-sockdiag-repeat-coverage-failure.json",
+      "central_rtp_peak_after_sustained_s": 150.837123,
+      "central_rtp_peak_pending_pairs": 11282,
+      "central_rtp_p99_max_ms": 72.401,
+      "next_observation_recut": 2
+    },
     "g729_sockdiag_live_initial_coverage_failure_and_retry": {
       "previous_session": 7171,
       "previous_tag": "20270101-121921",

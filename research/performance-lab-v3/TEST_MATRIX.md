@@ -1,5 +1,7 @@
 # Matriz de verificação 3.0
 
+SOCK_DIAG c2000 API6, repetição | INVALID_DIAGNOSTIC por max_gap 60,198 ms. Resultado SBC FAIL, com 1.998/1.999 ativas nas pernas, 5.052 concluídas, quatro pernas com déficit e p99 central de 72,401 ms. [Resumo](results/ryzen-g729-c2000-sockdiag-repeat-coverage-failure.json)
+
 SOCK_DIAG c2000 API6, tentativa inicial | INVALID_DIAGNOSTIC por início tardio. Provas do SBC preservadas. Repetição com inventário antecipado iniciada na sessão 45011. [Laudo](results/ryzen-g729-c2000-sockdiag-initial-coverage-failure.json)
 
 O diagnóstico G.729 c2000/300 s com tracefs e sampler SOCK_DIAG filtrado da NG 22253 iniciou na sessão 7171, rodada 20270101-121921. O preflight confirmou a CPU observadora 0, SMT 0/1, nice 19 e cgroup externo. O braço mantém o SBC completo e é inelegível para capacidade. Recolher o laudo da sonda, validar a coorte e cruzar as filas com o pico RTP na mesma janela monotônica.

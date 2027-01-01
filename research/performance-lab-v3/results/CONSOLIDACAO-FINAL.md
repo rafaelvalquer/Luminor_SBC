@@ -1104,3 +1104,24 @@ softirq da atividade atribuída à tarefa e não observa a execução
 das vCPUs no host. A localização da fila dentro do caminho de
 recepção ou encaminhamento requer uma medida adicional.
 [Correlação RTP e escalonamento](ryzen-g729-c2000-trace-rtp-peak-sched.json)
+
+### Cobertura da sonda de filas e variação do pico G.729 c2000
+
+O inventário antecipado corrigiu a abertura tardia, com 0,106 ms
+sem amostra na repetição. A sonda ainda ficou fora do critério ao
+registrar 60,198 ms entre amostras frente ao limite de 60 ms.
+Foram 281 amostras e 1.940 de 2.004 sockets estáveis.
+[Primeira tentativa](ryzen-g729-c2000-sockdiag-initial-coverage-failure.json)
+[Repetição](ryzen-g729-c2000-sockdiag-repeat-coverage-failure.json)
+
+O SBC com 10 CAPS completou 5.052 chamadas na repetição, porém
+atingiu mínimos de 1.998 e 1.999 nas duas pernas e apresentou
+quatro pernas com déficit de quadros. O p99 RTP máximo passou de
+2,025 ms no primeiro recorte para 72,401 ms no central. Os pares
+RTP em trânsito atingiram pico de 360 no primeiro recorte, 11.282
+no central e 1.039 no final. O pico central ocorreu em +150,837 s,
+entre o envio da requisição SSE (+150,794 s) e a recepção dos
+headers (+150,873 s). O CDR e o login já tinham terminado. Nessas
+condições, a janela inicial da sonda não alcança o episódio que
+precisa de explicação. A coincidência temporal com SSE é uma
+hipótese a testar.

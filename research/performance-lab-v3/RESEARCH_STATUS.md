@@ -1,5 +1,7 @@
 # Estado da pesquisa 3.0
 
+A repetição de SOCK_DIAG 45011 corrigiu a abertura (0,106 ms sem amostra) e manteve 281/300 amostras e 1.940/2.004 sockets estáveis. A sonda reprovou por max_gap de 60,198 ms ante o limite de 60 ms. O SBC c2000 reprovou por simultaneidade, RTP e recepção SIPp. O principal pico mudou para o recorte central, em +150,837 s, com 11.282 pares em trânsito e p99 RTP de 72,401 ms. A sonda inicial não alcançou o episódio. Investigar o recorte central com tracefs e SOCK_DIAG, com a mesma topologia e os mesmos gates. [Resumo](results/ryzen-g729-c2000-sockdiag-repeat-coverage-failure.json)
+
 A primeira sonda SOCK_DIAG sob carga c2000 terminou com 281/300 amostras e 1.940 de 2.000 sockets estáveis. O laudo foi recusado por inventário inicial concluído em +64,400 ms e pelos 69,161 ms sem amostra na abertura. A rodada do SBC completou 5.052 chamadas, com recepção SIPp exata e p99 RTP de até 63,348 ms no recorte final. A antecipação de 320 ms preserva os limites de cobertura e foi aplicada na repetição 45011, rodada 20270101-123520. [Laudo da primeira tentativa](results/ryzen-g729-c2000-sockdiag-initial-coverage-failure.json)
 
 O diagnóstico G.729 c2000/300 s com tracefs e sampler SOCK_DIAG filtrado da NG 22253 iniciou na sessão 7171, rodada 20270101-121921. O preflight confirmou a CPU observadora 0, SMT 0/1, nice 19 e cgroup externo. O braço mantém o SBC completo e é inelegível para capacidade. Recolher o laudo da sonda, validar a coorte e cruzar as filas com o pico RTP na mesma janela monotônica.

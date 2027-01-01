@@ -22,23 +22,27 @@ def audit(bridge, backlog_path, scheduler_path, network_code):
 
     backlog = json.loads(backlog_path.read_bytes())
     scheduler = json.loads(scheduler_path.read_bytes())
-    window = scheduler["windows"]["first_rtp_sample"]
+    recut = scheduler["rtp_sample"]
+    window_name = "first_rtp_sample" if recut == 1 else f"rtp_sample_{recut}"
+    window = scheduler["windows"][window_name]
     if (scheduler["scope"] != "diagnostic_g729_c2000_sched" or scheduler["capacity_eligible"]
-            or scheduler["rtp_sample"] != 1 or window["status"] != "PASS"):
-        raise ValueError("O laudo precisa validar o primeiro recorte do diagnóstico G.729")
+            or recut not in (1, 2) or window["status"] != "PASS"):
+        raise ValueError("O laudo precisa validar o recorte selecionado do diagnóstico G.729")
 
     inputs = scheduler["inputs_sha256"]
     for name in ("result.json", "bridge-sched-meta.json", "bridge-sched-trace.txt"):
         if inputs[name] != digest(bridge / name):
             raise ValueError(f"O artefato {name} diverge da auditoria do escalonador")
-    if backlog["result_sha256"] != inputs["result.json"] or backlog["samples"][0]["capture"] != "rtp_sample.pcap":
-        raise ValueError("O pareamento RTP pertence a outro recorte ou a outra execução")
     result = json.loads((bridge / "result.json").read_bytes(), parse_float=Decimal)
-    sample = result["rtp_samples"][0]
-    if sample["capture_file"]["sha256"] != backlog["samples"][0]["pcap_sha256"]:
-        raise ValueError("O hash do recorte RTP não coincide com o pareamento")
+    sample = result["rtp_samples"][recut - 1]
+    matched = backlog["samples"][recut - 1]
+    if (backlog["result_sha256"] != inputs["result.json"]
+            or sample["capture_file"]["path"] != matched["capture"]
+            or sample["capture_file"]["sha256"] != matched["pcap_sha256"]
+            or inputs[matched["capture"]] != matched["pcap_sha256"]):
+        raise ValueError("O pareamento RTP pertence a outro recorte ou a outra execução")
 
-    peak = backlog["samples"][0]["all"]
+    peak = matched["all"]
     peak_wall = sample["payload_window_epoch"][0] + Decimal(str(peak["peak_pending_after_window_ms"])) / 1000
     meta = json.loads((bridge / "bridge-sched-meta.json").read_bytes())
     trace_target = meta["sampling"]["target_start_ns"]
@@ -85,6 +89,7 @@ def audit(bridge, backlog_path, scheduler_path, network_code):
     return {
         "scope": "diagnostic_guest_scheduler_occupancy_around_matched_rtp_peak",
         "capacity_eligible": False,
+        "rtp_sample": recut,
         "result_sha256": inputs["result.json"],
         "scheduler_audit_sha256": digest(scheduler_path),
         "rtp_backlog_audit_sha256": digest(backlog_path),
