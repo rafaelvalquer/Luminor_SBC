@@ -62,6 +62,7 @@ export function TrunkRegistration({ access, trunkID, canEdit }: {
   const [data, setData] = useState<Registration | null>(null);
   const [readError, setReadError] = useState("");
   const [saveError, setSaveError] = useState("");
+  const [uncertain, setUncertain] = useState(false);
   const [editing, setEditing] = useState(false);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
@@ -131,7 +132,7 @@ export function TrunkRegistration({ access, trunkID, canEdit }: {
     if (passwordField instanceof HTMLInputElement) passwordField.value = "";
     try {
       await request<unknown>(path, {
-        method: "PUT", token, signal: controller.signal,
+        method: "PUT", token, signal: controller.signal, timeoutMs: 40_000,
         body: { user, auth_user: authUser, expiry, ...(secret ? { password: secret } : {}) },
       });
       if (!controller.signal.aborted) {
@@ -144,6 +145,10 @@ export function TrunkRegistration({ access, trunkID, canEdit }: {
       if (error instanceof APIError && error.status === 401) expire();
       else if (error instanceof APIError && error.status === 409) {
         setSaveError("A configuração aplicada mudou. Confira o trunk e tente novamente.");
+      } else if (!(error instanceof APIError) || error.status === 408 || error.status >= 500) {
+        setUncertain(true);
+        setData(null);
+        setEditing(false);
       } else {
         setSaveError("Não foi possível aplicar o registro SIP. Confira os dados e a disponibilidade do serviço.");
       }
@@ -153,11 +158,19 @@ export function TrunkRegistration({ access, trunkID, canEdit }: {
     }
   }
 
-  if (readError) return <Notice tone="info">{readError}</Notice>;
-  if (!data) return <p className="muted" role="status">{saved ? "Configuração enviada. Consultando o OpenSIPS…" : "Consultando registro SIP…"}</p>;
+  const uncertaintyNotice = uncertain && <Notice tone="info">
+    A resposta da aplicação não foi confirmada. Confira o estado consultado novamente no OpenSIPS antes de editar.
+  </Notice>;
+  if (readError || !data) return <div className="stack">
+    {uncertaintyNotice}
+    {readError ? <Notice tone="info">{readError}</Notice> : <p className="muted" role="status">
+      {saved ? "Configuração enviada. Consultando o OpenSIPS…" : "Consultando registro SIP…"}
+    </p>}
+  </div>;
   const reason = data.reason && Object.hasOwn(reasons, data.reason) ? reasons[data.reason] : unavailable;
 
   return <div className="stack">
+    {uncertaintyNotice}
     <p role="status">{getStatus(data)}</p>
     {!data.available && <Notice tone="info">{reason}</Notice>}
     {data.available && data.configured && !editing && <dl className="v2-details">
@@ -166,7 +179,7 @@ export function TrunkRegistration({ access, trunkID, canEdit }: {
       <div><dt>Expiração</dt><dd>{data.expiry} segundos</dd></div>
     </dl>}
     {canEdit && data.available && !editing && <div>
-      <Button tone="primary" onClick={() => { setSaved(false); setEditing(true); }}>
+      <Button tone="primary" onClick={() => { setSaved(false); setUncertain(false); setEditing(true); }}>
         {data.configured ? "Editar registro SIP" : "Configurar registro SIP"}
       </Button>
     </div>}

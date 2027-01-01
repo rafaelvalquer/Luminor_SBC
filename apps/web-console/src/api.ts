@@ -111,6 +111,7 @@ type RequestOptions = {
   body?: object;
   method?: "POST" | "PUT";
   signal?: AbortSignal;
+  timeoutMs?: number;
   validationDetails?: boolean;
   includeErrorReason?: boolean;
 };
@@ -119,13 +120,14 @@ async function requestResponse(path: string, options: RequestOptions, accept = "
   const headers = new Headers({ Accept: accept });
   if (options.token) headers.set("Authorization", `Bearer ${options.token}`);
   if (options.body) headers.set("Content-Type", "application/json");
+  const timeout = AbortSignal.timeout(options.timeoutMs ?? 8000);
   const response = await fetch(`/api/v1${path}`, {
     method: options.method,
     headers,
     body: options.body ? JSON.stringify(options.body) : undefined,
     signal: options.signal
-      ? AbortSignal.any([options.signal, AbortSignal.timeout(8000)])
-      : AbortSignal.timeout(8000),
+      ? AbortSignal.any([options.signal, timeout])
+      : timeout,
     cache: "no-store",
     credentials: "omit",
     redirect: "error",

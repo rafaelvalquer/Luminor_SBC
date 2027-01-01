@@ -99,6 +99,34 @@ test("trunk bidirecional usa o ID de saída, permite cancelamento e protege a se
   expect(new Set(requests)).toEqual(new Set(["/api/v1/sip/trunks/filial-out/registration"]));
 });
 
+test("resposta de gravação incerta consulta novamente o OpenSIPS sem repetir a escrita", async ({ page }) => {
+  await openSIPTrunks(page);
+  const requests: string[] = [];
+  let writes = 0;
+  await page.route("**/api/v1/sip/trunks/operadora/registration", (route) => {
+    const method = route.request().method();
+    requests.push(method);
+    if (method === "PUT") {
+      writes++;
+      return route.fulfill({ status: 504, json: {} });
+    }
+    return route.fulfill({ json: {
+      ...registration, auth_user: writes ? "nova-conta" : registration.auth_user, status: "registered",
+    } });
+  });
+  await page.getByRole("button", { name: "Registro SIP de operadora", exact: true }).click();
+  const modal = page.getByRole("dialog", { name: "Registro SIP de operadora" });
+  await modal.getByRole("button", { name: "Editar registro SIP" }).click();
+  await modal.getByLabel("Usuário de autorização").fill("nova-conta");
+  await modal.getByRole("button", { name: "Aplicar registro SIP" }).click();
+  await expect(modal.getByText("A resposta da aplicação não foi confirmada.", { exact: false })).toBeVisible();
+  await expect(modal.getByText("nova-conta", { exact: true })).toBeVisible();
+  await expect(modal.getByLabel("Senha", { exact: true })).toHaveCount(0);
+  expect(requests[0]).toBe("GET");
+  expect(requests.slice(requests.indexOf("PUT") + 1)).toContain("GET");
+  expect(writes).toBe(1);
+});
+
 test("registro indisponível tem motivo e operador consulta sem editar", async ({ page, context }) => {
   const reads: string[] = [];
   await openSIPTrunks(page, "operator");
