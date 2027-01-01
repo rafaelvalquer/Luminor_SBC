@@ -1,5 +1,7 @@
 # Matriz de verificação 3.0
 
+RC.1 diário do retorno, falhas entre efeitos | PASS em 48 testes Python e quatro casos do `prerm`. Backend simulado confirmou retomada sem reinício, bloqueio de reentrada e rejeição de recibo divergente. Backend systemd e prova de transferência na VM pendentes. [Evidência](results/rc1-generic-return-runtime-journal.json)
+
 RC.1 preflight na VM Debian com diálogo G.729 ativo | PASS funcional no mesmo diálogo. Oito quadros por direção antes e depois, listener SIP verificado, invocações preservadas e CDR em PostgreSQL. Deployment RC.1 permaneceu ativo. [Evidência](results/rc1-generic-return-vm-live-dialogue.json)
 
 RC.1 preflight do retorno ao executor genérico | PASS dos componentes Go, Python e PostgreSQL 17.12. Verificação do vínculo do alvo, da origem selada e do listener SIP por endereço. A prova do comando completo em VM e a transferência de runtime seguem pendentes. [Evidência](results/rc1-generic-return-preflight.json)

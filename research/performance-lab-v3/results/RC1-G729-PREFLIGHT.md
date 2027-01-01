@@ -240,6 +240,21 @@ purga após parada também passaram. A transferência efetiva do runtime
 genérico e sua validação de capacidade seguem pendentes.
 [Patch da fixture](../candidate/rc1-generic-return-vm-fixture.patch) · [Admissão](rc1-generic-return-vm-admission.json) · [Resultado](rc1-generic-return-vm-live-dialogue.json)
 
+O diário experimental vincula a aprovação, o deployment ativo, o destino
+genérico e os hashes dos artefatos. Grava em disco as intenções antes da
+parada RC.1 e da partida genérica. Se a partida ocorreu e a confirmação
+faltou, a retomada consulta o runtime e confirma o mesmo recibo sem
+iniciar serviços de novo. Um recibo divergente ou a reativação da origem
+impede a confirmação. A presença do diário bloqueia a reentrada RC.1 e
+a remoção do pacote até o desligamento administrativo.
+
+Passaram 48 regressões Python e quatro casos do `prerm`. O backend de
+transição é simulado nessa etapa, com injeção de falhas e uso real de
+arquivos e locks. A conexão ao backend systemd deve comprovar jobs,
+listeners e hashes do serviço genérico e da RC.1 parada antes de a fila
+aceitar o recibo. Aplique o patch sobre a revisão da fixture Debian.
+[Patch do diário](../candidate/rc1-generic-return-runtime-journal.patch) · [Evidência](rc1-generic-return-runtime-journal.json)
+
 A alternativa em revisão usa uma operação explícita na fila compartilhada,
 reivindicada pelo executor RC.1. O pedido fixa o ID ativo esperado e uma
 revisão genérica aprovada e aplicada anteriormente, com seu vínculo de

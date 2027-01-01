@@ -1,0 +1,395 @@
+diff --git a/installer/packages/build-rc1-lab-deb.sh b/installer/packages/build-rc1-lab-deb.sh
+index f66f03a0..e6ba8615 100644
+--- a/installer/packages/build-rc1-lab-deb.sh
++++ b/installer/packages/build-rc1-lab-deb.sh
+@@ -49,6 +49,11 @@ cat > "$stage/DEBIAN/prerm" <<'EOF'
+ #!/bin/sh
+ set -eu
+
++return_journal=/var/lib/luminor-rc1-lab/generic-return.json
++if [ -e "$return_journal" ] || [ -L "$return_journal" ]; then
++    echo 'O diário de retorno está vinculado ao controlador. Confirme o desligamento administrativo antes da remoção.' >&2
++    exit 1
++fi
+ if [ -e /var/lib/luminor-rc1-lab/managed-by-postgres ]; then
+     echo 'Encerre a operação RC.1 e drene os serviços antes de remover o pacote.' >&2
+     exit 1
+diff --git a/research/performance-lab-v3/multi-instance/rc1_systemd.py b/research/performance-lab-v3/multi-instance/rc1_systemd.py
+index 79776324..020de331 100644
+--- a/research/performance-lab-v3/multi-instance/rc1_systemd.py
++++ b/research/performance-lab-v3/multi-instance/rc1_systemd.py
+@@ -20,7 +20,7 @@ import ng
+ from rc1_admission import CFGUTILS, VARIABLE, change_switch, read_switch
+ from rc1_drain import ActiveDialogs, drain_snapshot, require_drained
+ from rc1_revision import verify_effective_config
+-from rc1_transition import REVISION, Transition, sync_directory
++from rc1_transition import REVISION, Transition, generic_return_fenced, sync_directory
+ from system_sampler import process_start_ticks
+
+
+@@ -510,6 +510,7 @@ class SystemdLab:
+
+
+ def launch(backend, role, set_id):
++    require_no_generic_return()
+     base, rows = backend.validate(backend.selected())
+     if role == "sip":
+         args = sip_argv(base)
+@@ -518,9 +519,15 @@ def launch(backend, role, set_id):
+         assert_start_ports(rows)
+         os.sched_setaffinity(0, row["cpus"])
+         args = media_argv(row)
++    require_no_generic_return()
+     os.execv(args[0], args)
+
+
++def require_no_generic_return():
++    if generic_return_fenced(STATE):
++        raise RuntimeError("ativação RC.1 bloqueada pelo diário de retorno ao executor genérico")
++
++
+ def main():
+     parser = argparse.ArgumentParser(description=__doc__)
+     sub = parser.add_subparsers(dest="command", required=True)
+@@ -559,6 +566,8 @@ def main():
+             if args.action != "read":
+                 if MANAGED.exists():
+                     require_worker_lock()
++                if args.action == "open":
++                    require_no_generic_return()
+                 change_switch(MI, int(args.action == "open"))
+             print(read_switch(MI, VARIABLE))
+         return
+diff --git a/research/performance-lab-v3/multi-instance/rc1_transition.py b/research/performance-lab-v3/multi-instance/rc1_transition.py
+index 8575e093..d4ab5506 100644
+--- a/research/performance-lab-v3/multi-instance/rc1_transition.py
++++ b/research/performance-lab-v3/multi-instance/rc1_transition.py
+@@ -1,6 +1,8 @@
+ """Coordinate a durable transition between two closed-on-start RC.1 revisions."""
+ from contextlib import contextmanager
++from dataclasses import asdict, dataclass
+ import fcntl
++from hashlib import sha256
+ import json
+ import os
+ from pathlib import Path
+@@ -13,6 +15,15 @@ import uuid
+ TERMINAL = {"applied", "restored", "rejected"}
+ BACKEND_ERRORS = (OSError, RuntimeError, ValueError, subprocess.SubprocessError)
+ REVISION = re.compile(r"[0-9a-f]{64}")
++GENERIC_RETURN = "generic-return.json"
++
++
++def generic_return_fenced(state):
++    try:
++        (state / GENERIC_RETURN).lstat()
++    except FileNotFoundError:
++        return False
++    return True
+
+
+ def sync_directory(path):
+@@ -89,6 +100,7 @@ class Transition:
+
+     def switch(self, target, *, deployment_id=None, expected_generation=None):
+         with self.locked():
++            self.require_topology_control()
+             if self.pending() is not None:
+                 raise RuntimeError("recupere a transição RC.1 pendente antes de outra troca")
+             previous = self.backend.selected()
+@@ -153,6 +165,7 @@ class Transition:
+
+     def recover(self, *, deployment_id=None, expected_pair=None):
+         with self.locked():
++            self.require_topology_control()
+             bound_path = self.deployment_path(deployment_id) if deployment_id is not None else None
+             pending = self.pending()
+             if pending is None:
+@@ -166,6 +179,10 @@ class Transition:
+             self.restore(path, journal)
+             return journal
+
++    def require_topology_control(self):
++        if generic_return_fenced(self.state):
++            raise RuntimeError("a troca RC.1 está bloqueada pelo diário de retorno ao executor genérico")
++
+     def receipt(self, deployment_id, *, verify=None):
+         with self.locked():
+             journal = json.loads(self.deployment_path(deployment_id).read_bytes())
+@@ -174,3 +191,96 @@ class Transition:
+             if verify is not None:
+                 verify(journal)
+             return journal
++
++
++@dataclass(frozen=True)
++class GenericReturnBinding:
++    deployment_id: int
++    expected_active_id: int
++    target_deployment_id: int
++    validation_id: int
++    source_generation_sha256: str
++    source_sealed_sha256: str
++    target_profile_sha256: str
++    target_artifact_sha256: str
++
++    def validate(self):
++        ids = self.target_deployment_id, self.expected_active_id, self.deployment_id
++        if not all(type(value) is int for value in ids) or not 0 < ids[0] < ids[1] < ids[2] < 2**63:
++            raise ValueError("identidades de deployments do retorno são inválidas")
++        if type(self.validation_id) is not int or not 0 < self.validation_id < 2**63:
++            raise ValueError("identidade da aprovação do retorno é inválida")
++        hashes = (self.source_generation_sha256, self.source_sealed_sha256,
++                  self.target_profile_sha256, self.target_artifact_sha256)
++        if not all(isinstance(value, str) and REVISION.fullmatch(value) for value in hashes):
++            raise ValueError("hashes da autorização de retorno são inválidos")
++
++
++class GenericReturnTransition:
++    """Journal the transfer under the controller lock.
++
++    The caller also holds both worker locks. The backend must verify service
++    ownership, active listeners and artifacts from the live environment.
++    """
++
++    def __init__(self, state, backend):
++        self.transition = Transition(state, backend)
++        self.backend = backend
++        self.path = self.transition.state / GENERIC_RETURN
++
++    def apply(self, binding):
++        binding.validate()
++        with self.transition.locked():
++            self.transition.require_topology_control()
++            if self.transition.pending() is not None:
++                raise RuntimeError("troca de topologia RC.1 pendente")
++            source = self.backend.verify_source(binding)
++            if not isinstance(source, dict) or not source:
++                raise RuntimeError("origem RC.1 sem prova de runtime")
++            journal = {"binding": asdict(binding), "phase": "rc1_stop_intent", "source": source}
++            atomic_json(self.path, journal)
++            stopped = self.backend.stop_source(binding, source)
++            if not isinstance(stopped, dict) or stopped.get("listeners_released") is not True:
++                raise RuntimeError("parada da origem RC.1 sem comprovação de liberação")
++            journal.update(phase="rc1_stopped", stopped_source=stopped)
++            atomic_json(self.path, journal)
++            self.backend.assert_source_stopped(binding)
++            journal["phase"] = "generic_start_intent"
++            atomic_json(self.path, journal)
++            self.backend.start_generic(binding)
++            return self._verify_generic(binding, journal)
++
++    def recover(self, binding):
++        binding.validate()
++        with self.transition.locked():
++            journal = self._read(binding)
++            if journal["phase"] not in ("generic_start_intent", "generic_ready"):
++                raise RuntimeError("retorno interrompido antes da ativação genérica exige recuperação local")
++            return self._verify_generic(binding, journal)
++
++    def _read(self, binding):
++        journal = json.loads(self.path.read_bytes())
++        if not isinstance(journal, dict) or journal.get("binding") != asdict(binding):
++            raise RuntimeError("diário pertence a outra autorização de retorno")
++        return journal
++
++    def _verify_generic(self, binding, journal):
++        stopped = journal.get("stopped_source")
++        if not isinstance(stopped, dict) or stopped.get("listeners_released") is not True:
++            raise RuntimeError("diário sem confirmação da parada RC.1")
++        self.backend.assert_source_stopped(binding)
++        identity = self.backend.verify_generic(binding)
++        if (not isinstance(identity, dict) or identity.get("artifact_sha256") != binding.target_artifact_sha256
++                or not all(identity.get(field) for field in ("boot_id", "sip", "media"))):
++            raise RuntimeError("o runtime genérico não corresponde ao destino autorizado")
++        self.backend.assert_source_stopped(binding)
++        receipt = {"binding": asdict(binding), "stopped_source": stopped, "generic": identity}
++        encoded = json.dumps(receipt, sort_keys=True, separators=(",", ":"), allow_nan=False).encode()
++        digest = sha256(encoded).hexdigest()
++        if journal["phase"] == "generic_ready":
++            if journal.get("generic") != identity or journal.get("receipt_sha256") != digest:
++                raise RuntimeError("a identidade ou o recibo do runtime genérico mudou após a confirmação local")
++            return digest
++        journal.update(phase="generic_ready", generic=identity, receipt_sha256=digest)
++        atomic_json(self.path, journal)
++        return digest
+diff --git a/research/performance-lab-v3/multi-instance/test_rc1_generic_return.py b/research/performance-lab-v3/multi-instance/test_rc1_generic_return.py
+new file mode 100644
+index 00000000..ba6e9abf
+--- /dev/null
++++ b/research/performance-lab-v3/multi-instance/test_rc1_generic_return.py
+@@ -0,0 +1,174 @@
++from dataclasses import replace
++import json
++from pathlib import Path
++import sys
++from tempfile import TemporaryDirectory
++import unittest
++from unittest.mock import Mock, patch
++
++if sys.platform == "win32":
++    raise unittest.SkipTest("o diário RC.1 usa flock e fsync de diretórios no Linux")
++
++from rc1_systemd import launch, main as controller_main
++from rc1_transition import GENERIC_RETURN, GenericReturnBinding, GenericReturnTransition, Transition
++
++
++BINDING = GenericReturnBinding(
++    deployment_id=7, expected_active_id=6, target_deployment_id=1, validation_id=4,
++    source_generation_sha256="a" * 64, source_sealed_sha256="b" * 64,
++    target_profile_sha256="c" * 64, target_artifact_sha256="d" * 64,
++)
++
++
++class Backend:
++    def __init__(self, path):
++        self.path = path
++        self.source_running = True
++        self.generic_running = False
++        self.starts = 0
++        self.interrupt_stop = False
++        self.interrupt_start = False
++        self.identity = {"artifact_sha256": BINDING.target_artifact_sha256, "boot_id": "fixture-boot",
++                         "sip": {"pid": 12}, "media": {"pid": 13}}
++
++    def verify_source(self, binding):
++        if not self.source_running or self.generic_running:
++            raise RuntimeError("fixture sem fonte exclusiva")
++        return {"generation": binding.source_generation_sha256}
++
++    def stop_source(self, binding, source):
++        journal = json.loads(self.path.read_bytes())
++        if journal["phase"] != "rc1_stop_intent" or journal["source"] != source:
++            raise RuntimeError("parada sem intenção gravada")
++        self.source_running = False
++        if self.interrupt_stop:
++            raise KeyboardInterrupt()
++        return {"listeners_released": True}
++
++    def start_generic(self, binding):
++        self.assert_source_stopped(binding)
++        journal = json.loads(self.path.read_bytes())
++        if journal["phase"] != "generic_start_intent":
++            raise RuntimeError("partida sem intenção gravada")
++        self.starts += 1
++        self.generic_running = True
++        if self.interrupt_start:
++            raise KeyboardInterrupt()
++
++    def assert_source_stopped(self, binding):
++        if self.source_running:
++            raise RuntimeError("a origem voltou a executar")
++
++    def verify_generic(self, binding):
++        if not self.generic_running:
++            raise RuntimeError("genérico não pronto")
++        return self.identity
++
++
++class GenericReturnTest(unittest.TestCase):
++    def setUp(self):
++        self.root = Path(self.enterContext(TemporaryDirectory()))
++        self.path = self.root / GENERIC_RETURN
++        self.backend = Backend(self.path)
++        self.transition = GenericReturnTransition(self.root, self.backend)
++
++    def test_normal_transition_binds_a_stable_receipt_without_restarting(self):
++        receipt = self.transition.apply(BINDING)
++        self.assertEqual(self.transition.recover(BINDING), receipt)
++        self.assertEqual(self.backend.starts, 1)
++        self.assertFalse(self.backend.source_running)
++        self.assertEqual(json.loads(self.path.read_bytes())["phase"], "generic_ready")
++
++    def test_crash_after_generic_start_accepts_observed_runtime_without_restarting(self):
++        self.backend.interrupt_start = True
++        with self.assertRaises(KeyboardInterrupt):
++            self.transition.apply(BINDING)
++        self.assertEqual(json.loads(self.path.read_bytes())["phase"], "generic_start_intent")
++        self.assertEqual(len(self.transition.recover(BINDING)), 64)
++        self.assertEqual(self.backend.starts, 1)
++
++    def test_crash_before_confirming_source_stop_remains_pending(self):
++        self.backend.interrupt_stop = True
++        with self.assertRaises(KeyboardInterrupt):
++            self.transition.apply(BINDING)
++        with self.assertRaisesRegex(RuntimeError, "exige recuperação local"):
++            self.transition.recover(BINDING)
++        self.assertEqual(self.backend.starts, 0)
++        self.assertEqual(json.loads(self.path.read_bytes())["phase"], "rc1_stop_intent")
++
++    def test_recovery_refuses_changed_binding_and_restarted_source(self):
++        self.transition.apply(BINDING)
++        with self.assertRaisesRegex(RuntimeError, "outra autorização"):
++            self.transition.recover(replace(BINDING, validation_id=5))
++        self.backend.source_running = True
++        with self.assertRaisesRegex(RuntimeError, "origem voltou"):
++            self.transition.recover(BINDING)
++        self.assertEqual(self.backend.starts, 1)
++
++    def test_recovery_refuses_changed_runtime_and_preserves_corrupt_receipt(self):
++        original = self.transition.apply(BINDING)
++        sip = self.backend.identity["sip"]
++        self.backend.identity["sip"] = {"pid": 99}
++        with self.assertRaisesRegex(RuntimeError, "identidade ou o recibo"):
++            self.transition.recover(BINDING)
++        self.backend.identity["sip"] = sip
++        journal = json.loads(self.path.read_bytes())
++        self.assertEqual(journal["receipt_sha256"], original)
++        journal["receipt_sha256"] = "e" * 64
++        malformed = json.dumps(journal).encode()
++        self.path.write_bytes(malformed)
++        with self.assertRaisesRegex(RuntimeError, "identidade ou o recibo"):
++            self.transition.recover(BINDING)
++        self.assertEqual(self.path.read_bytes(), malformed)
++
++    def test_armed_journal_blocks_legacy_switch_recovery_and_service_launch(self):
++        self.transition.apply(BINDING)
++        legacy_backend = Mock()
++        legacy = Transition(self.root, legacy_backend)
++        with self.assertRaisesRegex(RuntimeError, "diário de retorno"):
++            legacy.switch("f" * 64)
++        with self.assertRaisesRegex(RuntimeError, "diário de retorno"):
++            legacy.recover()
++        with patch("rc1_systemd.STATE", self.root):
++            with self.assertRaisesRegex(RuntimeError, "ativação RC.1 bloqueada"):
++                launch(legacy_backend, "sip", None)
++        self.assertEqual(legacy_backend.mock_calls, [])
++
++    def test_dangling_fence_still_blocks_service_launch(self):
++        self.path.symlink_to(self.root / "absent")
++        backend = Mock()
++        with patch("rc1_systemd.STATE", self.root):
++            with self.assertRaisesRegex(RuntimeError, "ativação RC.1 bloqueada"):
++                launch(backend, "sip", None)
++        self.assertEqual(backend.mock_calls, [])
++
++    def test_contested_topology_lock_prevents_writing_an_intent(self):
++        backend = Mock()
++        handback = GenericReturnTransition(self.root, backend)
++        with Transition(self.root, backend).locked():
++            with self.assertRaises(BlockingIOError):
++                handback.apply(BINDING)
++        self.assertFalse(self.path.exists())
++        self.assertEqual(backend.mock_calls, [])
++
++    def test_fence_blocks_mi_open_and_preserves_mi_close(self):
++        self.path.touch()
++        with (patch("rc1_systemd.STATE", self.root),
++              patch("rc1_systemd.guest_guard"),
++              patch("rc1_systemd.require_worker_lock") as guard,
++              patch("rc1_systemd.MANAGED", self.path),
++              patch("rc1_systemd.change_switch") as change,
++              patch("rc1_systemd.read_switch", return_value=0),
++              patch("builtins.print")):
++            with patch.object(sys, "argv", ["rc1_systemd", "mi", "open"]):
++                with self.assertRaisesRegex(RuntimeError, "ativação RC.1 bloqueada"):
++                    controller_main()
++            change.assert_not_called()
++            with patch.object(sys, "argv", ["rc1_systemd", "mi", "close"]):
++                controller_main()
++            self.assertEqual(change.call_args.args[1], 0)
++            self.assertEqual(guard.call_count, 2)
++
++
++if __name__ == "__main__":
++    unittest.main()

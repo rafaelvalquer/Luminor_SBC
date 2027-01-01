@@ -1,0 +1,29 @@
+{
+  "status": "PASS_DURABLE_RUNTIME_JOURNAL_TESTS",
+  "base_fixture_commit": "a742df62048091b04678f2078b5975a3df05c193",
+  "local_commit": "c25a72ac9805aca24b1fbf0405ba168602a6cf48",
+  "patch_sha256": "eb3fcd7d3bdc8c1145e4cb9c02fef899bb0f99c6d55085414880ab9d6b80a4be",
+  "linux_python": "3.12.15",
+  "rc1_tests_passed": 48,
+  "prerm_cases_passed": 4,
+  "observed": [
+    "lock de topologia disputado",
+    "intenção registrada antes de parar ou iniciar serviços",
+    "interrupção após parada preserva intenção",
+    "retomada após partida confirma a invocação sem reiniciar",
+    "origem reativada impede recibo",
+    "digest divergente permanece preservado",
+    "ativação e abertura MI RC.1 recusadas com diário presente",
+    "fechamento MI preservado",
+    "prerm recusa diário ou link simbólico pendente"
+  ],
+  "backend": "Backend simulado com injeção de falha e arquivos reais de diário",
+  "production_services_changed": false,
+  "pending": [
+    "backend genérico com serviços systemd reais",
+    "atestado efetivo e guarda de autostart das duas engines",
+    "recibo ligado à confirmação no PostgreSQL",
+    "prova em VM com retorno e deploy ordinário subsequente"
+  ],
+  "capacity_eligible": false
+}

@@ -1,5 +1,7 @@
 # SBC_PERF_RESEARCH.md
 
+O diário local do retorno RC.1 foi implementado e testado com falhas simuladas. O ensaio confirmou gravação antes dos efeitos, retomada sem nova partida, rejeição de recibo divergente e bloqueio de reativação RC.1. Ainda falta ligar o backend systemd real e concluir a fila com o recibo verificado. [Evidência](../research/performance-lab-v3/results/rc1-generic-return-runtime-journal.json)
+
 A VM Debian do preflight RC.1 passou com uma chamada G.729 ativa, oito pacotes por direção antes e depois, invocações preservadas e CDR conciliado em PostgreSQL. O pedido de prova encerrou mantendo o deployment RC.1 ativo. A transferência do runtime continua pendente. [Evidência](../research/performance-lab-v3/results/rc1-generic-return-vm-live-dialogue.json)
 
 O preflight RC.1 de retorno ao executor genérico passou nos testes isolados de Go, Python e PostgreSQL 17.12. O comando verifica a autorização, o destino no Node Agent e a origem selada com listener SIP e invocações sob os locks locais. A execução completa na VM e a transferência do runtime permanecem pendentes. [Evidência](../research/performance-lab-v3/results/rc1-generic-return-preflight.json)
