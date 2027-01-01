@@ -1,0 +1,60 @@
+{
+  "scope": "SBC completo no Ryzen, G.729 4×1, quatro vCPUs de mídia, 10 CAPS",
+  "evidence_mix": "Rodadas históricas com builds e detalhes de afinidade próprios. Não constitui comparação entre topologias.",
+  "profiles": [
+    {
+      "calls": 1640,
+      "window_s": 600,
+      "outcome": "PASS encaminhamento",
+      "p99_rtp_ms": 1.213,
+      "completed_calls": 7692,
+      "app_rx": "indeterminado",
+      "archive_hashes_verified": 7,
+      "sbc_cpu_pct_four_vcpus": 54.083,
+      "rss_mib": 516.33
+    },
+    {
+      "calls": 1720,
+      "window_s": 300,
+      "outcome": "PASS experimental, API na CPU 6",
+      "p99_rtp_ms": 4.234,
+      "completed_calls": 4772,
+      "exact_rx_logs": 8,
+      "exact_rx_legs": 9544,
+      "exact_rx_frames": 82078400,
+      "frames_per_leg": 8600,
+      "per_flow_p95_violations": 0,
+      "sbc_cpu_pct_four_vcpus": 63.849,
+      "rss_mib": 527.21
+    },
+    {
+      "calls": 1720,
+      "window_s": 600,
+      "outcome": "FAIL replay integral; executor INVALID_MEASUREMENT",
+      "p99_rtp_ms": 7.787,
+      "completed_calls": 7772,
+      "exact_rx_logs": 8,
+      "exact_rx_legs": 15544,
+      "exact_rx_frames": 133678400,
+      "frames_per_leg": 8600,
+      "egress_only_long_gap_directions": 49,
+      "sbc_cpu_pct_four_vcpus": 63.494,
+      "rss_mib": 525.22
+    },
+    {
+      "calls": 1860,
+      "window_s": 300,
+      "outcome": "RTP acima do gate; executor INVALID_MEASUREMENT; replay SIP/NG interrompido",
+      "p99_rtp_ms": 5.796,
+      "completed_calls": 4912,
+      "exact_rx_logs": 8,
+      "exact_rx_legs": 9824,
+      "exact_rx_frames": 91363200,
+      "frames_per_leg": 9300,
+      "per_flow_p95_violations": 344,
+      "sbc_cpu_pct_four_vcpus": 69.253,
+      "rss_mib": 537.39
+    }
+  ],
+  "decision": "Mantém c1720/300 s como máximo experimental, c1640/600 s como referência sustentada de encaminhamento e c1860/300 s como primeiro patamar acima com reprovação de qualidade observada na série com recepção exata."
+}

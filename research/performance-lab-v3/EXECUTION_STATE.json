@@ -329,7 +329,7 @@
       "c1720_window_s": 600,
       "c1720_caps": 10,
       "c1720_expected_frames_per_leg": 8600,
-      "c1720_status": "RUNNING"
+      "c1720_status": "TERMINAL_FAIL_INTEGRAL_REPLAY"
     },
     "g729_c1860_raw_result_and_replay_stop": {
       "run_tag": "20270101-094929",
@@ -390,7 +390,7 @@
       ],
       "c1860_tag": "20270101-094929",
       "c1860_session": 42192,
-      "c1860_status": "RUNNING",
+      "c1860_status": "TERMINAL_INVALID_MEASUREMENT",
       "c1860_calls": 1860,
       "c1860_caps": 10,
       "c1860_window_s": 300
@@ -476,7 +476,7 @@
       "offline_tests": 22
     },
     "g729_exact_rx_pair_and_c2000_launch": {
-      "classification": "C1720_EXPERIMENTAL_PASS_C2000_RUNNING",
+      "classification": "C1720_EXPERIMENTAL_PASS_C2000_TERMINAL_FAIL",
       "pair_tag": "20270101-080503",
       "pair_sha256": "6b28a949dfe9f658d8e0ddfc1a7b28dd7edfb4dd328cd3ddb94ff0cd5ae57a5f",
       "control_replay_sha256": "2a8069cb649f257405a77394392d21836c48ef72ec3f964859746b05ba27e1ba",

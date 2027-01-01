@@ -1,5 +1,7 @@
 # Matriz de verificação 3.0
 
+G.729 Ryzen 4×1, faixa de capacidade | c1640/600 s PASS de encaminhamento; c1720/300 s PASS experimental com recepção SIPp exata; c1720/600 s e c1860/300 s fora do gate RTP apesar de recepção SIPp exata. [Revalidação](results/ryzen-g729-capacity-envelope-integrity.json)
+
 G.729 Ryzen c624/300 s, 1×4 e 4×1 a 10 CAPS | PASS de integridade dos três arquivos do par. CPU SBC por pacote −22,95%, RSS +98,28 MiB, p99 RTP direcional 0,538/3,970 ms. Uma ordem, ocupação do guest diferente. Controle fechado. [Evidência](results/ryzen-g729-c624-paired-archive-integrity.json)
 
 Bridge Docker Ryzen 2×2, candidata de afinidade por poller | PASS de componente com duas instâncias reais, 40 pacotes PCMA íntegros, zero sessões residuais e sem mídia cruzada observada. Gates do SBC completo pendentes. [Evidência](results/ryzen-bridge-c1000-poller-pin-rtpengine-smoke.json)
