@@ -5,6 +5,8 @@ BindsTo=luminor-sbc-signaling.service
 PartOf=luminor-sbc-signaling.service
 After=postgresql@17-main.service luminor-sbc-signaling.service
 ConditionPathExists=/etc/luminor/sbc/registrant.enabled
+StartLimitIntervalSec=60s
+StartLimitBurst=4
 
 [Service]
 Type=exec
@@ -15,6 +17,9 @@ RuntimeDirectoryMode=0750
 StateDirectory=luminor-registrant-admin
 StateDirectoryMode=0700
 ExecStart=/usr/bin/python3 -IB -c "import sys; sys.path.insert(0, '/opt/luminor/sbc/alpha/current/registrant-admin'); from broker import main; main()"
+Restart=on-failure
+RestartSec=3s
+LimitCORE=0
 NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=yes
