@@ -1,5 +1,7 @@
 # Próxima ação
 
+No próximo diagnóstico Bridge 2×2 c1000 com dois recortes, verifique se o padrão de espera pronta com o outro poller escalonado na CPU de despacho também aparece no recorte que exceder 5 ms de RTP p99. Se aparecer, qualifique uma candidata pareada com um poller por vCPU e verificação de afinidade por TID sob o mesmo orçamento. A captura filtrada do recorte central anterior não cobre a ocupação integral das vCPUs. [Evidência](results/ryzen-bridge-c1000-central-poller-overlap.json)
+
 Após autorização da próxima pausa, confirme a ausência de QEMU externo e execute o Bridge 2×2 c1000/120 s a 10 CAPS com dois traces. O observador deve registrar o QEMU do Khomp separadamente apenas com o cgroup congelado. Se o disco ou a exclusividade falhar, preserve os artefatos parciais e confirme a retomada do Khomp. [Evidência](results/ryzen-bridge-khomp-qemu-ownership.json)
 
 Reverificar se os processos QEMU já deixaram as distros WSL antes de abrir outra janela. O observador agora liga PID, pai, nome e estado em uma única amostra e mantém a recusa quando registra concorrência. Aguarde a autorização de nova pausa do Khomp antes da carga. [Evidência](results/ryzen-bridge-wsl-snapshot-preflight.json)

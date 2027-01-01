@@ -1,0 +1,116 @@
+{
+  "scope": "ryzen-bridge-c1000-2x2-central-same-instance-poller-overlap",
+  "run_id": "2d20dd9366",
+  "capacity_eligible": false,
+  "method": "Reaplica o auditor de trace e cruza os intervalos de espera pronta com a execução do outro poller da mesma instância no escalonador Linux convidado. As estatísticas das quatro threads conferiram integralmente com a auditoria anterior.",
+  "input_sha256": {
+    "bridge-sched-meta.json": "b2032ce2964cb48a15abbaebaf72fe67a40280386958452eb5ae88bb0ec42fc2",
+    "bridge-sched-trace.txt": "9a580a96f54472230364689ddc3f8694338f5dcde6f11806ba5bfefa8eda6797"
+  },
+  "trace_events": 329644,
+  "trace_overwritten_events": 0,
+  "central_rtp_p99_ms": [
+    3.269,
+    1.661
+  ],
+  "window_ns": 1199999892,
+  "pollers": [
+    {
+      "tid": 1838,
+      "ng_port": 22250,
+      "peer": 1839,
+      "dispatch_cpus": [
+        16,
+        18
+      ],
+      "dispatches": 4438,
+      "cpu_changes_between_dispatches": 21,
+      "ready_wait_p99_us": 31.0,
+      "ready_wait_max_us": 5992.0,
+      "ready_waits_at_least_5ms": [
+        {
+          "start_ms_from_sample": 87.391944,
+          "length_ms": 5.992,
+          "peer_running_ms": 5.992,
+          "peer_ready_ms": 0.0,
+          "dispatch_cpu": 18,
+          "peer_running_on_dispatch_cpu_ms": 5.992
+        },
+        {
+          "start_ms_from_sample": 1087.538944,
+          "length_ms": 5.843,
+          "peer_running_ms": 5.843,
+          "peer_ready_ms": 0.0,
+          "dispatch_cpu": 16,
+          "peer_running_on_dispatch_cpu_ms": 5.843
+        }
+      ]
+    },
+    {
+      "tid": 1839,
+      "ng_port": 22250,
+      "peer": 1838,
+      "dispatch_cpus": [
+        16,
+        18
+      ],
+      "dispatches": 4422,
+      "cpu_changes_between_dispatches": 23,
+      "ready_wait_p99_us": 37.0,
+      "ready_wait_max_us": 6206.0,
+      "ready_waits_at_least_5ms": [
+        {
+          "start_ms_from_sample": 127.213944,
+          "length_ms": 6.206,
+          "peer_running_ms": 6.197,
+          "peer_ready_ms": 0.009,
+          "dispatch_cpu": 18,
+          "peer_running_on_dispatch_cpu_ms": 6.197
+        }
+      ]
+    },
+    {
+      "tid": 1860,
+      "ng_port": 22251,
+      "peer": 1861,
+      "dispatch_cpus": [
+        20,
+        22
+      ],
+      "dispatches": 5856,
+      "cpu_changes_between_dispatches": 24,
+      "ready_wait_p99_us": 25.0,
+      "ready_wait_max_us": 5696.0,
+      "ready_waits_at_least_5ms": [
+        {
+          "start_ms_from_sample": 87.693944,
+          "length_ms": 5.696,
+          "peer_running_ms": 5.696,
+          "peer_ready_ms": 0.0,
+          "dispatch_cpu": 20,
+          "peer_running_on_dispatch_cpu_ms": 5.696
+        }
+      ]
+    },
+    {
+      "tid": 1861,
+      "ng_port": 22251,
+      "peer": 1860,
+      "dispatch_cpus": [
+        20,
+        22
+      ],
+      "dispatches": 5776,
+      "cpu_changes_between_dispatches": 22,
+      "ready_wait_p99_us": 27.0,
+      "ready_wait_max_us": 3631.0,
+      "ready_waits_at_least_5ms": []
+    }
+  ],
+  "limitations": [
+    "O trace é filtrado por TID e não identifica a ocupação completa da outra vCPU.",
+    "Despacho posterior não prova residência na mesma fila de execução durante toda a espera.",
+    "O recorte central passou o gate RTP. Não localiza a causa do p99 de 5,197 ms no primeiro recorte.",
+    "Tempo escalonado no guest não prova uso contínuo do processador físico."
+  ]
+}

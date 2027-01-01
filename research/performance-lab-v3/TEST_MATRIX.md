@@ -1,5 +1,7 @@
 # Matriz de verificação 3.0
 
+Bridge Docker Ryzen 2×2 c1000, replay central de escalonamento | PASS de integridade e reprodução de contadores. Quatro esperas prontas de pelo menos 5 ms com 99,85% a 100% de sobreposição ao outro poller na CPU de despacho. Efeito na capacidade INCONCLUSIVE. [Evidência](results/ryzen-bridge-c1000-central-poller-overlap.json)
+
 Bridge Docker Ryzen, identidade do QEMU do Khomp | PASS de cgroup e namespaces, seis cenários simulados, recusa real com Khomp ativo. Verificação do congelamento real pendente da próxima janela autorizada. [Evidência](results/ryzen-bridge-khomp-qemu-ownership.json)
 
 Bridge Docker, observador adicional de concorrência | PASS de fixture quieta e detecção real do Khomp. Cobertura de uma execução completa permanece pendente. Os 17 hashes históricos continuam conferidos.
