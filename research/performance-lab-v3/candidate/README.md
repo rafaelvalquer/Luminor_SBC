@@ -722,3 +722,10 @@ Aplique também [a correção do perfil de afinidade por trunk](g729-rc1-trunk-a
 SHA-256 `8acdfdaf2ecaba10b8db6cfe78f3c9d8b346c26b34f90a97877fe479b6d75c04`. A revisão final do auditor é `c322df06`. O selo RC.1 de 1.720 ou 2.000
 chamadas usa `trunk_affinity`, quatro relays e os pools fixos. O qualificador revalida os mesmos
 contadores e critérios monotônicos desse perfil. Preserve a revisão de carga `115bf0fb`.
+
+A revisão `bf40eb68` acrescenta a [prova de ordem das confirmações NG](g729-prospective-ng-ack-clock.patch).
+SHA-256 `7b571e20cfe2c5c57e07b99cb51c2bdf0ef7332d6fcd95278602238394d31bb8`. Quando o veredito bruto cita operação NG fora da janela de captura,
+o laudo exige requisição e resposta anteriores ao marcador final em ordem de quadro.
+Cada resposta invertida no relógio civil deve ter os mesmos datagramas vinculados em
+ordem estrita no coletor monotônico. Ausência de prova mantém o caso inelegível.
+A revisão de carga e o resultado bruto permanecem preservados.

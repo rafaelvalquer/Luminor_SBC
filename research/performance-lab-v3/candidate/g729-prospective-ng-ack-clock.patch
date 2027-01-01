@@ -1,0 +1,154 @@
+diff --git a/research/performance-lab-v3/candidate/compare_g729_capacity_pair.py b/research/performance-lab-v3/candidate/compare_g729_capacity_pair.py
+index 41028da3..2acc26d3 100644
+--- a/research/performance-lab-v3/candidate/compare_g729_capacity_pair.py
++++ b/research/performance-lab-v3/candidate/compare_g729_capacity_pair.py
+@@ -6,7 +6,11 @@ import json
+ import math
+ from pathlib import Path
+ 
++from audit_clock_lifecycle import END, MARKER_PORT, control_records, parse_udp
++from capacity_wire import COMMANDS, TAIL_PORT
++from bridge_capture import read_ng
+ from qualify_g729_monotonic import evaluate
++from rtp_analysis import _iter_pcap
+ from run import digest
+ 
+ 
+@@ -15,6 +19,7 @@ RELAYS = [16, 18, 20, 22]
+ GENERATOR = [24, 26, 28, 30]
+ SBC_CPUSET = "6,8,10,12,14,16,18,20,22,24,26,28,30"
+ WALL_ORDER_ERROR = "ciclo NG sem duas pernas SIP completas e correlacionadas"
++NG_WALL_WINDOW_ERROR = "operação NG fora da janela de captura"
+ 
+ 
+ def recorded_arm(result, inputs, expected_arm):
+@@ -151,6 +156,61 @@ def capture_configuration(run, inputs):
+     }
+ 
+ 
++def prove_ng_ack_clock_inversion(run, result):
++    """Vincula cada confirmação invertida no relógio civil aos mesmos datagramas monotônicos."""
++    ports = {daemon["ng_port"] for daemon in result["p4"]["daemons"]}
++    marker = result["p4"]["capture_tail"].encode("ascii")
++    requests, replies, tail = {}, {}, []
++    for frame, (epoch, packet, link) in enumerate(_iter_pcap(run / "bridge/capture.pcap", strict_records=True), 1):
++        if link != 1:
++            raise ValueError("O vínculo da ordem NG exige captura Ethernet")
++        row = parse_udp(packet)
++        if row.src != "127.0.0.1" or row.dst != "127.0.0.1":
++            continue
++        if row.sport == row.dport == TAIL_PORT and row.payload == marker:
++            tail.append((frame, epoch))
++        elif row.dport in ports:
++            cookie, command = read_ng(row.payload)
++            if command.get(b"command") in COMMANDS:
++                requests.setdefault((row.dport, row.sport, cookie), (frame, epoch, row))
++        elif row.sport in ports:
++            cookie, _ = row.payload.split(b" ", 1)
++            key = (row.sport, row.dport, cookie)
++            if key in requests:
++                replies.setdefault(key, (frame, epoch, row))
++    if len(tail) != 1 or requests.keys() != replies.keys():
++        raise ValueError("O PCAP civil não vincula todas as requisições, respostas e fim NG")
++    stop_frame, stop_epoch = tail[0]
++    anomalies = [(req, replies[key]) for key, req in requests.items()
++                 if not req[1] <= replies[key][1] < stop_epoch]
++    if not anomalies or any(not (req[0] < ack[0] < stop_frame and ack[1] < req[1] < stop_epoch)
++                            for req, ack in anomalies):
++        raise ValueError("A divergência NG não se limita às confirmações invertidas pelo relógio civil")
++    matching = {pkt for pair in anomalies for _, _, pkt in pair}
++    clocks = {pkt: [] for pkt in matching}
++    end_times = []
++    for tick, frame in control_records(run / "clock-control/monotonic.bin"):
++        row = parse_udp(frame)
++        if row in matching:
++            clocks[row].append(tick)
++        if row.dport == MARKER_PORT and row.payload == END:
++            end_times.append(tick)
++    if len(end_times) != 1 or any(len(values) != 1 for values in clocks.values()):
++        raise ValueError("As confirmações invertidas não têm correspondência monotônica única")
++    proof = []
++    for req, ack in anomalies:
++        before, after = clocks[req[2]][0], clocks[ack[2]][0]
++        if not before < after < end_times[0]:
++            raise ValueError("A ordem monotônica não confirma a requisição NG antes da resposta e do fim")
++        proof.append({
++            "ng_port": req[2].dport,
++            "frames": [req[0], ack[0]],
++            "wall_response_delta_us": round((ack[1] - req[1]) * 1e6, 3),
++            "monotonic_response_delta_us": round((after - before) / 1e3, 3),
++        })
++    return proof
++
++
+ def arm_result(run, replay_bytes, arm):
+     result = json.loads((run / "bridge/result.json").read_bytes())
+     replay = json.loads(replay_bytes)
+@@ -165,8 +225,16 @@ def arm_result(run, replay_bytes, arm):
+     stats = result["metrics_row"]
+     sip = {leg: replay["sip_invite_to_200_monotonic_sustained"][leg]["p99_ms"] for leg in ("inbound", "outbound")}
+     raw = result["classification"]
+-    raw_scope = raw == "PASS" or (raw == "INVALID_MEASUREMENT" and result["p4"].get("wire_error") == WALL_ORDER_ERROR
+-                                 and result["classification_reasons"][-1] == WALL_ORDER_ERROR)
++    diagnostic_error = result["p4"].get("wire_error")
++    inversion = []
++    if (raw == "INVALID_MEASUREMENT" and diagnostic_error == NG_WALL_WINDOW_ERROR
++            and result["classification_reasons"][-1] == diagnostic_error):
++        inversion = prove_ng_ack_clock_inversion(run, result)
++    raw_scope = raw == "PASS" or (
++        raw == "INVALID_MEASUREMENT" and result["classification_reasons"][-1] == diagnostic_error
++        and (diagnostic_error == WALL_ORDER_ERROR or bool(inversion))
++    )
++    report["ng_ack_clock_inversions"] = inversion
+     report["criteria"].update(
+         raw_order_reconciliable="PASS" if raw_scope else "FAIL",
+         p95_consistent_across_recuts="PASS",
+diff --git a/research/performance-lab-v3/candidate/test_compare_g729_capacity_pair.py b/research/performance-lab-v3/candidate/test_compare_g729_capacity_pair.py
+index 93d9b938..f0cab1db 100644
+--- a/research/performance-lab-v3/candidate/test_compare_g729_capacity_pair.py
++++ b/research/performance-lab-v3/candidate/test_compare_g729_capacity_pair.py
+@@ -1,8 +1,13 @@
+ from copy import deepcopy
++from pathlib import Path
+ import unittest
+ from unittest.mock import patch
+ 
+-from compare_g729_capacity_pair import PROFILE, SBC_CPUSET, budget, check_api_affinity, compare, recorded_arm
++from compare_g729_capacity_pair import (
++    END, MARKER_PORT, PROFILE, SBC_CPUSET, TAIL_PORT, budget, check_api_affinity,
++    compare, prove_ng_ack_clock_inversion, recorded_arm,
++)
++from protocol_canary import Datagram
+ 
+ 
+ class ProspectiveCapacityPairTest(unittest.TestCase):
+@@ -70,6 +75,29 @@ class ProspectiveCapacityPairTest(unittest.TestCase):
+                 with self.assertRaisesRegex(ValueError, "fora do escopo"):
+                     rc1_layout(built)
+ 
++    @patch("compare_g729_capacity_pair.parse_udp", side_effect=lambda packet: packet)
++    @patch("compare_g729_capacity_pair.control_records")
++    @patch("compare_g729_capacity_pair._iter_pcap")
++    def test_requires_an_exact_monotonic_match_for_the_inverted_ng_ack(self, pcap, monotonic, _):
++        ip = "127.0.0.1"
++        request = Datagram(ip, ip, 20000, 22250, b"c d7:command5:offere")
++        response = Datagram(ip, ip, 22250, 20000, b"c d6:result2:oke")
++        tail = Datagram(ip, ip, TAIL_PORT, TAIL_PORT, b"tail")
++        end = Datagram(ip, ip, MARKER_PORT, MARKER_PORT, END)
++        pcap.return_value = [(3.1, request, 1), (3.0, response, 1), (4.0, tail, 1)]
++        monotonic.return_value = [(1_000_000, request), (1_200_000, response), (3_000_000, end)]
++        result = {"p4": {"daemons": [{"ng_port": 22250}], "capture_tail": "tail"}}
++        self.assertEqual(prove_ng_ack_clock_inversion(Path("unused"), result), [{
++            "ng_port": 22250, "frames": [1, 2], "wall_response_delta_us": -100000.0,
++            "monotonic_response_delta_us": 200.0,
++        }])
++        monotonic.return_value = [(1_000_000, response), (1_200_000, request), (3_000_000, end)]
++        with self.assertRaisesRegex(ValueError, "ordem monotônica"):
++            prove_ng_ack_clock_inversion(Path("unused"), result)
++        pcap.return_value = [(3.1, request, 1), (4.0, tail, 1), (3.0, response, 1)]
++        with self.assertRaisesRegex(ValueError, "não se limita"):
++            prove_ng_ack_clock_inversion(Path("unused"), result)
++
+     def pair(self):
+         report = {"active_calls": 1720, "caps_observed": 10, "packets_per_s": 172000, "status": "PASS"}
+         control = ({"start_epoch": 1000, "end_epoch": 1300}, {"cpuset": "6-30"}, dict(report, status="FAIL"))

@@ -54,7 +54,7 @@
     "running_arm": "shared",
     "run_tag": "20270101-063001",
     "runtime_revision": "115bf0fb79aeaa0f5588dfa52a7fbf7c455bb09d",
-    "auditor_revision": "c322df06d3a11e70073579557a9593d139c10afd",
+    "auditor_revision": "bf40eb68a3ff89e084b78a75ab28790f12ed666d",
     "trunk_affinity_adjudication_patch_sha256": "8acdfdaf2ecaba10b8db6cfe78f3c9d8b346c26b34f90a97877fe479b6d75c04",
     "trunk_affinity_tests_linux": 43,
     "cpu6_run": "g729-c1720-w300-4x1-rc1-prospective-cpu6-20270101-063001",
@@ -106,7 +106,10 @@
       "result_sha256": "7a8ac3d8e543ba4953ba0cffcd258f45d601cc17b3c12aa0d47f5d1a959e6864",
       "bridge_manifest_sha256": "9c7c7f4c66d872ff7e023a4189a99f719772cb64bec2a5001bafcb053b79b6ad",
       "wire_manifest_sha256": "f13b49447257d991bcb121334867da9f10140959c26dc89288c31c17b4bdfcb5"
-    }
+    },
+    "ng_ack_clock_patch_sha256": "7b571e20cfe2c5c57e07b99cb51c2bdf0ef7332d6fcd95278602238394d31bb8",
+    "ng_ack_clock_synthetic_tests": 7,
+    "ng_ack_clock_real_pair_proof": "PENDING_REPLAY"
   },
   "g729_monotonic_adjudication": {
     "classification": "FULL_REPLAY_STRICT_FAIL_RTP_FLOW_P95",
