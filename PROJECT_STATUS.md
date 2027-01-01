@@ -1,10 +1,13 @@
 # Estado do projeto
 
+O pacote `b303def` remove o código de ativação do primeiro acesso por HTTPS na porta 8080. O cliente usa `admin` e `luminor` e deve trocar a senha antes de usar as funções administrativas. API com TLS e PostgreSQL, restauração do estado da conta e oito testes de sessão do Console passaram. [Primeiro acesso](docs/installation/luminor-support-access.md#primeiro-acesso-web)
+
+
 O pacote 96c86f9 ativa por padrão o banner azul em sessões interativas no console e no SSH. A instalação limpa em Debian 13 verificou a cor, a opção de desativação e a saída limpa dos comandos SSH e do SCP. [Instalador](docs/installation/unified-debian13.md)
 
 A integração de acesso do Console inclui HTTPS na rede de gestão, troca obrigatória da senha inicial e suporte SSH por contrachave. A composição `a6684176` empacota a CA pública e provisiona o SSH na instalação limpa com rede de gestão explícita. A ferramenta Windows local em `apps/support-local` abre com `npm start` e assina pelo TPM. O ensaio local confirmou UID 0 no OpenSSH Debian 13 isolado e recusou a contrachave em outro desafio. O projeto Netlify foi excluído com confirmação HTTP 204 e verificação 404. A chave KMS de suporte ficou em `PendingDeletion` até 7 de janeiro de 2027. A prova de assinatura online anterior permanece como evidência histórica. [Procedimentos e evidências](docs/installation/luminor-support-access.md)
 
-Instalações limpas com um único IPv4 público ativam o painel HTTPS e aceitam o primeiro acesso por código de qualquer origem. Na Hostinger, a API de ativação pública já está ativa por drop-in. Testamos HTTPS 200 e recusa sem código na VPS, além da troca de senha e revogação em PostgreSQL de bancada. [Primeiro acesso público](docs/installation/luminor-support-access.md)
+Na prova anterior com o pacote bcb6a16, instalações limpas com um único IPv4 público habilitaram o painel HTTPS e aceitaram o código de qualquer origem. A Hostinger manteve esse fluxo com um drop-in. O ensaio registrou HTTPS 200, recusa sem código na VPS, troca de senha e revogação em PostgreSQL de bancada. [Primeiro acesso público](docs/installation/luminor-support-access.md)
 
 A Hostinger foi reinstalada com a candidata `a6684176` e serve o Console em HTTPS na rede de gestão. A instalação da mesma candidata passou em QEMU Debian 13 sem NIC. Na VPS, o Node Agent, a API, a sinalização e os relays Standard/W2 ficaram ativos. Pela estação autorizada, a contrachave assinada no TPM abriu root e a reutilização em outro desafio foi recusada. A Lightsail permanece como enlace WireGuard de gestão por decisão do proprietário após o preflight medir 939 MiB de RAM utilizável. [Instalação e acessos](docs/installation/luminor-support-access.md#hostinger-e-lightsail)
 

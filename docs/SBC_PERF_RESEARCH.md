@@ -10,6 +10,8 @@ O banner de login foi validado funcionalmente no instalador 96c86f9. A hipótese
 
 A instalação de homologação na Hostinger confirmou saúde local por SSH após a prova PCMA pelo WireGuard. No Ryzen, passaram backup, retomada, restauração e atualização isolada do Alpha pela CLI instalada. A atualização e o retorno preservaram os PIDs das engines e do PostgreSQL, com renovação do REGISTER em 59,94 s. O próximo passo funcional é acompanhar o gate residual da P5 na matriz de aceite. Permanecem as referências históricas de CPS, latência, jitter, CPU e RAM por topologia. [Hostinger](installation/v0.1.0-qualification-report.md#chamada-pcma-na-retomada-da-hostinger) · [Recuperação](installation/restored-clean-debian13.md#prova-da-cli-instalada-no-ryzen) · [Atualização](installation/unified-debian13.md#prova-da-atualização-alpha-instalada)
 
+O primeiro acesso HTTPS sem código foi validado na API com PostgreSQL e no Console, no contexto do pacote b303def. A hipótese de contenção, as referências de capacidade e o próximo passo da pesquisa continuam registrados abaixo.
+
 ## Hipótese atual
 
 A API de `43a924bf` correlacionou uma única chamada PCMA do Ryzen no Call Intelligence, Routing Trace e SIP Ladder. A prova confirmou saúde atual, armazenamento disponível e drenagem. A migração e o retorno da Hostinger seguem em ensaio isolado. Os indicadores históricos de CPS, latência, jitter, CPU e RAM permanecem vinculados às topologias originais. [Prova de observabilidade](installation/v0.1.0-qualification-report.md#call-intelligence-e-health-intelligence-no-bundle-43a924bf)

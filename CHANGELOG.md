@@ -2,7 +2,7 @@
 
 ## Em desenvolvimento · acesso administrativo e suporte
 
-- Adiciona ativação de administrador no Console 2.0 com senha inicial, origem aprovada e troca obrigatória antes de acessar os recursos administrativos.
+- Remove o código de ativação web. O Console 2.0 aceita o primeiro login por HTTPS com usuário e senha inicial e exige a troca antes de liberar os recursos administrativos.
 - Adiciona autenticação SSH de suporte com desafio de sessão, verificador offline no SBC, aplicativo Windows e portal para a equipe. A distribuição assinada e o Netlify de produção seguem em homologação. [Operação e evidências](docs/installation/luminor-support-access.md)
 
 ## v0.1.0 · correções em homologação

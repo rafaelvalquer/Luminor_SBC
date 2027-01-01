@@ -2,7 +2,7 @@
 
 O instalador unificado de `43a924bf` provisiona a API, o Node Agent, o Console 2.0 e o banco PostgreSQL. A unidade `luminor-sbc-api.service` usa o binário selecionado por `/opt/luminor/sbc/alpha/current` e escuta em `127.0.0.1:8080`. O systemd entrega `db_url` e `totp_key` a partir dos arquivos protegidos `/etc/luminor/sbc/alpha/db-url` e `/etc/luminor/sbc/alpha/totp-key`. Para administração remota, use o túnel SSH descrito no manual. [Instalação e acesso ao nó](unified-debian13.md#acesso-ao-nó)
 
-No perfil com rede de gestão, a API também serve o Console em HTTPS no IPv4 selecionado. O login inicial recebe `activation_code` além de usuário e senha. A API confere a origem TCP e retorna `password_change_required: true` com uma sessão temporária. Essa sessão permite `POST /api/v1/auth/initial-password` pela estação de ativação e `POST /api/v1/auth/logout`. A troca recebe `{"password":"nova senha do administrador"}` e devolve uma sessão administrativa. Os tokens anteriores ficam revogados. [Provisionamento do perfil de gestão](unified-debian13.md#executar-a-instalação)
+No perfil com rede de gestão, a API também serve o Console em HTTPS no IPv4 selecionado. O login inicial recebe usuário e senha e retorna `password_change_required: true` com uma sessão temporária. Essa sessão permite `POST /api/v1/auth/initial-password` por HTTPS e `POST /api/v1/auth/logout`. A troca recebe `{"password":"nova senha do administrador"}` e devolve uma sessão administrativa. Os tokens anteriores ficam revogados. [Provisionamento do perfil de gestão](unified-debian13.md#executar-a-instalação)
 
 ## Instalação manual para desenvolvimento
 
