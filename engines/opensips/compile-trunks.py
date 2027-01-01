@@ -652,7 +652,7 @@ def read_trunks(rows, listener, sip_listeners=None, endpoints=None, *, groups=No
         if isinstance(row, dict):
             fields += tuple(field for field in ("max_caps", "max_sessions", "caller_id", "source_group", "source_user_match",
                                                 "ignore_source_port", "hold_forwarding", "rtcp_mux", "egress_from",
-                                                "user_agent", "trust_asserted_identity") if field in row)
+                                                "user_agent", "trust_asserted_identity", "fallback_timeout_ms") if field in row)
         require_fields(row, fields)
         name = row["id"]
         if not isinstance(name, str) or not re.fullmatch(r"[a-z][a-z0-9_-]{0,31}", name) or name in trunks:
@@ -735,6 +735,11 @@ def read_trunks(rows, listener, sip_listeners=None, endpoints=None, *, groups=No
                 raise ValueError(f"{name}: trust_asserted_identity requires an inbound trunk and a Boolean value")
             if trust and (name not in caller_id or (name not in digest and transport != "tls")):
                 raise ValueError(f"{name}: trust_asserted_identity requires a Caller ID allowlist and Digest or mutual TLS")
+        if "fallback_timeout_ms" in row:
+            timeout_ms = row["fallback_timeout_ms"]
+            if (direction != "inbound" or type(timeout_ms) is not int or
+                    not 1000 <= timeout_ms <= 120000 or timeout_ms % 1000 != 0):
+                raise ValueError(f"{name}: fallback_timeout_ms requires ingress and whole seconds from 1000 to 120000 ms")
         if type(port) is not int or not 1024 <= port <= 65535:
             raise ValueError(f"{name}: expected an unprivileged SIP port")
         if ip in listener_addresses:
@@ -1976,7 +1981,8 @@ def nap_hold_policy(route, blocked):
 def render_routes(routes, listener, digest, caller_id, b2b_profiles, domain_proxy, session_policies, direction_caps,
                   number_normalization, capture_hmr, *, source_user_matches=None, sip_inventory=False, routing_trace=False, routing_unmatched=False, routing_availability=False,
                   trace_provenance=False, trace_evaluation=False, advertised_ip=None, setup_timeout=None,
-                  trunk_listeners=None, hold_blocked=None, rtcp_mux=None, nap_from=None, nap_ua=None, asserted_identity=None):
+                  trunk_listeners=None, hold_blocked=None, rtcp_mux=None, nap_from=None, nap_ua=None,
+                  asserted_identity=None, fallback_timeouts=None):
     destination_check = f'$rd != "{listener}"'
     if advertised_ip is not None:
         destination_check += f' && $rd != "{advertised_ip}"'
@@ -2135,6 +2141,9 @@ def render_routes(routes, listener, digest, caller_id, b2b_profiles, domain_prox
         if failover:
             if setup_timeout is not None:
                 lines.append('    $var(b2b_setup_limited) = 1;')
+            if fallback_timeouts and route.inbound in fallback_timeouts and 408 in route.group.failover_responses:
+                seconds = fallback_timeouts[route.inbound]
+                lines.append(f'    $b2b_logic.ctx(failover_timeout_seconds) = "{seconds}";')
             alternatives = route.group.members[1:1 + route.group.failover_retries]
             if route.v2 and (route.group_egress_policies or route.dynamic_egress_policies):
                 lines.extend(f"    {line}" for line in render_v2_retry_queue(
@@ -2227,7 +2236,7 @@ def render_routes(routes, listener, digest, caller_id, b2b_profiles, domain_prox
 
 
 def render_b2b_policy(config, profiles, domain_proxy=False, *, retry_caller_id=False, setup_timeout=None,
-                      retry_listeners=None, rtcp_mux=False, nap_from=False, nap_ua=False):
+                      retry_listeners=None, rtcp_mux=False, nap_from=False, nap_ua=False, fallback_timeout=False):
     start = '    if (!b2b_init_request("top hiding")) {'
     if config.count(start) != 1:
         raise ValueError("missing B2BUA setup in the template")
@@ -2642,6 +2651,13 @@ local_route {
         ])
         config = config.replace(anchor, "\n".join(
             f'            {line}' for line in force_retry) + "\n" + anchor, 1)
+    if fallback_timeout:
+        config = config.replace("local_route {\n", """local_route {
+    if (is_method("INVITE") && !has_totag() && $b2b_logic.ctx(failover_timeout_seconds) != NULL &&
+        $b2b_logic.ctx(failover_uris) != NULL && $b2b_logic.ctx(failover_uris) != "") {
+        $T_fr_timeout = $(b2b_logic.ctx(failover_timeout_seconds){s.int});
+    }
+""", 1)
     return config
 
 
@@ -3239,6 +3255,11 @@ def read_profile(profile, *, rc2_affinity=False, negotiated_v3=False, negotiated
         routes.extend(lower_routing_plan(routing_plan, caller_id, trunks, groups, profiles, routes,
                                          profile["routing_v2"]["routes"], egress_policies))
     validate_trunk_pair_routes(trunk_pairs, routes)
+    timeout_ingresses = {route.inbound for route in routes
+                         if route.group and route.group.failover_retries and 408 in route.group.failover_responses}
+    for row in profile["trunks"]:
+        if "fallback_timeout_ms" in row and row["id"] not in timeout_ingresses:
+            raise ValueError(f'{row["id"]}: fallback_timeout_ms requires a failover route that accepts SIP 408')
     if "setup_timeout_seconds" in profile:
         timeout = profile["setup_timeout_seconds"]
         if type(timeout) is not int or not 1 <= timeout <= 2147483647:
@@ -3250,6 +3271,9 @@ def read_profile(profile, *, rc2_affinity=False, negotiated_v3=False, negotiated
             route_trunks = [route.inbound, route.outbound, *(member.trunk for member in route.group.members)]
             if route.request_domain or any(trunks[trunk][3] != "udp" for trunk in route_trunks):
                 raise NumberPolicyError("setup_timeout_seconds", "requires static UDP trunks on each failover route")
+        for row in profile["trunks"]:
+            if row.get("fallback_timeout_ms", 0) >= timeout * 1000:
+                raise ValueError(f'{row["id"]}: fallback_timeout_ms must be shorter than setup_timeout_seconds')
     header_rules = read_header_rules(profile.get("header_rules", []), trunks)
     return (listener, trunks, digest, caller_id, profiles, transports, routes, tls_flows, caps,
             session_limits, group_limits, global_caps, direction_limits, routing_plan, number_normalization, header_rules,
@@ -3726,6 +3750,8 @@ def compile_profile(profile, config, *, ng_context_identity=False, rc2_affinity=
               if (policy := nap_user_agent_policy(row["user_agent"], row["id"]))}
     asserted_identity = {row["id"]: trunks[row["id"]][3] for row in profile["trunks"]
                          if row.get("trust_asserted_identity") is True}
+    fallback_timeouts = {row["id"]: row["fallback_timeout_ms"] // 1000
+                         for row in profile["trunks"] if "fallback_timeout_ms" in row}
     source_user_matches = {row["id"]: row["source_user_match"] for row in profile["trunks"]
                            if "source_user_match" in row}
     ignore_source_ports = {row["id"] for row in profile["trunks"] if row.get("ignore_source_port")}
@@ -3736,7 +3762,7 @@ def compile_profile(profile, config, *, ng_context_identity=False, rc2_affinity=
                                  trace_provenance=trace_provenance, trace_evaluation=trace_evaluation, advertised_ip=advertised_ip,
                                  setup_timeout=setup_timeout, trunk_listeners=trunk_listeners,
                                  hold_blocked=hold_blocked, rtcp_mux=rtcp_mux, nap_from=nap_from, nap_ua=nap_ua,
-                                 asserted_identity=asserted_identity)
+                                 asserted_identity=asserted_identity, fallback_timeouts=fallback_timeouts)
     retry_caller_id = any(route.v2 and route.uses_retry_caller_id for route in routes)
     failover_trunks = {member.trunk for route in routes if route.group and route.group.failover_retries
                        for member in route.group.members[1:]}
@@ -3749,6 +3775,7 @@ def compile_profile(profile, config, *, ng_context_identity=False, rc2_affinity=
             config, {name: profiles[name] for name in b2b_profiles}, domain_proxy,
             retry_caller_id=retry_caller_id, setup_timeout=setup_timeout, retry_listeners=retry_listeners,
             rtcp_mux=rtcp_mux is not None, nap_from=bool(nap_from), nap_ua=bool(nap_ua),
+            fallback_timeout=bool(fallback_timeouts),
         )
     if any(media.rtp_to_sip_info or media.dtmf_info_leg for media in profiles.values()):
         config = config.replace('loadmodule "rtpengine.so"\n',

@@ -1022,3 +1022,5 @@ O reteste do broker REGISTER verificou o launcher instalado em Debian 13. A hip�
 A prova de User-Agent por perna usou chamadas funcionais em namespaces isolados. A hipótese e todas as referências de capacidade permanecem acima.
 
 As provas de identidade afirmada e o reteste instalado de RTCP mux e SIP OPTIONS foram funcionais. Os baselines históricos, a hipótese e o próximo passo de pesquisa permanecem acima.
+
+O ensaio de fallback temporizado em Standard e W2 foi funcional. A hipótese, os baselines históricos e o próximo passo da pesquisa continuam registrados acima.

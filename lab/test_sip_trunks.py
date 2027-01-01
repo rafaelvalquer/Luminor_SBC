@@ -280,3 +280,42 @@ class TrunkAssertedIdentityTests(unittest.TestCase):
         self.profile["trunks"][1]["trust_asserted_identity"] = True
         with self.assertRaisesRegex(ValueError, "requires an inbound trunk"):
             compile_profile(self.profile)
+
+
+class TrunkFallbackTimeoutTests(unittest.TestCase):
+    def profile(self):
+        profile = deepcopy(routing.EXAMPLE)
+        profile["route_groups"] = {"failover": {
+            "strategy": "priority", "currency": "BRL",
+            "members": [{"trunk": f"operator_{name}", "priority": rank, "cost_micros_per_minute": rank}
+                        for rank, name in enumerate(("a", "b"), start=1)],
+            "failover": {"retries": 1, "responses": [408]},
+        }}
+        profile["routes"].append({"inbound": "pbx", "route_group": "failover", "number": "9998"})
+        return profile
+
+    def test_timeout_applies_only_to_initial_invites_with_configured_alternatives(self):
+        profile = self.profile()
+        baseline = compile_profile(profile)
+        profile["trunks"][0]["fallback_timeout_ms"] = 5000
+        artifact = compile_profile(profile)
+        self.assertNotIn("$T_fr_timeout", baseline)
+        self.assertIn('$b2b_logic.ctx(failover_timeout_seconds) = "5";', artifact)
+        self.assertIn('$T_fr_timeout = $(b2b_logic.ctx(failover_timeout_seconds){s.int});', artifact)
+        self.assertIn('!has_totag() && $b2b_logic.ctx(failover_timeout_seconds) != NULL', artifact)
+        self.assertNotIn("$T_fr_inv_timeout", artifact)
+
+    def test_timeout_requires_whole_seconds_and_408_and_respects_global_lifetime(self):
+        profile = self.profile()
+        for invalid in (5001, 0, 121000, True, "5000"):
+            with self.subTest(value=invalid), self.assertRaisesRegex(ValueError, "fallback_timeout_ms"):
+                profile["trunks"][0]["fallback_timeout_ms"] = invalid
+                compile_profile(profile)
+        profile["trunks"][0]["fallback_timeout_ms"] = 5000
+        profile["setup_timeout_seconds"] = 5
+        with self.assertRaisesRegex(ValueError, "shorter than setup_timeout_seconds"):
+            compile_profile(profile)
+        del profile["setup_timeout_seconds"]
+        profile["route_groups"]["failover"]["failover"]["responses"] = [503]
+        with self.assertRaisesRegex(ValueError, "accepts SIP 408"):
+            compile_profile(profile)

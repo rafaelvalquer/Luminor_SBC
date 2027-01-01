@@ -735,3 +735,22 @@ test("P-Asserted-Identity exige autenticação de ingresso e revisa os números 
   await editor.getByRole("button", { name: "Criar rascunho" }).click();
   await expect(editor.getByText(/Rascunho #13 criado/)).toBeVisible();
 });
+
+test("timeout de fallback é revisado em milissegundos na perna de entrada", async ({ page }) => {
+  await login(page);
+  await page.route("**/api/v1/config/drafts", (route) => {
+    expect(route.request().postDataJSON().profile).toEqual({
+      ...profile,
+      trunks: [{ ...profile.trunks[0], fallback_timeout_ms: 5000 }, profile.trunks[1]],
+    });
+    return route.fulfill({ status: 201, json: { ...revision, id: 13 } });
+  });
+  await page.getByRole("link", { name: "SIP Trunks", exact: true }).click();
+  await page.getByRole("button", { name: "Editar pbx", exact: true }).click();
+  const editor = page.getByRole("region", { name: "Editar pbx", exact: true });
+  await editor.getByLabel("Timeout de fallback (ms)").fill("5000");
+  await editor.getByRole("button", { name: "Revisar alterações" }).click();
+  await expect(editor.locator("dd").getByText("5000 ms", { exact: true })).toBeVisible();
+  await editor.getByRole("button", { name: "Criar rascunho" }).click();
+  await expect(editor.getByText(/Rascunho #13 criado/)).toBeVisible();
+});

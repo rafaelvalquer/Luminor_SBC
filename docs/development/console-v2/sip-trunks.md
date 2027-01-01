@@ -177,6 +177,16 @@ O ponto privado de backup do provisionamento é `/root/luminor-register-activati
 
 Depois do provisionamento, uma chamada de controle usou a rota existente entre Lightsail e Hostinger pelo WireGuard. O chamador e o receptor confirmaram SIP 200 no INVITE e no BYE. A sinalização drenou as sessões e a API autenticada retornou um CDR encerrado, com atendimento SIP 200 e zero chamadas ativas no painel. A prova pós-ativação cobre sinalização e CDR. A prova de mídia bilateral usa o ensaio isolado já descrito.
 
+## Timeout de fallback por trunk
+
+Em **Limites e timeouts**, informe o prazo em milissegundos no trunk de Entrada ou Bidirecional, em passos de 1000 ms, entre 1000 e 120000 ms. Por exemplo, 5000 ms concede cinco segundos para a primeira resposta SIP de uma tentativa. O trunk precisa ter rota com alternativa e política de fallback para SIP 408. As demais rotas e a última tentativa usam seus temporizadores normais. Em branco mantém os temporizadores da engine.
+
+Quando o destino fica silencioso, o OpenSIPS usa o timeout da transação inicial e a política de 408 da rota. Ao receber uma resposta provisória, o OpenSIPS passa ao temporizador de espera pela resposta final. O campo não encurta uma chamada que já está tocando. Se houver um limite global de estabelecimento, o valor do campo precisa ser menor que esse limite.
+
+O ensaio real usou 2000 ms. Standard e W2 iniciaram a alternativa após 1958 ms de silêncio. Com SIP 180 a tentativa original prosseguiu além do prazo, com 2818 ms no Standard e 2768 ms no W2. Os quatro casos completaram RTP e RTCP PCMA nos dois sentidos e encerraram sem sessões de mídia. O caso isolado com SIP 100 não foi ensaiado.
+
+Os logs ficam em `LuminorP7Recovery:/var/tmp/luminor-nap-fallback-proof.NBDt8Ahy/result.log` (Standard, SHA-256 `c5cd52d30c02ca0a489176d2931a4a36205660b9f8d03aa69a916a151b45d47d`) e `LuminorP7Recovery:/var/tmp/luminor-nap-fallback-proof.iJjCtqdj/result.log` (W2, SHA-256 `ff4d290da9d2ae667a4f44e7472ca277c1964037c8d0c7834aece92f9afade55`).
+
 ## Estado operacional do Keep Alive
 
 Em **SIP Trunks → Editar → Keep Alive**, selecione **SIP OPTIONS** e marque **Mostrar estado das sondas no Console**. A preferência de exibição pertence à revisão e abrange todos os trunks com SIP OPTIONS. A mudança segue o fluxo de rascunho, validação e publicação. Os intervalos e as pernas das NAPs continuam definidos pela configuração do Keep Alive.
@@ -194,6 +204,8 @@ O instalador offline validou o bundle do Alpha `fbcbbb6d` com uma sonda de Entra
 A VM Debian 13 sem interface de rede instalou o Alpha `fbcbbb6d`, executou as migrações e respondeu HTTP 200. A API, a sinalização e os dois relays estavam ativos. O roteiro inicial parou antes das chamadas ao exigir o broker Console de REGISTER, que requer a etapa de ativação descrita acima. Os registros dessa instalação estão em `LuminorP7Recovery:/var/tmp/luminor-nap-installed.2LEXsxwn`.
 
 No reteste da instalação nap2 com o Alpha `5c03be67`, o broker permaneceu ativo. A chamada comprovou RTCP mux, RTP e RTCP nos dois sentidos, reofertas diferidas e drenagem pelo BYE. Em seguida, o OpenSIPS enviou OPTIONS ao peer de Entrada e publicou o estado UP após SIP 200. As evidências estão em `LuminorP7Recovery:/var/tmp/luminor-nap-installed-retest.iyG6Sube`. Os SHA-256 de `guest.log` e `nap.log` são `d68d59854d3934867e3ce790932246039e2197751d969b5dc170e9d789de9f45` e `26301dddc92e759736c8eaef4e01b3ff7eb954e54f4b33c1750290ee8bcc5f99`.
+
+O reteste com o OpenSIPS nap4 extraído do pacote confirmou Entrada UDP e TCP e observação independente de dois peers de Saída, incluindo SIP 200, SIP 503, silêncio e recuperação. As evidências estão em `LuminorP7Recovery:/var/tmp/luminor-nap4-probes.ZbXcwxji`. Os SHA-256 são `c92a17f7826c0c8e509e1adc6f59d51d32a2087357c5479b96192d5fe19fed69` (UDP), `62de1d4899418e3af9fea0ea38c40e1ed275011a21a6d777f9fb8ac16fdcfc9e` (TCP) e `8bafe8d776c5381d8737c20df1274e413b44d3456ea36771e5b5bbce328531c2` (Saída).
 
 O coletor consulta o relatório pelo socket de loopback de prontidão do OpenSIPS. Destino fixo, Call-ID da consulta, entradas limitadas às NAPs com sondagem e verificação da última publicação delimitam a leitura. O Console usa somente observações da revisão exibida e mostra **Sem observação** quando falta uma resposta válida. O listener SIP externo e o OPTIONS local de prontidão ordinário omitem os estados.
 

@@ -154,7 +154,7 @@ export function TrunkDraft({ access, revision, trunk, logicalID, pair, registrat
     id: string; changes: Changes; approved?: string; sourceGroup?: SourceGroup | null; probe?: Probe; listenerChange?: ListenerChange; mediaChange?: MediaChange;
     hold: HoldChange; rtcpMux?: boolean; egressFrom?: string; registration?: NewRegistration;
     userAgent: Partial<Record<Trunk["direction"], UserAgentPolicy>>;
-    assertedIdentity?: { enabled: boolean; allowed?: string[] };
+    assertedIdentity?: { enabled: boolean; allowed?: string[] }; fallbackTimeout?: number | null;
   } | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -361,9 +361,23 @@ export function TrunkDraft({ access, revision, trunk, logicalID, pair, registrat
     } else if (hasIngress && originalTrustPAI) {
       assertedIdentity = { enabled: false };
     }
+    let fallbackTimeout: number | null | undefined;
+    if (hasIngress) {
+      const rawTimeout = String(data.get("fallback_timeout_ms") ?? "");
+      if (rawTimeout) {
+        const milliseconds = Number(rawTimeout);
+        if (!Number.isInteger(milliseconds) || milliseconds < 1000 || milliseconds > 120000 || milliseconds % 1000 !== 0) {
+          setError("Informe o timeout de fallback entre 1.000 e 120.000 ms, em segundos inteiros.");
+          return;
+        }
+        if (milliseconds !== originalIngress.fallback_timeout_ms) fallbackTimeout = milliseconds;
+      } else if (originalIngress.fallback_timeout_ms !== undefined) {
+        fallbackTimeout = null;
+      }
+    }
     setError("");
     setProposed({ id, changes, approved: approvedIP, sourceGroup, probe, listenerChange, mediaChange, hold, registration,
-      assertedIdentity,
+      assertedIdentity, fallbackTimeout,
       userAgent: agentChanges,
       egressFrom: hasEgress && nextFrom !== originalEgressFrom ? nextFrom : undefined,
       rtcpMux: hasEgress && rtcpMux !== originalRtcpMux ? rtcpMux : undefined });
@@ -376,7 +390,8 @@ export function TrunkDraft({ access, revision, trunk, logicalID, pair, registrat
     setBusy(true);
     setError("");
     const { id, changes, approved: approvedIP, sourceGroup, probe, listenerChange, mediaChange, hold,
-      rtcpMux: proposedRtcpMux, egressFrom: proposedEgressFrom, registration, userAgent: agentChanges, assertedIdentity } = proposed;
+      rtcpMux: proposedRtcpMux, egressFrom: proposedEgressFrom, registration, userAgent: agentChanges,
+      assertedIdentity, fallbackTimeout } = proposed;
     const apply = (item: Trunk): Trunk => {
       const holdForwarding = hold[item.direction];
       const updated = { ...record(item), ...item, ...changes,
@@ -402,10 +417,12 @@ export function TrunkDraft({ access, revision, trunk, logicalID, pair, registrat
           else delete (updated as Record<string, unknown>).egress_from;
         }
         for (const key of ["max_sessions", "max_caps", "source_group", "reuse_tls_flow", "digest", "caller_id",
-          "source_user_match", "ignore_source_port", "trust_asserted_identity"]) {
+          "source_user_match", "ignore_source_port", "trust_asserted_identity", "fallback_timeout_ms"]) {
           delete (updated as Record<string, unknown>)[key];
         }
       } else {
+        if (fallbackTimeout === null) delete (updated as Record<string, unknown>).fallback_timeout_ms;
+        else if (fallbackTimeout !== undefined) (updated as Record<string, unknown>).fallback_timeout_ms = fallbackTimeout;
         if (assertedIdentity) {
           const trunkFields = updated as Record<string, unknown>;
           if (assertedIdentity.enabled) {
@@ -584,13 +601,17 @@ export function TrunkDraft({ access, revision, trunk, logicalID, pair, registrat
         <p className="muted">Controles individuais de uso do endereço de origem do pacote, proxy de entrada, destino de requisições no lugar de Contact, número chamado da URI, Route, balanceamento, transferência, Refer-To e P-Asserted-Identity ainda indisponíveis.</p>
       </TrunkSection>}
       {hasIngress && <TrunkSection name="limits">
+        <Field label="Timeout de fallback (ms)" name="fallback_timeout_ms" form={form} type="number"
+          min={1000} max={120000} step={1000} placeholder="5000"
+          defaultValue={String(originalIngress.fallback_timeout_ms ?? "")}
+          hint="Espera pela primeira resposta SIP em rotas com alternativa e fallback por 408. Em branco, vale o tempo padrão." />
         <Check label="Ilimitado" checked={channelUnlimited} onChange={(event) => setChannelUnlimited(event.target.checked)} />
         <Field label="Limite de canais alocados" name="max_sessions" form={form} type="number" min={1} max={2147483647}
           hint="Limite de chamadas simultâneas no ingresso."
           defaultValue={String(original.max_sessions ?? "")} disabled={channelUnlimited} required={!channelUnlimited} />
         <Field label="Limite de CPS" name="max_caps" form={form} type="number" min={1} max={2147483647}
           defaultValue={String(original.max_caps ?? "")} />
-        <p className="muted">Fallback segue a política da rota. Os temporizadores de transferência, inatividade e duração não estão disponíveis por trunk.</p>
+        <p className="muted">Os temporizadores de transferência, inatividade e duração não estão disponíveis por trunk.</p>
       </TrunkSection>}
       <TrunkSection name="keepalive">
       {canProbe ? <>
@@ -660,6 +681,8 @@ export function TrunkDraft({ access, revision, trunk, logicalID, pair, registrat
           <dd>{sources.find(({ value }) => value === proposed.changes.source_user_match)?.label}</dd></div>}
         {proposed.assertedIdentity && <div><dt>P-Asserted-Identity na entrada</dt>
           <dd>{proposed.assertedIdentity.enabled ? proposed.assertedIdentity.allowed?.join(", ") : "Desativado"}</dd></div>}
+        {proposed.fallbackTimeout !== undefined && <div><dt>Timeout de fallback</dt>
+          <dd>{proposed.fallbackTimeout === null ? "Tempo padrão" : `${proposed.fallbackTimeout} ms`}</dd></div>}
         {admission !== previousAdmission && <div><dt>Grupo de admissão IP</dt><dd>{admission || "Sem grupo de admissão"}</dd></div>}
         {proposed.changes.ignore_source_port !== undefined && <div><dt>Ignorar porta de origem</dt>
           <dd>{proposed.changes.ignore_source_port ? "Sim" : "Não"}</dd></div>}
