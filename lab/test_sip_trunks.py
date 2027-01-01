@@ -1,0 +1,119 @@
+"""Compile production trunk profiles with per-peer probes and paired endpoints."""
+
+from copy import deepcopy
+import unittest
+
+import test_routing_plan_v2 as routing
+
+
+def compile_profile(profile):
+    template = (routing.ENGINE / "templates" / "p0.cfg").read_text()
+    return routing.COMPILER["compile_profile"](profile, template)
+
+
+class TrunkProbeTests(unittest.TestCase):
+    def setUp(self):
+        self.profile = deepcopy(routing.EXAMPLE)
+        self.probes = {"interval": 5, "trunks": ["operator_a", "operator_b"]}
+        self.profile["trunk_probes"] = self.probes
+
+    def test_grouped_cadences_and_trunk_specific_timeout(self):
+        self.probes["intervals"] = {"operator_a": 1, "operator_b": 60}
+        config = compile_profile(self.profile)
+        first, second = config.split("timer_route[luminor_probe_1, 1] {\n")[1].split(
+            "timer_route[luminor_probe_60, 60] {\n")
+        self.assertIn('probe_state_operator_a) != -1 && $var(probe_age) >= 2', first)
+        self.assertNotIn("probe:operator_b", first)
+        self.assertIn('probe_state_operator_b) != -1 && $var(probe_age) >= 120', second)
+        self.assertIn('probe:operator_b', second)
+        self.assertEqual(config.count('    t_new_request("OPTIONS"'), 2)
+
+    def test_legacy_shared_interval_is_unchanged_by_equal_overrides(self):
+        expected = compile_profile(self.profile)
+        self.probes["intervals"] = {"operator_b": 5, "operator_a": 5}
+        self.assertEqual(compile_profile(self.profile), expected)
+        self.assertEqual(expected.count("timer_route[luminor_probe, 5]"), 1)
+        self.assertIn('"probe:operator_a"', expected)
+        self.assertIn('"probe:operator_b"', expected)
+
+    def test_override_does_not_replace_the_legacy_interval_of_other_peers(self):
+        self.probes.update(interval=300, intervals={"operator_a": 1})
+        config = compile_profile(self.profile)
+        self.assertIn("timer_route[luminor_probe_1, 1]", config)
+        self.assertIn("timer_route[luminor_probe, 300]", config)
+        self.assertIn('probe_state_operator_b) != -1 && $var(probe_age) >= 600', config)
+
+    def test_rejects_invalid_cadence_and_overrides_for_unprobed_trunks(self):
+        for invalid in ({"operator_a": 0}, {"operator_a": 61}, {"operator_a": True},
+                        {"operator_a": 1.5}, {"operator_a": "5"}, {"pbx": 5},
+                        {"unknown": 5}, [["operator_a", 1]]):
+            with self.subTest(invalid=invalid), self.assertRaisesRegex(ValueError, "probe intervals"):
+                self.probes["intervals"] = invalid
+                compile_profile(self.profile)
+
+
+class TrunkPairTests(unittest.TestCase):
+    def setUp(self):
+        self.profile = deepcopy(routing.EXAMPLE)
+        self.ingress = {**self.profile["trunks"][1], "id": "operator_a_in", "direction": "inbound"}
+        self.profile["trunks"].append(self.ingress)
+        self.profile["trunk_pairs"] = {"operator_a": {"ingress": "operator_a_in", "egress": "operator_a"}}
+
+    def test_bidirectional_pair_compiles_with_existing_routes_and_ingress_checks(self):
+        self.profile["routes"].append({"inbound": "operator_a_in", "outbound": "operator_b", "number": "9000"})
+        config = compile_profile(self.profile)
+        self.assertIn('if ($si == "192.168.56.30" && $socket_in(proto) == "UDP" && $sp == 5060)', config)
+        self.assertIn('$var(ingress_trunk) = "operator_a_in";', config)
+        self.assertIn('192.168.56.30:5060', config)
+        self.assertIn('192.168.56.31:5060', config)
+
+    def test_rejects_unpaired_overlap_or_extra_outbound_at_paired_address(self):
+        pairs = self.profile.pop("trunk_pairs")
+        with self.assertRaisesRegex(ValueError, "addresses overlap"):
+            compile_profile(self.profile)
+        self.profile["trunk_pairs"] = pairs
+        self.profile["trunks"].append({**self.profile["trunks"][1], "id": "operator_other", "port": 5070})
+        with self.assertRaisesRegex(ValueError, "overlaps another outbound trunk"):
+            compile_profile(self.profile)
+
+    def test_rejects_non_matching_endpoint_or_tls_trust(self):
+        for key, value in (("port", 5070), ("transport", "tcp"), ("address", "192.168.56.32")):
+            with self.subTest(field=key), self.assertRaisesRegex(ValueError, "same endpoint"):
+                self.profile["trunks"][-1] = {**self.ingress, key: value}
+                compile_profile(self.profile)
+        self.profile["trunks"][-1] = {**self.ingress, "transport": "tls"}
+        with self.assertRaisesRegex(ValueError, "separate trust"):
+            compile_profile(self.profile)
+
+    def test_rejects_bad_directions_duplicate_members_and_unrelated_ids(self):
+        for pairs, message in (
+            ({"operator_a": {"ingress": "operator_a", "egress": "operator_a_in"}}, "existing inbound"),
+            ({"unrelated": {"ingress": "operator_a_in", "egress": "operator_a"}}, "use a member"),
+            ({"operator_a": {"ingress": "operator_a_in", "egress": "operator_a"},
+              "operator_a_in": {"ingress": "operator_a_in", "egress": "operator_b"}}, "unshared"),
+        ):
+            with self.subTest(pairs=pairs), self.assertRaisesRegex(ValueError, message):
+                self.profile["trunk_pairs"] = pairs
+                compile_profile(self.profile)
+
+    def test_rejects_routing_back_through_paired_egress(self):
+        self.profile["routes"].append({"inbound": "operator_a_in", "outbound": "operator_a", "number": "9000"})
+        with self.assertRaisesRegex(ValueError, "paired outbound trunk"):
+            compile_profile(self.profile)
+
+    def test_rejects_paired_egress_as_fallback_in_legacy_and_v2_route_groups(self):
+        self.profile["route_groups"] = {"both": {"strategy": "priority", "currency": "BRL", "members": [
+            {"trunk": "operator_b", "priority": 1, "cost_micros_per_minute": 0},
+            {"trunk": "operator_a", "priority": 2, "cost_micros_per_minute": 0},
+        ], "failover": {"retries": 1, "responses": [503]}}}
+        self.profile["routes"].append({"inbound": "operator_a_in", "route_group": "both", "number": "9000"})
+        with self.assertRaisesRegex(ValueError, "paired outbound trunk"):
+            compile_profile(self.profile)
+        self.profile["routes"].pop()
+        self.ingress["caller_id"] = {"allowed": ["6100"]}
+        self.profile["media_profiles"] = {"plain": {"caller": "rtp", "callee": "rtp"}}
+        self.profile["routing_v2"] = {"routes": [
+            routing.route(inbound="operator_a_in", target={"group": "both"})
+        ]}
+        with self.assertRaisesRegex(ValueError, "paired outbound trunk"):
+            compile_profile(self.profile)

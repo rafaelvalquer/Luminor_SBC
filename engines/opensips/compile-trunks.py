@@ -527,8 +527,53 @@ def read_caller_id_policy(name, settings):
     return CallerIDPolicy(tuple(sorted(allowed)), replacement)
 
 
+def read_trunk_pairs(settings):
+    if not isinstance(settings, dict):
+        raise ValueError("trunk_pairs must be an object")
+    pairs = {}
+    used = set()
+    for name, pair in settings.items():
+        if not re.fullmatch(r"[a-z][a-z0-9_-]{0,31}", name):
+            raise ValueError("trunk pair IDs must be lowercase identifiers")
+        require_fields(pair, ("ingress", "egress"))
+        ingress, egress = pair["ingress"], pair["egress"]
+        if (not isinstance(ingress, str) or not isinstance(egress, str)
+                or ingress == egress or ingress in used or egress in used):
+            raise ValueError(f"{name}: a trunk pair requires two distinct, unshared trunk IDs")
+        if name not in (ingress, egress):
+            raise ValueError(f"{name}: use a member trunk ID as the trunk pair ID")
+        pairs[ingress] = egress
+        used.update((ingress, egress))
+    return pairs
+
+
+def validate_trunk_pair_endpoints(pairs, trunks, configured, outbound):
+    addresses = set()
+    for ingress, egress in pairs.items():
+        source = trunks.get(ingress)
+        target = trunks.get(egress)
+        if source is None or target is None or source[0] != "inbound" or target[0] != "outbound":
+            raise ValueError(f"{ingress}: trunk pair requires existing inbound and outbound trunks")
+        if source[3] == "tls" or target[3] == "tls":
+            raise ValueError(f"{ingress}: trunk pairs require UDP or TCP; TLS uses separate trust configurations")
+        if source[1:] != target[1:] or configured[ingress] != configured[egress]:
+            raise ValueError(f"{ingress}: paired trunks must use the same endpoint, port, transport and listener")
+        if outbound[source[1]] != {egress}:
+            raise ValueError(f"{ingress}: paired endpoint overlaps another outbound trunk")
+        addresses.add(source[1])
+    return addresses
+
+
+def validate_trunk_pair_routes(pairs, routes):
+    for route in routes:
+        paired_egress = pairs.get(route.inbound)
+        if paired_egress is not None and (route.outbound == paired_egress or
+                route.group is not None and any(member.trunk == paired_egress for member in route.group.members)):
+            raise ValueError(f"{route.inbound}: a route cannot send calls back through its paired outbound trunk")
+
+
 def read_trunks(rows, listener, sip_listeners=None, endpoints=None, *, groups=None,
-                referenced_endpoints=None, allow_public=False):
+                referenced_endpoints=None, allow_public=False, trunk_pairs=None):
     if not isinstance(rows, list) or not rows:
         raise ValueError("trunks must be a non-empty list")
     sip_listeners = sip_listeners or {}
@@ -537,7 +582,8 @@ def read_trunks(rows, listener, sip_listeners=None, endpoints=None, *, groups=No
     referenced_endpoints = set() if referenced_endpoints is None else referenced_endpoints
     trunks = {}
     inbound = set()
-    outbound = set()
+    outbound = {}
+    configured = {}
     digest = {}
     caller_id = {}
     tls_flows = set()
@@ -630,11 +676,13 @@ def read_trunks(rows, listener, sip_listeners=None, endpoints=None, *, groups=No
                 raise ValueError(f"{name}: duplicate inbound source address")
             inbound.add(ip)
         elif direction == "outbound":
-            outbound.add(ip)
+            outbound.setdefault(ip, set()).add(name)
         else:
             raise ValueError(f"{name}: direction must be inbound or outbound")
         trunks[name] = (direction, ip, port, transport)
-    if inbound & outbound:
+        configured[name] = (host, row.get("listener"))
+    paired_addresses = validate_trunk_pair_endpoints(trunk_pairs or {}, trunks, configured, outbound)
+    if inbound.intersection(outbound) - paired_addresses:
         raise ValueError("inbound and outbound addresses overlap")
     if sip_listeners.keys() - referenced_listeners:
         raise ValueError("every named SIP listener must be referenced by a trunk")
@@ -2644,7 +2692,10 @@ def render_media_profiles(profiles):
 
 
 def render_trunk_probes(config, settings, listener, trunks, trunk_listeners):
-    require_fields(settings, ("interval", "trunks"))
+    fields = ("interval", "trunks")
+    if isinstance(settings, dict) and "intervals" in settings:
+        fields += ("intervals",)
+    require_fields(settings, fields)
     interval, names = settings["interval"], settings["trunks"]
     if type(interval) is not int or not 5 <= interval <= 300:
         raise ValueError("trunk probe interval must be between 5 and 300 seconds")
@@ -2652,11 +2703,16 @@ def render_trunk_probes(config, settings, listener, trunks, trunk_listeners):
             or any(not isinstance(name, str) or name not in trunks or trunks[name][0] != "outbound" for name in names)
             or len(set(names)) != len(names)):
         raise ValueError("trunk probes require distinct configured outbound trunks")
+    intervals = settings.get("intervals", {})
+    if (not isinstance(intervals, dict)
+            or any(name not in names or type(seconds) is not int or not 1 <= seconds <= 60
+                   for name, seconds in intervals.items())):
+        raise ValueError("trunk probe intervals must be 1 to 60 seconds for enabled outbound trunks")
     if 'loadmodule "cfgutils.so"' not in config:
         config = config.replace('loadmodule "maxfwd.so"', 'loadmodule "maxfwd.so"\nloadmodule "cfgutils.so"', 1)
     anchor = 'modparam("b2b_entities", "db_mode", 0)'
     params = []
-    timers, captures, replies = [], [], []
+    timers, captures, replies = {}, [], []
     for name in sorted(names):
         _, ip, port, transport = trunks[name]
         scheme = "sips" if transport == "tls" else "sip"
@@ -2675,10 +2731,11 @@ def render_trunk_probes(config, settings, listener, trunks, trunk_listeners):
         params.extend([f'modparam("cfgutils", "shvset", "probe_call_{name}=s:unset")',
                        f'modparam("cfgutils", "shvset", "probe_state_{name}=i:0")',
                        f'modparam("cfgutils", "shvset", "probe_last_{name}=i:0")'])
-        timers.extend([
+        seconds = intervals.get(name, interval)
+        timers.setdefault(seconds, []).extend([
             f"    if ({last} == 0) {{ {last} = $Ts; }}",
             f"    $var(probe_age) = $Ts - {last};",
-            f"    if ({state} != -1 && $var(probe_age) >= {2 * interval}) {{",
+            f"    if ({state} != -1 && $var(probe_age) >= {2 * seconds}) {{",
             f"        {state} = -1;",
             f'        xlog("L_WARN", "Luminor trunk probe {name} down (timeout)\\n");',
             "    }",
@@ -2707,8 +2764,10 @@ def render_trunk_probes(config, settings, listener, trunks, trunk_listeners):
         config = config.replace(local, local + capture, 1)
     else:
         config += "\n" + local + capture + "}\n"
-    return (config + f"\ntimer_route[luminor_probe, {interval}] {{\n" + "\n".join(timers)
-            + "\n}\n\nonreply_route {\n" + "\n".join(replies) + "\n}\n")
+    for seconds, statements in sorted(timers.items()):
+        route_name = "luminor_probe" if seconds == interval else f"luminor_probe_{seconds}"
+        config += f"\ntimer_route[{route_name}, {seconds}] {{\n" + "\n".join(statements) + "\n}\n"
+    return config + "\nonreply_route {\n" + "\n".join(replies) + "\n}\n"
 
 def read_number_normalization(policies, trunks):
     if not isinstance(policies, dict):
@@ -2843,7 +2902,7 @@ def read_profile(profile, *, rc2_affinity=False, negotiated_v3=False, negotiated
     if isinstance(profile, dict) and "resolved_endpoints" in profile:
         fields += ("resolved_endpoints",)
     if isinstance(profile, dict):
-        fields += tuple(field for field in ("allow_public_sip_peers", "network_groups") if field in profile)
+        fields += tuple(field for field in ("allow_public_sip_peers", "network_groups", "trunk_pairs") if field in profile)
     require_fields(profile, fields)
     global_caps = profile.get("global_max_caps")
     if "global_max_caps" in profile and (type(global_caps) is not int or not 1 <= global_caps <= 2147483647):
@@ -2860,9 +2919,10 @@ def read_profile(profile, *, rc2_affinity=False, negotiated_v3=False, negotiated
     endpoints = read_resolved_endpoints(profile.get("resolved_endpoints", {}), allow_public)
     referenced_endpoints = set()
     network_groups = read_network_groups(profile.get("network_groups", {}), endpoints, referenced_endpoints, allow_public)
+    trunk_pairs = read_trunk_pairs(profile.get("trunk_pairs", {}))
     trunks, digest, tls_flows, caps, session_limits, caller_id = read_trunks(
         profile["trunks"], listener, sip_listeners, endpoints, groups=network_groups,
-        referenced_endpoints=referenced_endpoints, allow_public=allow_public)
+        referenced_endpoints=referenced_endpoints, allow_public=allow_public, trunk_pairs=trunk_pairs)
     source_networks = read_source_networks(profile["trunks"], trunks, sip_listeners, network_groups)
     if any(ip == profile.get("advertised_ip") for _, ip, _, _ in trunks.values()):
         raise ValueError("advertised_ip must be distinct from the trunk addresses")
@@ -2896,6 +2956,7 @@ def read_profile(profile, *, rc2_affinity=False, negotiated_v3=False, negotiated
     if v2_enabled:
         routes.extend(lower_routing_plan(routing_plan, caller_id, trunks, groups, profiles, routes,
                                          profile["routing_v2"]["routes"], egress_policies))
+    validate_trunk_pair_routes(trunk_pairs, routes)
     if "setup_timeout_seconds" in profile:
         timeout = profile["setup_timeout_seconds"]
         if type(timeout) is not int or not 1 <= timeout <= 2147483647:
