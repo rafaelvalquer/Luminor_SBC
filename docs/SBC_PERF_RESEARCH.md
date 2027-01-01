@@ -1,5 +1,7 @@
 # SBC_PERF_RESEARCH.md
 
+O diagnóstico G.729 c2000/300 s com tracefs e sampler SOCK_DIAG filtrado da NG 22253 iniciou na sessão 7171, rodada 20270101-121921. O preflight confirmou a CPU observadora 0, SMT 0/1, nice 19 e cgroup externo. O braço mantém o SBC completo e é inelegível para capacidade. Recolher o laudo da sonda, validar a coorte e cruzar as filas com o pico RTP na mesma janela monotônica.
+
 A calibração isolada de 8.000 sockets mostrou 45–48 de 300 amostras previstas com /proc e 97–98 com SOCK_DIAG integral. Com filtro do pool da NG 22253, foram 296 e 300 amostras, p95 de leitura de 15,579 e 13,392 ms, cerca de 64% de uma CPU observadora. A fixture com descarte obteve 299 amostras e confirmou paridade com /proc, com 124 descartes por socket saturado no pool auditado. O modo filtrado segue opt-in e ainda aguarda validação sob carga do SBC. A próxima ação é unir a sonda à janela tracefs em CPU externa ao cgroup, com captura e controles existentes.
 
 O diagnóstico do SBC G.729 c2000/300 s concluiu 5.052 chamadas com recepção SIPp exata, zero erros UDP e zero resíduos. O primeiro recorte reprovou RTP até 59,602 ms no p99, com 10.241 pares simultaneamente em trânsito. O tracefs passou. Em 20 ms ao redor do pico, os quatro pollers ficaram escalonados entre 19,915 e 20,000 ms. A maior espera pronta do shard 3 no recorte foi 1,335 ms. A coleta não separa softirq ou escalonamento do host. A próxima ação é qualificar o custo e a resolução do sampler de filas antes de aplicá-lo em carga.

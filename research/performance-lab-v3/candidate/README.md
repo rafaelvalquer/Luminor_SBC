@@ -62,6 +62,22 @@ da bancada. A fixture configura apenas loopback e abre 8.000 sockets
 locais. Use `--seed-drops` para reproduzir o teste de paridade de descartes.
 O filtro de portas pertence à [ABI de diagnóstico de sockets Linux](https://github.com/torvalds/linux/blob/master/net/ipv4/inet_diag.c).
 
+O [patch do observador](g729-c2000-sock-diag-observer.patch) aplica-se
+sobre `9f200b255e13947df76369c2c1b2d6b367c60718` e tem SHA-256
+`498adbecc3ff2dd039eac8e1f4fb40c990b10b13bbe1b1ed0dfa41a9286bd677`.
+A revisão `2ccf0f09a928745b0088f45a4821af54907739b0` habilita o
+processo irmão com `LUMINOR_NATIVE_SOCKDIAG=1` junto ao trace API6.
+No wrapper Ryzen, combine `-SchedulerDiagnostic -UdpQueueDiagnostic`
+com esse hash de revisão. Use `-CheckInputsOnly` para verificar os
+insumos, afinidade efetiva e prioridade sem tráfego.
+
+No ensaio, a CPU 0 é reservada para o observador, com `nice 19` e
+fora do cgroup do SBC. O prazo de amostragem usa a mesma origem
+monotônica do trace. O resultado `native-sockdiag-status.json`
+atesta o vínculo do manifesto e a cobertura da janela, separadamente
+dos gates de mídia do SBC. Qualquer observação de fila publicada
+deve manter esse vínculo e indicar a incerteza temporal do recorte.
+
 ## Qualificação direta do gerador G.729
 
 No Ryzen, a retomada usa `run-direct-g729-worker-pacing-c2000.ps1

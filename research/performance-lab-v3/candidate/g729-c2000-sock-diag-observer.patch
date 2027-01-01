@@ -1,0 +1,337 @@
+diff --git a/benchmarks/capacity-cps10/generator/experiment.py b/benchmarks/capacity-cps10/generator/experiment.py
+index f117dcd5..9f47670e 100644
+--- a/benchmarks/capacity-cps10/generator/experiment.py
++++ b/benchmarks/capacity-cps10/generator/experiment.py
+@@ -720,6 +720,9 @@ def main() -> int:
+     )
+     sched_profile = globals().get("SCHED_DIAGNOSTIC_PROFILE")
+     g729_sched_api6 = sched_profile == "g729-c2000-api6"
++    native_sockdiag = os.getenv("LUMINOR_NATIVE_SOCKDIAG", "0")
++    if native_sockdiag not in {"0", "1"} or (native_sockdiag == "1" and not g729_sched_api6):
++        parser.error("SOCK_DIAG exige o perfil G.729 c2000 API6 com tracefs.")
+     g729_sched_passive = sched_profile == "g729-c2000"
+     g729_sched = g729_sched_passive or g729_sched_api6
+     if api_pair and (
+@@ -1017,6 +1020,8 @@ def main() -> int:
+         result["bridge_engine_sched_diagnostic"] = True
+     if g729_sched:
+         result["sched_diagnostic_profile"] = sched_profile
++    if native_sockdiag == "1":
++        result["native_sockdiag_requested"] = True
+     if args.p4_g729_c1720_swap_relay_cpus:
+         result["p4_relay_cpu_rotation"] = 2
+     if timed_console:
+@@ -1631,6 +1636,19 @@ def main() -> int:
+         launch_start_epoch = time.time()
+         if arm_sched_trace is not None and args.bridge_sched_slice:
+             arm_sched_trace(launch_mono_base)
++            if native_sockdiag == "1":
++                try:
++                    save_json(Path("/evidence/native-sockdiag-request.json"), {
++                        "scope": sched_profile,
++                        "target_start_ns": round(launch_mono_base * 1e9) + round(args.bridge_sched_slice[0] * 1e9),
++                        **{f"{kind}ns": os.readlink(f"/proc/self/ns/{kind}") for kind in ("net", "pid", "time")},
++                        "relays": [{"pid": relay_instances[daemon.ng_port][0],
++                                    "start_ticks": relay_instances[daemon.ng_port][1],
++                                    "ng_port": daemon.ng_port, "port_min": daemon.port_min,
++                                    "port_max": daemon.port_max} for daemon in p4_layout.daemons],
++                    })
++                except OSError as error:
++                    print(f"Solicitação SOCK_DIAG indisponível: {error}", file=sys.stderr)
+         if generator_prefix and not args.p5_veth_drain:
+             offset = call_duration_s + rate["stagger_last_s"] + settle
+             save_json(out / "veth-window.json",
+diff --git a/research/performance-lab-v3/candidate/run-full-sbc-native.sh b/research/performance-lab-v3/candidate/run-full-sbc-native.sh
+index 95b72709..a662f90c 100644
+--- a/research/performance-lab-v3/candidate/run-full-sbc-native.sh
++++ b/research/performance-lab-v3/candidate/run-full-sbc-native.sh
+@@ -42,6 +42,11 @@ api_cpu6=${LUMINOR_NATIVE_G729_C1720_API_CPU6:-0}
+ api_pair=${LUMINOR_NATIVE_G729_API_PAIR:-}
+ sipp_receive_stats=${LUMINOR_NATIVE_SIPP_RECEIVE_STATS-0}
+ sched_profile=
++sockdiag=${LUMINOR_NATIVE_SOCKDIAG:-0}
++if [[ $sockdiag != 0 && ( $sockdiag != 1 || $sched_diagnostic != api6 ) ]]; then
++    printf '%s\n' 'SOCK_DIAG exige o perfil nativo G.729 c2000 API6 com tracefs.' >&2
++    exit 2
++fi
+ if [[ $rc1_ports == 1 && $1 == passthrough_g729 && ( $2 == 1860 || $2 == 2400 ) &&
+     ( $api_pair != cpu6 || $sipp_receive_stats != 1 ) ]]; then
+     printf 'G.729 c%s exige o perfil nativo com Management API na CPU 6 e recepção SIPp exata.\n' "$2" >&2
+@@ -231,6 +236,10 @@ cp -- "${root%/*}/packages.tsv" "$evidence/native-rootfs-packages.tsv"
+     fi
+     if [[ $sipp_receive_stats == 1 ]]; then printf 'sipp_receive_stats 1\n'; fi
+     if [[ -n $sched_profile ]]; then printf 'sched_diagnostic_profile %s\n' "$sched_profile"; fi
++    if [[ $sockdiag == 1 ]]; then
++        printf 'sockdiag_observer cpu0 nice19 ng22253\n'
++        sha256sum -- "$here"/{run-native-sockdiag-observer.py,sample-native-rtp-udp-queues.py,udp_sock_diag.py}
++    fi
+     if [[ $early_ingress == passive-c2000 ]]; then
+         printf 'clock_control_tap ETH_P_ALL\nclock_control_profile passive-c2000\n'
+     elif [[ $sip_order == 1 ]]; then
+@@ -294,6 +303,7 @@ mount -t tmpfs -o size=8m,mode=755 tmpfs "$root/clock-bin"
+ pg_pid=
+ monitor_pid=
+ service_monitor_pid=
++sockdiag_pid=
+ trial_pid=
+ cgroup=
+ stop_namespace() {
+@@ -311,6 +321,14 @@ stop_namespace() {
+     wait "$parent" 2>/dev/null || true
+ }
+ cleanup() {
++    if [[ -n $sockdiag_pid ]]; then
++        kill -TERM "$sockdiag_pid" 2>/dev/null || true
++        wait "$sockdiag_pid" 2>/dev/null || true
++        if [[ ! -s $evidence/native-sockdiag-status.json ]]; then
++            printf '%s\n' '{"status":"INVALID_DIAGNOSTIC","reason_type":"observer_interrupted_or_unavailable"}' \
++                > "$evidence/native-sockdiag-status.json"
++        fi
++    fi
+     if [[ -n $service_monitor_pid ]]; then
+         kill -TERM "$service_monitor_pid" 2>/dev/null || true
+         wait "$service_monitor_pid" 2>/dev/null || true
+@@ -409,7 +427,7 @@ fi
+ enter sbc "$sbc_cpus" \
+     env LUMINOR_LAB_MACHINE=ryzen-wsl2-native LUMINOR_DOCKER_WIRE=1 LUMINOR_DOCKER_WIRE_FORMAT=gzip \
+     LUMINOR_DOCKER_CLOCK_CONTROL=1 LUMINOR_DOCKER_CLOCK_EARLY_INGRESS="$early_ingress" \
+-    LUMINOR_DOCKER_SCHED_PROFILE="$sched_profile" \
++    LUMINOR_DOCKER_SCHED_PROFILE="$sched_profile" LUMINOR_NATIVE_SOCKDIAG="$sockdiag" \
+     LUMINOR_DOCKER_P4_MANAGEMENT_API_NICE="$management_api_nice" \
+     LUMINOR_DOCKER_P4_FULL=1 LUMINOR_DOCKER_P4_SHARD_COUNT="$shard_count" \
+     LUMINOR_DOCKER_P4_RTP_QUIET=1 LUMINOR_DOCKER_P4_SAMPLE_GUARD=1 LUMINOR_DOCKER_WIRE_BUFFER_KIB=131072 \
+@@ -421,6 +439,11 @@ enter sbc "$sbc_cpus" \
+     LUMINOR_DOCKER_P4_RC1_MI_MODULE="$rc1_mi_guest" "${diagnostic_env[@]}" \
+     /bin/bash /evidence/runner.sh "$@" > "$evidence/executor.log" 2>&1 &
+ trial_pid=$!
++if [[ $sockdiag == 1 ]]; then
++    timeout --kill-after=2 380 taskset -c 0 nice -n 19 python3 -B "$here/run-native-sockdiag-observer.py" \
++        "$cgroup/sbc" "$evidence" > "$evidence/native-sockdiag-observer.log" 2>&1 &
++    sockdiag_pid=$!
++fi
+ trial_status=0
+ finished=
+ watch_pids=("$trial_pid" "$monitor_pid")
+diff --git a/research/performance-lab-v3/candidate/run-native-sockdiag-observer.py b/research/performance-lab-v3/candidate/run-native-sockdiag-observer.py
+new file mode 100644
+index 00000000..122d3490
+--- /dev/null
++++ b/research/performance-lab-v3/candidate/run-native-sockdiag-observer.py
+@@ -0,0 +1,136 @@
++"""Executa a sonda SOCK_DIAG como observador irmão do perfil nativo API6."""
++
++from hashlib import sha256
++import json
++import os
++from pathlib import Path
++import subprocess
++import sys
++import time
++
++
++FOCUS_PORT = 22253
++INTERVAL_NS = 20_000_000
++DURATION_NS = 6_000_000_000
++# Start the ownership inventory before the first slot. The four-pool fixture
++# spent roughly 190 ms on the opening and closing inventories combined.
++HEADROOM_NS = 200_000_000
++
++
++def emit(path, report):
++    temporary = path.with_suffix(".tmp")
++    temporary.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
++    temporary.replace(path)
++
++
++def preflight():
++    siblings = Path("/sys/devices/system/cpu/cpu0/topology/thread_siblings_list").read_text().strip()
++    if os.sched_getaffinity(0) != {0} or os.getpriority(os.PRIO_PROCESS, 0) != 19 or siblings not in ("0-1", "0,1"):
++        raise ValueError("CPU observadora 0, SMT 0/1 ou nice 19 não confirmados")
++    return {"cpu_affinity": [0], "smt": [0, 1], "nice": 19,
++            "observer_cgroup": Path("/proc/self/cgroup").read_text().splitlines()}
++
++
++def host_relays(request, cgroup, proc=Path("/proc")):
++    if any(request[f"{kind}ns"] != os.readlink(proc / f"self/ns/{kind}") for kind in ("net", "time")):
++        raise ValueError("namespace de rede ou de relógio divergente")
++    expected = {row["pid"]: row for row in request["relays"]}
++    if len(expected) != 4 or tuple(row["ng_port"] for row in request["relays"]) != tuple(range(22250, 22254)):
++        raise ValueError("manifesto fora das quatro instâncias seladas")
++    found = {}
++    for raw_pid in (cgroup / "cgroup.procs").read_text().splitlines():
++        path = proc / str(int(raw_pid))
++        try:
++            status = dict(line.split(":", 1) for line in (path / "status").read_text().splitlines() if ":" in line)
++            local_pid = int(status["NSpid"].split()[-1])
++            if local_pid not in expected or os.readlink(path / "ns/pid") != request["pidns"]:
++                continue
++            if (int(status["Tgid"]) != int(raw_pid) or os.readlink(path / "ns/net") != request["netns"]
++                    or int((path / "stat").read_text().rsplit(") ", 1)[1].split()[19]) != expected[local_pid]["start_ticks"]
++                    or local_pid in found):
++                raise ValueError("identidade RTPengine de host divergente")
++            found[local_pid] = {**expected[local_pid], "pid": int(raw_pid)}
++        except (FileNotFoundError, ProcessLookupError):
++            continue
++    if found.keys() != expected.keys():
++        raise ValueError("nem todos os RTPengines foram reconciliados no cgroup da rodada")
++    return [found[pid] for pid in expected]
++
++
++def verify_report(report, manifest_sha256, target):
++    if (report["scope"] != "g729_c2000_rtp_udp_queues_diagnostic" or report["clock"] != "CLOCK_MONOTONIC"
++            or report["socket_table_source"] != "sock_diag" or report["focus_ng_port"] != FOCUS_PORT
++            or report["manifest_sha256"] != manifest_sha256
++            or report["scheduled_start_monotonic_ns"] != target
++            or report["scheduled_end_monotonic_ns"] != target + DURATION_NS
++            or report["interval_ns"] != INTERVAL_NS):
++        raise ValueError("proveniência ou janela da sonda divergente")
++    start, end = report["initial_read_monotonic_ns"]
++    initial = report["ownership"]["start_media_sockets"]
++    stable = report["by_ng_port"].get(str(FOCUS_PORT), {}).get("stable_sockets", 0)
++    if (not target - HEADROOM_NS <= start <= end <= target + 2 * INTERVAL_NS
++            or report["samples"] < 270 or len(report["observations"]) != report["samples"]
++            or report["missed_slots"] + report["samples"] != 300
++            or any(not 0 <= report[field] <= 3 * INTERVAL_NS
++                   for field in ("unobserved_head_ns", "unobserved_tail_ns", "max_gap_ns", "max_scan_ns"))
++            or set(report["by_ng_port"]) != {str(FOCUS_PORT)}
++            or not 0 < stable <= initial or 100 * stable < 95 * initial):
++        raise ValueError("cobertura temporal ou identidade de sockets insuficiente")
++
++
++def run(cgroup, evidence, state):
++    if str(os.getpid()) in (cgroup / "cgroup.procs").read_text().splitlines():
++        raise ValueError("observador entrou no cgroup do SBC")
++    requested = evidence / "native-sockdiag-request.json"
++    deadline = time.monotonic() + 120
++    while not requested.exists():
++        if time.monotonic() >= deadline:
++            raise ValueError("executor não publicou a solicitação SOCK_DIAG")
++        time.sleep(0.1)
++    request = json.loads(requested.read_bytes())
++    target = request["target_start_ns"]
++    state["target_start_ns"] = target
++    if request["scope"] != "g729-c2000-api6" or not 0 < target - time.monotonic_ns() < 240_000_000_000:
++        raise ValueError("solicitação fora do perfil ou prazo")
++    state["request_sha256"] = sha256(requested.read_bytes()).hexdigest()
++    while (remaining := target - HEADROOM_NS - time.monotonic_ns()) > 0:
++        time.sleep(remaining / 1e9)
++    manifest = evidence / "native-sockdiag-relays.json"
++    emit(manifest, {"relays": host_relays(request, cgroup)})
++    manifest_sha256 = sha256(manifest.read_bytes()).hexdigest()
++    data = evidence / "native-sockdiag-queues.json"
++    with data.open("xb") as output:
++        proc = subprocess.run(
++            [sys.executable, "-B", str(Path(__file__).with_name("sample-native-rtp-udp-queues.py")),
++             str(manifest), "--start-monotonic-ns", str(target), "--socket-diag", "--focus-ng-port", str(FOCUS_PORT)],
++            stdout=output, timeout=12, check=False,
++        )
++    state["sampler_exit_status"] = proc.returncode
++    if proc.returncode:
++        raise ValueError("coletor recusou a rodada")
++    verify_report(json.loads(data.read_bytes()), manifest_sha256, target)
++    state["report_sha256"] = sha256(data.read_bytes()).hexdigest()
++    state["observer_after_sampling"] = preflight()
++    if state["observer_after_sampling"]["observer_cgroup"] != state["observer_cgroup"]:
++        raise ValueError("cgroup do observador mudou durante a coleta")
++
++
++def main():
++    if sys.argv[1:] == ["--preflight"]:
++        print(json.dumps(preflight()))
++        return 0
++    cgroup, evidence = map(Path, sys.argv[1:])
++    state = {"status": "INVALID_DIAGNOSTIC", "ng_port": FOCUS_PORT}
++    try:
++        state.update(preflight())
++        run(cgroup, evidence, state)
++        state["status"] = "PASS_DIAGNOSTIC"
++    except (OSError, ValueError, KeyError, TypeError, IndexError, subprocess.TimeoutExpired) as error:
++        print(f"Coleta recusada: {error}", file=sys.stderr)
++        state["reason_type"] = type(error).__name__
++    emit(evidence / "native-sockdiag-status.json", state)
++    return 0 if state["status"] == "PASS_DIAGNOSTIC" else 2
++
++
++if __name__ == "__main__":
++    raise SystemExit(main())
+diff --git a/research/performance-lab-v3/candidate/test_native_sockdiag_observer.py b/research/performance-lab-v3/candidate/test_native_sockdiag_observer.py
+new file mode 100644
+index 00000000..a5f3a211
+--- /dev/null
++++ b/research/performance-lab-v3/candidate/test_native_sockdiag_observer.py
+@@ -0,0 +1,75 @@
++from copy import deepcopy
++from importlib.util import module_from_spec, spec_from_file_location
++from pathlib import Path
++import tempfile
++import unittest
++from unittest.mock import patch
++
++
++OBS = Path(__file__).with_name("run-native-sockdiag-observer.py")
++SPEC = spec_from_file_location("native_sockdiag_observer", OBS)
++observer = module_from_spec(SPEC)
++SPEC.loader.exec_module(observer)
++
++
++class IdentityTests(unittest.TestCase):
++    def test_maps_only_the_matching_private_pid_namespace_and_birth(self):
++        with tempfile.TemporaryDirectory() as dirname:
++            root = Path(dirname)
++            cgroup = root / "sbc"
++            cgroup.mkdir()
++            (cgroup / "cgroup.procs").write_text("111\n112\n113\n114\n115\n")
++            request = {"netns": "net:[1]", "pidns": "pid:[2]", "timens": "time:[3]",
++                       "relays": [{"pid": i, "start_ticks": 500 + i, "ng_port": 22250 + i - 1}
++                                  for i in range(1, 5)]}
++            for pid in range(111, 116):
++                proc = root / str(pid)
++                proc.mkdir()
++                local = pid - 110 if pid < 115 else 1
++                (proc / "status").write_text(f"Tgid:\t{pid}\nNSpid:\t{pid}\t{local}\n")
++                (proc / "stat").write_text(f"{pid} (rtpengine) " + " ".join(["0"] * 19 + [str(500 + local)]))
++
++            def link(path):
++                kind = path.name
++                if path.parent.parent.name == "115":
++                    return "pid:[99]"
++                return {"net": "net:[1]", "pid": "pid:[2]", "time": "time:[3]"}[kind]
++
++            with patch.object(observer.os, "readlink", side_effect=link):
++                relays = observer.host_relays(request, cgroup, root)
++                self.assertEqual([row["pid"] for row in relays], [111, 112, 113, 114])
++                stale = deepcopy(request)
++                stale["relays"][0]["start_ticks"] += 1
++                with self.assertRaisesRegex(ValueError, "identidade"):
++                    observer.host_relays(stale, cgroup, root)
++                wrong_net = {**request, "netns": "net:[99]"}
++                with self.assertRaisesRegex(ValueError, "namespace"):
++                    observer.host_relays(wrong_net, cgroup, root)
++
++
++class CoverageTests(unittest.TestCase):
++    def test_qualification_excludes_wrong_window_scope_and_sparse_or_stale_observations(self):
++        target = 9_000_000_000
++        good = {
++            "scope": "g729_c2000_rtp_udp_queues_diagnostic", "clock": "CLOCK_MONOTONIC",
++            "socket_table_source": "sock_diag", "focus_ng_port": 22253, "manifest_sha256": "test-sha",
++            "scheduled_start_monotonic_ns": target, "scheduled_end_monotonic_ns": target + observer.DURATION_NS,
++            "interval_ns": observer.INTERVAL_NS, "samples": 296, "observations": [{}] * 296, "missed_slots": 4,
++            "initial_read_monotonic_ns": [target - 20_000_000, target - 5_000_000],
++            "unobserved_head_ns": 1_000, "unobserved_tail_ns": 1_000, "max_gap_ns": 40_000_000,
++            "max_scan_ns": 21_000_000, "ownership": {"start_media_sockets": 2000},
++            "by_ng_port": {"22253": {"stable_sockets": 1980}},
++        }
++        observer.verify_report(good, "test-sha", target)
++        for overrides in (
++            {"manifest_sha256": "wrong"}, {"focus_ng_port": 22252},
++            {"scheduled_end_monotonic_ns": target}, {"samples": 269}, {"max_gap_ns": 120_000_000},
++            {"initial_read_monotonic_ns": [target - 340_000_000, target - 100_000_000]},
++            {"by_ng_port": {"22253": {"stable_sockets": 1000}}},
++        ):
++            with self.subTest(overrides=overrides), self.assertRaises(ValueError):
++                observer.verify_report({**good, **overrides}, "test-sha", target)
++
++
++if __name__ == "__main__":
++    unittest.main()

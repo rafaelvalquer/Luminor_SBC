@@ -1,4 +1,17 @@
 {
+    "g729_sockdiag_live_diagnostic_started": {
+      "tag": "20270101-121921",
+      "session": 7171,
+      "profile": "G.729 c2000/300 s API CPU 6 tracefs and SOCK_DIAG NG 22253",
+      "runtime_revision": "2ccf0f09a928745b0088f45a4821af54907739b0",
+      "observer_patch_sha256": "498adbecc3ff2dd039eac8e1f4fb40c990b10b13bbe1b1ed0dfa41a9286bd677",
+      "observer_cpu": 0,
+      "observer_cpu_siblings": [0, 1],
+      "observer_nice": 19,
+      "observer_cgroup": "0::/",
+      "preflight": "PASS",
+      "capacity_eligible": false
+    },
     "g729_udp_sock_diag_calibration": {
       "sampler_revision": "9f200b255e13947df76369c2c1b2d6b367c60718",
       "sampler_patch_sha256": "7743569df61e014172790a4b798220e35b9a66eb5935b1257edd583a056bff78",

@@ -1,5 +1,7 @@
 # Matriz de verificação 3.0
 
+O diagnóstico G.729 c2000/300 s com tracefs e sampler SOCK_DIAG filtrado da NG 22253 iniciou na sessão 7171, rodada 20270101-121921. O preflight confirmou a CPU observadora 0, SMT 0/1, nice 19 e cgroup externo. O braço mantém o SBC completo e é inelegível para capacidade. Recolher o laudo da sonda, validar a coorte e cruzar as filas com o pico RTP na mesma janela monotônica.
+
 Calibração do sampler UDP | PASS de paridade em fixture local com 8.000 sockets, incluindo descarte. /proc e SOCK_DIAG integral perderam a maior parte dos slots. Filtro NG 22253 registrou 296/300 e 300/300. A coleta sob carga do SBC permanece pendente. [Resultado](results/ryzen-g729-udp-queue-sampler-sock-diag-ng22253-repeat.json)
 
 SBC G.729 c2000/300 s, 4×1, API CPU 6, tracefs | PASS nos gates do trace, INVALID_MEASUREMENT bruto. p99 RTP inicial de 59,602 ms e 4.004 direções acima do p95 de 5 ms, com recepção SIPp exata e drenagem a zero. [Resumo](results/ryzen-g729-c2000-trace-api6-summary.json)
