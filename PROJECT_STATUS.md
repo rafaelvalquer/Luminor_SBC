@@ -1,6 +1,6 @@
 # Estado do projeto
 
-A modernização da Health Intelligence foi preparada no Console 2.0, com build e tipagem verificados. Testes de navegador e instalação na Hostinger pendentes neste ambiente. [Detalhes](docs/development/console-v2/operacao.md#health-intelligence--painel-operacional)
+A nova Health Intelligence está integrada na `develop`. Após a correção da atualização do relógio ao receber uma coleta, passaram tipagem, build e dez testes de monitoramento no Chrome, incluindo os dois cenários da tela. A implantação na Hostinger permanece pendente. [Detalhes](docs/development/console-v2/operacao.md#health-intelligence--painel-operacional)
 
 A Hostinger executa o Alpha `bdaba29b`, com o gráfico suavizado de chamadas ativas e a leitura corrigida dos trunks publicados. O HTTPS autenticado confirmou `wg_lab` e `local_lab`. Antes da carga, três chamadas pelo WireGuard apareceram na Visão Geral e geraram três CDRs completos. O ensaio diagnóstico a 10 CPS por cinco minutos concluiu 250 de 3.000 tentativas e encontrou esgotamento das portas de mídia do W2. Esse ensaio não homologa 1.000 chamadas simultâneas. Após a drenagem, uma chamada de controle concluiu com SIP 200 e teve o CDR final confirmado no painel. [Matriz de testes](TEST_MATRIX.md#validação-operacional-do-console-na-hostinger)
 

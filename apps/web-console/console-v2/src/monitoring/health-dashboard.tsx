@@ -24,10 +24,15 @@ export function HealthDashboard({ access, refresh }: { access: Access; refresh: 
   const [details, setDetails] = useState(false);
   const [selectedId, setSelected] = useState<string | null>(null);
   const [now, setNow] = useState(Date.now());
-  useEffect(() => { const timer = window.setInterval(() => setNow(Date.now()), 5000); return () => window.clearInterval(timer); }, []);
   const current = overview && "data" in overview ? overview.data : undefined;
   const snapshot = history && "data" in history ? history.data : undefined;
   const sampleTime = Date.parse(current?.sampled_at ?? "");
+  useEffect(() => {
+    const updateClock = () => setNow(Date.now());
+    updateClock();
+    const timer = window.setInterval(updateClock, 5000);
+    return () => window.clearInterval(timer);
+  }, [sampleTime]);
   const fresh = Number.isFinite(sampleTime) && now - sampleTime >= 0 && now - sampleTime <= 30_000;
   const rows = Array.isArray(current?.health) ? current.health : [];
   const selected = rows.find((row) => row.id === selectedId);
