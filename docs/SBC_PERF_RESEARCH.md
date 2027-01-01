@@ -1,5 +1,7 @@
 # SBC_PERF_RESEARCH.md
 
+O braço direto de 50 tarefas RTP por worker passou, com 2.000 chamadas simultâneas por 300 s, 9,9933 CAPS, 5.052 concluídas e 10.000 quadros por ponta. Zero RcvbufErrors, sequência íntegra nos três recortes e observadores aprovados. O braço de 25 iniciou na mesma sessão 47669. A comparação mede o gerador SIPp isolado.
+
 O primeiro braço direto do SIPp, 50 tarefas RTP por worker, foi invalidado quando outra VM da regressão host-cdr.sh ocupou a bancada. A janela de sustentação não começou e o braço de 25 tarefas não rodou. A sessão 47669 voltou à fila com preflight aprovado, exige a regressão encerrada e 180 s consecutivos de bancada livre.
 
 O replay integral G.729 c1720/600 s encerrou em FAIL, sem elegibilidade de capacidade. Entre 267.356.802 registros RTP, 49 direções tiveram hiatos acima de 250 ms somente no egresso, todas na NG 22253. O maior hiato no egresso foi 278,366 ms. O maior ingresso nesses fluxos foi 191,241 ms. O pareamento não encontrou perda, duplicação, reordenação ou diferença de identidade. SIP/NG, CDR, DELETE, drenagem e recepção SIPp passaram. A fila 99431 aceitou o laudo terminal e aguarda a VM da regressão host-cdr.sh liberar a bancada. Próxima ação é concluir o diagnóstico direto 50/25.

@@ -1,4 +1,13 @@
 {
+    "g729_direct_worker50_pass_worker25_started": {
+      "run_tag": "20270101-112139.bfc25a03",
+      "session": 47669,
+      "tasks_50_status": "PASS",
+      "tasks_50_report_sha256": "d6edf1cddca5dd99af5e16f5e18daaf1e0da0e44868fcdcd897fcffd894ffe46",
+      "tasks_50_summary": "results/ryzen-g729-direct-c2000-worker50-summary.json",
+      "tasks_25_status": "RUNNING",
+      "sbc_capacity_eligible": false
+    },
     "g729_direct_worker_pair_invalidated_and_queued": {
       "prior_session": 99431,
       "prior_session_exit": 1,
