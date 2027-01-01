@@ -1,0 +1,71 @@
+"""Contracts for a REGISTER transition plan on an already installed SBC."""
+
+import json
+from pathlib import Path
+import runpy
+import subprocess
+import sys
+from tempfile import TemporaryDirectory
+import unittest
+
+
+ROOT = Path(__file__).resolve().parents[1]
+SOURCE = runpy.run_path(ROOT / "installer/registrant-preflight-existing.py")
+BASELINE = (
+    b"socket=udp:192.168.56.20:5060\n"
+    + SOURCE["MODULE_ANCHOR"]
+    + SOURCE["PARAMETER_ANCHOR"]
+    + b'route { send_reply(403, "Forbidden"); }\n'
+)
+
+
+class RegistrantTransitionTest(unittest.TestCase):
+    def test_only_registration_directives_are_inserted(self):
+        candidate = SOURCE["stage_candidate"](BASELINE)
+        self.assertEqual(candidate.splitlines()[0] + b"\n", SOURCE["MARKER"])
+        for key in ("MARKER", "MODULES", "PARAMETERS"):
+            self.assertEqual(candidate.count(SOURCE[key]), 1)
+            candidate = candidate.replace(SOURCE[key], b"", 1)
+        self.assertEqual(candidate, BASELINE)
+
+    def test_candidate_matches_compiler_output_for_the_same_profile(self):
+        compiler = ROOT / "engines/opensips/compile-trunks.py"
+        profile = ROOT / "engines/opensips/templates/p1-trunks.example.json"
+        with TemporaryDirectory() as folder:
+            baseline = Path(folder) / "baseline.cfg"
+            registered = Path(folder) / "register.cfg"
+            subprocess.run([sys.executable, "-B", compiler, profile, "--out", baseline], check=True, capture_output=True)
+            subprocess.run(
+                [sys.executable, "-B", compiler, profile, "--register-unix", "--out", registered],
+                check=True, capture_output=True,
+            )
+            self.assertEqual(SOURCE["stage_candidate"](baseline.read_bytes()), registered.read_bytes())
+
+    def test_source_requires_an_unambiguous_regular_udp_artifact(self):
+        cases = (
+            BASELINE.replace(b"socket=udp", b"socket=tcp"),
+            BASELINE.replace(b"192.168.56.20:5060", b"127.0.0.1:15060"),
+            BASELINE + SOURCE["MODULE_ANCHOR"],
+            BASELINE + b'loadmodule "uac_auth.so"\n',
+            b"  # luminor-requires: registrant-alternate\n" + BASELINE,
+        )
+        for artifact in cases:
+            with self.subTest(artifact=artifact), self.assertRaises(SOURCE["TransitionError"]):
+                SOURCE["stage_candidate"](artifact)
+
+    def test_source_requires_matching_revisions_and_profile_bytes(self):
+        profile = b'{ "trunks": [{"direction": "outbound", "transport": "udp"}] }\n'
+        digest = SOURCE["digest"]
+        state = [1, 2, digest(profile), digest(BASELINE), profile.hex()]
+        self.assertEqual(SOURCE["verify_source"](json.dumps(state), BASELINE)[-1], profile)
+        with self.assertRaises(SOURCE["TransitionError"]):
+            SOURCE["verify_source"](json.dumps(state), BASELINE + b"\n")
+        state[-1] = (profile + b"\n").hex()
+        with self.assertRaises(SOURCE["TransitionError"]):
+            SOURCE["verify_source"](json.dumps(state), BASELINE)
+        with self.assertRaises(SOURCE["TransitionError"]):
+            SOURCE["verify_source"]("", BASELINE)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -45,7 +45,7 @@ if ($firstAccess) {
     $sourcePaths += 'installer/first-access-https-v2', 'installer/upgrade-alpha.sh', 'lab/install-alpha-console.sh'
 }
 $sourcePaths += $units | ForEach-Object { "infrastructure/systemd/$_" }
-if ($registrantAdmin) { $sourcePaths += 'installer/registrant-admin.py', 'installer/registrant.py', 'installer/install-registrant-admin.sh', 'infrastructure/systemd/luminor-registrant-admin.service' }
+if ($registrantAdmin) { $sourcePaths += 'installer/registrant-admin.py', 'installer/registrant.py', 'installer/install-registrant-admin.sh', 'installer/registrant-preflight-existing.py', 'infrastructure/systemd/luminor-registrant-admin.service' }
 if ($externalWebRepair) { $sourcePaths += 'installer/repair-external-web-boot.sh' }
 if ($packetCapture) { $sourcePaths += 'infrastructure/sysusers/luminor-packet-capture.conf' }
 if ($networkAdmin) { $sourcePaths += 'infrastructure/systemd/luminor-network-admin.service', 'installer/install-network-admin.sh' }
@@ -150,6 +150,7 @@ if ($registrantAdmin) {
         @{ source = 'installer/registrant-admin.py'; target = 'broker.py' },
         @{ source = 'installer/registrant.py'; target = 'registrant.py' },
         @{ source = 'installer/install-registrant-admin.sh'; target = 'install.sh' },
+        @{ source = 'installer/registrant-preflight-existing.py'; target = 'preflight-existing.py' },
         @{ source = 'infrastructure/systemd/luminor-registrant-admin.service'; target = 'luminor-registrant-admin.service' }
     )) {
         $content = [IO.File]::ReadAllText((Join-Path $source $file.source)) -replace "`r`n", "`n"
