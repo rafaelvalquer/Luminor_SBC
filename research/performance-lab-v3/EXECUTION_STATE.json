@@ -1,4 +1,42 @@
 {
+    "g729_corrected_pair_shared_terminal": {
+      "classification": "SHARED_COMPLETE_MEDIA_GATE_FAILED_ISOLATED_RESUMED",
+      "run_tag": "20270101-072002",
+      "revision": "5e33f1c747915d581e1a2a6975cd806c1e50a034",
+      "shared_raw_sha256": "ae61fe746587b20a0dc72725fb9acbe94e2dc6fde2a85b81d5daa8ec53ace699",
+      "shared_raw_classification": "INVALID_MEASUREMENT",
+      "shared_completed_calls": 4772,
+      "shared_failed_calls": 0,
+      "shared_residual_sessions": 0,
+      "shared_observed_caps": 10.0033,
+      "shared_console_login_sampled": true,
+      "shared_login_interval_s": [
+        150.259957,
+        150.543612
+      ],
+      "shared_middle_recut_interval_s": [
+        150.153333,
+        151.353333
+      ],
+      "shared_rtp_p99_ms": [
+        [
+          51.026,
+          50.583
+        ],
+        [
+          6.527,
+          6.393
+        ],
+        [
+          1.84,
+          1.558
+        ]
+      ],
+      "old_pair_launcher_session": 29854,
+      "old_pair_launcher_exit": 1,
+      "resumed_isolated_and_pair_replay_session": 6399,
+      "c2000_conditional_queue_session": 18981
+    },
     "bridge_native_passive_service_roster": {
       "classification": "OFFLINE_READY_NO_LOAD",
       "revision": "9cbfd5fec84cce097f5540fae0ae81417126f996",

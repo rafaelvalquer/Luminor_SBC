@@ -1,5 +1,7 @@
 # Matriz de verificação 3.0
 
+G.729 c1720/300 s, recorte corrigido e API compartilhada: PASS para cobertura do login e drenagem, INVALID_MEASUREMENT no resultado bruto com p99 RTP acima do limite. CPU 6 retomado na mesma rodada.
+
 Bridge c1000, inventário passivo de serviços: PASS em 54 testes Linux e no preflight. A atribuição a uma tarefa na bancada aguarda prova em carga. [Reprodução](candidate/README.md#atribuição-passiva-dos-tids-no-bridge)
 
 Bridge c1000/120 s e PCMA c1248/150 s: triagens offline de capturas existentes. O Bridge mostrou coincidência entre espera pronta e interrupção por relay; o PCMA manteve a divergência SIP/NG. Ambas as rodadas continuam inelegíveis. [Evidência e reprodução](results/CONSOLIDACAO-FINAL.md#cruzamento-de-escalonamento-bridge-e-ordem-sipng-pcma)
