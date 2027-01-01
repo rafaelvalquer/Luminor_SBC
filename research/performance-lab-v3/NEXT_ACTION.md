@@ -1,5 +1,7 @@
 # Próxima ação
 
+O formatador encerrou após o sinal e liberou a trava. O WSL não foi reiniciado. A alternativa de gravação gzip em uma pasta nova e restrita de E: montou corretamente. O preflight confirmou 440.128.999.424 bytes livres, a raiz selada e a referência auditada c1640/600 s. A carga G.729 c1720/300 s a 10 CAPS iniciou na sessão 69308. A auditoria convencional e monotônica aguarda os artefatos na sessão 96248.
+
 A criação do arquivo ext4 de 44 GiB em E: começou depois da liberação das VMs. O formatador ficou em espera de I/O sem avançar após 4.096 bytes de escrita contabilizados. O pedido de encerramento foi enviado somente ao mkfs do arquivo novo, que ainda mantém a trava. Nenhuma rodada c1720 foi iniciada. Um destino dedicado em E: para captura gzip, sem arquivo de bloco intermediário, está preparado para o novo preflight quando a distribuição e a trava forem liberadas.
 
 A regressão funcional Debian da RC.1 confirmou instalação, ativação e remoção do pacote 0.1.0+rc1lab.2c57e292 em VM sem NIC. O QEMU e o exercício interno encerraram com código 0. O controlador passou em duas gerações com publicação e rollback via systemd. O resultado encerra a prova funcional do pacote e não mede capacidade. O WSL respondeu após um timeout ao iniciar a preparação E:. A primeira tentativa não criou o arquivo. A sessão 63744 aguarda a bancada para criar o volume de evidências.

@@ -8427,11 +8427,17 @@
     "capacity_eligible": false
   },
   "g729_rc1_c1720_refinement": {
-    "status": "OFFLINE_TESTS_PASS_CAPTURE_VOLUME_IO_STALL",
+    "status": "LIVE_REFINEMENT_STARTED",
+    "run_id": "g729-c1720-w300-4x1-rc1-sipp-v381-20270101-040540",
+    "executor_session": 69308,
+    "audit_session": 96248,
+    "evidence_lab": "LuminorP7Recovery:/var/tmp/luminor-native-perf.evidence-e",
+    "evidence_storage": "restricted directory on E, gzip capture",
+    "evidence_bytes_free_at_preflight": 440128999424,
     "capture_volume": {
       "new_image_size_bytes": 47244640256,
       "mkfs_write_bytes_observed": 4096,
-      "mkfs_signal": "TERM_REQUESTED",
+      "mkfs_signal": "TERM_COMPLETED_NO_WSL_RESTART",
       "native_lock_held_during_io_stall": true,
       "alternative": "dedicated bind-mounted E volume for compressed capture after release"
     },
@@ -8455,6 +8461,6 @@
     "previous_capture_volume_setup_session": 65153,
     "previous_capture_volume_setup_status": "WSL_SERVICE_TIMEOUT_NO_FILE_CREATED",
     "local_capture_volume_setup_session": 63744,
-    "live_evidence": false
+    "live_evidence": true
   }
 }
