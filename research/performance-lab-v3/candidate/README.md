@@ -611,3 +611,7 @@ despacho da tarefa. A coleta permanece diagnóstica.
 ## Prioridade experimental da Management API
 
 Aplique [g729-c2000-management-api-nice.patch](g729-c2000-management-api-nice.patch) após o patch da sonda sem softirq na base cddaec02. O patch inclui a seleção de qualquer NG da mesma rodada selada. O lançador local aceita `LUMINOR_NATIVE_MANAGEMENT_API_NICE=0|5` e registra o valor. Use 0 no controle e 5 na contraprova. O auditor verifica as duas amostras de prioridade e os gates RTP, SIP, CDR e Console permanecem ativos. As amostras não cobrem toda a janela.
+
+## Refinamento G.729 selado em 1.720 chamadas
+
+Na base cddaec02, aplique, nesta ordem, [a sonda reduzida](g729-c2000-scheduler-events-only.patch), [a opção experimental de prioridade](g729-c2000-management-api-nice.patch) e [o perfil c1720](g729-sealed-c1720.patch). O refinamento executa 300 s a 10 CAPS, com quatro instâncias e teto de dois milhões por recorte. Deixe as sondas de escalonamento, UDP, SIP e prioridade da API desligadas. Reutilize o runtime, SIPp 3.8.1, afinidade da bancada e admissão selada do c1640. Exija os replays convencional e monotônico no volume exclusivo de captura.

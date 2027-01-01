@@ -1,5 +1,7 @@
 # SBC_PERF_RESEARCH.md
 
+O refinamento G.729 RC.1 c1720/300 s a 10 CAPS passou em 41 testes WSL e nas guardas dos lançadores. São quatro instâncias, com 430 chamadas e reserva de 108 por instância, em pools disjuntos de 24000 a 32607. O perfil usa a captura convencional, o mesmo SIPp e as duas auditorias do c1640, sem tracefs. O preflight interrompeu antes de qualquer chamada porque a reserva de 34.048.000.000 bytes excedia o espaço em C:. A preparação de um novo volume de evidências em E: aguarda o fim das VMs na sessão 65153.
+
 A triagem do Bridge 4×1 c1000 consolidou 377.124 registros RTP no PCAP e 84.707 slots da sonda UDP, sem overflow. Na NG 22252, os únicos 28 grupos que reprovaram o pareamento estrito foram de recepção. Entraram de 1,709 a 2,273 ms antes do fim do interior e retornaram de recvmsg de 0,010 a 0,408 ms depois dessa borda. Os pares eram compatíveis em identidade e relógio, com atrasos de 2,095 a 2,283 ms que excederam a guarda de pareamento de 1 ms. Os 29.547 pares interiores de envio passaram. O p99 RTP de 5,824 ms permanece acima de 5 ms.
 
 A regressão funcional Debian da RC.1 foi iniciada na sessão 90340 em VM sem NIC e com a trava do laboratório. A fixture, os 184 hashes do runtime, o pacote amd64 e os insumos de boot conferiram. O c1720/300 s a 10 CAPS está em preparação para refinar a capacidade G.729 entre o c1640 aprovado e as falhas dos patamares superiores.

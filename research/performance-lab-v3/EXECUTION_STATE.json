@@ -8418,5 +8418,27 @@
     "private_evidence": "LuminorP7Recovery:/var/tmp/luminor-rc1-systemd-transition.c1640-20270101-035050-22515",
     "preflight_hashes": 184,
     "capacity_eligible": false
+  },
+  "g729_rc1_c1720_refinement": {
+    "status": "OFFLINE_TESTS_PASS_WAITING_CAPTURE_VOLUME",
+    "local_execution_revision": "2f532ae6dfe09046283502e12a5de1db8a13ff80",
+    "patch_sha256": "01216cd8823cded518b85510b236857c255cb14e070c0b119de22bf30e82101c",
+    "wsl_unit_tests_passed": 41,
+    "native_guard_vectors_passed": 18,
+    "python_cli_vectors_passed": 10,
+    "calls": 1720,
+    "window_seconds": 300,
+    "caps": 10,
+    "sbc_cpus": 4,
+    "generator_shards": 4,
+    "total_media_port_interval": [
+      24000,
+      32607
+    ],
+    "per_instance_calls": 430,
+    "per_instance_reserve_calls": 108,
+    "media_capture_reserve_bytes": 34048000000,
+    "local_capture_volume_setup_session": 65153,
+    "live_evidence": false
   }
 }
