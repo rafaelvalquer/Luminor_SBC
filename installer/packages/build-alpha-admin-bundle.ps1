@@ -32,6 +32,7 @@ $packetCapture = git -C $repo ls-tree --name-only $commit -- apps/packet-capture
 if ($LASTEXITCODE -ne 0) { throw 'Falha ao inspecionar o executor de captura' }
 if ($packetCapture) { $units += 'luminor-packet-capture.service' }
 $sourcePaths = @('go.mod', 'go.sum', 'apps', 'internal', 'database', 'engines/opensips', 'installer/opensips-runtime.sh')
+$sourcePaths += 'docs/development/cli-v2/banner/99-luminor-banner.sh', 'docs/development/cli-v2/banner/banner.conf.example'
 $sourcePaths += $units | ForEach-Object { "infrastructure/systemd/$_" }
 if ($packetCapture) { $sourcePaths += 'infrastructure/sysusers/luminor-packet-capture.conf' }
 Invoke-Checked git (@('-C', $repo, 'archive', '-o', $snapshot, $commit) + $sourcePaths)
@@ -84,6 +85,13 @@ if ($consoleV2) {
     New-Item -ItemType Directory -Path "$release/web-console-v2" | Out-Null
     Copy-Item "$source/apps/web-console/console-v2/dist/*" "$release/web-console-v2" -Recurse
     [IO.File]::WriteAllText("$release/frontend.env", "LUMINOR_SBC_WEB_ROOT=/opt/luminor/sbc/alpha/current/web-console-v2`n")
+}
+$bannerSource = Join-Path $source 'docs/development/cli-v2/banner'
+$banner = New-Item -ItemType Directory -Path (Join-Path $release 'login-banner')
+foreach ($name in '99-luminor-banner.sh', 'banner.conf.example') {
+    $content = [IO.File]::ReadAllText((Join-Path $bannerSource $name)) -replace "`r`n", "`n"
+    $targetName = $name -replace '\.example$', ''
+    [IO.File]::WriteAllText((Join-Path $banner.FullName $targetName), $content)
 }
 Copy-Item "$source/database/migrations/*.sql" "$release/migrations"
 if (Test-Path -LiteralPath "$source/database/migrate-alpha.sh" -PathType Leaf) {

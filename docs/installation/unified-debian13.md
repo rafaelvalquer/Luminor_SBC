@@ -2,6 +2,8 @@
 
 O instalador reúne os pacotes de sinalização e mídia, PostgreSQL, migrações, API, console estático, CLI, CDR e o Diagnostics Toolkit. O SIP Ladder pode ser habilitado explicitamente para cada tronco de entrada autorizado. O comando pressupõe Debian 13 amd64 limpo, systemd como PID 1 e a interface SIP já configurada. O controle NG e os coletores administrativos usam os listeners locais. Para disponibilizar o Console ao cliente, configure a interface de gestão durante a instalação.
 
+Em novas instalações, o banner azul do Luminor SBC aparece após a autenticação no console local e no SSH em shells interativos de login. O terminal precisa suportar cores para exibir o azul. Para desativar o banner, defina ENABLED=no em /etc/luminor/sbc/banner.conf. Comandos SSH automatizados e transferências de arquivos continuam com a saída normal.
+
 ## Requisitos de hardware
 
 O preflight de produção exige ao menos 2 vCPUs, 3.800 MiB de RAM utilizável e 10 GiB livres no filesystem que contém `/opt`. Para RTCP W2, prepare também a montagem ext4 persistente em dispositivo distinto de `/` e de `/var/lib`. Dimensione a retenção de observabilidade e de capturas no volume dedicado de acordo com a instalação. As medições de capacidade permanecem vinculadas às cargas e topologias ensaiadas. [Preflight](../../installer/preflight.sh) · [Volume W2](#habilitar-rtcp-w2-em-uma-instalação-limpa) · [Referências de capacidade](../development/v0.1.0-finalization.md#evidências-de-limite-funcional-e-carga-histórica)

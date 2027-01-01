@@ -582,6 +582,15 @@ with tarfile.open(archive) as bundle:
 PY
 tar -xzf "$work/alpha.tar.gz" --no-same-owner --no-same-permissions -C "$work/alpha"
 (cd "$work/alpha" && sha256sum --strict --check --quiet SHA256SUMS) || die 'administrative artifact digest mismatch'
+banner_dir=$work/alpha/login-banner
+if [[ -d $banner_dir ]]; then
+    for file in 99-luminor-banner.sh banner.conf; do
+        [[ -f $banner_dir/$file ]] &&
+            grep -Fxq "login-banner/$file" <(cut -c67- "$work/alpha/SHA256SUMS") ||
+            die 'login banner artifact missing from the Alpha manifest'
+    done
+    [[ -x $work/alpha/bin/luminorctl ]] || die 'login banner requires luminorctl'
+fi
 release=$(cat "$work/alpha/COMMIT")
 [[ $release =~ ^[a-f0-9]{40}$ ]] || die 'invalid Alpha revision'
 if [[ $sip_inventory_capability == read-only-v1 ]]; then
@@ -1053,5 +1062,15 @@ fi
 if ((support_bundle)); then
     bash "$work/$support_dir/install-host.sh" install "$work/$support_dir" \
         "$support_management" "$support_source" "$support_action"
+fi
+if [[ -d $banner_dir ]]; then
+    banner_config=/etc/luminor/sbc/banner.conf
+    banner_profile=/etc/profile.d/99-luminor-banner.sh
+    if [[ ! -e $banner_config && ! -L $banner_config ]]; then
+        install -o root -g root -m 0644 -- "$banner_dir/banner.conf" "$banner_config"
+    fi
+    if [[ ! -e $banner_profile && ! -L $banner_profile ]]; then
+        install -o root -g root -m 0644 -- "$banner_dir/99-luminor-banner.sh" "$banner_profile"
+    fi
 fi
 printf 'Luminor SBC v0.1.0 installed (%s).\n' "$release"

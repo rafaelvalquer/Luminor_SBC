@@ -1,6 +1,6 @@
 # Instalar como /etc/luminor/sbc/banner.conf, root:root 0644.
-# Habilite somente depois de validar o fragmento de perfil e o binário.
-ENABLED=no
+# Defina ENABLED=no para desativar o banner nos próximos logins.
+ENABLED=yes
 MODE=full
 COLOR=auto
 OPERATIONS=yes

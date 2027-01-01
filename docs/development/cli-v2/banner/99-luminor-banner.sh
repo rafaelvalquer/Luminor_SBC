@@ -1,5 +1,5 @@
 #!/bin/sh
-# Este fragmento é carregado pelo perfil de login após ativação explícita.
+# Este fragmento é carregado pelo perfil de login do sistema.
 case $- in
     *i*) ;;
     *) return 0 ;;
