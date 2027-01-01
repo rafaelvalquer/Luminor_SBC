@@ -1,5 +1,7 @@
 # SBC_PERF_RESEARCH.md
 
+O worker experimental da RC.1 foi ligado à fila e ao controlador, com confirmação local após verificar o recibo aplicado no PostgreSQL. A suíte confirmou bloqueio do executor ordinário antes do ACK e vinculação ao último retorno aplicado. Resta provar a transferência dos serviços e um deploy ordinário com bytes distintos na VM. [Evidência](../research/performance-lab-v3/results/rc1-generic-return-worker.json)
+
 O backend experimental de retorno RC.1 passou nas regressões offline. Ele liga a parada coordenada da RC.1 ao diário e verifica unidades, listeners e hash SIP efetivo do genérico. A próxima prova exige o worker da fila e o runtime ordinário provisionado na VM. [Evidência](../research/performance-lab-v3/results/rc1-generic-return-systemd-backend.json)
 
 O diário local do retorno RC.1 foi implementado e testado com falhas simuladas. O ensaio confirmou gravação antes dos efeitos, retomada sem nova partida, rejeição de recibo divergente e bloqueio de reativação RC.1. Ainda falta ligar o backend systemd real e concluir a fila com o recibo verificado. [Evidência](../research/performance-lab-v3/results/rc1-generic-return-runtime-journal.json)

@@ -1,5 +1,7 @@
 # Matriz de verificação 3.0
 
+RC.1 worker da transferência e ACK local | PASS nos testes Go, 57 testes Python e PostgreSQL 17.12 com role restrita. Sem ACK, o executor ordinário permanece bloqueado. O teste do Store entregou uma revisão posterior distinta. Transferência do runtime com systemd pendente. [Evidência](results/rc1-generic-return-worker.json)
+
 RC.1 backend systemd de retorno | PASS em 55 testes Python e quatro casos de remoção. O backend verifica a parada da origem, o manifesto, o hash SIP efetivo, as invocações e os listeners do destino. Transferência real da fila e prova SIP/RTP/CDR na VM pendentes. [Evidência](results/rc1-generic-return-systemd-backend.json)
 
 RC.1 diário do retorno, falhas entre efeitos | PASS em 48 testes Python e quatro casos do `prerm`. Backend simulado confirmou retomada sem reinício, bloqueio de reentrada e rejeição de recibo divergente. Backend systemd e prova de transferência na VM pendentes. [Evidência](results/rc1-generic-return-runtime-journal.json)

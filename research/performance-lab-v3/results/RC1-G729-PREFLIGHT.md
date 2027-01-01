@@ -277,6 +277,24 @@ nessa verificação. A fixture precisa fornecer as unidades e seu manifesto
 o commit do diário.
 [Patch do backend](../candidate/rc1-generic-return-systemd-backend.patch) · [Evidência](rc1-generic-return-systemd-backend.json)
 
+Os comandos experimentais `rc1-lab return-apply` e
+`rc1-lab return-reconcile ID` conectam a fila ao controlador. O worker
+mantém as duas travas locais até conferir o recibo do runtime, persistir
+o resultado e gravar a confirmação local do último retorno aplicado.
+O executor ordinário verifica essa confirmação antes de reivindicar ou
+recuperar uma implantação. A prova no PostgreSQL descartável usa uma
+role restrita que pode gravar o digest do recibo.
+
+Se o PostgreSQL já aplicou a operação e o runtime muda antes do ACK,
+o estado permanece `applied` com confirmação local pendente. O executor
+ordinário continua bloqueado e o recibo histórico é preservado.
+O teste do Store entregou ao worker ordinário uma revisão distinta após
+o retorno. A prova de VM ainda precisa provisionar o runtime genérico,
+exercitar a transferência com os serviços reais e comprovar que a revisão
+ordinária seguinte altera a configuração efetiva e preserva SIP, RTP e CDR.
+Essa fixture deve dar prazos separados à troca de runtime e ao ACK.
+[Patch do worker](../candidate/rc1-generic-return-worker.patch) · [Evidência](rc1-generic-return-worker.json)
+
 A alternativa em revisão usa uma operação explícita na fila compartilhada,
 reivindicada pelo executor RC.1. O pedido fixa o ID ativo esperado e uma
 revisão genérica aprovada e aplicada anteriormente, com seu vínculo de

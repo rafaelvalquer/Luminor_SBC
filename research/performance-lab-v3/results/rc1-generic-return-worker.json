@@ -1,0 +1,29 @@
+{
+  "status": "PASS_RETURN_WORKER_COMPONENTS",
+  "base_backend_commit": "fc7820afd0dec681c2fb33fc1f8f9fedcc304920",
+  "local_commit": "de02beb86b18eaa34f8b437bbe80b968a92acefb",
+  "patch_sha256": "d11d88308d4e38b89fff13ad3b20729584a8a4077f91d5c1bc22ed2061a2454e",
+  "commands": [
+    "rc1-lab return-apply",
+    "rc1-lab return-reconcile ID"
+  ],
+  "go_tests": [
+    "internal/configuration",
+    "apps/config-deploy"
+  ],
+  "python_tests": 57,
+  "prerm_cases": 4,
+  "postgres": "17.12 sem rede, com role restrita para o worker",
+  "store_test_sha256": "ffd06a921798d8cc2de6c37fd09a1fa0f45b6bd457893a9ef9800b06d1e9fce8",
+  "verified": [
+    "recibo histórico não é recibo ativo",
+    "linhagem exige o último retorno aplicado",
+    "ACK local confere o recibo e identidade do runtime",
+    "guarda do executor genérico antes de reivindicar ou reconciliar",
+    "ACK pendente conserva a fila bloqueada",
+    "revisão ordinária posterior usa um artefato distinto no teste do Store"
+  ],
+  "vm_runtime_handoff": "PENDING",
+  "production_changed": false,
+  "capacity_eligible": false
+}

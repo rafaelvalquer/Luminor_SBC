@@ -1,0 +1,946 @@
+diff --git a/apps/config-deploy/main.go b/apps/config-deploy/main.go
+index 68a64ab8..0e25b721 100644
+--- a/apps/config-deploy/main.go
++++ b/apps/config-deploy/main.go
+@@ -75,6 +75,11 @@ func run() error {
+ 	if err := syscall.Flock(int(lock.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
+ 		return fmt.Errorf("cannot lock local deployment: %w", err)
+ 	}
++	if err := requireOrdinaryDeploymentOwnership(store); err != nil {
++		return err
++	}
++	ctx, claimCancel := context.WithTimeout(context.Background(), 5*time.Second)
++	defer claimCancel()
+ 	if recoveryID != 0 {
+ 		return recoverDeployment(ctx, store, recoveryID, legacyPrefix)
+ 	}
+diff --git a/apps/config-deploy/rc1_generic_return.go b/apps/config-deploy/rc1_generic_return.go
+new file mode 100644
+index 00000000..1c979f4e
+--- /dev/null
++++ b/apps/config-deploy/rc1_generic_return.go
+@@ -0,0 +1,249 @@
++//go:build linux
++
++package main
++
++import (
++	"bytes"
++	"context"
++	"encoding/json"
++	"errors"
++	"fmt"
++	"os"
++	"regexp"
++	"time"
++
++	"github.com/rafaelvalquer/Luminor_SBC/internal/configuration"
++)
++
++const rc1ReturnJournal = "/var/lib/luminor-rc1-lab/generic-return.json"
++const rc1ManagedMarker = "/var/lib/luminor-rc1-lab/managed-by-postgres"
++const maxRC1ReturnRequestBytes = 1024 * 1024
++
++var returnReceiptDigest = regexp.MustCompile(`^[a-f0-9]{64}$`)
++
++type rc1ReturnBinding struct {
++	DeploymentID     int64  `json:"deployment_id"`
++	ExpectedActiveID int64  `json:"expected_active_id"`
++	TargetDeployment int64  `json:"target_deployment_id"`
++	ValidationID     int64  `json:"validation_id"`
++	SourceGeneration string `json:"source_generation_sha256"`
++	SourceSealed     string `json:"source_sealed_sha256"`
++	TargetProfile    string `json:"target_profile_sha256"`
++	TargetArtifact   string `json:"target_artifact_sha256"`
++}
++
++func returnControllerPayload(execution configuration.RC1GenericReturnExecution) ([]byte, error) {
++	payload, err := json.Marshal(struct {
++		Binding  rc1ReturnBinding `json:"binding"`
++		Artifact string           `json:"target_artifact"`
++	}{Binding: rc1ReturnBinding{
++		DeploymentID: execution.ID, ExpectedActiveID: execution.ExpectedActiveID,
++		TargetDeployment: execution.TargetDeploymentID, ValidationID: execution.ValidationID,
++		SourceGeneration: execution.SourceGenerationSHA256, SourceSealed: execution.SourceSealedSHA256,
++		TargetProfile: execution.Target.ProfileSHA256, TargetArtifact: execution.Target.OpenSIPSSHA256,
++	}, Artifact: execution.Target.OpenSIPS})
++	if err != nil {
++		return nil, err
++	}
++	if len(payload) > maxRC1ReturnRequestBytes {
++		return nil, errors.New("RC.1 return request is too large for the controller")
++	}
++	return payload, nil
++}
++
++func applyRC1GenericReturn(store configuration.Store, leaveApplying bool, rc1Lock, ordinaryLock *os.File) error {
++	ctx, cancel := context.WithTimeout(context.Background(), rc1DBTimeout)
++	claim, err := store.ClaimRC1GenericReturn(ctx)
++	cancel()
++	if errors.Is(err, configuration.ErrNotFound) {
++		return nil
++	}
++	if err != nil {
++		return errors.New("could not reserve RC.1 return")
++	}
++	execution, _, err := readRC1GenericReturnPreflight(store, claim.ID, rc1Lock)
++	if err == nil {
++		var payload []byte
++		payload, err = returnControllerPayload(execution)
++		if err == nil {
++			return applyRC1ReturnPayload(store, execution, payload, leaveApplying, rc1Lock, ordinaryLock)
++		}
++	}
++	ctx, cancel = context.WithTimeout(context.Background(), rc1DBTimeout)
++	defer cancel()
++	finishErr := store.CompleteRC1GenericReturn(ctx, claim.ID, "failed", "")
++	if finishErr != nil {
++		finishErr = fmt.Errorf("could not close RC.1 return %d before starting its runtime: %w", claim.ID, finishErr)
++	}
++	return errors.Join(err, finishErr)
++}
++
++func applyRC1ReturnPayload(store configuration.Store, execution configuration.RC1GenericReturnExecution, payload []byte,
++	leaveApplying bool, rc1Lock, ordinaryLock *os.File) error {
++	receipt, err := getRC1ReturnRuntimeReceipt(execution.ID, "return-runtime", payload, 5*time.Minute, rc1Lock, ordinaryLock)
++	if err != nil {
++		return requireRC1ReturnRecovery(store, execution, err)
++	}
++	if leaveApplying {
++		return emitRC1Result(execution.ID, "applying", receipt.Status)
++	}
++	return commitRC1ReturnReceipt(store, execution.ID, receipt.ReceiptSHA256, rc1Lock, ordinaryLock)
++}
++
++func reconcileRC1GenericReturn(store configuration.Store, id int64, rc1Lock, ordinaryLock *os.File) error {
++	ctx, cancel := context.WithTimeout(context.Background(), rc1DBTimeout)
++	receipt, err := store.ActiveRC1GenericReturnReceipt(ctx, id)
++	cancel()
++	if err == nil {
++		return acknowledgeRC1Return(id, receipt, rc1Lock, ordinaryLock)
++	}
++	if !errors.Is(err, configuration.ErrNotFound) {
++		return fmt.Errorf("could not determine whether RC.1 return %d was applied: %w", id, err)
++	}
++	ctx, cancel = context.WithTimeout(context.Background(), rc1DBTimeout)
++	execution, err := store.GetRC1GenericReturnExecution(ctx, id, false)
++	cancel()
++	if err != nil {
++		return fmt.Errorf("RC.1 return %d has no recoverable execution binding: %w", id, err)
++	}
++	payload, err := returnControllerPayload(execution)
++	if err != nil {
++		return requireRC1ReturnRecovery(store, execution, err)
++	}
++	local, err := getRC1ReturnRuntimeReceipt(id, "recover-return-runtime", payload, time.Minute, rc1Lock, ordinaryLock)
++	if err != nil {
++		return requireRC1ReturnRecovery(store, execution, err)
++	}
++	return commitRC1ReturnReceipt(store, id, local.ReceiptSHA256, rc1Lock, ordinaryLock)
++}
++
++func getRC1ReturnRuntimeReceipt(id int64, action string, payload []byte, deadline time.Duration, locks ...*os.File) (rc1Receipt, error) {
++	ctx, cancel := context.WithTimeout(context.Background(), deadline)
++	defer cancel()
++	receipt, err := callRC1ControllerIO(ctx, locks, bytes.NewReader(payload), action)
++	if err != nil {
++		return rc1Receipt{}, err
++	}
++	if err := checkRC1ReturnReceipt(receipt, id, "generic_ready", ""); err != nil {
++		return rc1Receipt{}, err
++	}
++	return receipt, nil
++}
++
++func checkRC1ReturnReceipt(receipt rc1Receipt, id int64, phase string, digest string) error {
++	if receipt.DeploymentID != id || receipt.Status != phase || !returnReceiptDigest.MatchString(receipt.ReceiptSHA256) ||
++		(digest != "" && receipt.ReceiptSHA256 != digest) {
++		return errors.New("controller receipt differs from the authorized RC.1 return")
++	}
++	return nil
++}
++
++func requireRC1ReturnRecovery(store configuration.Store, execution configuration.RC1GenericReturnExecution, cause error) error {
++	if execution.Status == "applying" {
++		ctx, cancel := context.WithTimeout(context.Background(), rc1DBTimeout)
++		defer cancel()
++		if err := store.CompleteRC1GenericReturn(ctx, execution.ID, "recovery_required", ""); err != nil {
++			return fmt.Errorf("RC.1 return %d requires reconciliation and its state could not be saved: %w",
++				execution.ID, errors.Join(cause, err))
++		}
++	}
++	return fmt.Errorf("RC.1 return %d requires reconciliation: %w", execution.ID, cause)
++}
++
++func commitRC1ReturnReceipt(store configuration.Store, id int64, receipt string, locks ...*os.File) error {
++	ctx, cancel := context.WithTimeout(context.Background(), rc1DBTimeout)
++	commitErr := store.CompleteRC1GenericReturn(ctx, id, "applied", receipt)
++	cancel()
++	ctx, cancel = context.WithTimeout(context.Background(), rc1DBTimeout)
++	active, err := store.ActiveRC1GenericReturnReceipt(ctx, id)
++	cancel()
++	if err == nil && active == receipt {
++		return acknowledgeRC1Return(id, active, locks...)
++	}
++	if errors.Is(commitErr, configuration.ErrDeploymentState) && errors.Is(err, configuration.ErrNotFound) {
++		ctx, cancel = context.WithTimeout(context.Background(), rc1DBTimeout)
++		request, readErr := store.GetDeployment(ctx, id)
++		cancel()
++		if readErr == nil && request.Operation == "rc1_return_to_generic" && request.Status == "applying" {
++			return requireRC1ReturnRecovery(store, configuration.RC1GenericReturnExecution{
++				RC1GenericReturn: configuration.RC1GenericReturn{Deployment: request},
++			}, commitErr)
++		}
++	}
++	// The transaction may already have committed. Never roll back or release the local fence here.
++	cause := errors.Join(commitErr, err)
++	if cause == nil {
++		cause = errors.New("active receipt differs from the local verification")
++	}
++	return fmt.Errorf("RC.1 return %d verified locally; PostgreSQL acknowledgement is pending: %w", id, cause)
++}
++
++func acknowledgeRC1Return(id int64, receipt string, locks ...*os.File) error {
++	payload, err := json.Marshal(struct {
++		DeploymentID int64  `json:"deployment_id"`
++		Receipt      string `json:"receipt_sha256"`
++	}{DeploymentID: id, Receipt: receipt})
++	if err != nil {
++		return err
++	}
++	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
++	defer cancel()
++	result, err := callRC1ControllerIO(ctx, locks, bytes.NewReader(payload), "ack-return-runtime")
++	if err == nil {
++		err = checkRC1ReturnReceipt(result, id, "generic_committed", receipt)
++	}
++	if err != nil {
++		return fmt.Errorf("RC.1 return %d applied in PostgreSQL; local acknowledgement pending: %w", id, err)
++	}
++	return emitRC1Result(id, "applied", result.Status)
++}
++
++func requireOrdinaryDeploymentOwnership(store configuration.Store) error {
++	stateCtx, stateCancel := context.WithTimeout(context.Background(), rc1DBTimeout)
++	state, err := store.GetDeploymentState(stateCtx)
++	stateCancel()
++	if err != nil {
++		return fmt.Errorf("cannot determine active deployment ownership: %w", err)
++	}
++	operation := ""
++	if state.Active != nil {
++		operation = state.Active.Operation
++	}
++	if operation != "" && operation != "publish" && operation != "rollback" && operation != "rc1_return_to_generic" {
++		return errors.New("ordinary deployment blocked while RC.1 owns the active revision")
++	}
++	receiptCtx, receiptCancel := context.WithTimeout(context.Background(), rc1DBTimeout)
++	returnID, digest, receiptErr := store.LatestRC1GenericReturnReceipt(receiptCtx)
++	receiptCancel()
++	if receiptErr != nil && !errors.Is(receiptErr, configuration.ErrNotFound) {
++		return fmt.Errorf("cannot determine ordinary deployment return lineage: %w", receiptErr)
++	}
++	if _, err := os.Lstat(rc1ReturnJournal); os.IsNotExist(err) {
++		if operation == "rc1_return_to_generic" || returnID != 0 {
++			return errors.New("ordinary deployment blocked because the return journal is missing")
++		}
++		if _, markerErr := os.Lstat(rc1ManagedMarker); !os.IsNotExist(markerErr) {
++			return errors.New("ordinary deployment blocked because RC.1 management is not detached")
++		}
++		return nil
++	} else if err != nil {
++		return fmt.Errorf("cannot inspect RC.1 return journal: %w", err)
++	}
++	if state.Active == nil || returnID <= 0 {
++		return errors.New("local return journal has no corresponding active deployment")
++	}
++	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
++	defer cancel()
++	local, err := callRC1ControllerIO(ctx, nil, nil, "verify-generic-ownership")
++	if err != nil {
++		return fmt.Errorf("ordinary deployment blocked until the RC.1 return is acknowledged: %w", err)
++	}
++	if operation == "rc1_return_to_generic" {
++		if returnID != state.Active.ID {
++			return errors.New("latest return acknowledgement does not match the active return")
++		}
++	} else if returnID >= state.Active.ID {
++		return errors.New("local return acknowledgement does not precede the current ordinary deployment")
++	}
++	return checkRC1ReturnReceipt(local, returnID, "generic_committed", digest)
++}
+diff --git a/apps/config-deploy/rc1_lab.go b/apps/config-deploy/rc1_lab.go
+index 9796d422..4320a3b6 100644
+--- a/apps/config-deploy/rc1_lab.go
++++ b/apps/config-deploy/rc1_lab.go
+@@ -36,6 +36,7 @@ type rc1Receipt struct {
+ 	Previous       string              `json:"previous"`
+ 	Target         string              `json:"target"`
+ 	Status         string              `json:"status"`
++	ReceiptSHA256  string              `json:"receipt_sha256,omitempty"`
+ 	SourceIdentity *rc1RuntimeIdentity `json:"source_identity,omitempty"`
+ }
+
+@@ -59,23 +60,32 @@ type rc1Result struct {
+ func runRC1Lab(args []string) error {
+ 	var reconcileID int64
+ 	var checkReturnID int64
++	var reconcileReturnID int64
++	var applyReturn bool
+ 	var leaveApplying bool
+ 	switch {
+ 	case len(args) == 1 && args[0] == "apply":
+ 	case len(args) == 2 && args[0] == "apply" && args[1] == "--leave-applying":
+ 		leaveApplying = true
+-	case len(args) == 2 && (args[0] == "reconcile" || args[0] == "check-return"):
++	case (len(args) == 1 && args[0] == "return-apply") ||
++		(len(args) == 2 && args[0] == "return-apply" && args[1] == "--leave-applying"):
++		applyReturn = true
++		leaveApplying = len(args) == 2
++	case len(args) == 2 && (args[0] == "reconcile" || args[0] == "check-return" || args[0] == "return-reconcile"):
+ 		id, err := strconv.ParseInt(args[1], 10, 64)
+ 		if err != nil || id <= 0 {
+ 			return errors.New("invalid RC.1 deployment ID")
+ 		}
+-		if args[0] == "check-return" {
++		switch args[0] {
++		case "check-return":
+ 			checkReturnID = id
+-		} else {
++		case "return-reconcile":
++			reconcileReturnID = id
++		default:
+ 			reconcileID = id
+ 		}
+ 	default:
+-		return errors.New("usage: luminor-config-deploy rc1-lab {apply [--leave-applying]|reconcile ID|check-return ID}")
++		return errors.New("usage: luminor-config-deploy rc1-lab {apply [--leave-applying]|reconcile ID|check-return ID|return-apply [--leave-applying]|return-reconcile ID}")
+ 	}
+ 	if err := requireRC1Guest(); err != nil {
+ 		return err
+@@ -107,55 +117,84 @@ func runRC1Lab(args []string) error {
+ 	if checkReturnID != 0 {
+ 		return checkRC1GenericReturn(store, checkReturnID, lock)
+ 	}
++	if applyReturn || reconcileReturnID != 0 {
++		ordinaryLock, err := lockOrdinaryDeployment()
++		if err != nil {
++			return err
++		}
++		defer ordinaryLock.Close()
++		if applyReturn {
++			return applyRC1GenericReturn(store, leaveApplying, lock, ordinaryLock)
++		}
++		return reconcileRC1GenericReturn(store, reconcileReturnID, lock, ordinaryLock)
++	}
+ 	if reconcileID != 0 {
+ 		return reconcileRC1(store, reconcileID, lock)
+ 	}
+ 	return applyRC1(ctx, store, leaveApplying, lock)
+ }
+
+-func checkRC1GenericReturn(store configuration.Store, id int64, rc1Lock *os.File) error {
++func lockOrdinaryDeployment() (*os.File, error) {
+ 	ordinaryLock, err := os.OpenFile(activeConfig+".deployment-lock", os.O_CREATE|os.O_RDWR|syscall.O_NOFOLLOW, 0600)
+ 	if err != nil {
+-		return fmt.Errorf("cannot open ordinary deployment lock: %w", err)
++		return nil, fmt.Errorf("cannot open ordinary deployment lock: %w", err)
+ 	}
+-	defer ordinaryLock.Close()
+ 	if err := syscall.Flock(int(ordinaryLock.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
+-		return fmt.Errorf("cannot lock ordinary deployment: %w", err)
++		ordinaryLock.Close()
++		return nil, fmt.Errorf("cannot lock ordinary deployment: %w", err)
++	}
++	return ordinaryLock, nil
++}
++
++func checkRC1GenericReturn(store configuration.Store, id int64, rc1Lock *os.File) error {
++	ordinaryLock, err := lockOrdinaryDeployment()
++	if err != nil {
++		return err
++	}
++	defer ordinaryLock.Close()
++	_, proof, err := readRC1GenericReturnPreflight(store, id, rc1Lock)
++	if err != nil {
++		return err
+ 	}
++	return json.NewEncoder(os.Stdout).Encode(struct {
++		rc1Result
++		SourceIdentity *rc1RuntimeIdentity `json:"source_identity"`
++	}{rc1Result: rc1Result{DeploymentID: id, Status: "applying", LocalStatus: "preflight_ready"},
++		SourceIdentity: proof.SourceIdentity})
++}
++
++func readRC1GenericReturnPreflight(store configuration.Store, id int64, rc1Lock *os.File) (configuration.RC1GenericReturnExecution, rc1Receipt, error) {
++	var empty configuration.RC1GenericReturnExecution
+ 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+ 	defer cancel()
+ 	execution, err := store.GetRC1GenericReturnExecution(ctx, id, true)
+ 	if err != nil {
+-		return errors.New("RC.1 return authorization or revision binding unavailable")
++		return empty, rc1Receipt{}, errors.New("RC.1 return authorization or revision binding unavailable")
+ 	}
+ 	if err := validate(ctx, execution.Target); err != nil {
+-		return fmt.Errorf("ordinary return target failed Node Agent validation: %w", err)
++		return empty, rc1Receipt{}, fmt.Errorf("ordinary return target failed Node Agent validation: %w", err)
+ 	}
+ 	proof, err := callRC1ControllerContext(ctx, rc1Lock, "verify-return-source", strconv.FormatInt(id, 10),
+ 		execution.SourceGenerationSHA256, execution.SourceSealedSHA256)
+ 	if err != nil {
+-		return err
++		return empty, rc1Receipt{}, err
+ 	}
+ 	if proof.DeploymentID != id || proof.Previous != execution.SourceGenerationSHA256 || proof.Status != "ready" ||
+ 		proof.SourceIdentity == nil || proof.SourceIdentity.SIP.PID <= 0 || proof.SourceIdentity.SIP.Invocation == "" ||
+ 		proof.SourceIdentity.SIP.StartTicks == 0 || proof.SourceIdentity.SIP.SocketInode == "" || len(proof.SourceIdentity.Media) == 0 {
+-		return errors.New("controller source proof differs from authorized RC.1 return")
++		return empty, rc1Receipt{}, errors.New("controller source proof differs from authorized RC.1 return")
+ 	}
+ 	latest, err := store.GetRC1GenericReturnExecution(ctx, id, true)
+ 	if err != nil {
+-		return errors.New("could not revalidate RC.1 return authorization after preflight")
++		return empty, rc1Receipt{}, errors.New("could not revalidate RC.1 return authorization after preflight")
+ 	}
+ 	if latest.ExpectedActiveID != execution.ExpectedActiveID || latest.TargetDeploymentID != execution.TargetDeploymentID ||
+ 		latest.ValidationID != execution.ValidationID || latest.SourceGenerationSHA256 != execution.SourceGenerationSHA256 ||
+ 		latest.SourceSealedSHA256 != execution.SourceSealedSHA256 || latest.Target.ProfileSHA256 != execution.Target.ProfileSHA256 ||
+ 		latest.Target.OpenSIPSSHA256 != execution.Target.OpenSIPSSHA256 {
+-		return errors.New("RC.1 return binding changed during preflight")
++		return empty, rc1Receipt{}, errors.New("RC.1 return binding changed during preflight")
+ 	}
+-	return json.NewEncoder(os.Stdout).Encode(struct {
+-		rc1Result
+-		SourceIdentity *rc1RuntimeIdentity `json:"source_identity"`
+-	}{rc1Result: rc1Result{DeploymentID: id, Status: "applying", LocalStatus: "preflight_ready"},
+-		SourceIdentity: proof.SourceIdentity})
++	return latest, proof, nil
+ }
+
+ func requireRC1Guest() error {
+@@ -267,10 +306,15 @@ func callRC1Controller(lock *os.File, action string, args ...string) (rc1Receipt
+ }
+
+ func callRC1ControllerContext(ctx context.Context, lock *os.File, action string, args ...string) (rc1Receipt, error) {
++	return callRC1ControllerIO(ctx, []*os.File{lock}, nil, action, args...)
++}
++
++func callRC1ControllerIO(ctx context.Context, locks []*os.File, input io.Reader, action string, args ...string) (rc1Receipt, error) {
+ 	ctx, cancel := context.WithCancel(ctx)
+ 	defer cancel()
+ 	cmd := exec.CommandContext(ctx, "/usr/bin/python3", append([]string{"-B", rc1Controller, action}, args...)...)
+-	cmd.ExtraFiles = []*os.File{lock}
++	cmd.ExtraFiles = locks
++	cmd.Stdin = input
+ 	cmd.Stderr = os.Stderr
+ 	stdout, err := cmd.StdoutPipe()
+ 	if err != nil {
+diff --git a/apps/config-deploy/rc1_lab_test.go b/apps/config-deploy/rc1_lab_test.go
+index 0d83d742..82e719f1 100644
+--- a/apps/config-deploy/rc1_lab_test.go
++++ b/apps/config-deploy/rc1_lab_test.go
+@@ -6,7 +6,10 @@ import (
+ 	"context"
+ 	"errors"
+ 	"os"
++	"strings"
+ 	"testing"
++
++	"github.com/rafaelvalquer/Luminor_SBC/internal/configuration"
+ )
+
+ func TestRC1ControllerRespectsCallerCancellation(t *testing.T) {
+@@ -22,3 +25,33 @@ func TestRC1ControllerRespectsCallerCancellation(t *testing.T) {
+ 		t.Fatalf("expected caller cancellation, got %v", err)
+ 	}
+ }
++
++func TestRC1ReturnReceiptRequiresIdentityPhaseAndDigest(t *testing.T) {
++	digest := strings.Repeat("a", 64)
++	ok := rc1Receipt{DeploymentID: 7, Status: "generic_committed", ReceiptSHA256: digest}
++	if err := checkRC1ReturnReceipt(ok, 7, "generic_committed", digest); err != nil {
++		t.Fatal(err)
++	}
++	for _, invalid := range []rc1Receipt{
++		{DeploymentID: 6, Status: ok.Status, ReceiptSHA256: digest},
++		{DeploymentID: 7, Status: "generic_ready", ReceiptSHA256: digest},
++		{DeploymentID: 7, Status: ok.Status, ReceiptSHA256: strings.Repeat("b", 64)},
++		{DeploymentID: 7, Status: ok.Status, ReceiptSHA256: "invalid"},
++	} {
++		if err := checkRC1ReturnReceipt(invalid, 7, "generic_committed", digest); err == nil {
++			t.Fatalf("accepted invalid receipt: %+v", invalid)
++		}
++	}
++}
++
++func TestRC1ReturnPayloadHonorsControllerLimitAfterEncoding(t *testing.T) {
++	var execution configuration.RC1GenericReturnExecution
++	execution.Target.OpenSIPS = strings.Repeat("<", configuration.MaxArtifactBytes)
++	if _, err := returnControllerPayload(execution); err == nil {
++		t.Fatal("accepted an encoded request exceeding the controller input limit")
++	}
++	execution.Target.OpenSIPS = "# ordinary fixture"
++	if payload, err := returnControllerPayload(execution); err != nil || !strings.Contains(string(payload), execution.Target.OpenSIPS) {
++		t.Fatalf("could not encode ordinary fixture: %v", err)
++	}
++}
+diff --git a/internal/configuration/deployment_rc1_generic_return.go b/internal/configuration/deployment_rc1_generic_return.go
+index 60c55dfc..017bd4af 100644
+--- a/internal/configuration/deployment_rc1_generic_return.go
++++ b/internal/configuration/deployment_rc1_generic_return.go
+@@ -133,6 +133,45 @@ func (s Store) ClaimRC1GenericReturn(ctx context.Context) (RC1GenericReturn, err
+ 	return item, err
+ }
+
++// ActiveRC1GenericReturnReceipt authorizes the local acknowledgement only
++// while the applied handback is still the active deployment.
++func (s Store) ActiveRC1GenericReturnReceipt(ctx context.Context, id int64) (string, error) {
++	var receipt string
++	err := s.Pool.QueryRow(ctx, `
++		SELECT handback.receipt_sha256 FROM luminor.configuration_rc1_generic_returns handback
++		JOIN luminor.configuration_deployments d ON d.id = handback.deployment_id
++		WHERE d.id = $1 AND d.operation = 'rc1_return_to_generic' AND d.status = 'applied'
++			AND handback.receipt_sha256 IS NOT NULL
++			AND d.id = (SELECT id FROM luminor.configuration_deployments
++				WHERE status = 'applied' ORDER BY id DESC LIMIT 1)`, id).Scan(&receipt)
++	if errors.Is(err, pgx.ErrNoRows) {
++		return "", ErrNotFound
++	}
++	return receipt, err
++}
++
++// LatestRC1GenericReturnReceipt binds later ordinary deployments to the most
++// recent handback. A missing receipt must not fall back to an older handback.
++func (s Store) LatestRC1GenericReturnReceipt(ctx context.Context) (int64, string, error) {
++	var id int64
++	var receipt *string
++	err := s.Pool.QueryRow(ctx, `
++		SELECT d.id, handback.receipt_sha256 FROM luminor.configuration_deployments d
++		LEFT JOIN luminor.configuration_rc1_generic_returns handback ON handback.deployment_id = d.id
++		WHERE d.operation = 'rc1_return_to_generic' AND d.status = 'applied'
++		ORDER BY d.id DESC LIMIT 1`).Scan(&id, &receipt)
++	if errors.Is(err, pgx.ErrNoRows) {
++		return 0, "", ErrNotFound
++	}
++	if err != nil {
++		return 0, "", err
++	}
++	if receipt == nil || !rc1GenerationPattern.MatchString(*receipt) {
++		return 0, "", ErrDeploymentState
++	}
++	return id, *receipt, nil
++}
++
+ // CompleteRC1GenericReturn records a receipt digest verified by its caller.
+ // An idempotent success acknowledges the operation, not current runtime ownership.
+ func (s Store) CompleteRC1GenericReturn(ctx context.Context, id int64, status string, receipt string) error {
+diff --git a/internal/configuration/deployment_rc1_handoff_integration_test.go b/internal/configuration/deployment_rc1_handoff_integration_test.go
+index 8b8e9f77..27bac254 100644
+--- a/internal/configuration/deployment_rc1_handoff_integration_test.go
++++ b/internal/configuration/deployment_rc1_handoff_integration_test.go
+@@ -8,6 +8,7 @@ import (
+ 	"testing"
+ 	"time"
+
++	"github.com/jackc/pgx/v5"
+ 	"github.com/jackc/pgx/v5/pgxpool"
+ )
+
+@@ -28,6 +29,31 @@ func TestRC1RollbackRetainsQueueOwnership(t *testing.T) {
+ 	if err != nil || state.Active != nil || state.Latest != nil {
+ 		t.Fatalf("expected isolated database with no deployments: %+v, %v", state, err)
+ 	}
++	_, err = pool.Exec(ctx, `
++		CREATE ROLE rc1_handoff_test_worker NOLOGIN;
++		GRANT USAGE ON SCHEMA luminor TO rc1_handoff_test_worker;
++		GRANT SELECT ON luminor.configuration_deployments, luminor.configuration_rc1_generic_returns,
++			luminor.configuration_validations, luminor.users, luminor.role_permissions TO rc1_handoff_test_worker;
++		GRANT UPDATE (status, finished_at) ON luminor.configuration_deployments TO rc1_handoff_test_worker;
++		GRANT UPDATE (receipt_sha256) ON luminor.configuration_rc1_generic_returns TO rc1_handoff_test_worker;
++		GRANT INSERT ON luminor.audit_events TO rc1_handoff_test_worker;`)
++	if err != nil {
++		t.Fatal(err)
++	}
++	workerConfig, err := pgxpool.ParseConfig(dsn)
++	if err != nil {
++		t.Fatal(err)
++	}
++	workerConfig.AfterConnect = func(ctx context.Context, conn *pgx.Conn) error {
++		_, err := conn.Exec(ctx, "SET ROLE rc1_handoff_test_worker")
++		return err
++	}
++	workerPool, err := pgxpool.NewWithConfig(ctx, workerConfig)
++	if err != nil {
++		t.Fatal(err)
++	}
++	defer workerPool.Close()
++	worker := Store{Pool: workerPool}
+ 	var actor, revision, approval int64
+ 	err = pool.QueryRow(ctx, `
+ 		WITH actor AS (
+@@ -158,11 +184,11 @@ func TestRC1RollbackRetainsQueueOwnership(t *testing.T) {
+ 	if _, err := store.ClaimRC1Deployment(ctx); !errors.Is(err, ErrNotFound) {
+ 		t.Fatalf("RC.1 topology executor claimed the return: %v", err)
+ 	}
+-	claimed, err := store.ClaimRC1GenericReturn(ctx)
++	claimed, err := worker.ClaimRC1GenericReturn(ctx)
+ 	if err != nil || claimed.ID != handback.ID || claimed.Status != "applying" {
+ 		t.Fatalf("return executor claim: %+v, %v", claimed, err)
+ 	}
+-	if _, err := store.ClaimRC1GenericReturn(ctx); !errors.Is(err, ErrNotFound) {
++	if _, err := worker.ClaimRC1GenericReturn(ctx); !errors.Is(err, ErrNotFound) {
+ 		t.Fatalf("return could be claimed twice: %v", err)
+ 	}
+ 	execution, err := store.GetRC1GenericReturnExecution(ctx, claimed.ID, true)
+@@ -189,9 +215,12 @@ func TestRC1RollbackRetainsQueueOwnership(t *testing.T) {
+ 	if err := store.CompleteRC1GenericReturn(ctx, claimed.ID, "applied", ""); !errors.Is(err, ErrDeploymentState) {
+ 		t.Fatalf("return completed without a receipt: %v", err)
+ 	}
+-	if err := store.CompleteRC1GenericReturn(ctx, claimed.ID, "recovery_required", ""); err != nil {
++	if err := worker.CompleteRC1GenericReturn(ctx, claimed.ID, "recovery_required", ""); err != nil {
+ 		t.Fatal(err)
+ 	}
++	if _, err := worker.ActiveRC1GenericReturnReceipt(ctx, claimed.ID); !errors.Is(err, ErrNotFound) {
++		t.Fatalf("return still in recovery could acknowledge: %v", err)
++	}
+ 	state, err = store.GetDeploymentState(ctx)
+ 	if err != nil || state.Active == nil || state.Latest == nil || state.Active.ID != active.ID ||
+ 		state.Latest.ID != claimed.ID || state.Latest.Status != "recovery_required" {
+@@ -222,9 +251,12 @@ func TestRC1RollbackRetainsQueueOwnership(t *testing.T) {
+ 		t.Fatal(err)
+ 	}
+ 	// Inject the receipt only at the Store boundary. The systemd proof is a separate gate.
+-	if err := store.CompleteRC1GenericReturn(ctx, claimed.ID, "applied", receipt); err != nil {
++	if err := worker.CompleteRC1GenericReturn(ctx, claimed.ID, "applied", receipt); err != nil {
+ 		t.Fatal(err)
+ 	}
++	if active, err := worker.ActiveRC1GenericReturnReceipt(ctx, claimed.ID); err != nil || active != receipt {
++		t.Fatalf("active return did not expose its persisted receipt: %v", err)
++	}
+ 	if err := store.CompleteRC1GenericReturn(ctx, claimed.ID, "applied", receipt); err != nil {
+ 		t.Fatalf("lost commit acknowledgement could not be reconciled: %v", err)
+ 	}
+@@ -236,17 +268,30 @@ func TestRC1RollbackRetainsQueueOwnership(t *testing.T) {
+ 	}); !errors.Is(err, ErrDeploymentUnavailable) {
+ 		t.Fatalf("RC.1 reentry without a baseline was accepted: %v", err)
+ 	}
+-	resumed, err := store.RequestDeployment(ctx, revision, actor, "publish", true, &claimed.ID)
++	next, err := store.Create(ctx, actor, "Ordinary change after RC.1 return", []byte("{}"), "# changed ordinary fixture")
++	if err != nil {
++		t.Fatal(err)
++	}
++	if _, err := store.RecordValidation(ctx, next.ID, actor, "approved"); err != nil {
++		t.Fatal(err)
++	}
++	resumed, err := store.RequestDeployment(ctx, next.ID, actor, "publish", true, &claimed.ID)
+ 	if err != nil || resumed.PreviousRevisionID == nil || *resumed.PreviousRevisionID != revision {
+ 		t.Fatalf("ordinary request after applied return: %+v, %v", resumed, err)
+ 	}
+ 	ordinary, err = store.ClaimDeployment(ctx)
+-	if err != nil || ordinary.ID != resumed.ID || ordinary.Operation != "publish" {
++	if err != nil || ordinary.ID != resumed.ID || ordinary.Operation != "publish" || ordinary.RevisionID != next.ID {
+ 		t.Fatalf("ordinary worker did not resume: %+v, %v", ordinary, err)
+ 	}
+ 	if err := store.CompleteDeployment(ctx, resumed.ID, "applied"); err != nil {
+ 		t.Fatal(err)
+ 	}
++	if _, err := worker.ActiveRC1GenericReturnReceipt(ctx, claimed.ID); !errors.Is(err, ErrNotFound) {
++		t.Fatalf("historical receipt was returned as active: %v", err)
++	}
++	if id, previous, err := worker.LatestRC1GenericReturnReceipt(ctx); err != nil || id != claimed.ID || previous != receipt {
++		t.Fatalf("ordinary deploy lost its historical handback receipt: %v", err)
++	}
+ 	if err := store.CompleteRC1GenericReturn(ctx, claimed.ID, "applied", receipt); err != nil {
+ 		t.Fatalf("historical acknowledgement: %v", err)
+ 	}
+diff --git a/research/performance-lab-v3/candidate/verify-rc1-admin-queue.sh b/research/performance-lab-v3/candidate/verify-rc1-admin-queue.sh
+index fe9ad743..8a49374c 100644
+--- a/research/performance-lab-v3/candidate/verify-rc1-admin-queue.sh
++++ b/research/performance-lab-v3/candidate/verify-rc1-admin-queue.sh
+@@ -69,6 +69,7 @@ GRANT SELECT ON luminor.configuration_revisions, luminor.configuration_validatio
+     luminor.configuration_rc1_baselines, luminor.configuration_rc1_deployments, luminor.configuration_rc1_generic_returns,
+     luminor.users, luminor.role_permissions TO luminor_rc1_lab_worker;
+ GRANT UPDATE (status, finished_at) ON luminor.configuration_deployments TO luminor_rc1_lab_worker;
++GRANT UPDATE (receipt_sha256) ON luminor.configuration_rc1_generic_returns TO luminor_rc1_lab_worker;
+ GRANT INSERT ON luminor.audit_events TO luminor_rc1_lab_worker;
+ SQL
+ printf 'host=%s dbname=%s user=luminor_rc1_lab_api sslmode=disable\n' "$PGHOST" "$PGDATABASE" > "$work/db-url"
+diff --git a/research/performance-lab-v3/multi-instance/rc1_systemd.py b/research/performance-lab-v3/multi-instance/rc1_systemd.py
+index ce21ae9e..0496a093 100644
+--- a/research/performance-lab-v3/multi-instance/rc1_systemd.py
++++ b/research/performance-lab-v3/multi-instance/rc1_systemd.py
+@@ -22,7 +22,7 @@ from rc1_admission import CFGUTILS, VARIABLE, change_switch, read_switch
+ from rc1_drain import ActiveDialogs, drain_snapshot, require_drained
+ from rc1_revision import verify_effective_config
+ from rc1_transition import (GENERIC_RETURN, REVISION, GenericReturnBinding, GenericReturnTransition,
+-                            Transition, atomic_bytes, generic_return_fenced, sync_directory)
++                            Transition, atomic_bytes, generic_return_fenced, sync_directory, verified_generic_journal)
+ from system_sampler import process_start_ticks
+
+
+@@ -588,13 +588,13 @@ def validate_generic_manifest():
+     return expected["effective_sha256"]
+
+
+-def generic_config_present(binding):
++def generic_config_present(binding=None):
+     try:
+         metadata = ORDINARY_CONFIG.lstat()
+     except FileNotFoundError:
+         return False
+     if (not stat.S_ISREG(metadata.st_mode) or metadata.st_uid != 0 or metadata.st_mode & 0o022
+-            or digest(ORDINARY_CONFIG) != binding.target_artifact_sha256):
++            or (binding is not None and digest(ORDINARY_CONFIG) != binding.target_artifact_sha256)):
+         raise RuntimeError("configuração genérica existente fora da autorização")
+     return True
+
+@@ -605,11 +605,16 @@ def verify_generic_start():
+     if os.geteuid() != 0 or not MANAGED.exists():
+         raise RuntimeError("partida genérica exige o controlador PostgreSQL da VM")
+     journal = json.loads((STATE / GENERIC_RETURN).read_bytes())
+-    binding = GenericReturnBinding(**journal["binding"])
+-    binding.validate()
+-    if (journal.get("phase") != "generic_start_intent"
+-            or journal.get("stopped_source", {}).get("listeners_released") is not True
+-            or not generic_config_present(binding)):
++    if journal.get("phase") == "generic_committed":
++        verified_generic_journal(journal)
++        ready = generic_config_present()
++    else:
++        binding = GenericReturnBinding(**journal["binding"])
++        binding.validate()
++        ready = (journal.get("phase") == "generic_start_intent"
++                 and journal.get("stopped_source", {}).get("listeners_released") is True
++                 and generic_config_present(binding))
++    if not ready:
+         raise RuntimeError("partida genérica sem intenção e artefato autorizados")
+     validate_generic_manifest()
+     assert_rc1_units_stopped()
+@@ -697,15 +702,23 @@ class SystemdGenericReturn:
+         return identity
+
+
+-def run_generic_return(recovery):
++def require_return_worker():
+     if os.geteuid() != 0 or not MANAGED.exists():
+         raise RuntimeError("retorno genérico exige o controlador PostgreSQL da VM")
+     require_worker_lock()
+     require_worker_lock(4, ORDINARY_LOCK)
++
++
++def read_return_input():
+     payload = sys.stdin.buffer.read(1024 * 1024 + 1)
+     if len(payload) > 1024 * 1024:
+         raise ValueError("autorização de retorno excede o limite da fixture")
+-    request = json.loads(payload)
++    return json.loads(payload)
++
++
++def run_generic_return(recovery):
++    require_return_worker()
++    request = read_return_input()
+     if (not isinstance(request, dict) or request.keys() != {"binding", "target_artifact"}
+             or not isinstance(request["binding"], dict) or not isinstance(request["target_artifact"], str)):
+         raise ValueError("estrutura de autorização de retorno inválida")
+@@ -720,6 +733,34 @@ def run_generic_return(recovery):
+     return {"deployment_id": binding.deployment_id, "status": "generic_ready", "receipt_sha256": result}
+
+
++def acknowledge_generic_return():
++    require_return_worker()
++    request = read_return_input()
++    if not isinstance(request, dict) or request.keys() != {"deployment_id", "receipt_sha256"}:
++        raise ValueError("estrutura de confirmação do PostgreSQL inválida")
++    journal = json.loads((STATE / GENERIC_RETURN).read_bytes())
++    binding, receipt = verified_generic_journal(journal)
++    if (type(request["deployment_id"]) is not int or request["deployment_id"] != binding.deployment_id
++            or request["receipt_sha256"] != receipt):
++        raise RuntimeError("confirmação PostgreSQL não corresponde ao retorno local")
++    if journal.get("phase") == "generic_ready" and not generic_config_present(binding):
++        raise RuntimeError("configuração genérica verificada está ausente")
++    artifact = ORDINARY_CONFIG.read_bytes() if journal.get("phase") == "generic_ready" else b""
++    source = SystemdLab({binding.source_generation_sha256: binding.source_sealed_sha256}, WORKER_FD)
++    transaction = GenericReturnTransition(STATE, SystemdGenericReturn(source, artifact))
++    receipt = transaction.acknowledge(binding, receipt)
++    return {"deployment_id": binding.deployment_id, "status": "generic_committed", "receipt_sha256": receipt}
++
++
++def verify_generic_ownership():
++    journal = json.loads((STATE / GENERIC_RETURN).read_bytes())
++    if journal.get("phase") != "generic_committed":
++        raise RuntimeError("executor genérico aguarda confirmação local do retorno")
++    verify_generic_start()
++    binding, receipt = verified_generic_journal(journal)
++    return {"deployment_id": binding.deployment_id, "status": "generic_committed", "receipt_sha256": receipt}
++
++
+ def launch(backend, role, set_id):
+     require_no_generic_return()
+     base, rows = backend.validate(backend.selected())
+@@ -762,7 +803,8 @@ def main():
+     source_check.add_argument("deployment_id", type=int)
+     source_check.add_argument("previous")
+     source_check.add_argument("previous_sealed")
+-    for name in ("return-runtime", "recover-return-runtime", "verify-generic-start"):
++    for name in ("return-runtime", "recover-return-runtime", "ack-return-runtime",
++                 "verify-generic-start", "verify-generic-ownership"):
+         sub.add_parser(name)
+     launcher = sub.add_parser("launch")
+     launcher.add_argument("role", choices=("sip", "media"))
+@@ -775,6 +817,12 @@ def main():
+     if args.command == "verify-generic-start":
+         verify_generic_start()
+         return
++    if args.command == "verify-generic-ownership":
++        print(json.dumps(verify_generic_ownership()))
++        return
++    if args.command == "ack-return-runtime":
++        print(json.dumps(acknowledge_generic_return()))
++        return
+     if args.command in ("return-runtime", "recover-return-runtime"):
+         print(json.dumps(run_generic_return(args.command == "recover-return-runtime")))
+         return
+diff --git a/research/performance-lab-v3/multi-instance/rc1_transition.py b/research/performance-lab-v3/multi-instance/rc1_transition.py
+index b14a23f0..7a89082f 100644
+--- a/research/performance-lab-v3/multi-instance/rc1_transition.py
++++ b/research/performance-lab-v3/multi-instance/rc1_transition.py
+@@ -221,6 +221,26 @@ class GenericReturnBinding:
+             raise ValueError("hashes da autorização de retorno são inválidos")
+
+
++def generic_receipt_digest(binding, stopped, identity):
++    if not isinstance(stopped, dict) or stopped.get("listeners_released") is not True:
++        raise RuntimeError("diário sem confirmação da parada RC.1")
++    if (not isinstance(identity, dict) or identity.get("artifact_sha256") != binding.target_artifact_sha256
++            or not all(identity.get(field) for field in ("boot_id", "sip", "media"))):
++        raise RuntimeError("o runtime genérico não corresponde ao destino autorizado")
++    receipt = {"binding": asdict(binding), "stopped_source": stopped, "generic": identity}
++    encoded = json.dumps(receipt, sort_keys=True, separators=(",", ":"), allow_nan=False).encode()
++    return sha256(encoded).hexdigest()
++
++
++def verified_generic_journal(journal):
++    binding = GenericReturnBinding(**journal["binding"])
++    binding.validate()
++    digest = generic_receipt_digest(binding, journal.get("stopped_source"), journal.get("generic"))
++    if journal.get("receipt_sha256") != digest:
++        raise RuntimeError("recibo genérico gravado diverge do diário")
++    return binding, digest
++
++
+ class GenericReturnTransition:
+     """Journal the transfer under the controller lock.
+
+@@ -263,6 +283,21 @@ class GenericReturnTransition:
+                 raise RuntimeError("retorno interrompido antes da ativação genérica exige recuperação local")
+             return self._verify_generic(binding, journal)
+
++    def acknowledge(self, binding, committed_digest):
++        binding.validate()
++        with self.transition.locked():
++            journal = self._read(binding)
++            if journal.get("phase") not in ("generic_ready", "generic_committed"):
++                raise RuntimeError("o diário ainda não possui prova do runtime genérico")
++            _, recorded = verified_generic_journal(journal)
++            if recorded != committed_digest:
++                raise RuntimeError("recibo confirmado no PostgreSQL diverge do diário")
++            if journal["phase"] == "generic_ready":
++                self._verify_generic(binding, journal)
++                journal["phase"] = "generic_committed"
++                atomic_json(self.path, journal)
++            return recorded
++
+     def _read(self, binding):
+         journal = json.loads(self.path.read_bytes())
+         if not isinstance(journal, dict) or journal.get("binding") != asdict(binding):
+@@ -275,13 +310,8 @@ class GenericReturnTransition:
+             raise RuntimeError("diário sem confirmação da parada RC.1")
+         self.backend.assert_source_stopped(binding)
+         identity = self.backend.verify_generic(binding)
+-        if (not isinstance(identity, dict) or identity.get("artifact_sha256") != binding.target_artifact_sha256
+-                or not all(identity.get(field) for field in ("boot_id", "sip", "media"))):
+-            raise RuntimeError("o runtime genérico não corresponde ao destino autorizado")
+         self.backend.assert_source_stopped(binding)
+-        receipt = {"binding": asdict(binding), "stopped_source": stopped, "generic": identity}
+-        encoded = json.dumps(receipt, sort_keys=True, separators=(",", ":"), allow_nan=False).encode()
+-        digest = sha256(encoded).hexdigest()
++        digest = generic_receipt_digest(binding, stopped, identity)
+         if journal["phase"] == "generic_ready":
+             if journal.get("generic") != identity or journal.get("receipt_sha256") != digest:
+                 raise RuntimeError("a identidade ou o recibo do runtime genérico mudou após a confirmação local")
+diff --git a/research/performance-lab-v3/multi-instance/test_rc1_generic_return.py b/research/performance-lab-v3/multi-instance/test_rc1_generic_return.py
+index ba6e9abf..6cde9aff 100644
+--- a/research/performance-lab-v3/multi-instance/test_rc1_generic_return.py
++++ b/research/performance-lab-v3/multi-instance/test_rc1_generic_return.py
+@@ -79,6 +79,23 @@ class GenericReturnTest(unittest.TestCase):
+         self.assertFalse(self.backend.source_running)
+         self.assertEqual(json.loads(self.path.read_bytes())["phase"], "generic_ready")
+
++    def test_ack_requires_matching_receipt_and_live_identity_on_first_attempt(self):
++        receipt = self.transition.apply(BINDING)
++        with self.assertRaisesRegex(RuntimeError, "PostgreSQL diverge"):
++            self.transition.acknowledge(BINDING, "e" * 64)
++        self.backend.generic_running = False
++        with self.assertRaisesRegex(RuntimeError, "genérico não pronto"):
++            self.transition.acknowledge(BINDING, receipt)
++        self.assertEqual(json.loads(self.path.read_bytes())["phase"], "generic_ready")
++        self.backend.generic_running = True
++        self.assertEqual(self.transition.acknowledge(BINDING, receipt), receipt)
++        journal = self.path.read_bytes()
++        self.assertEqual(json.loads(journal)["phase"], "generic_committed")
++        self.backend.generic_running = False
++        self.assertEqual(self.transition.acknowledge(BINDING, receipt), receipt)
++        self.assertEqual(self.path.read_bytes(), journal)
++        self.assertEqual(self.backend.starts, 1)
++
+     def test_crash_after_generic_start_accepts_observed_runtime_without_restarting(self):
+         self.backend.interrupt_start = True
+         with self.assertRaises(KeyboardInterrupt):
+diff --git a/research/performance-lab-v3/multi-instance/test_rc1_generic_systemd.py b/research/performance-lab-v3/multi-instance/test_rc1_generic_systemd.py
+index 2a551b53..047c17bc 100644
+--- a/research/performance-lab-v3/multi-instance/test_rc1_generic_systemd.py
++++ b/research/performance-lab-v3/multi-instance/test_rc1_generic_systemd.py
+@@ -13,8 +13,8 @@ if sys.platform == "win32":
+     raise unittest.SkipTest("o backend systemd usa o ambiente Linux")
+
+ from rc1_systemd import (ORDINARY_LOCK, SystemdGenericReturn, SystemdLab, generic_dropin_path, generic_unit_path,
+-                         run_generic_return, validate_generic_manifest, verify_generic_start)
+-from rc1_transition import GENERIC_RETURN, GenericReturnBinding
++                         run_generic_return, validate_generic_manifest, verify_generic_ownership, verify_generic_start)
++from rc1_transition import GENERIC_RETURN, GenericReturnBinding, generic_receipt_digest
+
+
+ ARTIFACT = b"generic SIP configuration"
+@@ -168,6 +168,32 @@ class SystemdGenericReturnTest(unittest.TestCase):
+             lock.assert_called_with(4, ORDINARY_LOCK)
+             source.buffer.read.assert_not_called()
+
++    def test_acknowledged_runtime_allows_a_new_ordinary_artifact(self):
++        stopped = {"listeners_released": True}
++        generic = {"artifact_sha256": BINDING.target_artifact_sha256, "boot_id": "fixture",
++                   "sip": {"pid": 10}, "media": {"pid": 11}}
++        digest = generic_receipt_digest(BINDING, stopped, generic)
++        record = {"binding": asdict(BINDING), "stopped_source": stopped,
++                  "generic": generic, "receipt_sha256": digest, "phase": "generic_ready"}
++        journal = self.root / GENERIC_RETURN
++        journal.write_text(json.dumps(record))
++        self.active.write_bytes(b"new ordinary revision")
++        with (patch("rc1_systemd.STATE", self.root), patch("rc1_systemd.MANAGED", self.active),
++              patch("rc1_systemd.os.geteuid", return_value=0),
++              patch("rc1_systemd.validate_generic_manifest"),
++              patch("rc1_systemd.assert_rc1_units_stopped")):
++            with self.assertRaisesRegex(RuntimeError, "confirmação local"):
++                verify_generic_ownership()
++            record["phase"] = "generic_committed"
++            journal.write_text(json.dumps(record))
++            self.assertEqual(verify_generic_ownership(), {
++                "deployment_id": BINDING.deployment_id, "status": "generic_committed", "receipt_sha256": digest,
++            })
++            record["receipt_sha256"] = "e" * 64
++            journal.write_text(json.dumps(record))
++            with self.assertRaisesRegex(RuntimeError, "recibo genérico gravado"):
++                verify_generic_ownership()
++
+
+ if __name__ == "__main__":
+     unittest.main()
