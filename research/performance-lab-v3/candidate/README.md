@@ -717,3 +717,8 @@ um checkout de auditoria separado. SHA-256 `d85a32ffe92b32c5a4bb758c40d911c3c381
 revisão `115bf0fb` nos dois braços. Use a revisão `c54977bb` para os replays e o laudo.
 O comparador recalcula os gates a partir da evidência detalhada e exige kernel, modelo de
 CPU, fixture e hash do executor iguais, além de um delta positivo do contador do cgroup.
+
+Aplique também [a correção do perfil de afinidade por trunk](g729-rc1-trunk-affinity-adjudication.patch) no checkout do auditor.
+SHA-256 `8acdfdaf2ecaba10b8db6cfe78f3c9d8b346c26b34f90a97877fe479b6d75c04`. A revisão final do auditor é `c322df06`. O selo RC.1 de 1.720 ou 2.000
+chamadas usa `trunk_affinity`, quatro relays e os pools fixos. O qualificador revalida os mesmos
+contadores e critérios monotônicos desse perfil. Preserve a revisão de carga `115bf0fb`.

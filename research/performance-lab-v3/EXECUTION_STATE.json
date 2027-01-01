@@ -1,6 +1,6 @@
 {
   "g729_prospective_api_pair": {
-    "classification": "QUEUED_AWAITING_STRICT_REPLAY",
+    "classification": "CPU6_ARM_RUNNING",
     "profile": "api-affinity-v1",
     "tested_revision": "115bf0fb79aeaa0f5588dfa52a7fbf7c455bb09d",
     "parent_revision": "14037f4ef6fa7dd93aac51bf7117d95f5fb8bc32",
@@ -50,10 +50,17 @@
       "recomputes_reconciliation_gates": true,
       "rejects_regressive_cgroup_usage": true,
       "requires_same_kernel_cpu_model_fixtures_and_runner": true
-    }
+    },
+    "running_arm": "cpu6",
+    "run_tag": "20270101-063001",
+    "runtime_revision": "115bf0fb79aeaa0f5588dfa52a7fbf7c455bb09d",
+    "auditor_revision": "c322df06d3a11e70073579557a9593d139c10afd",
+    "trunk_affinity_adjudication_patch_sha256": "8acdfdaf2ecaba10b8db6cfe78f3c9d8b346c26b34f90a97877fe479b6d75c04",
+    "trunk_affinity_tests_linux": 43,
+    "cpu6_run": "g729-c1720-w300-4x1-rc1-prospective-cpu6-20270101-063001"
   },
   "g729_monotonic_adjudication": {
-    "classification": "FULL_REPLAY_AGGREGATE_PASS_STRICT_RUNNING",
+    "classification": "FULL_REPLAY_STRICT_FAIL_RTP_FLOW_P95",
     "capacity_eligible": false,
     "tested_revision": "14037f4ef6fa7dd93aac51bf7117d95f5fb8bc32",
     "parent_revision": "7d5c7ce962d4859e1f3221cb84a4e9283e8841fe",
@@ -123,7 +130,22 @@
         206455,
         206451
       ]
-    }
+    },
+    "strict_replay": {
+      "status": "FAIL",
+      "report_sha256": "68167e2eb8b02010310c7802e40ef94d63d56485617aa4e00b428023ad0d028b",
+      "exceptions": [
+        "rtp_payload_flow_p95"
+      ],
+      "violations_by_capture": [
+        0,
+        1,
+        0
+      ],
+      "binding_sip_ng_cdr": "PASS",
+      "aggregate_media": "PASS"
+    },
+    "corrected_adjudication_sha256": "d84c6f4cf09eac58466955969e5c1def451335b7ecd5c5f4bab7d291b45303f0"
   },
   "g729_c1720_management_api_cpu6": {
     "classification": "INVALID_MEASUREMENT",

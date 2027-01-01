@@ -1,0 +1,72 @@
+diff --git a/research/performance-lab-v3/candidate/qualify_g729_monotonic.py b/research/performance-lab-v3/candidate/qualify_g729_monotonic.py
+index e942ed8c..92ef4139 100644
+--- a/research/performance-lab-v3/candidate/qualify_g729_monotonic.py
++++ b/research/performance-lab-v3/candidate/qualify_g729_monotonic.py
+@@ -55,6 +55,16 @@ def verify_bound_replay(run, result, result_hash, report):
+         raise ValueError("Identidade dos coletores SIP/NG divergente")
+ 
+ 
++def rc1_layout(result):
++    params, p4 = result["parameters"], result["p4"]
++    if (result.get("machine") != NATIVE_MACHINE or result.get("mode") != "passthrough_g729"
++            or params["target_calls"] not in (1720, 2000) or len(p4["daemons"]) != 4
++            or p4.get("selection") != "trunk_affinity"):
++        raise ValueError("Perfil fora do escopo G.729 RC.1 4×1")
++    return CapacityLayout(tuple(Daemon(**daemon) for daemon in p4["daemons"]), p4["ingress_trunk_sets"],
++                          {int(port): calls for port, calls in p4["calls_target_by_ng_port"].items()}, False)
++
++
+ def evaluate(run, report_bytes):
+     bridge = run / "bridge"
+     raw = (bridge / "result.json").read_bytes()
+@@ -63,11 +73,7 @@ def evaluate(run, report_bytes):
+         raise ValueError("Resultado bruto não confere com o manifesto")
+     result = json.loads(raw)
+     report = json.loads(report_bytes)
+-    params, p4 = result["parameters"], result["p4"]
+-    if (result.get("machine") != NATIVE_MACHINE or result.get("mode") != "passthrough_g729"
+-            or params["target_calls"] not in (1720, 2000) or len(p4["daemons"]) != 4
+-            or p4.get("selection") != "opensips_native"):
+-        raise ValueError("Perfil fora do escopo G.729 RC.1 4×1")
++    layout = rc1_layout(result)
+     if any((run / marker).exists() for marker in ("invalidated-host-observation.txt", "docker-control-interrupted.json")):
+         raise ValueError("Execução invalidada pelo lançador")
+     if not inspect_rc1_revision(bridge, result):
+@@ -76,8 +82,7 @@ def evaluate(run, report_bytes):
+         reject_observed_host_contention(run / name, result["window"], require_coverage=True, native=True, external=external)
+     verify_bound_replay(run, result, result_hash, report)
+ 
+-    layout = CapacityLayout(tuple(Daemon(**daemon) for daemon in p4["daemons"]), p4["ingress_trunk_sets"],
+-                            {int(port): calls for port, calls in p4["calls_target_by_ng_port"].items()}, True)
++    p4 = result["p4"]
+     counters_ok, counter_errors = verify_port_counters(result, layout, report["lifecycle"])
+     measurement, reason = measurement_classification(result, result["legacy_classification"],
+                                                        expected_topology=False, require_sip=True, require_rtp=True)
+diff --git a/research/performance-lab-v3/candidate/test_compare_g729_capacity_pair.py b/research/performance-lab-v3/candidate/test_compare_g729_capacity_pair.py
+index 4fc9a301..93d9b938 100644
+--- a/research/performance-lab-v3/candidate/test_compare_g729_capacity_pair.py
++++ b/research/performance-lab-v3/candidate/test_compare_g729_capacity_pair.py
+@@ -53,6 +53,23 @@ class ProspectiveCapacityPairTest(unittest.TestCase):
+         last["cpu_stat"]["usage_usec"] = 1_010_000
+         self.assertEqual(budget({"system": system})["full_cgroup_cpu_s"], 1.0)
+ 
++    def test_rc1_layout_uses_trunk_affinity_and_rejects_native_selection(self):
++        from qualify_g729_monotonic import rc1_layout
++
++        for calls in (1720, 2000):
++            with self.subTest(calls=calls):
++                from capacity_config import capacity_layout
++
++                allowed = capacity_layout([16, 18, 20, 22], 4, calls, rc1_ports=True)
++                built = {
++                    "machine": "ryzen-wsl2-native", "mode": "passthrough_g729",
++                    "parameters": {"target_calls": calls}, "p4": allowed.evidence(),
++                }
++                self.assertEqual(rc1_layout(built), allowed)
++                built["p4"]["selection"] = "opensips_native"
++                with self.assertRaisesRegex(ValueError, "fora do escopo"):
++                    rc1_layout(built)
++
+     def pair(self):
+         report = {"active_calls": 1720, "caps_observed": 10, "packets_per_s": 172000, "status": "PASS"}
+         control = ({"start_epoch": 1000, "end_epoch": 1300}, {"cpuset": "6-30"}, dict(report, status="FAIL"))

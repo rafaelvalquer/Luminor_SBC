@@ -710,3 +710,11 @@ entrada e o mesmo total de saída, com zero erros. Os três PCAPs vincularam
 206.422, 206.455 e 206.451 pares ao mesmo diálogo. Os 4.772 CDRs foram conciliados.
 O p95 por fluxo é um gate adicional do modo estrito e permanece em auditoria.
 [Manifesto do replay](../EXECUTION_STATE.json)
+
+O replay estrito completo do braço isolado c1720 confirmou a ordem SIP/NG,
+os CDRs, a drenagem, os DELETEs e os recortes RTP agregados. O único critério
+reprovado foi p95 por fluxo no segundo recorte, com um fluxo de 3.448 acima do limite.
+O qualificador inicialmente recusou a seleção `trunk_affinity` desse perfil
+e foi corrigido para seguir o contrato RC.1 expandido. O mesmo replay, com
+hash confirmado, gerou o laudo independente que preserva a reprovação de mídia
+e o resultado bruto `INVALID_MEASUREMENT`. [Hashes e revisões](../EXECUTION_STATE.json)
