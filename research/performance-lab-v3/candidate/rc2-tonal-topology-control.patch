@@ -1,0 +1,23 @@
+--- a/research/performance-lab-v3/multi-instance/run_bridge.py
++++ b/research/performance-lab-v3/multi-instance/run_bridge.py
+@@ -452,6 +452,8 @@
+     parser.add_argument("--out", type=Path, required=True)
+     parser.add_argument("--dialogs", type=int, choices=(2, 4))
+     parser.add_argument("--lifecycle", action="store_true", help="verifica CANCEL e re-INVITE em quatro trunks")
++    parser.add_argument("--rc2-tonal-topology-control", action="store_true",
++                        help="admite o controle tonal 1×4 sem mudar o gate existente")
+     parser.add_argument("--rc2-variant", choices=("reference", "optimized"))
+     parser.add_argument("--rc2-lib", type=Path)
+     parser.add_argument("--g729-lib", type=Path, help="biblioteca Reference local para a fixture G.729")
+@@ -466,8 +468,10 @@
+         args.dialogs = 4
+     elif args.sipp is None:
+         parser.error("--sipp é obrigatório para o ensaio Bridge SIPp")
++    if args.rc2_tonal_topology_control and (not args.rc2_variant or args.rc2_speech_fixture or args.arm != "1x4"):
++        parser.error("--rc2-tonal-topology-control exige o canário RC.2 tonal 1×4")
+     if args.rc2_variant:
+-        arms = ("2x2",) if args.rc2_speech_fixture is None else ("1x4", "2x2")
++        arms = ("1x4", "2x2") if args.rc2_speech_fixture or args.rc2_tonal_topology_control else ("2x2",)
+         if args.arm not in arms or not (args.lifecycle and args.rc2_lib and args.g729_lib):
+             parser.error("RC.2 exige um braço permitido, --lifecycle e os dois caminhos de biblioteca")
+     elif args.rc2_lib or args.g729_lib or args.rc2_speech_fixture is not None:

@@ -1,5 +1,7 @@
 # Matriz de verificação 3.0
 
+RC.2 Ryzen, controle tonal 1×4 e 2×2 | FAIL tonal equivalente em Reference e Optimized. 17 fases, 232 verificações e as mesmas dez reprovações em cada braço; payload coincidente. Novo controle funcional reprovado, sem carga de capacidade. [Evidência](results/ryzen-rc2-tonal-topology-control.json)
+
 RC.2 Ryzen, 1×4 e 2×2 com Reference e Optimized | PASS de isolamento de conteúdo sintético distinto em quatro chamadas por braço, 32 direções e dois controles negativos. Capacidade e gate tonal fora do escopo. [Evidência](results/ryzen-rc2-distinct-voice-isolation.json)
 
 RC.2 Ryzen, 1×4 e 2×2, Reference e Optimized | PASS de identidade de conteúdo da voz sintética com o controle codec offline em 32 direções. Gate tonal, isolamento com estímulos distintos e capacidade seguem pendentes. [Replay](results/ryzen-rc2-speech-content-equivalence.json)

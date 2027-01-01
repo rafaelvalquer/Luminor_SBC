@@ -1,5 +1,7 @@
 # Consolidação da engine de performance
 
+O controle RC.2 com estímulos tonais idênticos em 1×4 e 2×2 apresentou a mesma saída e as mesmas dez reprovações de 232 verificações em Reference e Optimized. A topologia multi-instância não é condição necessária para a falha observada. O gate continua reprovado nos quatro braços dessa fixture, independentemente da aprovação complementar de voz. [Evidência](ryzen-rc2-tonal-topology-control.json)
+
 A fixture complementar RC.2 com voz distinta por chamada passou em quatro braços no Ryzen. Os 14.208 pacotes de egresso corresponderam ao controle offline específico de cada diálogo, nos dois sentidos de transcoding. O teste cobre a fase estabelecida. A falha tonal histórica mantém sua classificação e a prova não determina capacidade nem qualidade perceptual. [Evidência](ryzen-rc2-distinct-voice-isolation.json)
 
 Na prova complementar de voz sintética RC.2, o replay dos quatro PCAPs confirmou 14.208 pacotes RTP de egresso. As 16 direções PCMA e as 16 G.729 coincidiram byte a byte com os respectivos controles de conversão offline. A equivalência vale para essa fixture e não altera a regressão tonal nem aprova capacidade multi-instância. [Evidência](ryzen-rc2-speech-content-equivalence.json)

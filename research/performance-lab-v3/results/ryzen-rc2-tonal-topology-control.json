@@ -1,0 +1,447 @@
+{
+  "scope": "RC.2 diagnóstico tonal com o mesmo estímulo, 1x4 e 2x2",
+  "capacity_eligible": false,
+  "fixture_equal": true,
+  "all_transport_payload_sha256_equal": true,
+  "failure_signature_equal": true,
+  "arms": {
+    "1x4_reference": {
+      "hashes": {
+        "bridge.pcap": "14b348b2001b1fd68a38199950c1ff71c3841429f86f97d080be12100c634c3b",
+        "ng.json": "c3019689af38d3b066ed9afd3ac67018e1bc3986c2599f2ff2e02d211dbf5d88",
+        "rc2-media-live.json": "1fac8364cbc6e85092e5339c8024dd66c0eb086317baf3a563305c336a55cf67",
+        "rc2-runtime.json": "9c0d08964d59d1673f198c59f729e28814430678cac17bdf7415e6916e399d20",
+        "tcpdump.log": "ca0e83d6b86943a8560307741f11880b7e20432236241ce21274e5269a4c2f50"
+      },
+      "packets": 11952,
+      "phases": 17,
+      "tone_checks": 232,
+      "tones_status": "FAIL",
+      "faults": [
+        {
+          "phase": "after-bye-192.168.56.10",
+          "lane": 3,
+          "side": 1,
+          "direction": "rx_tone",
+          "codec": "G729",
+          "frequency_hz": 1040,
+          "failure": "tom RC.2 de 1040 Hz presente em 4/5 janelas"
+        },
+        {
+          "phase": "after-cancel-192.168.56.102",
+          "lane": 3,
+          "side": 1,
+          "direction": "rx_tone",
+          "codec": "G729",
+          "frequency_hz": 1040,
+          "failure": "tom RC.2 de 1040 Hz presente em 4/5 janelas"
+        },
+        {
+          "phase": "after-reoffer-192.168.56.10",
+          "lane": 3,
+          "side": 1,
+          "direction": "rx_tone",
+          "codec": "G729",
+          "frequency_hz": 1040,
+          "failure": "tom RC.2 de 1040 Hz presente em 4/5 janelas"
+        },
+        {
+          "phase": "after-reoffer-192.168.56.102",
+          "lane": 3,
+          "side": 1,
+          "direction": "rx_tone",
+          "codec": "G729",
+          "frequency_hz": 1040,
+          "failure": "tom RC.2 de 1040 Hz presente em 4/5 janelas"
+        },
+        {
+          "phase": "after-reoffer-192.168.56.103",
+          "lane": 2,
+          "side": 1,
+          "direction": "rx_tone",
+          "codec": "G729",
+          "frequency_hz": 800,
+          "failure": "tom RC.2 de 800 Hz presente em 4/5 janelas"
+        },
+        {
+          "phase": "after-reoffer-192.168.56.103",
+          "lane": 3,
+          "side": 1,
+          "direction": "rx_tone",
+          "codec": "G729",
+          "frequency_hz": 1040,
+          "failure": "tom RC.2 de 1040 Hz presente em 4/5 janelas"
+        },
+        {
+          "phase": "reoffer-pending-192.168.56.10",
+          "lane": 3,
+          "side": 1,
+          "direction": "rx_tone",
+          "codec": "G729",
+          "frequency_hz": 1040,
+          "failure": "tom RC.2 de 1040 Hz presente em 4/5 janelas"
+        },
+        {
+          "phase": "reoffer-pending-192.168.56.102",
+          "lane": 2,
+          "side": 1,
+          "direction": "rx_tone",
+          "codec": "G729",
+          "frequency_hz": 800,
+          "failure": "tom RC.2 de 800 Hz presente em 4/5 janelas"
+        },
+        {
+          "phase": "reoffer-pending-192.168.56.103",
+          "lane": 2,
+          "side": 1,
+          "direction": "rx_tone",
+          "codec": "G729",
+          "frequency_hz": 800,
+          "failure": "tom RC.2 de 800 Hz presente em 4/5 janelas"
+        },
+        {
+          "phase": "reoffer-pending-192.168.56.103",
+          "lane": 3,
+          "side": 1,
+          "direction": "rx_tone",
+          "codec": "G729",
+          "frequency_hz": 1040,
+          "failure": "tom RC.2 de 1040 Hz presente em 4/5 janelas"
+        }
+      ],
+      "instances": 1
+    },
+    "1x4_optimized": {
+      "hashes": {
+        "bridge.pcap": "94c239a25700dc88982f2d62b5afc9f69390f167ab9b53661884f9c28b2f0533",
+        "ng.json": "458a45219e0f0c9266bca66bda359024ca195474b83a747fe7f7a721bb4c09d2",
+        "rc2-media-live.json": "6e58fefd75d7a30331824dd77f6f12c3f28e2b687e5134cc4a32ed450e9431ad",
+        "rc2-runtime.json": "5e66d578fd8da1ddd1ff9087878f811d6154ab03b9e387064652e5b44bc74af2",
+        "tcpdump.log": "ca0e83d6b86943a8560307741f11880b7e20432236241ce21274e5269a4c2f50"
+      },
+      "packets": 11952,
+      "phases": 17,
+      "tone_checks": 232,
+      "tones_status": "FAIL",
+      "faults": [
+        {
+          "phase": "after-bye-192.168.56.10",
+          "lane": 3,
+          "side": 1,
+          "direction": "rx_tone",
+          "codec": "G729",
+          "frequency_hz": 1040,
+          "failure": "tom RC.2 de 1040 Hz presente em 4/5 janelas"
+        },
+        {
+          "phase": "after-cancel-192.168.56.102",
+          "lane": 3,
+          "side": 1,
+          "direction": "rx_tone",
+          "codec": "G729",
+          "frequency_hz": 1040,
+          "failure": "tom RC.2 de 1040 Hz presente em 4/5 janelas"
+        },
+        {
+          "phase": "after-reoffer-192.168.56.10",
+          "lane": 3,
+          "side": 1,
+          "direction": "rx_tone",
+          "codec": "G729",
+          "frequency_hz": 1040,
+          "failure": "tom RC.2 de 1040 Hz presente em 4/5 janelas"
+        },
+        {
+          "phase": "after-reoffer-192.168.56.102",
+          "lane": 3,
+          "side": 1,
+          "direction": "rx_tone",
+          "codec": "G729",
+          "frequency_hz": 1040,
+          "failure": "tom RC.2 de 1040 Hz presente em 4/5 janelas"
+        },
+        {
+          "phase": "after-reoffer-192.168.56.103",
+          "lane": 2,
+          "side": 1,
+          "direction": "rx_tone",
+          "codec": "G729",
+          "frequency_hz": 800,
+          "failure": "tom RC.2 de 800 Hz presente em 4/5 janelas"
+        },
+        {
+          "phase": "after-reoffer-192.168.56.103",
+          "lane": 3,
+          "side": 1,
+          "direction": "rx_tone",
+          "codec": "G729",
+          "frequency_hz": 1040,
+          "failure": "tom RC.2 de 1040 Hz presente em 4/5 janelas"
+        },
+        {
+          "phase": "reoffer-pending-192.168.56.10",
+          "lane": 3,
+          "side": 1,
+          "direction": "rx_tone",
+          "codec": "G729",
+          "frequency_hz": 1040,
+          "failure": "tom RC.2 de 1040 Hz presente em 4/5 janelas"
+        },
+        {
+          "phase": "reoffer-pending-192.168.56.102",
+          "lane": 2,
+          "side": 1,
+          "direction": "rx_tone",
+          "codec": "G729",
+          "frequency_hz": 800,
+          "failure": "tom RC.2 de 800 Hz presente em 4/5 janelas"
+        },
+        {
+          "phase": "reoffer-pending-192.168.56.103",
+          "lane": 2,
+          "side": 1,
+          "direction": "rx_tone",
+          "codec": "G729",
+          "frequency_hz": 800,
+          "failure": "tom RC.2 de 800 Hz presente em 4/5 janelas"
+        },
+        {
+          "phase": "reoffer-pending-192.168.56.103",
+          "lane": 3,
+          "side": 1,
+          "direction": "rx_tone",
+          "codec": "G729",
+          "frequency_hz": 1040,
+          "failure": "tom RC.2 de 1040 Hz presente em 4/5 janelas"
+        }
+      ],
+      "instances": 1
+    },
+    "2x2_reference": {
+      "hashes": {
+        "bridge.pcap": "b4185d28a414218e69be0ed05871bd0c25579e0b42c014fa810ff6c707643c88",
+        "ng.json": "5a2761448284ed0522a2fa52cfaa7fd1855eb6a57da5e99ac94aa87a593f6392",
+        "rc2-media-live.json": "34166c35e95f85b7489965a6a9e6e9869760de97d0d62f95e5e16da8407f439f",
+        "rc2-runtime.json": "a54c688b88cadda92016c7262f37b4844eacf533f761e84234bcb9e72da1ae8e",
+        "tcpdump.log": "2708ff2e3bc1444c786237055f6779b7ea5e924f7a318f1ea46b721a13382ed2"
+      },
+      "packets": 12024,
+      "phases": 17,
+      "tone_checks": 232,
+      "tones_status": "FAIL",
+      "faults": [
+        {
+          "phase": "after-bye-192.168.56.10",
+          "lane": 3,
+          "side": 1,
+          "direction": "rx_tone",
+          "codec": "G729",
+          "frequency_hz": 1040,
+          "failure": "tom RC.2 de 1040 Hz presente em 4/5 janelas"
+        },
+        {
+          "phase": "after-cancel-192.168.56.102",
+          "lane": 3,
+          "side": 1,
+          "direction": "rx_tone",
+          "codec": "G729",
+          "frequency_hz": 1040,
+          "failure": "tom RC.2 de 1040 Hz presente em 4/5 janelas"
+        },
+        {
+          "phase": "after-reoffer-192.168.56.10",
+          "lane": 3,
+          "side": 1,
+          "direction": "rx_tone",
+          "codec": "G729",
+          "frequency_hz": 1040,
+          "failure": "tom RC.2 de 1040 Hz presente em 4/5 janelas"
+        },
+        {
+          "phase": "after-reoffer-192.168.56.102",
+          "lane": 3,
+          "side": 1,
+          "direction": "rx_tone",
+          "codec": "G729",
+          "frequency_hz": 1040,
+          "failure": "tom RC.2 de 1040 Hz presente em 4/5 janelas"
+        },
+        {
+          "phase": "after-reoffer-192.168.56.103",
+          "lane": 2,
+          "side": 1,
+          "direction": "rx_tone",
+          "codec": "G729",
+          "frequency_hz": 800,
+          "failure": "tom RC.2 de 800 Hz presente em 4/5 janelas"
+        },
+        {
+          "phase": "after-reoffer-192.168.56.103",
+          "lane": 3,
+          "side": 1,
+          "direction": "rx_tone",
+          "codec": "G729",
+          "frequency_hz": 1040,
+          "failure": "tom RC.2 de 1040 Hz presente em 4/5 janelas"
+        },
+        {
+          "phase": "reoffer-pending-192.168.56.10",
+          "lane": 3,
+          "side": 1,
+          "direction": "rx_tone",
+          "codec": "G729",
+          "frequency_hz": 1040,
+          "failure": "tom RC.2 de 1040 Hz presente em 4/5 janelas"
+        },
+        {
+          "phase": "reoffer-pending-192.168.56.102",
+          "lane": 2,
+          "side": 1,
+          "direction": "rx_tone",
+          "codec": "G729",
+          "frequency_hz": 800,
+          "failure": "tom RC.2 de 800 Hz presente em 4/5 janelas"
+        },
+        {
+          "phase": "reoffer-pending-192.168.56.103",
+          "lane": 2,
+          "side": 1,
+          "direction": "rx_tone",
+          "codec": "G729",
+          "frequency_hz": 800,
+          "failure": "tom RC.2 de 800 Hz presente em 4/5 janelas"
+        },
+        {
+          "phase": "reoffer-pending-192.168.56.103",
+          "lane": 3,
+          "side": 1,
+          "direction": "rx_tone",
+          "codec": "G729",
+          "frequency_hz": 1040,
+          "failure": "tom RC.2 de 1040 Hz presente em 4/5 janelas"
+        }
+      ],
+      "instances": 2
+    },
+    "2x2_optimized": {
+      "hashes": {
+        "bridge.pcap": "9b95f8cf5b9a420a6b0ab8c009463eaec4e0b257f0903b060fd81b09d786c374",
+        "ng.json": "0cac6ca42b3413175fd7b94376a4dac4d92342db3632c78efd71e8bca74f3639",
+        "rc2-media-live.json": "3dca6767d365839c44c2a365690a3c2b3a0c384df7370be203d40500806ef701",
+        "rc2-runtime.json": "535bf76a16f6e5af9740e593f7b5adc3e821c579ee616675f9f2ac36b30c115a",
+        "tcpdump.log": "2708ff2e3bc1444c786237055f6779b7ea5e924f7a318f1ea46b721a13382ed2"
+      },
+      "packets": 12024,
+      "phases": 17,
+      "tone_checks": 232,
+      "tones_status": "FAIL",
+      "faults": [
+        {
+          "phase": "after-bye-192.168.56.10",
+          "lane": 3,
+          "side": 1,
+          "direction": "rx_tone",
+          "codec": "G729",
+          "frequency_hz": 1040,
+          "failure": "tom RC.2 de 1040 Hz presente em 4/5 janelas"
+        },
+        {
+          "phase": "after-cancel-192.168.56.102",
+          "lane": 3,
+          "side": 1,
+          "direction": "rx_tone",
+          "codec": "G729",
+          "frequency_hz": 1040,
+          "failure": "tom RC.2 de 1040 Hz presente em 4/5 janelas"
+        },
+        {
+          "phase": "after-reoffer-192.168.56.10",
+          "lane": 3,
+          "side": 1,
+          "direction": "rx_tone",
+          "codec": "G729",
+          "frequency_hz": 1040,
+          "failure": "tom RC.2 de 1040 Hz presente em 4/5 janelas"
+        },
+        {
+          "phase": "after-reoffer-192.168.56.102",
+          "lane": 3,
+          "side": 1,
+          "direction": "rx_tone",
+          "codec": "G729",
+          "frequency_hz": 1040,
+          "failure": "tom RC.2 de 1040 Hz presente em 4/5 janelas"
+        },
+        {
+          "phase": "after-reoffer-192.168.56.103",
+          "lane": 2,
+          "side": 1,
+          "direction": "rx_tone",
+          "codec": "G729",
+          "frequency_hz": 800,
+          "failure": "tom RC.2 de 800 Hz presente em 4/5 janelas"
+        },
+        {
+          "phase": "after-reoffer-192.168.56.103",
+          "lane": 3,
+          "side": 1,
+          "direction": "rx_tone",
+          "codec": "G729",
+          "frequency_hz": 1040,
+          "failure": "tom RC.2 de 1040 Hz presente em 4/5 janelas"
+        },
+        {
+          "phase": "reoffer-pending-192.168.56.10",
+          "lane": 3,
+          "side": 1,
+          "direction": "rx_tone",
+          "codec": "G729",
+          "frequency_hz": 1040,
+          "failure": "tom RC.2 de 1040 Hz presente em 4/5 janelas"
+        },
+        {
+          "phase": "reoffer-pending-192.168.56.102",
+          "lane": 2,
+          "side": 1,
+          "direction": "rx_tone",
+          "codec": "G729",
+          "frequency_hz": 800,
+          "failure": "tom RC.2 de 800 Hz presente em 4/5 janelas"
+        },
+        {
+          "phase": "reoffer-pending-192.168.56.103",
+          "lane": 2,
+          "side": 1,
+          "direction": "rx_tone",
+          "codec": "G729",
+          "frequency_hz": 800,
+          "failure": "tom RC.2 de 800 Hz presente em 4/5 janelas"
+        },
+        {
+          "phase": "reoffer-pending-192.168.56.103",
+          "lane": 3,
+          "side": 1,
+          "direction": "rx_tone",
+          "codec": "G729",
+          "frequency_hz": 1040,
+          "failure": "tom RC.2 de 1040 Hz presente em 4/5 janelas"
+        }
+      ],
+      "instances": 2
+    }
+  },
+  "reproduction_files_sha256": {
+    "audit-rc2-tonal-topology-control.py": "c0b97b60551dc63e43dd70511142e0babea241b4a34d0bf9126851926c033723",
+    "rc2-tonal-topology-control.patch": "b25f37e14039e087fb3ddcd86e2857919375514e7e47d4808bf5748fc0049931"
+  },
+  "historical_pair_summary_sha256": "09bdcad89839c0374a13389d733ec0c3676b79023c58cb256d1f775717995e65",
+  "original_2x2_and_new_1x4_gate_unchanged": true,
+  "new_1x4_process_exit": [
+    1,
+    1
+  ],
+  "new_1x4_gates_sha256": "52c6ca25742bc7dd56cdbc55cfbd8064a3dcb7c6267260fc3a98dc782d3a91c3",
+  "canary_revision": "b109f4276cf74ada6fa7d31798380f2d5bd1ff08",
+  "interpretation": "No mesmo estímulo, a assinatura da falha tonal independe da quantidade de daemons e da variante RC.2. O 2×2 não introduziu divergência adicional de payload no recorte. A falha do gate permanece em ambos os braços; capacidade e voz perceptual têm provas próprias.",
+  "reproduction": "Aplique rc2-tonal-topology-control.patch sobre b109f427. Execute run_bridge.py --arm 1x4 --lifecycle --rc2-tonal-topology-control com cada biblioteca RC.2 e a fixture tonal padrão. Execute o auditor offline com os dois controles novos e as duas rodadas 2x2 da mesma fixture."
+}
