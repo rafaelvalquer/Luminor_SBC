@@ -142,3 +142,32 @@ A engine observa o status antes de qualquer processamento do Console. O estado i
 O coletor consulta o relatório pelo socket de loopback de prontidão do OpenSIPS. Destino fixo, Call-ID da consulta, entradas limitadas às NAPs com sondagem e verificação da última publicação delimitam a leitura. O Console usa somente observações da revisão exibida e mostra **Sem observação** quando falta uma resposta válida. O listener SIP externo e o OPTIONS local de prontidão ordinário omitem os estados.
 
 Os testes com OpenSIPS 3.6.11 confirmaram estado inicial, isolamento do listener externo, resposta e falha em peers distintos, timeout e recuperação isolada. O comando `lab/verify-named-sip-listeners.py --probe-observations` reúne as asserções da engine. Os artefatos sem `report_state` e com `report_state=false` coincidiram com o compilador anterior, SHA-256 `afebd05b7af49883b2e3ebe0afb47578fb586198e06c46a8bd9df2f9379c1b15`. O tipo textual para esse campo foi recusado. A suíte Go passou. A suíte Configuration do Chrome, com API simulada e cobertura desktop e celular, teve 14 aprovações e um cenário opt-in não executado.
+
+### Implantação do Keep Alive na Hostinger
+
+O Alpha `8bfa2e76cf1256b9590f12d9b11863d695b56c3d` foi atualizado a partir do pacote SHA-256 `88d6670d297ec4e9dbe78e43d2346a108c692c183b72fd01fc52d9ed5721f84c`. Na VM Debian com REGISTER provisionado, o instalador preservou o artefato SIP e os PIDs de sinalização e mídia. O Node Agent compilou o perfil legado com o mesmo resultado e aceitou o opt-in em uma cópia. O log da atualização em VM tem SHA-256 `98d579242cefa2d217276791906613921b7465010fc858bb0daf1ed5f6b65ec3`.
+
+Na Hostinger, a primeira tentativa retornou a `67c41788` ao detectar que a recompilação diferia do artefato ativo. A checagem seguinte comprovou a mesma diferença de duas linhas com o compilador anterior e resultados idênticos entre os compiladores anterior e novo. O arquivo ativo, o hash da revisão SIP 4, os processos SIP e mídia, a rede, o firewall e o WireGuard conferiram antes e depois. O pacote também compilou o opt-in em uma cópia do perfil, sem publicar a cópia. O ponto privado de retorno é `/root/luminor-register-console-update.hPmfZlLZ`.
+
+O HTTPS autenticado mostrou a opção de exibição em desktop e celular, os dois trunks existentes, seis serviços saudáveis e o REGISTER disponível para cadastro. A operação preservou o estado SIP dos trunks. A prova de transição das sondas usou os dois peers de laboratório.
+
+## Opções SIP por NAP e dependências de validação
+
+| Opção solicitada | Estado e critério restante |
+| --- | --- |
+| Encaminhar HOLD | O fluxo legado encaminha re-INVITE e tem ensaios de HOLD e retomada. O controle por NAP depende de recusar a oferta na perna correta antes de afetar o relay. A prova de bloqueio deve confirmar SIP 488 local, ausência de novo INVITE no peer e áudio contínuo no mesmo diálogo. |
+| Usar o IP do pacote como origem | A autorização atual usa o IP observado, o listener, o transporte e Digest quando configurado. Uma alternativa exige uma associação autenticada equivalente. |
+| Forçar entrada por proxy | Depende de identificar proxies autorizados e preservar o controle de origem da NAP. |
+| Ignorar porta de origem | Disponível em ingresso UDP. A origem, o listener e o transporte continuam obrigatórios. O laboratório confirmou a porta alternativa e recusou IP e socket incorretos. |
+| Usar IP de origem em vez de Contact | Depende de validar a construção do destino no diálogo, a topologia NAT, as retransmissões e as duas pernas. |
+| Usar número chamado da URI | A seleção existente parte do usuário da Request-URI e da política de numeração da rota. Um modo alternativo ainda precisa de semântica e validação próprias. |
+| Solicitar RTCP mux na saída | Depende de negociação SDP com o outro ponto e da prova de RTP e RTCP nas duas pernas. |
+| Adicionar proxy ao cabeçalho Route | O proxy de transporte do B2BUA e o cabeçalho Route têm efeitos distintos. A opção depende de comprovar o cabeçalho no fio e o próximo salto aplicado. |
+| Balancear entre proxies ativos | Depende do cadastro de proxies e de evidências de sondagem, seleção, falha e recuperação. A seleção de trunks por grupos permanece no gerenciador de rotas. |
+| Aguardar timeout de desconexão da transferência | Depende de identificar e acompanhar a perna que concluiu a transferência. |
+| Repassar parâmetros de Refer-To | Depende de preservar o destino autorizado, validar os parâmetros aceitos e comprovar o INVITE resultante. |
+| Usar P-Asserted-Identity como número de origem | Depende de confiança explícita por peer autenticado e validação da interação com caller ID e HMR. |
+
+O prazo atual do B2BUA é o tempo total de estabelecimento em segundos. Uma resposta qualificada pode acionar a próxima tentativa dentro desse prazo. A expiração encerra o estabelecimento. O controle solicitado de 5.000 ms por tentativa exige uma regra própria de disparo da próxima saída. [Flags de inicialização do B2BUA](https://docs.opensips.org/manual/3-6/modules/b2b_logic/#b2b_init_requestid-flags-req_route-reply_route)
+
+O OpenSIPS oferece um detector de HOLD para SDP de áudio e uma resposta local na perna que originou o pedido. A política de bloqueio precisa conservar a associação da NAP durante o diálogo e evitar alteração antecipada de mídia. O escopo inicial verificável é re-INVITE em rota direta, com reteste de retomada. [Detector de HOLD](https://docs.opensips.org/manual/3-6/modules/sipmsgops/#is_audio_on_hold)
