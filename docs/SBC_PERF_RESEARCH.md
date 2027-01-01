@@ -6,6 +6,8 @@ ao final dela.
 
 A regressão da Health Intelligence na `develop` verificou a apresentação de coletas novas e do histórico no Chrome com dados controlados. A hipótese, os baselines e o próximo passo da pesquisa permanecem registrados abaixo.
 
+A implantação do Console `bd1ebaf5` na Hostinger verificou a renderização de dados reais da Health Intelligence e a coleta de saúde em 15 segundos. O ensaio foi funcional. As referências de CPS, latência, jitter, CPU e RAM permanecem vigentes.
+
 Em 31/12/2026, o Console 2.0 de `2887dc71` passou nos testes locais de navegador e integração da API. Não houve pesquisa ou carga. Hipótese de contenção no epoll e baselines de CPS, latência, jitter, CPU e RAM inalterados. O próximo passo funcional permanece a verificação da recuperação da composição e da topologia externa. Para a interface, conferir as pernas em chamada de controle no laboratório. [Registro](development/console-v2/operacao.md)
 
 O banner de login foi validado funcionalmente no instalador 96c86f9. A hipótese de contenção e as referências de CPS, latência, jitter, CPU e RAM seguem vigentes. O próximo passo da pesquisa continua registrado nesta página.
