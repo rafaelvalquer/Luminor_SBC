@@ -2,12 +2,13 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { APIError, request, type Revision } from "../../../src/api";
 import { errorMessage, type Access } from "../../../src/resources";
 import type { Profile } from "../../../src/routing-v2-model";
-import { Button, Field, Select } from "../design/controls";
+import { Button, Check, Field, Select } from "../design/controls";
 import { CodeEditor, Notice } from "../design/operations";
 import { allowedPeerIPv4, record, type ProfileRevision } from "./profile";
 
 type Trunk = Profile["trunks"][number];
-type Changes = { address: string; port: number; max_sessions?: number; max_caps?: number; listener?: string };
+type Changes = { address: string; port: number; max_sessions?: number; max_caps?: number; listener?: string; transport?: Trunk["transport"] };
+type Probe = { enabled: boolean; interval?: number };
 type SourceGroup = { name: string; members: string[]; bindings: Record<string, string> };
 
 function dnsHostname(value: string): boolean {
@@ -16,15 +17,19 @@ function dnsHostname(value: string): boolean {
     labels.every((label) => /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(label));
 }
 
-export function TrunkDraft({ access, revision, trunk }: { access: Access; revision: ProfileRevision; trunk: Trunk }) {
+export function TrunkDraft({ access, revision, trunk, onSaved, close }: {
+  access: Access; revision: ProfileRevision; trunk?: Trunk; onSaved: (item: Revision) => void; close: () => void;
+}) {
   const original = record(trunk);
   const originalAddress = String(original.address ?? "");
-  const transport = trunk.transport ?? "udp";
+  const [name, setName] = useState(trunk?.id ?? "");
+  const [direction, setDirection] = useState<Trunk["direction"]>(trunk?.direction ?? "outbound");
+  const [transport, setTransport] = useState<NonNullable<Trunk["transport"]>>(trunk?.transport ?? "udp");
   const namedListeners = Object.entries(record(revision.profile.sip_listeners));
   const allowedListeners = namedListeners.filter(([, item]) => record(item).transport === transport);
   const groups = record(revision.profile.network_groups);
   const originalGroup = typeof original.source_group === "string" ? original.source_group : "";
-  const canEditGroup = trunk.direction === "inbound" && namedListeners.length > 0 &&
+  const canEditGroup = direction === "inbound" && namedListeners.length > 0 &&
     (transport !== "tls" || original.reuse_tls_flow === true);
   const allowPublic = namedListeners.length > 0 && revision.profile.allow_public_sip_peers === true;
   const ipLabel = allowPublic ? "IPv4" : "IPv4 privado";
@@ -36,9 +41,20 @@ export function TrunkDraft({ access, revision, trunk }: { access: Access; revisi
     const existing = groups[originalGroup];
     return Array.isArray(existing) ? existing.join("\n") : "";
   });
-  const [proposed, setProposed] = useState<{ changes: Changes; approved?: string; sourceGroup?: SourceGroup | null } | null>(null);
+  const probes = record(revision.profile.trunk_probes);
+  const previouslyProbed = Array.isArray(probes.trunks)
+    ? probes.trunks.filter((value): value is string => typeof value === "string") : [];
+  const wasProbed = previouslyProbed.includes(trunk?.id ?? "");
+  const individualIntervals = record(probes.intervals);
+  const previousOverride = individualIntervals[trunk?.id ?? ""];
+  const sharedInterval = typeof probes.interval === "number" ? probes.interval : 30;
+  const legacyLongInterval = wasProbed && previousOverride === undefined && sharedInterval > 60;
+  const [probeEnabled, setProbeEnabled] = useState(wasProbed);
+  const [channelUnlimited, setChannelUnlimited] = useState(original.max_sessions === undefined);
+  const [proposed, setProposed] = useState<{
+    id: string; changes: Changes; approved?: string; sourceGroup?: SourceGroup | null; probe?: Probe;
+  } | null>(null);
   const [error, setError] = useState("");
-  const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
   const active = useRef<AbortController | null>(null);
   useEffect(() => () => active.current?.abort(), []);
@@ -69,7 +85,7 @@ export function TrunkDraft({ access, revision, trunk }: { access: Access; revisi
           throw new Error(`Associe o ${ipLabel} aprovado ao FQDN com o formato nome=IPv4.`);
         }
         const shared = usedByGroup(member, originalGroup) ||
-          revision.profile.trunks.some((item) => item.id !== trunk.id && record(item).address === member);
+          revision.profile.trunks.some((item) => item.id !== trunk?.id && record(item).address === member);
         if ((shared && approvedValue !== existing[member]) || (member === endpoint && approvedValue !== approvedIP)) {
           throw new Error("O FQDN precisa manter o IPv4 já usado pelos demais trunks ou grupos.");
         }
@@ -89,6 +105,11 @@ export function TrunkDraft({ access, revision, trunk }: { access: Access; revisi
   function prepare(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const data = new FormData(event.currentTarget);
+    const id = name.trim();
+    if (!/^[a-z][a-z0-9_-]{0,31}$/.test(id) || (!trunk && revision.profile.trunks.some((item) => item.id === id))) {
+      setError("Use um nome único com 1 a 32 caracteres minúsculos, começando por uma letra.");
+      return;
+    }
     const endpoint = address.trim();
     let approvedIP: string | undefined;
     if (!allowedPeerIPv4(endpoint, allowPublic)) {
@@ -96,7 +117,7 @@ export function TrunkDraft({ access, revision, trunk }: { access: Access; revisi
         setError(`Informe um ${ipLabel} ou um FQDN ASCII minúsculo, com ponto interno e sem ponto final.`);
         return;
       }
-      if (trunk.transport === "tls") {
+      if (transport === "tls") {
         setError(`Trunks TLS exigem ${ipLabel} literal. FQDN está disponível em UDP e TCP.`);
         return;
       }
@@ -105,7 +126,7 @@ export function TrunkDraft({ access, revision, trunk }: { access: Access; revisi
         setError(`Informe o ${ipLabel} aprovado para este FQDN.`);
         return;
       }
-      const shared = revision.profile.trunks.some((item) => item.id !== trunk.id && record(item).address === endpoint);
+      const shared = revision.profile.trunks.some((item) => item.id !== trunk?.id && record(item).address === endpoint);
       if (shared && approvedIP !== record(revision.profile.resolved_endpoints)[endpoint]) {
         setError("Este FQDN é usado por outros trunks. Altere a associação em uma revisão que inclua todos eles.");
         return;
@@ -121,13 +142,14 @@ export function TrunkDraft({ access, revision, trunk }: { access: Access; revisi
       return;
     }
     const changes: Changes = { address: endpoint, port };
+    if (!trunk || (trunk.transport ?? "udp") !== transport) changes.transport = transport;
     if (namedListeners.length > 0) {
       if (!allowedListeners.some(([name]) => name === listener)) {
         setError("Selecione o listener SIP do trunk.");
         return;
       }
-      if (listener !== original.listener && !revision.profile.trunks.some((item) =>
-        item.id !== trunk.id && record(item).listener === original.listener)) {
+      if (trunk && listener !== original.listener && !revision.profile.trunks.some((item) =>
+        item.id !== trunk?.id && record(item).listener === original.listener)) {
         setError("A troca deixaria o listener anterior sem trunks. Faça a alteração em uma revisão conjunta.");
         return;
       }
@@ -138,11 +160,11 @@ export function TrunkDraft({ access, revision, trunk }: { access: Access; revisi
       try {
         sourceGroup = readGroup(endpoint, approvedIP);
       } catch (failure) {
-        setError(errorMessage(failure));
+        setError(failure instanceof Error ? failure.message : "Não foi possível validar o grupo.");
         return;
       }
     }
-    if (trunk.direction === "inbound") {
+    if (direction === "inbound") {
       for (const key of ["max_sessions", "max_caps"] as const) {
         const input = String(data.get(key) ?? "");
         if (!input) continue;
@@ -154,9 +176,18 @@ export function TrunkDraft({ access, revision, trunk }: { access: Access; revisi
         changes[key] = value;
       }
     }
+    const intervalEntry = String(data.get("probe_interval") ?? "");
+    const interval = intervalEntry ? Number(intervalEntry) : undefined;
+    if (direction === "outbound" && probeEnabled && (interval === undefined ? !legacyLongInterval
+      : !Number.isInteger(interval) || interval < 1 || interval > 60)) {
+      setError("Informe um intervalo de 1 a 60 segundos para SIP OPTIONS.");
+      return;
+    }
+    const changedInterval = probeEnabled && interval !== undefined && interval !== (previousOverride ?? sharedInterval);
+    const probe = direction === "outbound" && (probeEnabled !== wasProbed || changedInterval)
+      ? { enabled: probeEnabled, interval: changedInterval ? interval : undefined } : undefined;
     setError("");
-    setNotice("");
-    setProposed({ changes, approved: approvedIP, sourceGroup });
+    setProposed({ id, changes, approved: approvedIP, sourceGroup, probe });
   }
 
   async function save() {
@@ -165,9 +196,8 @@ export function TrunkDraft({ access, revision, trunk }: { access: Access; revisi
     active.current = controller;
     setBusy(true);
     setError("");
-    const { changes, approved: approvedIP, sourceGroup } = proposed;
-    const trunks = revision.profile.trunks.map((item) => {
-      if (item.id !== trunk.id) return item;
+    const { id, changes, approved: approvedIP, sourceGroup, probe } = proposed;
+    const apply = (item: Trunk): Trunk => {
       const updated = { ...item, ...changes, ...(sourceGroup !== undefined ? { source_group: sourceGroup?.name } : {}) };
       if (sourceGroup === null) delete updated.source_group;
       if (item.direction === "inbound") {
@@ -175,8 +205,21 @@ export function TrunkDraft({ access, revision, trunk }: { access: Access; revisi
         if (changes.max_caps === undefined) delete updated.max_caps;
       }
       return updated;
-    });
-    const { resolved_endpoints, network_groups, ...otherProfile } = revision.profile;
+    };
+    const trunks = trunk ? revision.profile.trunks.map((item) => item.id === trunk.id ? apply(item) : item)
+      : [...revision.profile.trunks, apply({ id, direction })];
+    const { resolved_endpoints, network_groups, trunk_probes, ...otherProfile } = revision.profile;
+    let updatedProbes = trunk_probes;
+    if (probe) {
+      const members = probe.enabled ? [...new Set([...previouslyProbed, id])]
+        : previouslyProbed.filter((entry) => entry !== id);
+      const intervals = { ...individualIntervals };
+      if (probe.enabled && probe.interval !== undefined) intervals[id] = probe.interval;
+      if (!probe.enabled) delete intervals[id];
+      const { intervals: _previous, ...settings } = probes;
+      updatedProbes = members.length ? { ...settings, trunks: members, interval: sharedInterval,
+        ...(Object.keys(intervals).length ? { intervals } : {}) } : undefined;
+    }
     const bindings = { ...record(resolved_endpoints) };
     const updatedGroups = { ...record(network_groups) };
     if (sourceGroup !== undefined) {
@@ -192,19 +235,17 @@ export function TrunkDraft({ access, revision, trunk }: { access: Access; revisi
           !Object.values(updatedGroups).some((members) => Array.isArray(members) && members.includes(name))) delete bindings[name];
     }
     const profile = { ...otherProfile, trunks, ...(Object.keys(updatedGroups).length ? { network_groups: updatedGroups } : {}),
-      ...(Object.keys(bindings).length ? { resolved_endpoints: bindings } : {}) };
+      ...(Object.keys(bindings).length ? { resolved_endpoints: bindings } : {}),
+      ...(updatedProbes !== undefined ? { trunk_probes: updatedProbes } : {}) };
     try {
       const saved = await request<Revision>("/config/drafts", { token: access.token, method: "POST", signal: controller.signal,
-        body: { description: `Trunk ${trunk.id} a partir da revisão #${revision.id}`, profile },
+        body: { description: `Trunk ${id} a partir da revisão #${revision.id}`, profile },
         validationDetails: true });
-      if (!controller.signal.aborted) {
-        setNotice(`Rascunho #${saved.id} criado.`);
-        setProposed(null);
-      }
+      if (!controller.signal.aborted) onSaved(saved);
     } catch (failure) {
       if (controller.signal.aborted) return;
       if (failure instanceof APIError && failure.status === 401) access.expire();
-      else if (failure instanceof APIError && failure.status === 422) setError("O compilador rejeitou esta combinação. Confira endereço, porta e limites.");
+      else if (failure instanceof APIError && failure.status === 422) setError("O compilador rejeitou esta combinação. Confira os campos do trunk e as dependências de listeners, origens e rotas.");
       else setError(errorMessage(failure));
     } finally {
       active.current = null;
@@ -213,10 +254,14 @@ export function TrunkDraft({ access, revision, trunk }: { access: Access; revisi
   }
 
   return <div className="stack">
-    {notice && <Notice tone="success">{notice}</Notice>}
     {error && <Notice tone="danger">{error}</Notice>}
-    {!notice && <form onSubmit={prepare} className="stack" hidden={!!proposed}>
-      <Field label={transport === "tls" ? ipLabel : `${ipLabel} ou FQDN`} name="address"
+    <form onSubmit={prepare} className="stack" hidden={!!proposed}>
+      <h3>Geral</h3>
+      <Field label="Nome" hint={trunk ? "Identificador usado pelas rotas, grupos e políticas SIP." : "Use um identificador único em minúsculas."}
+        value={name} maxLength={32} required readOnly={!!trunk} onChange={(event) => setName(event.target.value)} />
+      <Select label="Direção" value={direction} disabled={!!trunk} onChange={setDirection}
+        options={[{ value: "outbound", label: "Saída" }, { value: "inbound", label: "Entrada" }]} />
+      <Field label="Domínio" name="address" hint={transport === "tls" ? ipLabel : `${ipLabel} ou FQDN. O FQDN exige um IPv4 aprovado.`}
         value={address} maxLength={transport === "tls" ? 15 : 253} onChange={(event) => {
           const next = event.target.value;
           setAddress(next);
@@ -225,30 +270,55 @@ export function TrunkDraft({ access, revision, trunk }: { access: Access; revisi
       {transport !== "tls" && dnsHostname(address.trim()) &&
         <Field label={`${ipLabel} aprovado`} name="approved_ip" value={approved} maxLength={15}
           onChange={(event) => setApproved(event.target.value)} required />}
-      <Field label="Porta configurada" name="port" type="number" min={1024} max={65535}
-        defaultValue={String(original.port ?? "")} required />
+      <Field label={direction === "outbound" ? "Porta do domínio" : "Porta de origem"} name="port"
+        type="number" min={1024} max={65535} defaultValue={String(original.port ?? 5060)} required
+        hint={direction === "outbound" ? "Porta SIP remota usada no encaminhamento." : "Porta do ponto remoto usada para identificar o ingresso."} />
+      <h3>Transporte</h3>
+      <Select label="Tipo de transporte SIP" value={transport} disabled={trunk?.transport === "tls"} onChange={(value) => {
+        setTransport(value);
+        if (!namedListeners.some(([key, item]) => key === listener && record(item).transport === value)) setListener("");
+      }} options={trunk?.transport === "tls" ? [{ value: "tls", label: "TLS" }] :
+        [{ value: "udp", label: "UDP" }, { value: "tcp", label: "TCP" }]} />
+      <h3>Rede e NAT</h3>
       {namedListeners.length > 0 && <Select label="Listener SIP" value={listener} onChange={setListener}
         options={[{ value: "", label: "Selecione" }, ...allowedListeners.map(([name]) => ({ value: name, label: name }))]} />}
       {canEditGroup && <>
         <Field label="Grupo de origens adicional" value={group} maxLength={32} onChange={(event) => setGroup(event.target.value)} />
         <CodeEditor label="Origens do grupo (IPv4, CIDR ou FQDN=IPv4, uma por linha)" value={membersText} onChange={setMembersText} />
       </>}
-      {trunk.direction === "inbound" && <>
-        <Field label="Limite de sessões" name="max_sessions" type="number" min={1} max={2147483647}
-          defaultValue={String(original.max_sessions ?? "")} />
+      {direction === "inbound" && <>
+        <h3>Limites e timeouts</h3>
+        <Check label="Ilimitado" checked={channelUnlimited} onChange={(event) => setChannelUnlimited(event.target.checked)} />
+        <Field label="Limite de canais alocados" name="max_sessions" type="number" min={1} max={2147483647}
+          hint="Limite de chamadas simultâneas no ingresso."
+          defaultValue={String(original.max_sessions ?? "")} disabled={channelUnlimited} required={!channelUnlimited} />
         <Field label="Limite de CPS" name="max_caps" type="number" min={1} max={2147483647}
           defaultValue={String(original.max_caps ?? "")} />
       </>}
-      <Button type="submit">Revisar alterações</Button>
-    </form>}
+      {direction === "outbound" && <>
+        <h3>Keep Alive</h3>
+        <Select label="Modo de operação" value={probeEnabled ? "options" : "off"} onChange={(value) => setProbeEnabled(value === "options")}
+          options={[{ value: "off", label: "Desativado" }, { value: "options", label: "SIP OPTIONS" }]} />
+        {probeEnabled && <Field label="Intervalo entre verificações" name="probe_interval" type="number"
+          min={1} max={60} required={!legacyLongInterval}
+          defaultValue={legacyLongInterval ? "" : String(previousOverride ?? Math.min(sharedInterval, 60))}
+          hint={legacyLongInterval ? `Intervalo legado de ${sharedInterval} s. Deixe em branco para preservá-lo ou informe de 1 a 60 s.` :
+            "Em segundos. Alterar o intervalo afeta apenas este trunk."} />}
+      </>}
+      <TrunkUnavailable direction={direction} />
+      <div className="inline"><Button onClick={close}>Cancelar</Button>
+        <Button type="submit">Revisar alterações</Button></div>
+    </form>
     {proposed && <div className="stack">
-      <p>Revise os valores antes de criar um novo rascunho para o trunk <strong>{trunk.id}</strong>.</p>
+      <p>Revise os valores antes de criar um novo rascunho para o trunk <strong>{proposed.id}</strong>.</p>
       <dl className="v2-details"><div><dt>Endereço e porta</dt><dd>{proposed.changes.address}:{proposed.changes.port}</dd></div>
         {proposed.approved && <div><dt>{ipLabel} aprovado</dt><dd>{proposed.approved}</dd></div>}
         {proposed.changes.listener && <div><dt>Listener SIP</dt><dd>{proposed.changes.listener}</dd></div>}
         {proposed.sourceGroup !== undefined && <div><dt>Grupo de origens adicional</dt>
           <dd>{proposed.sourceGroup ? `${proposed.sourceGroup.name} · ${proposed.sourceGroup.members.join(", ")}` : "Sem grupo adicional"}</dd></div>}
-        {trunk.direction === "inbound" && <>
+        {proposed.probe && <div><dt>Keep Alive</dt><dd>{proposed.probe.enabled
+          ? `SIP OPTIONS a cada ${proposed.probe.interval ?? sharedInterval} s` : "Desativado"}</dd></div>}
+        {direction === "inbound" && <>
           <div><dt>Limite de sessões</dt><dd>{proposed.changes.max_sessions ?? "Sem limite configurado"}</dd></div>
           <div><dt>Limite de CPS</dt><dd>{proposed.changes.max_caps ?? "Sem limite configurado"}</dd></div>
         </>}
@@ -257,4 +327,19 @@ export function TrunkDraft({ access, revision, trunk }: { access: Access; revisi
         <Button tone="primary" busy={busy} onClick={() => void save()}>{busy ? "Salvando…" : "Criar rascunho"}</Button></div>
     </div>}
   </div>;
+}
+
+function TrunkUnavailable({ direction }: { direction: Trunk["direction"] }) {
+  return <details>
+    <summary>Opções ainda indisponíveis no editor</summary>
+    <dl className="v2-details">
+      <div><dt>Registro</dt><dd>O REGISTER de saída já provisionado usa a base local dedicada. O editor de trunk preserva esse provisionamento. A edição protegida de credenciais ainda está indisponível.</dd></div>
+      <div><dt>Identificação por usuário</dt><dd>From, To e Request-URI não substituem os controles de origem. A seleção por usuário adicional ainda está indisponível.</dd></div>
+      <div><dt>Opções</dt><dd>HOLD, escolha de proxy, origem do pacote, porta de origem, Contact, número da URI, Route, balanceamento, Refer-To e P-Asserted-Identity ainda não têm controle individual neste editor.</dd></div>
+      <div><dt>Limites e timeouts</dt><dd>Os temporizadores de fallback, transferência, inatividade e duração de sessão ainda não são configurados por este editor.{direction === "outbound" && " O limite individual de canais está disponível para trunks de ingresso."}</dd></div>
+      <div><dt>Rede e NAT</dt><dd>A interface de mídia segue a política da rota. O STUN e os endereços externos por trunk ainda estão indisponíveis. Os endereços anunciados existentes podem ser conferidos em SIP Listeners.</dd></div>
+      <div><dt>Transporte</dt><dd>O perfil de mídia da rota preserva RTP e SRTP. RTP sobre TCP, RTCP mux e aceitação irrestrita de transportes ainda não estão disponíveis neste editor.</dd></div>
+      <div><dt>Avançado</dt><dd>As regras HMR existentes são preservadas. Controles individuais de User-Agent e From ainda estão indisponíveis.</dd></div>
+    </dl>
+  </details>;
 }

@@ -73,7 +73,7 @@ test("usa o histórico de uma hora da API, preserva lacunas e navega à configur
   await expect(trunks.getByRole("row", { name: /Operadora B/ }).getByRole("cell")).toHaveText(["Operadora B", "Desabilitado", "—", "—"]);
   await expect(main.getByRole("link", { name: /Ver todos os SIP Trunks/ })).toHaveAttribute("href", "#/configuration");
   await main.getByRole("link", { name: /Ver todos os SIP Trunks/ }).press("Enter");
-  await expect(page.getByRole("heading", { name: "Configuração SIP" })).toBeFocused();
+  await expect(page.getByRole("heading", { name: "SIP Trunks", exact: true })).toBeFocused();
 });
 
 test("centraliza a coleta, atualiza pelo teclado e interrompe o polling ao sair", async ({ page }) => {

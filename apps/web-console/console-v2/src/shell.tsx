@@ -15,7 +15,7 @@ const pages = {
   calls: { title: "Chamadas e CDRs", group: "Operação" },
   health: { title: "Health Intelligence", group: "Operação" },
   network: { title: "Rede", group: "Configuração" },
-  configuration: { title: "Configuração SIP", group: "Configuração" },
+  configuration: { title: "SIP Trunks", group: "Configuração" },
   routing: { title: "Gerenciador de rotas", group: "Configuração" },
   simulation: { title: "Simulação e cabeçalhos", group: "Configuração" },
   media: { title: "Mídia e transcoding", group: "Monitoramento" },

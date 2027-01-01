@@ -1,7 +1,9 @@
 import { useState } from "react";
-import type { Access } from "../../../src/resources";
+import type { Revision } from "../../../src/api";
+import { Data, useResource, type Access } from "../../../src/resources";
+import { RouteRevisionReview, useRouteDeployment } from "../../../src/routing-v2-review";
 import { RoutingManager } from "../../../src/routing-v2-manager";
-import { targetName, transcodingEngineLabels, type MediaProfile, type Profile } from "../../../src/routing-v2-model";
+import { hasRC2Media, targetName, transcodingEngineLabels, type MediaProfile, type Profile } from "../../../src/routing-v2-model";
 import { Button, Field, Modal, Select, Tabs } from "../design/controls";
 import { DataTable, Panel, ResourceState } from "../design/operations";
 import { ProfilePicker, record, scalar, type ProfileRevision } from "./profile";
@@ -16,15 +18,23 @@ type Sort = "name" | "address";
 type RevisionTab = "trunks" | "listeners" | "groups" | "media";
 
 type Trunk = Profile["trunks"][number];
+type Deployment = ReturnType<typeof useRouteDeployment>;
+type DeploymentRead = { active: { revision_id: number } | null; latest: { status: string; revision_id: number } | null };
+type TrunkEditor = { mode: "show" | "edit" | "add"; trunk?: Trunk };
 const filters = [{ value: "all", label: "Todos" }, { value: "inbound", label: "Ingresso" }, { value: "outbound", label: "Egresso" }] as const;
 const sorts = [{ value: "name", label: "Nome" }, { value: "address", label: "Endereço" }] as const;
 
-function Trunks({ revision, access, canEdit }: { revision: ProfileRevision; access: Access; canEdit: boolean }) {
+function Trunks({ revision, access, canEdit, applied, deployment }: {
+  revision: ProfileRevision; access: Access; canEdit: boolean; applied: boolean; deployment: Deployment;
+}) {
   const { profile } = revision;
   const [direction, setDirection] = useState<Filter>("all");
   const [sort, setSort] = useState<Sort>("name");
   const [query, setQuery] = useState("");
-  const [current, setCurrent] = useState<Trunk | null>(null);
+  const [editor, setEditor] = useState<TrunkEditor | null>(null);
+  const [saved, setSaved] = useState<Revision | null>(null);
+  const current = editor?.trunk;
+  const probes = record(profile.trunk_probes);
   const endpoints = record(profile.resolved_endpoints);
   const normalized = query.trim().toLocaleLowerCase("pt-BR");
   const entries = profile.trunks.filter((entry) => {
@@ -37,8 +47,15 @@ function Trunks({ revision, access, canEdit }: { revision: ProfileRevision; acce
     .sort((a, b) => (sort === "name" ? a.id.localeCompare(b.id) : scalar(record(a).address).localeCompare(scalar(record(b).address))));
   const currentValues = record(current);
   const approvedAddress = endpoints[scalar(currentValues.address)];
-  return <Panel title="SIP trunks configurados">
-    <p className="muted">Configuração da revisão #{revision.id}. O estado operacional e a utilização por trunk estão indisponíveis nesta fonte.</p>
+  function open(next: TrunkEditor) {
+    setSaved(null);
+    setEditor(next);
+  }
+  return <Panel title="Trunks cadastrados" actions={canEdit &&
+    <Button tone="primary" onClick={() => open({ mode: "add" })}>Adicionar SIP Trunk</Button>}>
+    <p className="muted">{applied ? `Configuração aplicada · Revisão #${revision.id}` :
+      `Última revisão cadastrada #${revision.id} · Nenhuma aplicação confirmada`}.</p>
+    <p className="muted">O estado operacional do registro e das sondas não está disponível neste inventário.</p>
     <div className="v2-filter-row"><Field label="Pesquisar trunk" type="search"
       hint="Nome, endereço, porta, transporte, listener ou grupo de origens"
       value={query} onChange={(event) => setQuery(event.target.value)} />
@@ -46,18 +63,23 @@ function Trunks({ revision, access, canEdit }: { revision: ProfileRevision; acce
       <Select label="Ordenar por" value={sort} options={sorts} onChange={setSort} /></div>
     <p className="muted" role="status">{entries.length} de {profile.trunks.length} trunks na revisão.</p>
     {entries.length === 0 ? <ResourceState state="empty" message={profile.trunks.length ?
-      "Nenhum trunk corresponde aos filtros." : "A revisão não contém trunks."} /> :
-      <DataTable label="Trunks da revisão" rows={entries} rowKey={(entry) => entry.id} columns={[
-      { id: "id", label: "Trunk", cell: (entry) => <Button onClick={() => setCurrent(entry)}>{entry.id}</Button> },
-      { id: "dir", label: "Direção", cell: (entry) => entry.direction === "inbound" ? "Ingresso" : "Egresso" },
-      { id: "addr", label: "Endereço", cell: (entry) => <code>{scalar(record(entry).address)}</code> },
+      "Nenhum trunk corresponde aos filtros." : "Nenhum trunk cadastrado."} /> :
+      <DataTable label="SIP Trunks" rows={entries} rowKey={(entry) => entry.id} columns={[
+      { id: "id", label: "Trunk", cell: (entry) => <Button onClick={() => open({ mode: "show", trunk: entry })}>{entry.id}</Button> },
+      { id: "dir", label: "Direção", cell: (entry) => entry.direction === "inbound" ? "Entrada" : "Saída" },
+      { id: "addr", label: "Domínio", cell: (entry) => <code>{scalar(record(entry).address)}</code> },
       { id: "port", label: "Porta", cell: (entry) => scalar(record(entry).port) },
       { id: "transport", label: "Transporte", cell: (entry) => (entry.transport ?? "udp").toUpperCase() },
       { id: "listener", label: "Listener", cell: (entry) => scalar(record(entry).listener) },
       { id: "auth", label: "Autenticação", cell: (entry) => authentication(record(entry)) },
+      { id: "probe", label: "Keep Alive", cell: (entry) => Array.isArray(probes.trunks) && probes.trunks.includes(entry.id)
+        ? `SIP OPTIONS · ${String(record(probes.intervals)[entry.id] ?? probes.interval)} s` : "Desativado" },
+      ...(canEdit ? [{ id: "actions", label: "Ações", cell: (entry: Trunk) =>
+        <Button aria-label={`Editar ${entry.id}`} onClick={() => open({ mode: "edit", trunk: entry })}>Editar</Button> }] : []),
     ]} />}
-    {current && <Modal title={`Trunk ${current.id}`} close={() => setCurrent(null)} drawer>
-      <dl className="v2-details">
+    {editor && <Modal title={editor.mode === "add" ? "Adicionar SIP Trunk" :
+      editor.mode === "edit" ? `Editar ${current?.id}` : `Trunk ${current?.id}`} close={() => setEditor(null)} drawer>
+      {current && !saved && <dl className="v2-details">
         <div><dt>Endereço</dt><dd>{scalar(currentValues.address)}</dd></div>
         {typeof approvedAddress === "string" && <div><dt>IPv4 aprovado</dt><dd>{approvedAddress}</dd></div>}
         <div><dt>Porta</dt><dd>{scalar(currentValues.port)}</dd></div>
@@ -70,8 +92,16 @@ function Trunks({ revision, access, canEdit }: { revision: ProfileRevision; acce
         <div><dt>Perfis de mídia associados por rota</dt><dd>{trunkMediaProfiles(profile, current.id).join(", ") || "Sem associação explícita"}</dd></div>
         <div><dt>Limite de sessões configurado</dt><dd>{scalar(currentValues.max_sessions)}</dd></div>
         <div><dt>Limite de tentativas por segundo configurado</dt><dd>{scalar(currentValues.max_caps)}</dd></div>
-      </dl>
-      {canEdit && <TrunkDraft access={access} revision={revision} trunk={current} />}
+      </dl>}
+      {editor.mode === "show" && current && canEdit && <Button onClick={() => open({ mode: "edit", trunk: current })}>Editar</Button>}
+      {editor.mode !== "show" && !saved && <TrunkDraft access={access} revision={revision} trunk={current}
+        close={() => setEditor(null)} onSaved={setSaved} />}
+      {saved && <div className="v2-shared stack">
+        <p role="status">Rascunho #{saved.id} criado. A configuração aplicada permanece na revisão anterior até a publicação.</p>
+        {!deployment.enabled && <p>Publicação pelo Console indisponível neste build. Consulte <a href="#/history">Histórico de configuração</a>.</p>}
+        <RouteRevisionReview access={access} base={revision.id} target={saved} deployment={deployment}
+          rc2Draft={hasRC2Media(profile)} projectArtifact={projectArtifact} />
+      </div>}
     </Modal>}
   </Panel>;
 }
@@ -177,15 +207,41 @@ function MediaProfiles({ profile }: { profile: Profile }) {
   </Panel>;
 }
 
-export function Configuration({ access, refresh, canEdit }: Context & { canEdit: boolean }) {
+function ConfigurationProfile({ access, refresh, id, applied, canEdit, deployment }: Context & {
+  id: number; applied: boolean; canEdit: boolean; deployment: Deployment;
+}) {
   const [tab, setTab] = useState<RevisionTab>("trunks");
-  return <ProfilePicker access={access} refresh={refresh}>{(revision) => <Tabs label="Configuração SIP" selected={tab}
+  const resource = useResource<ProfileRevision>(access, `/config/versions/${id}`, refresh);
+  return <Data resource={resource}>{(revision) => <Tabs label="SIP Trunks e recursos relacionados" selected={tab}
     onSelect={setTab} items={[
-      { id: "trunks", label: "SIP Trunks", content: <Trunks key={revision.id} revision={revision} access={access} canEdit={canEdit} /> },
+      { id: "trunks", label: "SIP Trunks", content: <Trunks key={revision.id} revision={revision} applied={applied}
+        access={access} canEdit={canEdit} deployment={deployment} /> },
       { id: "listeners", label: "SIP Listeners", content: <Listeners profile={revision.profile} /> },
       { id: "groups", label: "IP Groups", content: <Groups profile={revision.profile} /> },
       { id: "media", label: "Perfis de mídia", content: <MediaProfiles profile={revision.profile} /> },
-    ]} />}</ProfilePicker>;
+    ]} />}</Data>;
+}
+
+export function Configuration({ access, refresh, canEdit }: Context & { canEdit: boolean }) {
+  const deployment = useRouteDeployment(access, canEdit);
+  const state = useResource<DeploymentRead>(access, "/config/deployments", refresh);
+  const active = deployment.active?.revision_id ?? (state && "data" in state ? state.data.active?.revision_id : undefined);
+  const versions = useResource<Revision[]>(access, state && "data" in state && !active ? "/config/versions" : null, refresh);
+  const latest = deployment.operation ?? (state && "data" in state ? state.data.latest : null);
+  const status = latest?.status === "pending" || latest?.status === "applying" ? "Aplicação de configuração em andamento." :
+    latest?.status === "failed" ? "A última aplicação de configuração falhou." :
+    latest?.status === "recovery_required" ? "A última aplicação de configuração exige recuperação." : undefined;
+  const shared = { access, refresh, canEdit, deployment };
+
+  return <>
+    {status && <p role="status">{status}</p>}
+    <Data resource={state}>{() => active
+      ? <ConfigurationProfile {...shared} id={active} applied />
+      : <Data resource={versions}>{(items) => items[0]
+        ? <ConfigurationProfile {...shared} id={items[0].id} applied={false} />
+        : <Panel title="Trunks cadastrados"><ResourceState state="empty"
+          message="Crie o perfil inicial em Configuração inicial para cadastrar trunks." /></Panel>}</Data>}</Data>
+  </>;
 }
 
 export function Routing({ access, refresh, canEdit }: Context & { canEdit: boolean }) {

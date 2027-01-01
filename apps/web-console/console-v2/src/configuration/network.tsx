@@ -671,7 +671,7 @@ export function Network({ access, refresh, canEdit }: { access: Access; refresh:
   }
 
   return <div className="stack v2-network">
-    <p className="muted">Interfaces e rotas IP do Linux. <a href="#/configuration">Abrir configuração SIP</a> para encaminhar chamadas.</p>
+    <p className="muted">Interfaces e rotas IP do Linux. <a href="#/configuration">Abrir SIP Trunks</a> para encaminhar chamadas.</p>
     {readError && <Notice tone="danger">{snapshot ? "Inventário exibido da última consulta. " : ""}{readError}</Notice>}
     {pendingAccess && (running || !operation || operation.id === pendingAccess.previousID) && !operation?.confirmation_url &&
       <Notice tone="warning">Se perder o acesso, <a href={pendingAccess.url}>acesse o endereço proposto</a> após a aplicação.</Notice>}
