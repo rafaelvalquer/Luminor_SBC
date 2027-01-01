@@ -35,3 +35,7 @@ As 51 branches remotas antigas tiveram o mesmo commit confirmado nas tags Git `a
 O repositório local do D: registrava 149 worktrees. A auditoria encontrou 92 limpos, 55 com mudanças e dois caminhos ausentes. As alterações rastreadas, os arquivos novos e os 11 itens no índice de `routing-v2-editor` foram preservados. Os oito arquivos alterados no worktree antigo do Console têm o mesmo conteúdo do commit `219cc857` já integrado.
 
 Os 127 checkpoints de branches locais do D: também foram arquivados em tags privadas archive/local-d e conferidos em um bundle local restaurável. SHA-256 do bundle 7c27bcd6d1f45e24691953c3c57a81435603920570309e1aa5085d4e938cd136.
+
+Depois da conferência, foram removidas 51 branches remotas numa única operação atômica, sem force push. Permaneceram exatamente `main`, `develop` e `research/luminor-sbc-performance-v3`. [Tags do repositório](https://github.com/rafaelvalquer/Luminor_SBC/tags)
+
+No D:, foram removidas 13 referências locais sem worktree ativo, após verificar os commits e preservar os reflogs. A branch `codex/p7-sip-ladder` só foi removida depois de salvar seus cinco commits de reflog em tags privadas e num segundo bundle, com SHA-256 `08e38106b70eaae7d01a00ce4b342903b12701438a47c3e8b9d1f22805895a90`. As 112 branches antigas associadas a worktrees no D: e a cópia local anterior do Console no C: permanecem disponíveis para proteger trabalho em andamento. O `main` local no D: avançou até o commit estável `75b6585c`. O ponteiro local da pesquisa V3 no D:, em `b728e40f`, foi preservado e é ancestral do checkpoint remoto.
