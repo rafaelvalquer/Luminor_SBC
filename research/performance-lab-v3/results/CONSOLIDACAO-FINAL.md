@@ -553,3 +553,37 @@ Em ambos os intervalos outras instâncias seguiram encaminhando. As duas pausas 
 acabou 0,707 s antes da confirmação. A proximidade nos dois braços justifica testar o
 deslocamento da fase do canário administrativo preservando todos os serviços. Os dados atuais
 não atribuem a pausa ao Console nem à API.
+
+## Contraprova da fase do Console G.729 c1720
+
+Foram duas execuções do SBC completo no Ryzen a 10 CAPS, por 300 s e com a mesma afinidade RC.1 4×1.
+A comparação verificou binários e bibliotecas, portas e pools, observadores locais e externos, e afinidade real.
+No controle, o canário durou de +0,113 a +3,532 s. Na contraprova, durou de +148,051 a +151,992 s.
+As três amostras mantiveram os horários do executor. [Configuração e hashes](../EXECUTION_STATE.json)
+
+| Braço | RTP p99 ida/volta, recorte 1 (ms) | Recorte 2 (ms) | Recorte 3 (ms) | CPU SBC / SIPp | RSS SBC (MiB) | SIP p99 (ms) |
+| --- | --- | --- | --- | --- | --- | --- |
+| Controle | 12,318 / 11,212 | 2,725 / 1,563 | 1,838 / 1,545 | 64,054% / 42,031% | 523,47 | 33,307 |
+| Console a +148 s | 3,363 / 2,391 | 14,005 / 11,829 | 2,768 / 2,249 | 62,976% / 41,502% | 527,80 | 40,397 |
+
+A cauda migrou para o segundo recorte. O p95 por fluxo excedeu 5 ms em 757 fluxos do shard 0,
+309 do shard 2 e 843 do shard 3 nesse recorte. O primeiro e o terceiro ficaram abaixo do limite
+em ambos os sentidos. O comparador conferiu 206.695 pares do segundo recorte sem perda,
+duplicação, inversão temporal ou divergência de payload no interior auditado. O replay
+monotônico passou com 86.535 registros SIP/NG e conciliou os 4.772 CDRs. A execução
+não registrou falha SIP nem sessão residual. A captura contínua fechou com 164.156.802
+registros e zero descartes do kernel. O gate do segundo recorte resultou em `INVALID_MEASUREMENT`.
+
+O auditor localizou a maior lacuna na NG 22253, entre +150,373627 e +150,383220 s.
+Drenou os 180 ingressos com payload íntegro e p95 de 2,640 ms após a retomada. As outras
+instâncias emitiram 1.001 pacotes no intervalo. A leitura de CDR do meio da janela terminou
+aproximadamente 106 ms antes do início dessa pausa. Os quatro pedidos do grupo compacto
+NG `statistics` começaram em +150,436234 s, 53,014 ms após a pausa. O grupo mais compacto
+também veio depois das pausas confirmadas no controle e no braço de CPUs trocadas. O PCAP
+confirma a ordem dos datagramas, mas não identifica o cliente HTTP nem a rotina que ocupava a CPU.
+
+Mover o canário deslocou o único recorte acima do limite. Isso sustenta a relação com a
+fase do canário nessa comparação. O resultado ainda não separa o login, a atividade da
+API e Node Agent, o início da telemetria e a execução concorrente da bancada. O próximo
+diagnóstico deve registrar os horários dessas fases e a espera dos pollers sem alterar o
+contrato de autenticação ou a taxa de telemetria. C1640/600 s segue como maior aprovação.

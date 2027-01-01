@@ -1,6 +1,6 @@
 {
   "g729_c1720_console_phase": {
-    "classification": "RUNNING_DIAGNOSTIC",
+    "classification": "INVALID_MEASUREMENT",
     "capacity_eligible": false,
     "tested_revision": "cd5cad94352d1a7d43b2596e6ba0e2c628813c6d",
     "parent_revision": "046b307e602945731b9212d097317698c9138f60",
@@ -15,7 +15,72 @@
       18,
       20,
       22
-    ]
+    ],
+    "run": "g729-c1720-w300-4x1-rc1-console148-20270101-045053",
+    "console_start_offset_s": 148.051,
+    "console_seen_offset_s": 151.992,
+    "rtp_sample_start_offsets_s": [
+      1.67,
+      149.308,
+      296.956
+    ],
+    "p99_rtp_ms_by_capture_and_direction": [
+      [
+        3.363,
+        2.391
+      ],
+      [
+        14.005,
+        11.829
+      ],
+      [
+        2.768,
+        2.249
+      ]
+    ],
+    "ssrc_p95_above_5ms_by_capture": [
+      0,
+      1909,
+      0
+    ],
+    "successful_calls": 4772,
+    "failed_calls": 0,
+    "residual_groups": 0,
+    "caps_observed": 10.0033,
+    "active_avg": 1721.637,
+    "cpu_avg_pct_of_sbc_4_vcpus": 62.976,
+    "generator_cpu_avg_pct_of_4_vcpus": 41.502,
+    "host_busy_avg_pct": 57.467,
+    "sbc_rss_peak_mib": 527.8,
+    "sip_setup_p99_ms": 40.397,
+    "wire_records": 164156802,
+    "wire_kernel_drops": 0,
+    "result_sha256": "b475e0f7013b1a5bc555047ee9c03ee81a1c3abc139d7ba4664048da391d3b35",
+    "bridge_manifest_sha256": "3a9ebcdac6d688e232f844b2d521a84762ab3be7a7067367ad552103b209c34e",
+    "wire_manifest_sha256": "fe7a8a1c5f0f0bd14bc35ea6c90a21cd9ebb184c8e3c11991f113fab1fe79cdf",
+    "native_inputs_sha256": "9f3fb1967c681945513eb6f278e2f83470dd956d7c99af6b2970eda8fca9d02f",
+    "comparison_sha256": "b3573485e3aff2a96b2cf21c0b05299d0bae4b23b907956385b75293224ac5f0",
+    "observed_host_samples": 355,
+    "observed_external_samples": 232,
+    "clock_replay": {
+      "status": "PASS",
+      "packets": 86535,
+      "cdr_calls": 4772,
+      "report_sha256": "e75fb82bf8a2d525e705dd759eef84e585f11d7ebe2f6fb5bb3c9bb65c4070e8"
+    },
+    "largest_verified_egress_gap": {
+      "ng_port": 22253,
+      "gap_us": 9593,
+      "ingress_drained": 180,
+      "drain_p95_us": 2640,
+      "start_offset_s": 150.373627,
+      "end_offset_s": 150.38322,
+      "active_cdr_query_end_offset_s": 150.268,
+      "compact_ng_statistics_group_start_offset_s": 150.436234,
+      "compact_ng_statistics_group_span_us": 98,
+      "report_sha256": "002d3fa0adfefe23545eb51aa3fed9d1ec4e709976c7ba1bc6d93d478abdf347"
+    },
+    "pause_candidates_sha256": "7adee9dbc3136083d34fdc32cfaf0b69cc16a11c72c5a535ee410b84be6e949f"
   },
   "g729_c1720_relay_cpu_rotation": {
     "classification": "INVALID_MEASUREMENT",

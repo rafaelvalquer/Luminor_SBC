@@ -6,7 +6,7 @@ O modo serial do executor nativo passou a verificação de sintaxe e três casos
 
 | Caso | Estado | Evidência |
 | --- | --- | --- |
-| G.729 RC.1 c1720, fase do Console | EM EXECUÇÃO DIAGNÓSTICA | Canário a +148 s e afinidade original. Preflight e 33 testes focados aprovados. [Revisão e configuração](EXECUTION_STATE.json) |
+| G.729 RC.1 c1720, fase do Console | INVALID_MEASUREMENT | A cauda acompanhou a fase do canário do primeiro para o segundo recorte. P99 RTP de 14,005/11,829 ms no segundo recorte. SIP/NG e CDR passaram. [Evidência](results/CONSOLIDACAO-FINAL.md#contraprova-da-fase-do-console-g729-c1720) |
 | G.729 RC.1 c1720, rotação de CPUs | INVALID_MEASUREMENT | 4.772 concluídas sem falhas SIP. P99 de 7,105/6,631 ms no primeiro recorte. Cauda ainda concentrada nos shards 0–1. [Comparação e evidência](results/CONSOLIDACAO-FINAL.md#contraprova-g729-c1720-com-rotação-de-cpus) |
 | G.729 c2000, prioridade da Management API | INVALID_MEASUREMENT | Nice 5 verificado em dez threads. P99 RTP de 34,624 ms, 299.249 descartes no recorte 2 e concorrência no fechamento. [Manifesto](EXECUTION_STATE.json) |
 | Pacote Debian RC.1 c1640, transição em VM isolada | PASS FUNCIONAL | Instalação, ativação, compensação, rollback via systemd e remoção aprovados. [Manifesto](EXECUTION_STATE.json) |
