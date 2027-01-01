@@ -1,5 +1,7 @@
 # SBC_PERF_RESEARCH.md
 
+O diagnóstico G.729 c2000/300 s com histograma dos retornos epoll iniciou na sessão 35715, rodada 20270101-131356. Quatro pollers, API CPU 6, SOCK_DIAG desligado. O canário confirmou TIDs ftrace, retornos positivos 17, exclusão de chamadas fora da janela e zero descartes. O ensaio mede frequência de retornos acima de 16 FDs prontos para decidir se `poller-size=16` merece comparação pareada.
+
 O diagnóstico central 67679 concluiu 5.052 chamadas com recepção SIPp exata. O p99 RTP central chegou a 14,169 ms e o pico foi de 1.140 pares em trânsito. O trace mostrou a CPU 18 escalonando o poller da NG 22251 durante os 20 ms em volta do pico. Essa instância teve o maior p99 por direção. A sonda da NG 22253 reprovou com 266/300 amostras, pois 34 slots foram atravessados por varreduras ainda em curso. Próxima ação: contar os retornos do epoll dos quatro pollers com histograma tracefs e sem SOCK_DIAG.
 
 O diagnóstico G.729 c2000/300 s com tracefs e SOCK_DIAG da NG 22253 no recorte central iniciou na sessão 67679, rodada 20270101-125512. O preflight confirmou bancada livre e observador isolado na CPU 0. Passaram 136 verificações offline na extensão do seletor. O objetivo é observar o acúmulo central, mantendo o perfil e os gates de mídia, captura e cobertura.

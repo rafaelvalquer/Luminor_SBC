@@ -1,0 +1,485 @@
+diff --git a/benchmarks/capacity-cps10/generator/experiment.py b/benchmarks/capacity-cps10/generator/experiment.py
+index 804066b5..ae100c75 100644
+--- a/benchmarks/capacity-cps10/generator/experiment.py
++++ b/benchmarks/capacity-cps10/generator/experiment.py
+@@ -722,6 +722,11 @@ def main() -> int:
+     g729_sched_api6 = sched_profile == "g729-c2000-api6"
+     native_sockdiag = os.getenv("LUMINOR_NATIVE_SOCKDIAG", "0")
+     native_sockdiag_recut = os.getenv("LUMINOR_NATIVE_SOCKDIAG_RECUT", "1")
++    native_epoll_histogram = os.getenv("LUMINOR_NATIVE_EPOLL_HISTOGRAM", "0")
++    if native_epoll_histogram not in {"0", "1"} or (native_epoll_histogram == "1" and (
++        not g729_sched_api6 or native_sockdiag != "0" or native_sockdiag_recut != "1"
++    )):
++        parser.error("O histograma epoll exige o diagnóstico G.729 API6 sem sonda UDP.")
+     if (native_sockdiag not in {"0", "1"} or native_sockdiag_recut not in {"1", "2"}
+             or (native_sockdiag == "1" and not g729_sched_api6)
+             or (native_sockdiag_recut == "2" and native_sockdiag != "1")):
+@@ -1024,6 +1029,8 @@ def main() -> int:
+         result["bridge_engine_sched_diagnostic"] = True
+     if g729_sched:
+         result["sched_diagnostic_profile"] = sched_profile
++    if native_epoll_histogram == "1":
++        result["native_epoll_histogram_requested"] = True
+     if native_sockdiag == "1":
+         result["native_sockdiag_requested"] = True
+         result["native_sockdiag_rtp_sample"] = sched_sample
+@@ -1565,7 +1572,8 @@ def main() -> int:
+             arm_sched_trace = trace_stack.enter_context(bridge_sched_trace.observe(
+                 roots, tracefs, helper, instance, out, args.bridge_sched_slice, trace_buffer,
+                 relay_ports=relay_ports, occupancy_cpus=sbc_cpus if args.bridge_sched_cpu_occupancy else (),
+-                diagnostic_services=diagnostic_services, collect_softirq=not g729_sched))
++                diagnostic_services=diagnostic_services, collect_softirq=not g729_sched,
++                collect_epoll_returns=native_epoll_histogram == "1"))
+         if args.rtpengine_p6_tracefs:
+             sys.path.insert(0, str(HERE.parents[2] / "research/performance-lab-v3/native-rtp"))
+             import recv_tracefs
+diff --git a/research/performance-lab-v3/candidate/run-full-sbc-native.sh b/research/performance-lab-v3/candidate/run-full-sbc-native.sh
+index 6e6684a6..9b7a6017 100644
+--- a/research/performance-lab-v3/candidate/run-full-sbc-native.sh
++++ b/research/performance-lab-v3/candidate/run-full-sbc-native.sh
+@@ -44,6 +44,12 @@ sipp_receive_stats=${LUMINOR_NATIVE_SIPP_RECEIVE_STATS-0}
+ sched_profile=
+ sockdiag=${LUMINOR_NATIVE_SOCKDIAG:-0}
+ sockdiag_recut=${LUMINOR_NATIVE_SOCKDIAG_RECUT:-1}
++epoll_histogram=${LUMINOR_NATIVE_EPOLL_HISTOGRAM:-0}
++if [[ $epoll_histogram != 0 && ( $epoll_histogram != 1 || $sched_diagnostic != api6 ||
++      $sockdiag != 0 || $sockdiag_recut != 1 ) ]]; then
++    printf '%s\n' 'O histograma epoll exige o primeiro recorte G.729 API6 com tracefs sem sonda UDP.' >&2
++    exit 2
++fi
+ if [[ ( $sockdiag_recut != 1 && $sockdiag_recut != 2 ) ||
+       ( $sockdiag_recut == 2 && $sockdiag != 1 ) ]]; then
+     printf '%s\n' 'O recorte central exige SOCK_DIAG nativo habilitado.' >&2
+@@ -242,6 +248,10 @@ cp -- "${root%/*}/packages.tsv" "$evidence/native-rootfs-packages.tsv"
+     fi
+     if [[ $sipp_receive_stats == 1 ]]; then printf 'sipp_receive_stats 1\n'; fi
+     if [[ -n $sched_profile ]]; then printf 'sched_diagnostic_profile %s\n' "$sched_profile"; fi
++    if [[ $epoll_histogram == 1 ]]; then
++        printf 'epoll_returns_histogram 1\n'
++        sha256sum -- "$here"/../network/{bridge_sched_trace.py,epoll_return_hist.py}
++    fi
+     if [[ $sockdiag == 1 ]]; then
+         printf 'sockdiag_observer cpu0 nice19 ng22253\nsockdiag_rtp_sample %s\n' "$sockdiag_recut"
+         sha256sum -- "$here"/{run-native-sockdiag-observer.py,sample-native-rtp-udp-queues.py,udp_sock_diag.py}
+@@ -436,6 +446,7 @@ enter sbc "$sbc_cpus" \
+     LUMINOR_DOCKER_CLOCK_CONTROL=1 LUMINOR_DOCKER_CLOCK_EARLY_INGRESS="$early_ingress" \
+     LUMINOR_DOCKER_SCHED_PROFILE="$sched_profile" LUMINOR_NATIVE_SOCKDIAG="$sockdiag" \
+     LUMINOR_NATIVE_SOCKDIAG_RECUT="$sockdiag_recut" \
++    LUMINOR_NATIVE_EPOLL_HISTOGRAM="$epoll_histogram" \
+     LUMINOR_DOCKER_P4_MANAGEMENT_API_NICE="$management_api_nice" \
+     LUMINOR_DOCKER_P4_FULL=1 LUMINOR_DOCKER_P4_SHARD_COUNT="$shard_count" \
+     LUMINOR_DOCKER_P4_RTP_QUIET=1 LUMINOR_DOCKER_P4_SAMPLE_GUARD=1 LUMINOR_DOCKER_WIRE_BUFFER_KIB=131072 \
+diff --git a/research/performance-lab-v3/network/bridge_sched_trace.py b/research/performance-lab-v3/network/bridge_sched_trace.py
+index cf0f40ef..0b75487e 100644
+--- a/research/performance-lab-v3/network/bridge_sched_trace.py
++++ b/research/performance-lab-v3/network/bridge_sched_trace.py
+@@ -10,6 +10,7 @@ import threading
+ import time
+ 
+ from audit_virtio_sched_trace import SWITCH
++from epoll_return_hist import EpollReturnHistogram
+ from virtio_sched_trace import anchor, binding, calibrate, overruns, setting
+ from system_sampler import read_processes
+ 
+@@ -62,11 +63,17 @@ def tid_filter(field, tids):
+ 
+ @contextmanager
+ def observe(roots, tracefs, helper, instance_name, out, plan=None, buffer_kib=8192, *,
+-            relay_ports=None, occupancy_cpus=(), diagnostic_services=None, collect_softirq=True):
++            relay_ports=None, occupancy_cpus=(), diagnostic_services=None, collect_softirq=True,
++            collect_epoll_returns=False):
+     if not re.fullmatch(r"luminor_bridge_[0-9a-f]{12}", instance_name):
+         raise ValueError("Nome inválido para a instância tracefs do Bridge.")
+     if occupancy_cpus and (relay_ports is None or plan is None or len(set(occupancy_cpus)) != 4):
+         raise ValueError("Ocupação exige diagnóstico P4 limitado a quatro CPUs do SBC.")
++    if collect_epoll_returns and (
++        set(occupancy_cpus) != {16, 18, 20, 22} or plan is None or len(plan) != 2 or plan[1] != 6
++        or collect_softirq or relay_ports is None or set(relay_ports.values()) != set(range(22250, 22254))
++    ):
++        raise ValueError("Histograma epoll exige quatro relays do diagnóstico nativo de 6 s.")
+     rosters = {role: roster(root) for role, root in roots.items()}
+     if len(rosters["opensips"]) < 2:
+         raise ValueError("Árvore de processos do OpenSIPS sem trabalhadores filhos.")
+@@ -97,6 +104,8 @@ def observe(roots, tracefs, helper, instance_name, out, plan=None, buffer_kib=81
+             task["pinned_cpu"], = affinity
+         if len(pollers) != 4 or {task["pinned_cpu"] for task in pollers} != set(occupancy_cpus):
+             raise ValueError("Os quatro pollers devem ocupar CPUs distintas do orçamento SBC.")
++        if collect_epoll_returns and {task["ng_port"] for task in pollers} != set(relay_ports.values()):
++            raise ValueError("Histograma epoll exige um poller por daemon RTPengine.")
+ 
+     service_rosters = roster(diagnostic_services) if diagnostic_services else []
+     service_tasks = []
+@@ -143,6 +152,7 @@ def observe(roots, tracefs, helper, instance_name, out, plan=None, buffer_kib=81
+                 raise ValueError(f"Tracefs recusou o filtro de {name}: {detail.strip()}") from exc
+             setting(event / "enable", 1)
+ 
++        epoll = EpollReturnHistogram(instance, pollers) if collect_epoll_returns else None
+         done = threading.Event()
+         armed = threading.Event()
+         ready = threading.Event()
+@@ -176,6 +186,8 @@ def observe(roots, tracefs, helper, instance_name, out, plan=None, buffer_kib=81
+                 on = time.monotonic_ns()
+                 deadline = None if plan is None else on + round(plan[1] * 1e9)
+                 try:
++                    if epoll is not None:
++                        epoll.start()
+                     anchors.append(anchor())
+                     ready.set()
+                     while deadline is None or time.monotonic_ns() < deadline:
+@@ -187,8 +199,14 @@ def observe(roots, tracefs, helper, instance_name, out, plan=None, buffer_kib=81
+                         sampling.update(armed_ns=origin, target_start_ns=target, tracing_on_ns=on,
+                                         target_end_ns=deadline, complete=time.monotonic_ns() >= deadline)
+                 finally:
+-                    setting(instance / "tracing_on", 0)
++                    try:
++                        if epoll is not None:
++                            epoll.stop()
++                    finally:
++                        setting(instance / "tracing_on", 0)
+                 bounds.extend((start, time.monotonic_ns()))
++                if epoll is not None:
++                    epoll.snapshot()
+             except (OSError, ValueError) as exc:
+                 failures.append(exc)
+             finally:
+@@ -218,6 +236,16 @@ def observe(roots, tracefs, helper, instance_name, out, plan=None, buffer_kib=81
+                                   for task in pollers):
+             raise ValueError("Afinidade efetiva de poller mudou durante a coleta.")
+         loss = overruns(instance)
++        epoll_summary = {}
++        if epoll is not None:
++            report = epoll.report(sampling, loss)
++            report_path = out / "bridge-epoll-histogram.json"
++            with report_path.open("x", encoding="utf-8") as report_file:
++                json.dump(report, report_file, indent=2)
++                report_file.write("\n")
++            epoll_summary = {"epoll_return_histogram": {
++                "file": report_path.name, "status": report["status"], "capacity_eligible": False,
++            }}
+         trace_path = out / "bridge-sched-trace.txt"
+         if occupancy_cpus:
+             with (instance / "trace").open(encoding="utf-8") as source, trace_path.open("x", encoding="utf-8") as target:
+@@ -230,6 +258,7 @@ def observe(roots, tracefs, helper, instance_name, out, plan=None, buffer_kib=81
+              "boot_id": Path("/proc/sys/kernel/random/boot_id").read_text().strip(),
+              "anchors": anchors, "overruns": loss, "collector_cpu_ns": clock_cpu_ns,
+              "relay_ports": relay_ports,
++             **epoll_summary,
+              **({"diagnostic_service_tasks": service_tasks} if service_tasks else {}),
+              **({"occupancy_cpus": list(occupancy_cpus), "softirq_collected": collect_softirq}
+                 if occupancy_cpus else {}),
+diff --git a/research/performance-lab-v3/network/epoll_return_hist.py b/research/performance-lab-v3/network/epoll_return_hist.py
+new file mode 100644
+index 00000000..b542d035
+--- /dev/null
++++ b/research/performance-lab-v3/network/epoll_return_hist.py
+@@ -0,0 +1,185 @@
++"""Collect syscall returns in a private tracefs instance without a ring event per call."""
++
++import os
++from pathlib import Path
++import re
++import time
++
++
++EVENTS = ("sys_exit_epoll_wait", "sys_exit_epoll_pwait", "sys_exit_epoll_pwait2")
++SPEC = "hist:keys=common_pid,ret:size=2048"
++ROW = re.compile(r"\{\s*common_pid:\s*(\d+)\s*,?\s+ret:\s*(-?\d+)\s*\}\s+hitcount:\s*(\d+)")
++TOTAL = re.compile(r"(Hits|Entries|Dropped):\s*(\d+)")
++FIELDS = (
++    re.compile(r"field:\s*int common_pid;.*size:\s*4;\s*signed:\s*1;"),
++    re.compile(r"field:\s*long ret;.*size:\s*8;\s*signed:\s*1;"),
++)
++
++
++def read_histogram(body, tids):
++    totals, bins = {}, {tid: {} for tid in tids}
++    for line in body.splitlines():
++        line = line.strip()
++        if not line or line.startswith("#") or line == "Totals:":
++            continue
++        total = TOTAL.fullmatch(line)
++        if total:
++            if total[1] in totals:
++                raise ValueError("Contador de histograma duplicado.")
++            totals[total[1]] = int(total[2])
++            continue
++        row = ROW.fullmatch(line)
++        if row is None:
++            raise ValueError("Linha inesperada no histograma epoll.")
++        tid, result, hits = map(int, row.groups())
++        if 2**63 <= result < 2**64:
++            result -= 2**64
++        if (tid not in bins or result in bins[tid] or not -(2**63) <= result < 2**63
++                or hits < 1):
++            raise ValueError("TID, retorno ou contagem inválida no histograma epoll.")
++        bins[tid][result] = hits
++    hits = sum(sum(group.values()) for group in bins.values())
++    if (set(totals) != {"Hits", "Entries", "Dropped"}
++            or totals["Entries"] != sum(map(len, bins.values()))
++            or totals["Hits"] != hits):
++        raise ValueError("Totais inconsistentes no histograma epoll.")
++    return bins, totals
++
++
++def update_trigger(path, command):
++    # O_TRUNC clears existing tracefs triggers before processing the command.
++    fd = os.open(path, os.O_WRONLY)
++    try:
++        data = (command + "\n").encode("ascii")
++        if os.write(fd, data) != len(data):
++            raise OSError("Comando tracefs incompleto.")
++    finally:
++        os.close(fd)
++
++
++class EpollReturnHistogram:
++    def __init__(self, instance, pollers):
++        self.pollers = {task["host_tid"]: task for task in pollers}
++        self.filter = " || ".join(f"common_pid == {tid}" for tid in sorted(self.pollers))
++        self.paths = {}
++        self.intervals = {}
++        self.snapshots = {}
++        self.missing = []
++        self.errors = []
++        for name in EVENTS:
++            path = Path(instance) / "events" / "syscalls" / name
++            try:
++                if not path.is_dir():
++                    self.missing.append(name)
++                    continue
++                layout = (path / "format").read_text(encoding="ascii")
++                if not all(field.search(layout) for field in FIELDS) or not (path / "hist").is_file():
++                    raise ValueError("Layout do tracepoint epoll incompatível.")
++                self.paths[name] = path
++                self.intervals[name] = {}
++            except (OSError, ValueError) as exc:
++                self.errors.append(f"{name} setup: {exc}")
++        if not self.paths:
++            self.errors.append("Tracepoints de saída epoll indisponíveis.")
++
++    def _command(self, name, action):
++        path = self.paths[name] / "trigger"
++        suffix = "" if action == "start" else f":{action}"
++        update_trigger(path, f"{SPEC}{suffix} if {self.filter}")
++        rows = [line for line in path.read_text(encoding="ascii").splitlines() if line.startswith("hist:")]
++        state = "paused" if action == "pause" else "active"
++        if len(rows) != 1 or not rows[0].endswith(f" if {self.filter} [{state}]"):
++            raise ValueError(f"Estado ou filtro inesperado do trigger epoll ({state}).")
++
++    def start(self):
++        if self.errors:
++            return
++        for name, interval in self.intervals.items():
++            interval["start_before_ns"] = time.monotonic_ns()
++            try:
++                self._command(name, "start")
++                interval["start_after_ns"] = time.monotonic_ns()
++            except (OSError, ValueError) as exc:
++                self.errors.append(f"{name} start: {exc}")
++                self.stop()
++                break
++
++    def stop(self):
++        for name, interval in self.intervals.items():
++            if "start_before_ns" not in interval or "stop_after_ns" in interval:
++                continue
++            interval["stop_before_ns"] = time.monotonic_ns()
++            try:
++                self._command(name, "pause")
++                interval["stop_after_ns"] = time.monotonic_ns()
++            except (OSError, ValueError) as exc:
++                self.errors.append(f"{name} stop: {exc}")
++
++    def snapshot(self):
++        # Snapshot and unregister immediately after the window. Leaving a paused
++        # syscall trigger installed still keeps the kernel tracepoint attached.
++        for name, path in self.paths.items():
++            interval = self.intervals[name]
++            if "start_before_ns" not in interval:
++                continue
++            try:
++                if "stop_after_ns" in interval:
++                    self.snapshots[name] = (path / "hist").read_text(encoding="ascii")
++            except (OSError, ValueError) as exc:
++                self.errors.append(f"{name} snapshot: {exc}")
++            finally:
++                try:
++                    trigger = path / "trigger"
++                    update_trigger(trigger, f"!{SPEC} if {self.filter}")
++                    if any(line.startswith("hist:") for line in trigger.read_text(encoding="ascii").splitlines()):
++                        raise ValueError("O trigger epoll continua registrado.")
++                except (OSError, ValueError) as exc:
++                    self.errors.append(f"{name} cleanup: {exc}")
++
++    def report(self, sampling, ring_loss):
++        events = {}
++        merged = {tid: {} for tid in self.pollers}
++        for name in self.paths:
++            interval = self.intervals[name]
++            row = {"window_mono_ns": interval}
++            events[name] = row
++            if len(interval) != 4 or name not in self.snapshots:
++                self.errors.append(f"{name}: janela de histograma incompleta.")
++                continue
++            try:
++                bins, row["totals"] = read_histogram(self.snapshots[name], self.pollers)
++            except (OSError, ValueError) as exc:
++                self.errors.append(f"{name} read: {exc}")
++                continue
++            if row["totals"]["Dropped"]:
++                self.errors.append(f"{name}: mapa de histogramas registrou descartes.")
++            for tid, group in bins.items():
++                for result, hits in group.items():
++                    merged[tid][result] = merged[tid].get(result, 0) + hits
++
++        pollers = []
++        for tid, group in merged.items():
++            task = self.pollers[tid]
++            positives = {result: hits for result, hits in group.items() if result > 0}
++            row = {
++                "host_tid": tid, "ng_port": task["ng_port"], "cpu": task["pinned_cpu"],
++                "zero": group.get(0, 0),
++                "error": sum(hits for result, hits in group.items() if result < 0),
++                "positive": sum(positives.values()),
++                "above_16": sum(hits for result, hits in positives.items() if result > 16),
++                "max_positive": max(positives, default=None),
++                "returns": dict(sorted(group.items())),
++            }
++            if not row["positive"]:
++                self.errors.append(f"Poller do NG {task['ng_port']} sem retorno positivo na janela.")
++            pollers.append(row)
++        if not sampling.get("complete"):
++            self.errors.append("Janela de escalonamento incompleta.")
++        if any(value for cpu in ring_loss.values() for value in cpu.values()):
++            self.errors.append("Perda nos buffers do trace de escalonamento.")
++        return {
++            "schema": "luminor-tracefs-epoll-return-v1", "capacity_eligible": False,
++            "status": "INVALID_MEASUREMENT" if self.errors else "DIAGNOSTIC",
++            "errors": self.errors, "filter": self.filter, "events": events,
++            "unavailable_events": self.missing, "pollers": pollers, "trace_ring_loss": ring_loss,
++        }
+diff --git a/research/performance-lab-v3/network/test_epoll_return_hist.py b/research/performance-lab-v3/network/test_epoll_return_hist.py
+new file mode 100644
+index 00000000..ac6ef3f7
+--- /dev/null
++++ b/research/performance-lab-v3/network/test_epoll_return_hist.py
+@@ -0,0 +1,119 @@
++import os
++from pathlib import Path
++from tempfile import TemporaryDirectory
++import unittest
++from unittest.mock import patch
++
++from bridge_sched_trace import observe
++from epoll_return_hist import EpollReturnHistogram, EVENTS, SPEC, read_histogram, update_trigger
++
++
++LAYOUT = """field:int common_pid; offset:4; size:4; signed:1;
++field:long ret; offset:16; size:8; signed:1;
++"""
++
++
++def histogram(rows, dropped=0):
++    values = [f"{{ common_pid: {tid}, ret: {ret} }} hitcount: {hits}" for tid, ret, hits in rows]
++    return "\n".join(["# event histogram", *values, "Totals:", f"Hits: {sum(row[2] for row in rows)}",
++                      f"Entries: {len(rows)}", f"Dropped: {dropped}", ""])
++
++
++class EpollReturnHistogramTest(unittest.TestCase):
++    def test_signed_results_and_strict_counts(self):
++        body = histogram([(13, 0, 3), (13, 16, 9), (20, 17, 11), (20, 2**64 - 9, 4)])
++        bins, counts = read_histogram(body, [13, 20])
++        self.assertEqual(bins, {13: {0: 3, 16: 9}, 20: {17: 11, -9: 4}})
++        self.assertEqual(counts, {"Hits": 27, "Entries": 4, "Dropped": 0})
++
++    def test_rejects_foreign_tid_duplicate_bin_and_unexpected_rows(self):
++        examples = (histogram([(87, 4, 2)]), histogram([(13, -9, 1), (13, 2**64 - 9, 1)]),
++                    histogram([(13, 4, 0)]), histogram([(13, 4, 1)]).replace("Hits: 1", "Hits: 2"),
++                    histogram([(13, 4, 1)]) + "unknown row\n")
++        for body in examples:
++            with self.subTest(body=body), self.assertRaises(ValueError):
++                read_histogram(body, [13])
++
++    def test_trigger_uses_write_only_without_truncate(self):
++        with patch("epoll_return_hist.os.open", return_value=34) as op, \
++                patch("epoll_return_hist.os.write", return_value=4) as write, \
++                patch("epoll_return_hist.os.close") as close:
++            update_trigger(Path("trigger"), "cmd")
++        op.assert_called_once_with(Path("trigger"), os.O_WRONLY)
++        write.assert_called_once_with(34, b"cmd\n")
++        close.assert_called_once_with(34)
++
++    def observe_fixture(self, *, bad_layout=False, refuse_continue=False, dropped=0, ring_loss=0,
++                        complete=True):
++        with TemporaryDirectory() as directory:
++            instance = Path(directory)
++            events = instance / "events" / "syscalls"
++            rows = [(13, 0, 5), (13, -9, 2), (13, 16, 13), (13, 17, 7), (21, 1, 1), (33, 70, 3), (44, 8, 7)]
++            for index, event in enumerate(EVENTS[:2]):
++                path = events / event
++                path.mkdir(parents=True)
++                (path / "format").write_text(LAYOUT if not bad_layout or index else "fields")
++                (path / "hist").write_text(histogram(rows if index == 0 else [(13, 17, 3)], dropped))
++            pollers = [dict(host_tid=tid, pinned_cpu=cpu, ng_port=22250 + index)
++                       for index, (tid, cpu) in enumerate(zip([13, 21, 33, 44], [16, 18, 20, 22]))]
++            commands = []
++
++            def command(path, value):
++                commands.append(value)
++                trigger, expression = value.split(" if ")
++                if trigger == "!" + SPEC:
++                    path.write_text("")
++                    return
++                active = trigger == SPEC
++                self.assertIn(trigger, (SPEC, SPEC + ":pause"))
++                if active and refuse_continue and path.parent.name == EVENTS[1]:
++                    raise OSError("falha sintética")
++                path.write_text(f"{SPEC} if {expression} [{'active' if active else 'paused'}]\n")
++
++            with patch("epoll_return_hist.update_trigger", side_effect=command):
++                collector = EpollReturnHistogram(instance, pollers)
++                collector.start()
++                collector.stop()
++                collector.snapshot()
++                result = collector.report({"complete": complete}, {"cpu0": {"overrun": ring_loss}})
++        return result, commands
++
++    def test_merges_epoll_variants_and_reports_threshold_by_poller(self):
++        result, commands = self.observe_fixture()
++        self.assertEqual(result["status"], "DIAGNOSTIC")
++        self.assertFalse(result["capacity_eligible"])
++        self.assertEqual(result["unavailable_events"], [EVENTS[2]])
++        self.assertEqual(result["pollers"][0], {
++            "host_tid": 13, "ng_port": 22250, "cpu": 16, "zero": 5, "error": 2,
++            "positive": 23, "above_16": 10, "max_positive": 17, "returns": {-9: 2, 0: 5, 16: 13, 17: 10},
++        })
++        self.assertEqual(result["pollers"][2]["max_positive"], 70)
++        self.assertEqual([value.split(" if ")[0] for value in commands],
++                         [SPEC, SPEC, SPEC + ":pause", SPEC + ":pause", "!" + SPEC, "!" + SPEC])
++        self.assertTrue(all(value.endswith(" if common_pid == 13 || common_pid == 21 || common_pid == 33"
++                                           " || common_pid == 44") for value in commands))
++
++    def test_reports_both_sources_of_loss(self):
++        result, _ = self.observe_fixture(dropped=2, ring_loss=5, complete=False)
++        self.assertEqual(result["status"], "INVALID_MEASUREMENT")
++        self.assertTrue(any("janela" in reason.lower() for reason in result["errors"]))
++        self.assertEqual(result["events"][EVENTS[0]]["totals"]["Dropped"], 2)
++        self.assertEqual(result["trace_ring_loss"]["cpu0"]["overrun"], 5)
++
++    def test_setup_failure_does_not_start_collection(self):
++        result, commands = self.observe_fixture(bad_layout=True)
++        self.assertEqual(result["status"], "INVALID_MEASUREMENT")
++        self.assertTrue(any("setup" in reason for reason in result["errors"]))
++        self.assertEqual(commands, [])
++
++    def test_partial_start_is_paused_and_invalid(self):
++        result, commands = self.observe_fixture(refuse_continue=True)
++        self.assertEqual(result["status"], "INVALID_MEASUREMENT")
++        self.assertTrue(any("start" in reason for reason in result["errors"]))
++        self.assertEqual([value.split(" if ")[0] for value in commands],
++                         [SPEC, SPEC, SPEC + ":pause", SPEC + ":pause", "!" + SPEC, "!" + SPEC])
++
++    def test_bridge_opt_in_rejects_unspecified_profile_before_proc_or_tracefs(self):
++        with self.assertRaisesRegex(ValueError, "diagnóstico nativo"):
++            with observe({}, None, None, "luminor_bridge_012345abcdef", None, collect_epoll_returns=True):
++                self.fail("O perfil não selado não deve iniciar.")

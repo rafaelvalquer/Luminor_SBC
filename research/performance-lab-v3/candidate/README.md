@@ -87,6 +87,26 @@ atesta o vínculo do manifesto e a cobertura da janela, separadamente
 dos gates de mídia do SBC. Qualquer observação de fila publicada
 deve manter esse vínculo e indicar a incerteza temporal do recorte.
 
+### Histograma dos retornos epoll
+
+O [patch do histograma](g729-c2000-epoll-return-histogram.patch)
+aplica-se sobre `a0a66a7026ab9da28c815fcbb8273143225f9772`, SHA-256
+`e8b8e2de17e17a9cad13fed822dc3a63a71e676edb813b4636e01bcba2810bac`.
+No wrapper Ryzen, use `-SchedulerDiagnostic -EpollHistogram
+-Revision 10ca6769ec532fa479c294d32bc58cd48bb13ab1
+-Arm cpu6 -Calls 2000 -Window 300`. A opção nativa equivalente é
+`LUMINOR_NATIVE_EPOLL_HISTOGRAM=1` no perfil API6. Adicione
+`-CheckInputsOnly` para validar os insumos offline.
+
+O histograma nos tracepoints de saída observa os quatro pollers
+identificados pelo TID ftrace na primeira janela de seis segundos.
+O sistema remove os triggers ao concluir a coleta. O sidecar
+`bridge-epoll-histogram.json` registra retornos positivos, vazios,
+erros e a contagem de retornos acima de 16 FDs prontos por poller.
+A janela só tem valor diagnóstico com contadores completos e zero
+descartes. O histograma e o observador SOCK_DIAG são opções separadas
+para preservar a interpretação do custo da instrumentação.
+
 ## Qualificação direta do gerador G.729
 
 No Ryzen, a retomada usa `run-direct-g729-worker-pacing-c2000.ps1

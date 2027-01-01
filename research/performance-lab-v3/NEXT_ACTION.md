@@ -1,5 +1,7 @@
 # Próxima ação
 
+O diagnóstico G.729 c2000/300 s com histograma dos retornos epoll iniciou na sessão 35715, rodada 20270101-131356. Quatro pollers, API CPU 6, SOCK_DIAG desligado. O canário confirmou TIDs ftrace, retornos positivos 17, exclusão de chamadas fora da janela e zero descartes. O ensaio mede frequência de retornos acima de 16 FDs prontos para decidir se `poller-size=16` merece comparação pareada.
+
 Validar o histograma privado de retornos epoll e comparar a frequência de lotes acima de 16 entre as quatro instâncias. O diagnóstico é opt-in e separado da sonda de fila. Só testar poller-size se a distribuição justificar.
 
 O diagnóstico G.729 c2000/300 s com tracefs e SOCK_DIAG da NG 22253 no recorte central iniciou na sessão 67679, rodada 20270101-125512. O preflight confirmou bancada livre e observador isolado na CPU 0. Passaram 136 verificações offline na extensão do seletor. O objetivo é observar o acúmulo central, mantendo o perfil e os gates de mídia, captura e cobertura.

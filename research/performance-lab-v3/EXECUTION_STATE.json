@@ -1,4 +1,16 @@
 {
+    "g729_epoll_return_histogram_started": {
+      "tag": "20270101-131356",
+      "session": 35715,
+      "runtime_revision": "10ca6769ec532fa479c294d32bc58cd48bb13ab1",
+      "runtime_patch_sha256": "e8b8e2de17e17a9cad13fed822dc3a63a71e676edb813b4636e01bcba2810bac",
+      "profile": "c2000/300 G.729 4x1 API CPU 6",
+      "trace_window_s": 6,
+      "preflight": "PASS",
+      "private_tracefs_canary": "PASS",
+      "sockdiag": false,
+      "capacity_eligible": false
+    },
     "g729_sockdiag_central_terminal": {
       "tag": "20270101-125512",
       "session": 67679,
