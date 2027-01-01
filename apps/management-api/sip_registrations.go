@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"io/fs"
 	"net/http"
 	"regexp"
 	"time"
@@ -61,11 +62,15 @@ func registrationHandler(broker *http.Client, write registrantWrite) http.Handle
 			return
 		}
 		if write == nil {
-			ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+			ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
 			defer cancel()
 			reply, code, err := registrationRequest(ctx, broker, id, http.MethodGet, nil)
 			if err != nil || code != http.StatusOK {
-				reply = registrationStatus{Status: "unavailable", Reason: "not_provisioned"}
+				reason := "runtime_unavailable"
+				if errors.Is(err, fs.ErrNotExist) {
+					reason = "not_provisioned"
+				}
+				reply = registrationStatus{Status: "unavailable", Reason: reason}
 			}
 			jsonResponse(w, http.StatusOK, reply)
 			return

@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/tls"
 	"io"
+	"io/fs"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -85,5 +86,28 @@ func TestRegistrationWriteDoesNotProceedDuringDeployment(t *testing.T) {
 	router.ServeHTTP(response, req)
 	if response.Code != http.StatusConflict {
 		t.Fatalf("expected conflict, got %d", response.Code)
+	}
+}
+
+func TestRegistrationReadDistinguishesMissingBrokerFromUnavailability(t *testing.T) {
+	for _, scenario := range []struct {
+		err    error
+		reason string
+	}{
+		{fs.ErrNotExist, "not_provisioned"},
+		{context.DeadlineExceeded, "runtime_unavailable"},
+	} {
+		t.Run(scenario.reason, func(t *testing.T) {
+			broker := &http.Client{Transport: compilerTestTransport(func(*http.Request) (*http.Response, error) {
+				return nil, scenario.err
+			})}
+			router := chi.NewRouter()
+			router.Get(registrationPath, registrationHandler(broker, nil))
+			result := httptest.NewRecorder()
+			router.ServeHTTP(result, httptest.NewRequest(http.MethodGet, "/api/v1/sip/trunks/operator_a/registration", nil))
+			if result.Code != http.StatusOK || !strings.Contains(result.Body.String(), scenario.reason) {
+				t.Fatalf("expected %s, got HTTP %d %s", scenario.reason, result.Code, result.Body.String())
+			}
+		})
 	}
 }

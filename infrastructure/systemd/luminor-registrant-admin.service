@@ -10,7 +10,8 @@ StartLimitBurst=4
 
 [Service]
 Type=exec
-User=root
+# Keep the system service's default root UID. Explicit User=root drops CAP_SETUID
+# in the Debian 13 sandbox when NoNewPrivileges and the mount restrictions apply.
 Group=luminor-registrant-api
 RuntimeDirectory=luminor-registrant-admin
 RuntimeDirectoryMode=0750
