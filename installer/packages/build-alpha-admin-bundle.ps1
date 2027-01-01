@@ -33,6 +33,14 @@ if ($LASTEXITCODE -ne 0) { throw 'Falha ao inspecionar o executor de captura' }
 if ($packetCapture) { $units += 'luminor-packet-capture.service' }
 $registrantAdmin = git -C $repo ls-tree --name-only $commit -- installer/registrant-admin.py
 if ($LASTEXITCODE -ne 0) { throw 'Falha ao inspecionar o broker REGISTER' }
+$registrantTransitionFiles = @(
+    @{ source = 'installer/registrant-preflight-existing.py'; target = 'preflight-existing.py' },
+    @{ source = 'installer/registrant-activate-existing.py'; target = 'activate-existing.py' }
+) | Where-Object {
+    $entry = git -C $repo ls-tree --name-only $commit -- $_.source
+    if ($LASTEXITCODE -ne 0) { throw 'Falha ao inspecionar a transição do REGISTER' }
+    $entry
+}
 $externalWebRepair = git -C $repo ls-tree --name-only $commit -- installer/repair-external-web-boot.sh
 if ($LASTEXITCODE -ne 0) { throw 'Falha ao inspecionar o reparo do HTTPS legado' }
 $networkAdmin = git -C $repo ls-tree --name-only $commit -- apps/network-admin
@@ -45,7 +53,8 @@ if ($firstAccess) {
     $sourcePaths += 'installer/first-access-https-v2', 'installer/upgrade-alpha.sh', 'lab/install-alpha-console.sh'
 }
 $sourcePaths += $units | ForEach-Object { "infrastructure/systemd/$_" }
-if ($registrantAdmin) { $sourcePaths += 'installer/registrant-admin.py', 'installer/registrant.py', 'installer/install-registrant-admin.sh', 'installer/registrant-preflight-existing.py', 'infrastructure/systemd/luminor-registrant-admin.service' }
+if ($registrantAdmin) { $sourcePaths += 'installer/registrant-admin.py', 'installer/registrant.py', 'installer/install-registrant-admin.sh', 'infrastructure/systemd/luminor-registrant-admin.service' }
+if ($registrantTransitionFiles) { $sourcePaths += $registrantTransitionFiles.source }
 if ($externalWebRepair) { $sourcePaths += 'installer/repair-external-web-boot.sh' }
 if ($packetCapture) { $sourcePaths += 'infrastructure/sysusers/luminor-packet-capture.conf' }
 if ($networkAdmin) { $sourcePaths += 'infrastructure/systemd/luminor-network-admin.service', 'installer/install-network-admin.sh' }
@@ -150,9 +159,8 @@ if ($registrantAdmin) {
         @{ source = 'installer/registrant-admin.py'; target = 'broker.py' },
         @{ source = 'installer/registrant.py'; target = 'registrant.py' },
         @{ source = 'installer/install-registrant-admin.sh'; target = 'install.sh' },
-        @{ source = 'installer/registrant-preflight-existing.py'; target = 'preflight-existing.py' },
         @{ source = 'infrastructure/systemd/luminor-registrant-admin.service'; target = 'luminor-registrant-admin.service' }
-    )) {
+    ) + @($registrantTransitionFiles)) {
         $content = [IO.File]::ReadAllText((Join-Path $source $file.source)) -replace "`r`n", "`n"
         [IO.File]::WriteAllText((Join-Path $directory.FullName $file.target), $content)
     }
