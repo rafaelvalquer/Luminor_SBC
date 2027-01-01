@@ -1,5 +1,7 @@
 # Próxima ação
 
+Qualificar uma única rodada Bridge 2×2 c1000/120 s a 10 CAPS com -SchedDiagnostic -SchedFirstAndCentral após nova janela autorizada. Validar separadamente os dois traces de seis segundos com --rtp-sample 1 e --rtp-sample 2, vinculando cada um ao PCAP da própria rodada. Manter ambos fora da comparação de capacidade. [Admissão](results/ryzen-bridge-c1000-dual-trace-admission.json)
+
 A coleta central aprovou o gate de zero perdas do trace, mas seu recorte RTP passou e o único recorte reprovado foi o primeiro. Para separar atraso pronto de processamento ou ingresso, o próximo diagnóstico precisa vincular trace e recorte que efetivamente viole 5 ms. Preservar o resultado inválido de capacidade e a marca de atividade no Docker Desktop após a sustentação. [Evidência](results/ryzen-bridge-c1000-central-trace-2d20dd9366.json)
 
 Em janela autorizada, aplicar os dois patches de tracefs em sequência em checkout separado e executar Bridge 2×2 c1000/120 s a 10 CAPS com -SchedDiagnostic -SchedRtpSample 2. O recorte central recebe 8 MiB por CPU. Validar perdas, âncoras, TIDs e cobertura no mesmo recorte antes de interpretar a cauda RTP. [Admissão](results/ryzen-bridge-c1000-central-trace-admission.json)

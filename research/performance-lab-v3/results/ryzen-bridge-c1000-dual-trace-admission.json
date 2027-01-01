@@ -1,0 +1,20 @@
+{
+  "scope": "bridge_c1000_2x2_dual_recut_trace_offline_admission",
+  "historical_revision": "0b9acc60569177a1876ccb5e27100c6293b3ed57",
+  "patch_sha256": "7d605fd8ec5ee25f3d8dfa87a950f70e49d6bd9a5d4ff9deb6a8c86079967933",
+  "checked_guard_cases": 45,
+  "linux_unit_tests_passed": 30,
+  "applied_on_first_and_central_patch_stack": true,
+  "requested_recuts": [
+    1,
+    2
+  ],
+  "trace_seconds_per_recut": 6,
+  "trace_buffer_kib_per_cpu_per_recut": 8192,
+  "single_tid_calibration": true,
+  "independent_ring_and_artifacts": true,
+  "preserve_completed_first_trace_on_unfinished_central": true,
+  "runtime_verified": false,
+  "capacity_eligible": false,
+  "new_sbc_load_started": false
+}

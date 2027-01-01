@@ -498,3 +498,5 @@ Diagnóstico tracefs Bridge 2×2 c1000/120 s | Trace inválido por perda de even
 Tracefs central Bridge 2×2 c1000/120 s a 10 CAPS | 39 verificações offline passaram | Recorte 2, seis segundos, 8 MiB por CPU. Buffer inferior rejeitado no gerador para esse recorte. Qualificação de perdas em carga pendente. [Evidência](results/ryzen-bridge-c1000-central-trace-admission.json)
 
 Diagnóstico central Bridge 2×2 c1000/120 s | trace PASS. Capacidade inválida. | 329.644 eventos, zero perdas, relógios ligados. Pico de 738 pares, sem idade acima de 5 ms naquele instante. Primeiro recorte excedeu RTP p99. Khomp retomado. [Evidência](results/ryzen-bridge-c1000-central-trace-2d20dd9366.json)
+
+Tracefs com dois recortes, Bridge 2×2 c1000 | Admissão e regressão offline PASS | 45 verificações, 30 testes Linux. Arquivos separados e preservação do primeiro recorte se o central falhar. Qualificação em carga pendente. [Evidência](results/ryzen-bridge-c1000-dual-trace-admission.json)

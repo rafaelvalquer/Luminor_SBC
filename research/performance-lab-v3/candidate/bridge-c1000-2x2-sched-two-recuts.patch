@@ -1,0 +1,451 @@
+diff --git a/research/performance-lab-v3/candidate/run-full-sbc-docker.ps1 b/research/performance-lab-v3/candidate/run-full-sbc-docker.ps1
+--- a/research/performance-lab-v3/candidate/run-full-sbc-docker.ps1
++++ b/research/performance-lab-v3/candidate/run-full-sbc-docker.ps1
+@@ -21,6 +21,7 @@
+     [switch]$RotateRelayCpus,
+     [switch]$SchedCpuOccupancy,
+     [ValidateRange(1,3)][int]$SchedRtpSample,
++    [switch]$SchedFirstAndCentral,
+     [switch]$UdpStageDiagnostic,
+     [switch]$SipProcessOrder
+ )
+@@ -57,7 +58,7 @@
+ $Mode = $Mode.ToLowerInvariant()
+ $bridgeC1000Trace = $SchedDiagnostic -and !$NgDiagnostic -and $Mode -ceq 'bridge' -and
+     $Instances -eq 2 -and $Calls -eq 1000 -and $Caps -eq 10 -and $Window -eq 120 -and
+-    $SchedRtpSample -in @(1,2) -and !$RotateRelayCpus -and !$SchedCpuOccupancy -and
++    ($SchedRtpSample -in @(1,2) -or $SchedFirstAndCentral) -and !$RotateRelayCpus -and !$SchedCpuOccupancy -and
+     !$UdpStageDiagnostic -and !$SipProcessOrder
+ if (($NgDiagnostic -or $SchedDiagnostic) -and !$bridgeC1000Trace -and
+     ($Mode -cne 'bridge' -or $Caps -ne 10 -or $Calls -gt 752 -or $Window -gt 120)) {
+@@ -68,6 +69,9 @@
+ }
+ if ($SchedCpuOccupancy -and (!$SchedDiagnostic -or $Instances -ne 4)) {
+     throw 'A ocupação de CPUs exige diagnóstico de escalonamento Bridge 4×1.'
++}
++if ($SchedFirstAndCentral -and (!$bridgeC1000Trace -or $SchedRtpSample)) {
++    throw 'Os dois recortes exigem tracefs Bridge 2×2 c1000 a 10 CAPS por 120 s, sem recorte único.'
+ }
+ if ($SchedRtpSample -and !$SchedDiagnostic) {
+     throw 'A seleção de recorte RTP exige diagnóstico de escalonamento.'
+@@ -180,6 +184,7 @@
+     rotate_relay_cpus = [bool]$RotateRelayCpus
+     sched_cpu_occupancy = [bool]$SchedCpuOccupancy
+     sched_rtp_sample = $SchedRtpSample
++    sched_first_and_central = [bool]$SchedFirstAndCentral
+     udp_stage_diagnostic = [bool]$UdpStageDiagnostic
+     sip_process_order = [bool]$SipProcessOrder
+     shards = 8; source_sha256 = $sourceHashes
+@@ -264,6 +269,7 @@
+         '-e',"LUMINOR_DOCKER_ROTATE_RELAY_CPUS=$([int]$RotateRelayCpus.IsPresent)",
+         '-e',"LUMINOR_DOCKER_SCHED_CPU_OCCUPANCY=$([int]$SchedCpuOccupancy.IsPresent)",
+         '-e',"LUMINOR_DOCKER_SCHED_RTP_SAMPLE=$SchedRtpSample",
++        '-e',"LUMINOR_DOCKER_SCHED_FIRST_AND_CENTRAL=$([int]$SchedFirstAndCentral.IsPresent)",
+         '-e',"LUMINOR_DOCKER_UDP_STAGE_DIAGNOSTIC=$([int]$UdpStageDiagnostic.IsPresent)",
+         '-e',"LUMINOR_DOCKER_SIP_PROCESS_ORDER=$([int]$SipProcessOrder.IsPresent)"
+     ) + $sippArgs + @(
+diff --git a/research/performance-lab-v3/candidate/docker-isolated.sh b/research/performance-lab-v3/candidate/docker-isolated.sh
+--- a/research/performance-lab-v3/candidate/docker-isolated.sh
++++ b/research/performance-lab-v3/candidate/docker-isolated.sh
+@@ -16,6 +16,7 @@
+ rotate_relay_cpus=${LUMINOR_DOCKER_ROTATE_RELAY_CPUS:-0}
+ cpu_occupancy=${LUMINOR_DOCKER_SCHED_CPU_OCCUPANCY:-0}
+ sched_rtp_sample=${LUMINOR_DOCKER_SCHED_RTP_SAMPLE:-0}
++sched_both=${LUMINOR_DOCKER_SCHED_FIRST_AND_CENTRAL:-0}
+ udp_stage_diagnostic=${LUMINOR_DOCKER_UDP_STAGE_DIAGNOSTIC:-0}
+ sip_order=${LUMINOR_DOCKER_SIP_PROCESS_ORDER:-0}
+ [[ $sip_order == 0 || $sip_order == 1 ]]
+@@ -23,6 +24,7 @@
+ [[ $rotate_relay_cpus == 0 || ( $rotate_relay_cpus == 1 && $sched_diagnostic == 1 ) ]]
+ [[ $cpu_occupancy == 0 || ( $cpu_occupancy == 1 && $sched_diagnostic == 1 ) ]]
+ [[ $sched_rtp_sample == 0 || ( $sched_rtp_sample =~ ^[123]$ && $sched_diagnostic == 1 ) ]]
++[[ $sched_both == 0 || ( $sched_both == 1 && $sched_diagnostic == 1 && $sched_rtp_sample == 0 ) ]]
+ [[ $udp_stage_diagnostic == 0 || $udp_stage_diagnostic == 1 ]]
+ [[ $quiet == 0 || ( $quiet == 1 && $profile != standard-c16 && ${LUMINOR_DOCKER_WIRE:-0} == 1 ) ]]
+ [[ $sample_guard == 0 || ( $sample_guard == 1 && $profile != standard-c16 && ${LUMINOR_DOCKER_WIRE:-0} == 1 ) ]]
+@@ -98,10 +100,13 @@
+     chmod 0555 "$library"
+     mode_args+=(--sip-process-order "$library")
+ fi
++if [[ $sched_both == 1 ]]; then
++    [[ $profile == bridge && $calls == 1000 && $window == 120 && $instances == 2 && $caps == 10 ]]
++fi
+ if [[ $sched_diagnostic == 1 ]]; then
+     [[ $full == 1 && $profile == bridge && $caps == 10 && ${LUMINOR_DOCKER_CLOCK_CONTROL:-0} == 1 ]]
+     if ((calls > 752 || window > 120)); then
+-        [[ $calls == 1000 && $window == 120 && $instances == 2 && ( $sched_rtp_sample == 1 || $sched_rtp_sample == 2 ) &&
++        [[ $calls == 1000 && $window == 120 && $instances == 2 && ( $sched_rtp_sample == 1 || $sched_rtp_sample == 2 || $sched_both == 1 ) &&
+             $rotate_relay_cpus == 0 && $cpu_occupancy == 0 && $sample_guard == 1 &&
+             $udp_stage_diagnostic == 0 && $sip_order == 0 && ${LUMINOR_DOCKER_NG_DIAGNOSTIC:-0} == 0 ]]
+     fi
+@@ -110,13 +115,16 @@
+         mode_args+=(--p4-rotate-relay-cpus)
+     fi
+     trace_buffer_kib=4096
+-    if [[ $calls == 1000 && $sched_rtp_sample == 2 ]]; then
++    if [[ $calls == 1000 && ( $sched_rtp_sample == 2 || $sched_both == 1 ) ]]; then
+         trace_buffer_kib=8192
+     fi
+     if [[ $cpu_occupancy == 1 ]]; then
+         [[ $instances == 4 ]]
+         mode_args+=(--bridge-sched-cpu-occupancy)
+         trace_buffer_kib=8192
++    fi
++    if [[ $sched_both == 1 ]]; then
++        mode_args+=(--bridge-sched-first-and-central)
+     fi
+     if [[ $sched_rtp_sample != 0 ]]; then
+         mode_args+=(--bridge-sched-rtp-sample "$sched_rtp_sample")
+diff --git a/benchmarks/capacity-cps10/generator/experiment.py b/benchmarks/capacity-cps10/generator/experiment.py
+--- a/benchmarks/capacity-cps10/generator/experiment.py
++++ b/benchmarks/capacity-cps10/generator/experiment.py
+@@ -591,6 +591,8 @@
+                         help="janela de escalonamento em segundos a partir do lançamento do SIPp")
+     parser.add_argument("--bridge-sched-rtp-sample", type=int, choices=(1, 2, 3),
+                         help="alinha o tracefs ao recorte RTP selecionado no Bridge P4")
++    parser.add_argument("--bridge-sched-first-and-central", action="store_true",
++                        help="alinha tracefs aos recortes inicial e central do Bridge 2×2 c1000")
+     parser.add_argument("--bridge-udp-stage-so", type=Path,
+                         help="sonda UDP isolada no primeiro recorte Bridge completo c32")
+     parser.add_argument("--bridge-sched-buffer-kib", type=int, default=None,
+@@ -674,8 +676,14 @@
+         args.bridge_engine_sched and args.p4_full_services and args.p4_instances == 2
+         and args.calls == 1000 and args.window == 120 and args.caps == 10
+         and args.rtp_capture == "sample" and args.p4_sample_guard
+-        and args.bridge_sched_rtp_sample in (1, 2) and not args.bridge_sched_slice
+-        and (args.bridge_sched_rtp_sample == 1 or args.bridge_sched_buffer_kib == 8192)
++        and (
++            (args.bridge_sched_rtp_sample == 1 and not args.bridge_sched_first_and_central)
++            or (args.bridge_sched_rtp_sample == 2 and not args.bridge_sched_first_and_central
++                and args.bridge_sched_buffer_kib == 8192)
++            or (args.bridge_sched_rtp_sample is None and args.bridge_sched_first_and_central
++                and args.bridge_sched_buffer_kib == 8192 and args.rtp_sample_count >= 2)
++        )
++        and not args.bridge_sched_slice
+         and not args.p4_rotate_relay_cpus and not args.bridge_sched_cpu_occupancy
+         and args.bridge_udp_stage_so is None and not args.sip_process_order
+     )
+@@ -683,6 +691,8 @@
+         not args.p4_full_services or args.calls > 752 or args.window > 120 or args.caps != 10
+     ):
+         parser.error("tracefs P4 exige SBC completo, 10 CAPS, até c752/120 s ou c1000/120 s 2×2 no primeiro ou segundo recorte")
++    if args.bridge_sched_first_and_central and not bridge_c1000_trace:
++        parser.error("os dois recortes exigem tracefs c1000/120 s 2×2, 8 MiB por CPU e janela automática")
+     if args.bridge_sched_rtp_sample is not None and (
+         not args.bridge_engine_sched or not args.p4_full_services or args.bridge_sched_slice
+         or args.bridge_sched_rtp_sample > args.rtp_sample_count
+@@ -695,7 +705,7 @@
+         or not args.p4_sample_guard or args.rtp_capture != "sample" or args.rtp_sample_seconds != 1.2
+     ):
+         parser.error("--bridge-udp-stage-so exige Bridge completo c32 4×1 a 10 CAPS por 30 s, tracefs no primeiro recorte e guardas RTP")
+-    if args.bridge_sched_rtp_sample is not None and args.rtp_sample_seconds is not None:
++    if (args.bridge_sched_rtp_sample is not None or args.bridge_sched_first_and_central) and args.rtp_sample_seconds is not None:
+         duration = args.rtp_sample_seconds
+         if not 0 < duration <= P4_SCHED_SLICE_S - 2 * (P4_SCHED_RTP_MARGIN_S + rtp_guard_s):
+             parser.error("--rtp-sample-seconds deve caber no tracefs com guardas e margens")
+@@ -1128,7 +1138,7 @@
+     prior_term = signal.signal(signal.SIGTERM, mark_interrupted) if isolated_groups else None
+     trace_stack = ExitStack()
+     trace_event = None
+-    arm_sched_trace = None
++    arm_sched_traces = []
+     services = None
+     console_started = False
+     cdr_probes = {}
+@@ -1328,9 +1338,24 @@
+                         result["bridge_sched_rtp_sample"] = args.bridge_sched_rtp_sample
+                     args.bridge_sched_slice = (offset, P4_SCHED_SLICE_S)
+             trace_buffer = args.bridge_sched_buffer_kib or 8192
+-            arm_sched_trace = trace_stack.enter_context(bridge_sched_trace.observe(
+-                roots, tracefs, helper, instance, out, args.bridge_sched_slice, trace_buffer,
+-                relay_ports=relay_ports, occupancy_cpus=sbc_cpus if args.bridge_sched_cpu_occupancy else ()))
++            if args.bridge_sched_first_and_central:
++                origin = call_duration_s + rate["stagger_last_s"] + settle
++                offsets = [origin + max(0, rtp_offsets[index] - P4_SCHED_RTP_MARGIN_S) for index in (0, 1)]
++                if offsets[1] - offsets[0] <= P4_SCHED_SLICE_S:
++                    raise ValueError("Janelas tracefs do Bridge se sobrepõem.")
++                result["bridge_sched_rtp_samples"] = [1, 2]
++                prepared = bridge_sched_trace.calibrate_roster(roots, tracefs, helper, relay_ports)
++                for recut, offset in enumerate(offsets, 1):
++                    instance_name = instance if recut == 1 else "luminor_bridge_" + f"{int(instance[-12:], 16) ^ 1:012x}"
++                    arm_sched_traces.append(bridge_sched_trace.enter_recut(trace_stack, bridge_sched_trace.observe(
++                        roots, tracefs, helper, instance_name, out, (offset, P4_SCHED_SLICE_S), trace_buffer,
++                        relay_ports=relay_ports, artifact_recut=recut, prepared=prepared)))
++            else:
++                arm = trace_stack.enter_context(bridge_sched_trace.observe(
++                    roots, tracefs, helper, instance, out, args.bridge_sched_slice, trace_buffer,
++                    relay_ports=relay_ports, occupancy_cpus=sbc_cpus if args.bridge_sched_cpu_occupancy else ()))
++                if args.bridge_sched_slice:
++                    arm_sched_traces.append(arm)
+         if args.rtpengine_p6_tracefs:
+             sys.path.insert(0, str(HERE.parents[2] / "research/performance-lab-v3/native-rtp"))
+             import recv_tracefs
+@@ -1402,8 +1427,8 @@
+         sampler.start()
+         launch_mono_base = time.monotonic()
+         launch_start_epoch = time.time()
+-        if arm_sched_trace is not None and args.bridge_sched_slice:
+-            arm_sched_trace(launch_mono_base)
++        for arm in arm_sched_traces:
++            arm(launch_mono_base)
+         if generator_prefix and not args.p5_veth_drain:
+             offset = call_duration_s + rate["stagger_last_s"] + settle
+             save_json(out / "veth-window.json",
+diff --git a/research/performance-lab-v3/network/bridge_sched_trace.py b/research/performance-lab-v3/network/bridge_sched_trace.py
+--- a/research/performance-lab-v3/network/bridge_sched_trace.py
++++ b/research/performance-lab-v3/network/bridge_sched_trace.py
+@@ -1,6 +1,6 @@
+ """Registra escalonamento das duas engines em um Bridge diagnóstico."""
+
+-from contextlib import contextmanager
++from contextlib import ExitStack, contextmanager
+ import json
+ import os
+ from pathlib import Path
+@@ -60,18 +60,19 @@
+     return " || ".join(terms)
+
+
+-@contextmanager
+-def observe(roots, tracefs, helper, instance_name, out, plan=None, buffer_kib=8192, *,
+-            relay_ports=None, occupancy_cpus=()):
+-    if not re.fullmatch(r"luminor_bridge_[0-9a-f]{12}", instance_name):
+-        raise ValueError("Nome inválido para a instância tracefs do Bridge.")
+-    if occupancy_cpus and (relay_ports is None or plan is None or len(set(occupancy_cpus)) != 4):
+-        raise ValueError("Ocupação exige diagnóstico P4 limitado a quatro CPUs do SBC.")
++def enter_recut(stack, observer):
++    recut_stack = ExitStack()
++    arm = recut_stack.enter_context(observer)
++    stack.callback(recut_stack.close)
++    return arm
++
++
++def calibrate_roster(roots, tracefs, helper, relay_ports):
+     rosters = {role: roster(root) for role, root in roots.items()}
+     if len(rosters["opensips"]) < 2:
+         raise ValueError("Árvore de processos do OpenSIPS sem trabalhadores filhos.")
+     if relay_ports is not None and (
+-        plan is None or set(relay_ports) != set(roots["rtpengine"])
++        set(relay_ports) != set(roots["rtpengine"])
+         or len(relay_ports) != len({p["local_pid"] for p in rosters["rtpengine"]})
+         or len(relay_ports) != len(set(relay_ports.values()))
+     ):
+@@ -88,6 +89,29 @@
+     tids = [task["host_tid"] for task in tasks]
+     if len(tids) != len(set(tids)) or any(roster(root) != rosters[role] for role, root in roots.items()):
+         raise ValueError("Identidade ou mapa de TIDs mudou durante a calibração.")
++    return rosters, tasks, pauses
++
++
++@contextmanager
++def observe(roots, tracefs, helper, instance_name, out, plan=None, buffer_kib=8192, *,
++            relay_ports=None, occupancy_cpus=(), artifact_recut=None, prepared=None):
++    if artifact_recut is not None and artifact_recut not in (1, 2):
++        raise ValueError("Recorte inválido no nome dos artefatos tracefs.")
++    suffix = "" if artifact_recut is None else f"-rtp{artifact_recut}"
++    if not re.fullmatch(r"luminor_bridge_[0-9a-f]{12}", instance_name):
++        raise ValueError("Nome inválido para a instância tracefs do Bridge.")
++    if occupancy_cpus and (relay_ports is None or plan is None or len(set(occupancy_cpus)) != 4):
++        raise ValueError("Ocupação exige diagnóstico P4 limitado a quatro CPUs do SBC.")
++    if relay_ports is not None and plan is None:
++        raise ValueError("Mapa de portas NG exige janela planejada.")
++    if prepared is not None and occupancy_cpus:
++        raise ValueError("A ocupação com afinidade por TID exige calibração própria.")
++    if prepared is None:
++        prepared = calibrate_roster(roots, tracefs, helper, relay_ports)
++    rosters, tasks, pauses = prepared
++    tids = [task["host_tid"] for task in tasks]
++    if any(roster(root) != rosters[role] for role, root in roots.items()):
++        raise ValueError("A identidade dos TIDs mudou após a calibração.")
+     if occupancy_cpus:
+         pollers = [task for task in tasks if task["role"] == "rtpengine" and task["comm"] == "poller"]
+         for task in pollers:
+@@ -120,7 +144,7 @@
+             for kind in ("softirq_entry", "softirq_exit"):
+                 filters[kind] = cpu_filter
+                 event_paths[kind] = instance / "events" / "irq" / kind
+-        (out / "bridge-sched-filters.json").write_text(json.dumps(filters, indent=2) + "\n", encoding="utf-8")
++        (out / f"bridge-sched-filters{suffix}.json").write_text(json.dumps(filters, indent=2) + "\n", encoding="utf-8")
+         for name, expression in filters.items():
+             event = event_paths[name]
+             try:
+@@ -205,17 +229,18 @@
+                                   for task in pollers):
+             raise ValueError("Afinidade efetiva de poller mudou durante a coleta.")
+         loss = overruns(instance)
+-        trace_path = out / "bridge-sched-trace.txt"
++        trace_path = out / f"bridge-sched-trace{suffix}.txt"
+         if occupancy_cpus:
+             with (instance / "trace").open(encoding="utf-8") as source, trace_path.open("x", encoding="utf-8") as target:
+                 target.writelines(redact_occupancy_trace(source, set(tids)))
+         else:
+             with (instance / "trace").open("rb") as source, trace_path.open("xb") as target:
+                 shutil.copyfileobj(source, target)
+-        (out / "bridge-sched-meta.json").write_text(json.dumps(
++        (out / f"bridge-sched-meta{suffix}.json").write_text(json.dumps(
+             {"engines": rosters, "tasks": tasks, "calibration_pause_ns": pauses, "clock": "mono",
+              "boot_id": Path("/proc/sys/kernel/random/boot_id").read_text().strip(),
+              "anchors": anchors, "overruns": loss, "collector_cpu_ns": clock_cpu_ns,
++             **({"artifact_recut": artifact_recut} if artifact_recut is not None else {}),
+              "relay_ports": relay_ports,
+              **({"occupancy_cpus": list(occupancy_cpus)} if occupancy_cpus else {}),
+              "sampling_plan_s": plan, "sampling": sampling, "buffer_kib_per_cpu": actual_buffer_kib,
+diff --git a/research/performance-lab-v3/capacity/audit_bridge_engine_sched.py b/research/performance-lab-v3/capacity/audit_bridge_engine_sched.py
+--- a/research/performance-lab-v3/capacity/audit_bridge_engine_sched.py
++++ b/research/performance-lab-v3/capacity/audit_bridge_engine_sched.py
+@@ -110,12 +110,20 @@
+
+ def audit(run, setup=None, first_rtp_only=False, pause=None, *, rtp_sample=None):
+     result_path = run / "result.json"
+-    metadata_path = run / "bridge-sched-meta.json"
+-    trace_path = run / "bridge-sched-trace.txt"
+     result = json.loads(result_path.read_bytes())
++    planned = result.get("bridge_sched_rtp_samples")
++    suffix = ""
++    if planned is not None:
++        if planned != [1, 2] or rtp_sample not in planned:
++            raise ValueError("A rodada com dois traces exige o recorte explícito 1 ou 2.")
++        suffix = f"-rtp{rtp_sample}"
++    metadata_path = run / f"bridge-sched-meta{suffix}.json"
++    trace_path = run / f"bridge-sched-trace{suffix}.txt"
+     if result.get("bridge_engine_sched_diagnostic") is not True:
+         raise ValueError("Rodada sem diagnóstico de escalonamento do Bridge.")
+     meta = json.loads(metadata_path.read_bytes())
++    if planned is not None and meta.get("artifact_recut") != rtp_sample:
++        raise ValueError("Os metadados tracefs pertencem a outro recorte.")
+     expected_ports = verify_roster(meta, result.get("p4"))
+     bounds = result["window"]
+     windows = {"sustained": (bounds["start_epoch"], bounds["end_epoch"])}
+diff --git a/research/performance-lab-v3/capacity/test_audit_bridge_engine_sched.py b/research/performance-lab-v3/capacity/test_audit_bridge_engine_sched.py
+--- a/research/performance-lab-v3/capacity/test_audit_bridge_engine_sched.py
++++ b/research/performance-lab-v3/capacity/test_audit_bridge_engine_sched.py
+@@ -151,6 +151,26 @@
+         self.assertEqual(metadata["anchors"], self.meta["anchors"][6:10])
+         self.assertEqual(window, {"host_window_start": Decimal("103.65"), "host_window_end": Decimal("103.95")})
+
++    def test_dual_trace_binds_explicit_recut_and_separate_artifacts(self):
++        self.result["bridge_sched_rtp_samples"] = [1, 2]
++        self.save()
++        for number in (1, 2):
++            (self.root / f"bridge-sched-meta-rtp{number}.json").write_text(
++                json.dumps({**self.meta, "artifact_recut": number}), encoding="utf-8",
++            )
++            (self.root / f"bridge-sched-trace-rtp{number}.txt").write_text(str(number), encoding="utf-8")
++        with self.assertRaisesRegex(ValueError, "recorte explícito"):
++            audit(self.root)
++        for number in (1, 2):
++            report = audit(self.root, rtp_sample=number)
++            trace_name = f"bridge-sched-trace-rtp{number}.txt"
++            self.assertEqual(report["inputs_sha256"][trace_name], sha256(str(number).encode()).hexdigest())
++        (self.root / "bridge-sched-meta-rtp2.json").write_text(
++            json.dumps({**self.meta, "artifact_recut": 1}), encoding="utf-8",
++        )
++        with self.assertRaisesRegex(ValueError, "outro recorte"):
++            audit(self.root, rtp_sample=2)
++
+     def test_uses_attempt_number_when_first_analysis_is_missing(self):
+         self.result["rtp_samples"].pop(0)
+         self.result["rtp_capture_attempts"][0]["exit_status"] = 1
+diff --git a/research/performance-lab-v3/network/test_bridge_sched_trace.py b/research/performance-lab-v3/network/test_bridge_sched_trace.py
+--- a/research/performance-lab-v3/network/test_bridge_sched_trace.py
++++ b/research/performance-lab-v3/network/test_bridge_sched_trace.py
+@@ -1,9 +1,14 @@
++from contextlib import ExitStack, contextmanager
++import json
+ import sys
++import time
++from tempfile import TemporaryDirectory
++from unittest.mock import patch
+ import unittest
+ from pathlib import Path
+
+ sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "benchmarks/capacity-cps10/generator"))
+-from bridge_sched_trace import redact_occupancy_trace, tid_filter
++from bridge_sched_trace import enter_recut, observe, redact_occupancy_trace, tid_filter
+
+
+ class BridgeSchedTraceTest(unittest.TestCase):
+@@ -13,6 +18,83 @@
+
+     def test_many_threads_in_one_run_use_two_comparisons(self):
+         self.assertEqual(tid_filter("pid", range(100, 168)), "(pid >= 100 && pid <= 167)")
++
++    def test_failed_central_recorder_keeps_initial_evidence(self):
++        exported = []
++
++        @contextmanager
++        def initial():
++            yield
++            exported.append(1)
++
++        @contextmanager
++        def central():
++            yield
++            raise ValueError("central interrompido")
++
++        with self.assertRaisesRegex(ValueError, "central interrompido"), ExitStack() as stack:
++            enter_recut(stack, initial())
++            enter_recut(stack, central())
++        self.assertEqual(exported, [1])
++
++    def test_two_windows_reuse_roster_and_write_only_after_load(self):
++        with TemporaryDirectory() as work:
++            root = Path(work)
++            (root / "instances").mkdir()
++            identities = {"opensips": [{}], "rtpengine": [{}]}
++            prepared = (identities, [{"host_tid": 7}], {})
++            captures = []
++            active = set()
++
++            def setting(path, value):
++                if path.name == "tracing_on":
++                    name = path.parent.name
++                    if value:
++                        self.assertFalse(active)
++                        active.add(name)
++                        captures.append(name)
++                    else:
++                        active.discard(name)
++                path.parent.mkdir(parents=True, exist_ok=True)
++                path.write_text("[mono]" if path.name == "trace_clock" else str(value))
++
++            real_rmdir = Path.rmdir
++
++            def drop_instance(path):
++                if path.parent == root / "instances":
++                    import shutil
++                    shutil.rmtree(path)
++                else:
++                    real_rmdir(path)
++
++            names = [f"luminor_bridge_{index:012x}" for index in (1, 2)]
++            with patch("bridge_sched_trace.roster", return_value=[{}]), patch(
++                "bridge_sched_trace.calibrate_roster",
++            ) as calibrate_again, patch("bridge_sched_trace.setting", side_effect=setting), patch(
++                "bridge_sched_trace.anchor", side_effect=lambda: {"mono": time.monotonic_ns()},
++            ), patch("bridge_sched_trace.overruns", return_value={}), patch.object(
++                Path, "rmdir", drop_instance,
++            ), ExitStack() as stack:
++                callbacks = []
++                for recut, name in enumerate(names, 1):
++                    callbacks.append(enter_recut(stack, observe(
++                        {"opensips": {}, "rtpengine": {}}, root, None, name, root,
++                        (0.1 * recut, 0.03), artifact_recut=recut, prepared=prepared,
++                    )))
++                    (root / "instances" / name / "trace").write_text(str(recut))
++                origin = time.monotonic()
++                for arm in callbacks:
++                    arm(origin)
++                time.sleep(0.35)
++                self.assertEqual(captures, names)
++                self.assertFalse(list(root.glob("bridge-sched-trace*")))
++                calibrate_again.assert_not_called()
++            for recut in (1, 2):
++                report = json.loads((root / f"bridge-sched-meta-rtp{recut}.json").read_text())
++                self.assertEqual(report["artifact_recut"], recut)
++                self.assertTrue(report["sampling"]["complete"])
++                self.assertEqual((root / f"bridge-sched-trace-rtp{recut}.txt").read_text(), str(recut))
++            self.assertFalse(list((root / "instances").iterdir()))
+
+     def test_occupancy_trace_discards_unrelated_task_names(self):
+         lines = (

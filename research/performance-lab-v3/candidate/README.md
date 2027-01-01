@@ -1292,3 +1292,27 @@ com --rtp-sample 2 e o diretório bridge da rodada para verificar
 zero perdas e cobertura do relógio. Use somente como diagnóstico.
 
 [Admissão offline](../results/ryzen-bridge-c1000-central-trace-admission.json)
+
+#### Recortes inicial e central na mesma rodada
+
+Após os dois patches anteriores, aplique
+[bridge-c1000-2x2-sched-two-recuts.patch](bridge-c1000-2x2-sched-two-recuts.patch)
+e informe -SchedDiagnostic -SchedFirstAndCentral no mesmo perfil.
+A opção exige 2×2 c1000, 10 CAPS e 120 s. Use-a sem
+-SchedRtpSample. A calibração de TIDs é compartilhada e cada
+recorte usa uma instância tracefs de seis segundos com seu buffer
+de 8 MiB por CPU. Os dois buffers permanecem até a drenagem.
+A exportação ocorre depois da carga e o fechamento de cada
+instância é independente. Uma falha central preserva o
+primeiro trace já completado.
+
+Execute audit_bridge_engine_sched.py duas vezes sobre o diretório
+bridge, com --rtp-sample 1 e --rtp-sample 2. Os arquivos com sufixos
+-rtp1 e -rtp2 mantêm âncoras, contadores de perda e conteúdo
+separados. O auditor confere o ordinal, o SHA-256 do PCAP e a
+cobertura de cada janela. As verificações offline exercitaram
+os contratos de admissão, a ligação dos arquivos ao recorte,
+as janelas em uma simulação e o fechamento com falha. A carga
+real e o custo simultâneo dos dois buffers ainda requerem prova.
+
+[Admissão e regressões](../results/ryzen-bridge-c1000-dual-trace-admission.json)
