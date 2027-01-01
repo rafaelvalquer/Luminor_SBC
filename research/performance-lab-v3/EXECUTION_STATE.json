@@ -1,4 +1,19 @@
 {
+    "g729_c2000_scheduler_diagnostic_complete": {
+      "run_tag": "20270101-114628",
+      "session": 69161,
+      "session_terminal": true,
+      "launcher_exit": 1,
+      "raw_classification": "INVALID_MEASUREMENT",
+      "scheduler_audit_status": "PASS",
+      "capacity_eligible": false,
+      "result_sha256": "473c6206d68cf31cc896d6992a07980e315257135a1ca2d6f7b67a1147abf1fc",
+      "summary": "results/ryzen-g729-c2000-trace-api6-summary.json",
+      "peak_scheduler_summary": "results/ryzen-g729-c2000-trace-rtp-peak-sched.json",
+      "first_recut_peak_pending_matches": 10241,
+      "first_recut_rtp_p99_directional_max_ms": 59.602,
+      "ng_22253_max_runnable_wait_ms": 1.335
+    },
     "g729_direct_worker_pair_complete_and_scheduler_run_started": {
       "direct_pair_tag": "20270101-112139.bfc25a03",
       "direct_pair_session": 47669,

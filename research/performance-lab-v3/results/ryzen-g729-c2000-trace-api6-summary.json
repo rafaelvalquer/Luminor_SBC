@@ -1,0 +1,86 @@
+{
+  "scope": "diagnostic_g729_c2000_sched",
+  "tag": "20270101-114628",
+  "scheduler_audit_status": "PASS",
+  "raw_classification": "INVALID_MEASUREMENT",
+  "capacity_eligible": false,
+  "inputs_sha256": {
+    "rtp_sample.pcap": "d2661ba31a438c7d52b4c7520a964709207369c6b36ccb3f2c5d3992590d0857",
+    "result.json": "473c6206d68cf31cc896d6992a07980e315257135a1ca2d6f7b67a1147abf1fc",
+    "bridge-sched-meta.json": "3e8ef7a69f4c781cbf8ee198a64a9527c0d99ac3f59e77ca147e31a3b2d3a332",
+    "bridge-sched-trace.txt": "d6be97183e80703e1b6e25b0baa26558b90e0334556bf8d53258c11aa1971494",
+    "native-service-tids.jsonl": "03e20733adbc8d4b50d5e8dbc8d3c4e489b2466e9cc86880206ac47483d48f3c"
+  },
+  "observed_caps": 10.0,
+  "min_active": 2000,
+  "completed_calls": 5052,
+  "failed_calls": 0,
+  "remaining_sessions": 0,
+  "sbc_cpu_percent_of_four": 76.946,
+  "sbc_peak_rss_mib": 549.44,
+  "sip_p99_raw_ms": {
+    "incoming": 95.846,
+    "outgoing": 0.999
+  },
+  "sip_receive_proof": "PASS",
+  "udp_receive_buffer_errors": 0,
+  "rtp_p99_by_recut_ms": [
+    {
+      "forward": 58.243,
+      "reverse": 59.602
+    },
+    {
+      "forward": 3.687,
+      "reverse": 3.002
+    },
+    {
+      "forward": 3.462,
+      "reverse": 2.787
+    }
+  ],
+  "violating_flows_in_first_recut": 4004.0,
+  "trace_events": 52223,
+  "clock_uncertainty_ms": 0.602986,
+  "softirq_collected": false,
+  "pollers": [
+    {
+      "ng_port": 22250,
+      "cpu": 16,
+      "max_runnable_wait_ms": 1.151,
+      "sum_runnable_wait_ms": 20.0,
+      "max_running_slice_ms": 100.115
+    },
+    {
+      "ng_port": 22251,
+      "cpu": 18,
+      "max_runnable_wait_ms": 2.709,
+      "sum_runnable_wait_ms": 18.48,
+      "max_running_slice_ms": 42.528
+    },
+    {
+      "ng_port": 22252,
+      "cpu": 20,
+      "max_runnable_wait_ms": 1.312,
+      "sum_runnable_wait_ms": 27.582,
+      "max_running_slice_ms": 91.265
+    },
+    {
+      "ng_port": 22253,
+      "cpu": 22,
+      "max_runnable_wait_ms": 1.335,
+      "sum_runnable_wait_ms": 20.083,
+      "max_running_slice_ms": 126.566
+    }
+  ],
+  "filtered_pauses_above_5ms_in_first_recut": 0,
+  "peak_pending_pairs_by_recut": [
+    10241,
+    557,
+    615
+  ],
+  "peak_ingress_per_ms_by_recut": [
+    372,
+    352,
+    352
+  ]
+}

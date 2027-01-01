@@ -2,6 +2,7 @@
 
 | ID | Estado | Evidência e inferência |
 | --- | --- | --- |
+| G.729 4×1 c2000/300 s CPU 6 com tracefs | PASS NO TRACE, INELEGÍVEL PARA CAPACIDADE | p99 RTP inicial de até 59,602 ms. No pico, o escalonador registrou os quatro pollers ocupando as CPUs de mídia. [Laudo](results/ryzen-g729-c2000-trace-api6-summary.json) |
 | SIPp G.729 direto c2000/300 s, 50 × 25 tarefas por worker | PASS 50, FAIL 25 | 5.052 concluídas em cada braço. Mínimo 2.000 e 1.997, respectivamente. [Comparação](results/ryzen-g729-direct-c2000-worker-pacing-pair.json) |
 | SIPp G.729 direto c2000, 50 tarefas por worker | INVALID_MEASUREMENT AMBIENTAL | Nova VM da regressão de CDR durante a subida. Braço 25 pendente, repetição em fila 47669. [Estado](EXECUTION_STATE.json) |
 | SIPp G.729 direto c24/10 s, 50 tarefas por worker | PASS FUNCIONAL | 176 chamadas, 120 quadros por ponta e zero RcvbufErrors. Correção do fechamento da captura e do TSV validada na segunda tentativa. [Manifesto](EXECUTION_STATE.json) |

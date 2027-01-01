@@ -1,5 +1,7 @@
 # Próxima ação
 
+Qualificar custo e resolução do sampler UDP com escala de sockets c2000 em namespace sem tráfego externo. Após validar a instrumentação, cruzar fila RX/TX e atividade do poller no primeiro recorte. Gate c2400 continua dependente de aprovação integral em c2000.
+
 Acompanhar o diagnóstico c2000/300 s da sessão 69161. Vincular tracefs e primeiro recorte pela janela monotônica, conferir perda e eventos de espera pronta no poller da NG 22253. Preservar a marcação de diagnóstico. A comparação direta mantém 50 tarefas SIPp por worker.
 
 O braço direto de 50 tarefas RTP por worker passou, com 2.000 chamadas simultâneas por 300 s, 9,9933 CAPS, 5.052 concluídas e 10.000 quadros por ponta. Zero RcvbufErrors, sequência íntegra nos três recortes e observadores aprovados. O braço de 25 iniciou na mesma sessão 47669. A comparação mede o gerador SIPp isolado.

@@ -1,0 +1,92 @@
+{
+  "scope": "diagnostic_guest_scheduler_occupancy_around_matched_rtp_peak",
+  "capacity_eligible": false,
+  "result_sha256": "473c6206d68cf31cc896d6992a07980e315257135a1ca2d6f7b67a1147abf1fc",
+  "scheduler_audit_sha256": "b3df378de69dbfc4cfee27574701d4b20c10d1ef49246e6492a35c7120e4821f",
+  "rtp_backlog_audit_sha256": "574b4b226fb1e264970da1c6116f86a1be83dc30c7bd610d441d4e993f25909e",
+  "peak_after_sustained_s": 1.8158333,
+  "peak_pending_matches": 10241,
+  "softirq_collected": false,
+  "windows": [
+    {
+      "half_window_ms": 5,
+      "clock_uncertainty_ms": 0.602458,
+      "guest_scheduler_occupancy_ms_by_cpu": {
+        "16": {
+          "opensips": 0.085,
+          "poller": 9.914993,
+          "unknown": 0.0
+        },
+        "18": {
+          "opensips": 0.012,
+          "poller": 9.978993,
+          "unknown": 0.0,
+          "untracked": 0.009
+        },
+        "20": {
+          "poller": 9.999993,
+          "unknown": 0.0
+        },
+        "22": {
+          "poller": 9.991993,
+          "unknown": 0.0,
+          "untracked": 0.008
+        }
+      }
+    },
+    {
+      "half_window_ms": 10,
+      "clock_uncertainty_ms": 0.602458,
+      "guest_scheduler_occupancy_ms_by_cpu": {
+        "16": {
+          "opensips": 0.085,
+          "poller": 19.914986,
+          "unknown": 0.0
+        },
+        "18": {
+          "opensips": 0.028,
+          "poller": 19.962986,
+          "unknown": 0.0,
+          "untracked": 0.009
+        },
+        "20": {
+          "poller": 19.999986,
+          "unknown": 0.0
+        },
+        "22": {
+          "poller": 19.985986,
+          "unknown": 0.0,
+          "untracked": 0.014
+        }
+      }
+    },
+    {
+      "half_window_ms": 25,
+      "clock_uncertainty_ms": 0.602458,
+      "guest_scheduler_occupancy_ms_by_cpu": {
+        "16": {
+          "opensips": 0.085,
+          "poller": 49.914964,
+          "unknown": 0.0
+        },
+        "18": {
+          "opensips": 0.75,
+          "poller": 48.908964,
+          "unknown": 0.0,
+          "untracked": 0.341
+        },
+        "20": {
+          "opensips": 1.012,
+          "poller": 48.068964,
+          "rtpengine": 0.919,
+          "unknown": 0.0
+        },
+        "22": {
+          "poller": 49.985964,
+          "unknown": 0.0,
+          "untracked": 0.014
+        }
+      }
+    }
+  ]
+}

@@ -23,8 +23,10 @@ reservado sem iniciar tráfego. A execução usa a trava da bancada e
 acrescenta `-tracefs` ao nome da evidência. Aguarde o término da
 qualificação direta do gerador antes de remover `-CheckInputsOnly`.
 
-Para investigar o shard 3, execute `audit_bridge_engine_sched.py
-DIR/bridge --rtp-sample 1 --ready-ng-port 22253`. Confirme que
+Para investigar o shard 3, use o auditor do checkout experimental
+`7ca8fee9880178e9884f1bc7c74f20b6938eb651`. Execute
+`capacity/audit_bridge_engine_sched.py DIR/bridge --rtp-sample 1
+--ready-ng-port 22253` sob `research/performance-lab-v3`. Confirme que
 `rtp_capture_attempts`, `payload_window_epoch` e o relógio da coleta
 cobrem a ocorrência observada. A espera pronta do poller pode ser
 correlacionada com os ingressos e egressos RTP pareados. O trace

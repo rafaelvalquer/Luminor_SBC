@@ -1076,3 +1076,31 @@ subiu 11,51%. O gerador permanece com 50 tarefas. Os intervalos
 medidos são de cadência de envio do teste direto. A coleta seguinte
 usa SBC completo e tracefs para investigar a NG 22253, na qual se
 concentraram os hiatos do c1720/600 s.
+
+### Escalonamento no pico RTP do SBC G.729 c2000 com API na CPU 6
+
+O diagnóstico manteve pelo menos 2.000 chamadas ativas a 10 CAPS
+por 300 segundos e concluiu 5.052, com recepção SIPp exata e zero
+sessões residuais. A CPU do SBC foi 76,946% de quatro vCPUs e o
+RSS de pico, 549,44 MiB. O p99 RTP do primeiro recorte excedeu o
+limite em ambas as direções, com 58,243 ms na ida e 59,602 ms na
+volta. O resultado bruto foi INVALID_MEASUREMENT. A auditoria
+do tracefs validou 52.223 eventos no primeiro recorte.
+[Laudo do diagnóstico](ryzen-g729-c2000-trace-api6-summary.json)
+
+Na carga observada, o primeiro recorte acumulou 10.241 pares RTP
+com ingresso já observado e egresso ainda pendente. Os demais
+recortes chegaram a 557 e 615. Não houve intervalo acima de 5 ms
+sem egresso com ingresso simultâneo no primeiro recorte. A maior
+espera pronta de um poller na janela foi 2,709 ms na NG 22251,
+e de 1,335 ms na NG 22253. [Pares RTP](ryzen-g729-c2000-trace-api6-backlog.json)
+
+Na janela de 20 ms em torno do pico, a ocupação de cada poller
+vista pelo escalonador do guest foi 19,915 ms na CPU 16, 19,963 ms
+na 18, 20,000 ms na 20 e 19,986 ms na 22. A incerteza do vínculo
+temporal foi de até 0,603 ms. A espera pronta do poller não
+explica sozinha a cauda. O trace não separa a execução de
+softirq da atividade atribuída à tarefa e não observa a execução
+das vCPUs no host. A localização da fila dentro do caminho de
+recepção ou encaminhamento requer uma medida adicional.
+[Correlação RTP e escalonamento](ryzen-g729-c2000-trace-rtp-peak-sched.json)

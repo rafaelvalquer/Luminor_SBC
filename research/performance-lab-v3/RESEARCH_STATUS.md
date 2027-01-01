@@ -1,5 +1,7 @@
 # Estado da pesquisa 3.0
 
+O diagnóstico do SBC G.729 c2000/300 s concluiu 5.052 chamadas com recepção SIPp exata, zero erros UDP e zero resíduos. O primeiro recorte reprovou RTP até 59,602 ms no p99, com 10.241 pares simultaneamente em trânsito. O tracefs passou. Em 20 ms ao redor do pico, os quatro pollers ficaram escalonados entre 19,915 e 20,000 ms. A maior espera pronta do shard 3 no recorte foi 1,335 ms. A coleta não separa softirq ou escalonamento do host. A próxima ação é qualificar o custo e a resolução do sampler de filas antes de aplicá-lo em carga. [Laudo diagnóstico](results/ryzen-g729-c2000-trace-api6-summary.json)
+
 O diagnóstico direto G.729 c2000/300 s terminou com PASS em 50 tarefas RTP por worker e FAIL em 25. Os dois braços completaram 5.052 chamadas e receberam 10.000 quadros por ponta. O braço de 25 caiu a 1.997 simultâneas, teve 22 threads por processo contra 12 e consumiu 43,3045% de quatro CPUs contra 38,8351%. A comparação mantém 50 tarefas para os testes do SBC. [Comparação direta](results/ryzen-g729-direct-c2000-worker-pacing-pair.json)
 
 O braço direto de 50 tarefas RTP por worker passou, com 2.000 chamadas simultâneas por 300 s, 9,9933 CAPS, 5.052 concluídas e 10.000 quadros por ponta. Zero RcvbufErrors, sequência íntegra nos três recortes e observadores aprovados. O braço de 25 iniciou na mesma sessão 47669. A comparação mede o gerador SIPp isolado.
