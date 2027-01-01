@@ -1160,3 +1160,35 @@ o p95 de 5 ms. A triagem observou −0,371% de CPU relativa e
 +1,07 MiB de RSS. A diferença entre as duas rodadas não demonstra
 ganho reproduzível. O perfil padrão permanece em uso, e a aprovação
 de 1.720/300 s continua como maior resultado com recepção exata.
+
+### Idade mínima do acúmulo RTP em G.729 c2000
+
+No primeiro recorte das duas rodadas com API na CPU 6, o pico de pares
+RTP pendentes ocorreu no interior da captura. O auditor conta ingresso
+por milissegundo para os mesmos pares que usa no pico. Um intervalo
+de t milissegundos inteiros pode cruzar até t+1 bins de 1 ms. De
+peak_pending_matches, subtraia (t+1) vezes ingress_peak_per_ms para
+obter um limite inferior da quantidade de pares com espera maior que t.
+
+| Rodada | Pico de pares pendentes | Maior ingresso em 1 ms | Pendentes há mais de 5 ms | Pendentes há mais de 20 ms |
+| --- | ---: | ---: | ---: | ---: |
+| Controle bruto a920b6be | 7.469 | 370 | ≥5.249 | Sem limite positivo |
+| Diagnóstico trace 473c6206 | 10.241 | 372 | ≥8.009 | ≥2.429 |
+
+Nos picos de cada shard/direção, os oito limites ficaram positivos
+nas duas rodadas. As faixas foram de 258 a 608 no controle e de
+246 a 790 no diagnóstico. São picos distintos entre coortes.
+Uma única rajada nos 5 ms imediatamente anteriores ao pico não
+explica o acúmulo observado. Os dados medem o caminho capturado
+de ingresso a egresso e não localizam a fila em um socket.
+
+No diagnóstico, os 20 ms anteriores ao pico ficam dentro do
+intervalo de 50 ms da correlação com o trace, considerada a incerteza
+de 0,603 ms. O menor tempo escalonado entre os quatro pollers nesse
+intervalo foi 48,069 ms. Cada poller ocupou, no relógio do guest,
+pelo menos cerca de 18,06 ms dos 20 ms anteriores. A correlação
+não mede execução efetiva no host ou duração de softirq. Isso
+mantém em aberto uma rajada anterior, a capacidade de serviço
+enquanto o poller está escalonado e interferência compartilhada.
+
+[Controle](ryzen-g729-c2000-rtp-backlog.json) · [Diagnóstico](ryzen-g729-c2000-trace-api6-backlog.json) · [Escalonamento](ryzen-g729-c2000-trace-rtp-peak-sched.json)

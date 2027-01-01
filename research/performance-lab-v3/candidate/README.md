@@ -1222,3 +1222,17 @@ e a opção adicional quando o manifesto de protocolo original estiver
 ausente por esse diagnóstico. Grave o laudo derivado em arquivo separado. O comparador recalcula
 a prova sobre os hashes originais. O teste real vinculou 86.538
 datagramas no escopo de protocolo. O replay integral segue em execução.
+
+### Verificação da cobertura externa do Bridge histórico
+
+Depois de conferir o perfil do braço, passe o resultado do Bridge,
+o launch-profile e o diretório de observação ao verificador.
+Execute no PowerShell.
+
+    ./bind-bridge-external-contention.ps1 -Result $result -LaunchProfile $profile -ObservationDirectory $observations
+
+O verificador exige amostras limpas em ordem, cobrindo do início ao
+fim da janela sustentada, com intervalo máximo de 15 s e laudo PASS.
+Ele grava os SHA-256 do resultado, perfil, laudo e amostras junto ao
+launch-profile. Retorno 2 e o marcador de medição inválida registram
+falha desse critério. O retorno 0 cobre apenas a observação externa.

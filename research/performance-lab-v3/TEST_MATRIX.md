@@ -464,3 +464,5 @@ O modo serial do executor nativo passou a verificação de sintaxe e três casos
 | P10 c128 WSL2 `-nostdin` | PASS diagnóstico | Direto e Bridge 380/380 a 10 CAPS. Bridge com zero resíduos e p99 RTP interno de 0,287/0,283 ms na amostra. c1250 e capacidade pendentes. [Prova](capacity/README.md#c128-com-captura-simultânea-no-wsl2) |
 | P10 c1250 WSL2 `-nostdin` | Dois PASS exploratórios Bridge | 1.902/1.902 a 10 CAPS, 1.902 DELETEs e zero resíduos em cada rodada. P99 SIP até 7,530 ms e RTP interno até 2,092 ms nas amostras. CPU do RTPengine variou 24,76% com a mesma configuração. [Prova](capacity/README.md#diagnóstico-c1250-no-wsl2) |
 | RC.1 | Pendente | Ver os critérios em ../performance-lab-v2/COMPLETION_CRITERIA.md. |
+
+Em validação offline, o verificador de cobertura externa do Bridge aceitou uma janela íntegra e recusou sete casos de evidência insuficiente ou conflitante. A cobertura durante a rodada c1000 segue pendente. A análise G.729 c2000 apurou limites inferiores de idade do acúmulo em dois recortes existentes. [Evidências](results/CONSOLIDACAO-FINAL.md#idade-mínima-do-acúmulo-rtp-em-g729-c2000)

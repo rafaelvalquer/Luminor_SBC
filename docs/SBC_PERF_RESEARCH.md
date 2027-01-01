@@ -1,5 +1,7 @@
 # SBC_PERF_RESEARCH.md
 
+A revisão offline do c2000 mostrou acúmulo prévio em todos os shards. No pico inicial, ao menos 5.249 pares do controle e 8.009 do diagnóstico de trace aguardavam egresso havia mais de 5 ms. No trace, ao menos 2.429 aguardavam havia mais de 20 ms, com pollers escalonados no guest por ao menos aproximadamente 18 ms dessa janela. Isso restringe a hipótese de rajada recente e mantém aberta a distinção entre serviço do poller e tempo real de CPU. A baseline segue em c1720/300 s com prova por aplicação e c1640/600 s com auditoria de encaminhamento. O Bridge c1000/120 s aguarda bancada exclusiva. O novo verificador de cobertura foi exercitado em oito casos offline. [Cálculo](../research/performance-lab-v3/results/CONSOLIDACAO-FINAL.md#idade-mínima-do-acúmulo-rtp-em-g729-c2000)
+
 O Bridge 2×2 preparado recebeu um observador externo de concorrência que preserva os 17 arquivos do Perfil F. O teste local confirmou o stream Docker em uma fixture quieta e a recusa com Khomp ativo. O wrapper vincula os registros ao resultado, confere cobertura da janela e invalida a comparação em caso de concorrência. O ensaio de carga continua aguardando a janela exclusiva.
 
 Reconstituímos o checkout Bridge histórico em uma worktree isolada e conferimos os 17 hashes de fontes, os binários, o Console e as duas imagens locais. A candidata 2×2 c1000/120 s a 10 CAPS está preparada para a qualificação individual. O Khomp vSBC continua ativo sem CPUs isoladas e o preflight manteve a carga bloqueada até uma janela exclusiva.
