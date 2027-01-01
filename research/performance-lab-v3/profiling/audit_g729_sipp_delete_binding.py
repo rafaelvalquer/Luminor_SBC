@@ -160,7 +160,21 @@ def delete_replies(records, found):
     return replies
 
 
-def matched_counts(result, records, found, targets):
+def wire_leg(headers, ng_port, delete_ack, direction):
+    matches = [row for row in headers["directions"]
+               if row["ng_port"] == ng_port and row["direction"] == direction
+               and abs(row["delete_ack_epoch"] - delete_ack) < 0.002]
+    require(len(matches) == 1, "perna RTP ausente ou ambígua no laudo integral")
+    row = matches[0]
+    return {
+        "ingress_in_sustained_window": row["ingress"], "egress_in_sustained_window": row["egress"],
+        "ingress_without_egress": row["ingress_without_egress"],
+        "egress_without_ingress": row["egress_without_ingress"],
+        "pre_bye_quiet": row.get("pre_bye_quiet"),
+    }
+
+
+def matched_counts(result, records, found, targets, headers=None):
     by_endpoint = defaultdict(list)
     for session in result["p4"]["wire"]["media_sessions"]:
         by_endpoint[session_key(session)].append(session)
@@ -186,7 +200,7 @@ def matched_counts(result, records, found, targets):
         require(offset >= 0 and abs(recorded["deleted"] - recorded["first_bye"] - end_delta) < 0.002,
                 "relógios discordam no intervalo entre primeiro BYE e ACK do DELETE")
         relative = recorded["first_bye"] - window_start
-        rows.append({
+        row = {
             "alias": alias, "shard": int(alias.split("_")[1]), "direction": direction,
             "first_bye_relative_s": round(relative, 6),
             "leg_bye_after_first_monotonic_ms": round(offset * 1000, 3),
@@ -197,11 +211,14 @@ def matched_counts(result, records, found, targets):
             "relay_ingress_errors": in_errors, "relay_egress_errors": out_errors,
             "relay_ssrc_counters_equal": received == sent,
             "application_received": targets[target],
-        })
+        }
+        if headers is not None:
+            row["rtp_wire_replay"] = wire_leg(headers, session["ng_port"], recorded["deleted"], direction)
+        rows.append(row)
     return sorted(rows, key=lambda row: (row["alias"], row["leg_bye_relative_s"]))
 
 
-def audit(run):
+def audit(run, replay_path=None):
     bridge = run / "bridge"
     ledger = manifest(bridge / "manifest.sha256")
     raw = (bridge / "result.json").read_bytes()
@@ -227,8 +244,25 @@ def audit(run):
         records, shards, sessions, clock_hash = lifecycle(run, result, json.loads(protocol))
         fingerprints.update({"clock-control/protocol-report.json": sha256(protocol).hexdigest(),
                              "clock-control/monotonic.bin": clock_hash})
+        headers = None
+        if replay_path is not None:
+            data = replay_path.read_bytes()
+            replay = json.loads(data)
+            require(replay["result_sha256"] == ledger["result.json"]
+                    and replay["control_sha256"] == json.loads(protocol)["inputs_sha256"]
+                    and replay["original_capture_binding"]["status"] == "PASS"
+                    and replay["original_capture_binding"]["capture_sha256"] == ledger["capture.pcap"],
+                    "laudo integral fora da mesma captura SIP/NG")
+            media = replay["supplemental_media"]
+            headers = media["headers"]
+            window = result["window"]
+            require(media["markers_equal_across_recorders"] is True
+                    and headers["scope"] == "p4_bridge_wire_rtp_headers_only"
+                    and headers["window_epoch"] == [window["start_epoch"], window["end_epoch"]],
+                    "laudo RTP fora da janela ou dos marcadores gravados")
+            fingerprints[replay_path.name] = sha256(data).hexdigest()
         found = find_byes(records, shards, sessions, targets)
-        legs = matched_counts(result, records, found, targets)
+        legs = matched_counts(result, records, found, targets, headers)
     return {"scope": "g729_sipp_delete_binding", "inputs_sha256": fingerprints,
             "relative_time_basis": "first_bye_wall_minus_sustained_start_plus_monotonic_leg_offset",
             "expected_application_packets": result["schedule"]["p4_quiet_media_frames_per_direction"],
@@ -239,9 +273,10 @@ def audit(run):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("run", type=Path)
+    parser.add_argument("--replay", type=Path, help="laudo integral já gravado, para cruzar a contagem no fio")
     args = parser.parse_args()
     try:
-        result = audit(args.run)
+        result = audit(args.run, args.replay)
     except EvidenceError as error:
         parser.exit(2, f"Evidência recusada: {error}\n")
     except (OSError, ValueError, LookupError, TypeError, AttributeError) as error:

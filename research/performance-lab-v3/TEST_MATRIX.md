@@ -1,5 +1,7 @@
 # Matriz de verificação 3.0
 
+G.729 4×1 CPU 6: c2000/300 s FAIL nos replays de mídia e recepção, com 318 direções reprovadas por hiato e três insuficiências na prova pré-BYE. c1860/300 s iniciou após laudo c2000 e preflight. [Hashes e sessões](EXECUTION_STATE.json)
+
 G.729 c1860 a 10 CAPS, API CPU 6 e recepção SIPp: PASS em 132 regressões e no preflight de 300 e 600 s. O ensaio de 300 s está condicionado ao replay c2000 e à bancada exclusiva. [Perfil](candidate/README.md#refinamento-g729-c1860)
 
 Diagnóstico c2000: PASS no pareamento por cabeçalho RTP e payload em três recortes. Primeiro recorte teve 7.469 pares observados ainda sem saída no pico. O diagnóstico mantém a reprovação bruta. [Dados](results/ryzen-g729-c2000-rtp-backlog.json)

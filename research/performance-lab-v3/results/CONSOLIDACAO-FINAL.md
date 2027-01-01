@@ -920,7 +920,21 @@ somado ao intervalo monotônico entre o primeiro BYE e o da perna.
 O intervalo entre o primeiro BYE e o ACK do DELETE concordou nos
 dois relógios com diferença inferior a 2 ms. A diferença de quadros
 aparece entre a contabilização de egresso e a contagem do SIPp.
-O replay integral está em execução e os 2.400 permanecem vedados.
+O replay integral reprovou cabeçalhos contínuos, recortes RTP, p95
+por fluxo e recepção SIPp. SIP/NG, CDR, drenagem e contadores DELETE
+passaram. Nos 202.080.002 registros contínuos, 318 direções foram
+reprovadas por hiato de mídia. Os contadores de identidade, sequência,
+reordenação e pareamento de entrada e saída não apresentaram diferenças.
+O SIP p99 monotônico de ingresso foi 116,620 ms. O c1860 entrou em carga
+após o preflight e o gate, e o c2400 permaneceu vedado.
+
+O cruzamento com o replay dos cabeçalhos encontrou 10.000 ingressos
+e 10.000 egressos durante a sustentação nas pernas de recepção de
+UAC shard 1 e UAS shard 3. O último evento RTP observado veio,
+respectivamente, 16,811 e 8,985 ms após o primeiro BYE. As lacunas
+máximas de ingresso foram 184,662 e 167,928 ms. Na perna UAC shard 3,
+com BYE durante drenagem, a janela sustentada cobriu 9.909 ingressos
+e 9.909 egressos. Essa perna ficou fora do cálculo da folga pré-BYE.
 
 Reproduza o vínculo com [audit_g729_sipp_delete_binding.py](../profiling/audit_g729_sipp_delete_binding.py),
 usando o diretório da rodada c2000 e `PYTHONPATH` apontando para

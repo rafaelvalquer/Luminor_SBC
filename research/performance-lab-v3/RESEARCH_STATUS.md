@@ -1,5 +1,7 @@
 # Estado da pesquisa 3.0
 
+O replay G.729 c2000 fechou com reprovação em mídia e recepção exata. O c1860 com a mesma topologia, API na CPU 6 e SIPp selado entrou em carga na sessão 42192. [Vínculos](EXECUTION_STATE.json)
+
 O controle Bridge c1000 1×4 foi reavaliado com os manifestos e replays arquivados. Os 12 critérios derivados passaram, com p99 RTP direcional de até 0,810 ms. O resultado original e a inelegibilidade para comparação automática de capacidade foram preservados. [Laudo](results/ryzen-bridge-c1000-historical-control.json)
 
 O laudo pareado aprovou o G.729 4×1 c1720/300 s a 10 CAPS com API na CPU 6. Foi o maior patamar experimental com recepção por aplicação comprovada. O braço com API compartilhada reprovou a latência RTP. C2000 iniciou na sessão 87813 após aprovação do gate. [Resultado e hashes](EXECUTION_STATE.json)

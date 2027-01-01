@@ -1,5 +1,7 @@
 # Próxima ação
 
+Acompanhar G.729 c1860/300 s a 10 CAPS na sessão 42192. Verificar a simultaneidade em ambas as pernas, recepção exata de 9.300 quadros e replay integral. A correlação c2000 mostra RTP após o primeiro BYE em duas pernas com déficit. Investigar o hiato no ingresso e a folga pré-BYE sem mudar os critérios de qualidade.
+
 Aguardar o replay c2000 na sessão 9422. A fila 42192 admite uma rodada c1860/300 s a 10 CAPS após confirmar a reprovação de recepção e p95 por fluxo, com hashes iguais aos da referência e bancada exclusiva. C1860 é o ponto médio entre c1720 aprovado e c2000 reprovado. A conformidade do novo patamar exige 9.300 quadros por ponta, qualidade RTP e o ciclo SIP/NG, CDR e drenagem completos.
 
 Recolher o replay c2000 na sessão 9422. Determinar onde os sete quadros deixaram de chegar ao SIPp e investigar as caudas RTP do primeiro e do terceiro recortes. O recorte central, que cobriu o login do Console, aprovou o p99. Manter a subida c2400 condicionada a um resultado c2000 com qualidade.

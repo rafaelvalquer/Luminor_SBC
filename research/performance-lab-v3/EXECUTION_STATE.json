@@ -1,4 +1,28 @@
 {
+    "g729_c2000_final_replay_and_c1860_launch": {
+      "c2000_status": "FAIL",
+      "c2000_capacity_eligible": false,
+      "c2000_replay_sha256": "2b5e356a8f59a8e2b24f9ae34f7d61ce2337de336f11864f045a0fb0ffa500e4",
+      "c2000_adjudication_sha256": "7f070292e719b92f5e4bc5b8214ceefc8d689a532d41dc89c2251a6a55b66a04",
+      "recorder_header_records": 202080002,
+      "long_media_gap_directions": 318,
+      "pre_bye_quiet_failed_directions": 3,
+      "c2000_sip_inbound_monotonic_p99_ms": 116.619877,
+      "affected_legs_rtp_wire_replay": [
+        {"alias": "uac_1", "ingress_in_window": 10000, "egress_in_window": 10000,
+         "last_media_to_first_bye_ms": -16.811, "ingress_max_gap_ms": 184.662},
+        {"alias": "uas_3", "ingress_in_window": 10000, "egress_in_window": 10000,
+         "last_media_to_first_bye_ms": -8.985, "ingress_max_gap_ms": 167.928},
+        {"alias": "uac_3", "ingress_in_window": 9909, "egress_in_window": 9909,
+         "last_media_to_first_bye_ms": null, "ingress_max_gap_ms": 97.66}
+      ],
+      "c1860_tag": "20270101-094929",
+      "c1860_session": 42192,
+      "c1860_status": "RUNNING",
+      "c1860_calls": 1860,
+      "c1860_caps": 10,
+      "c1860_window_s": 300
+    },
     "g729_c2000_sipp_to_ng_delete_binding": {
       "aggregate_report": "results/ryzen-g729-c2000-sipp-delete-binding.json",
       "aggregate_report_sha256": "229abe0ed3dff65c9539e4c28f8d73ef14e83ae9e3783b9f91a65b65ce3b21fc",

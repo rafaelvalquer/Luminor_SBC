@@ -2,6 +2,8 @@
 
 | ID | Estado | Evidência e inferência |
 | --- | --- | --- |
+| G.729 c1860/300 s, 4×1 CPU 6, 10 CAPS | EM EXECUÇÃO | Gate de reprovação c2000 abriu o refinamento. Sessão 42192, rodada `20270101-094929`. |
+| G.729 c2000/300 s, 4×1 CPU 6, 10 CAPS | FAIL DE MÍDIA | 5.052 concluídas, 318 direções com hiatos e três pernas SIPp com déficit. SIP/NG, CDR, DELETE e drenagem PASS. [Laudo agregado](results/CONSOLIDACAO-FINAL.md#g729-c2000-com-api-na-cpu-6) |
 | Bridge 1×4 c1000/120 s no Ryzen, 10 CAPS | ADJUDICAÇÃO DERIVADA PASS | 12 critérios de prova nos laudos arquivados, 2.252 chamadas e p99 RTP direcional de até 0,810 ms. Invalidação convencional preservada. [Laudo](results/ryzen-bridge-c1000-historical-control.json) |
 | G.729 4×1 c2000/300 s, API CPU 6, 10 CAPS | EM EXECUÇÃO | Gate e preflight aprovados. Sessão 87813, rodada `20270101-091123`. Recepção exata e replay integral após drenagem. |
 | G.729 4×1 c1720/300 s, API na CPU 6 versus compartilhada | PASS EXPERIMENTAL CPU 6 | CPU 6 elegível; controle FAIL por latência RTP. Ambos os braços tiveram 4.772 chamadas e recepção exata. Custo por pacote −1,24%, sob o mesmo orçamento. [Vínculo e hash do laudo](EXECUTION_STATE.json) |
