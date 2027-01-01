@@ -1,5 +1,7 @@
 # SBC_PERF_RESEARCH.md
 
+O pacote RC.1 c1640 de laboratório foi conferido contra a cópia usada na VM e preservado em E: com SHA-256. Os 19 arquivos do manifesto interno e os relatórios de instalação, transição, rollback e purga passaram. O pacote contém o controlador e as unidades de laboratório. O runtime, as bibliotecas e a homologação da capacidade do pacote permanecem em seus escopos próprios. [Evidência](../research/performance-lab-v3/results/rc1-c1640-package-release-integrity.json)
+
 A verificação dos 710 arquivos do baseline 55daf2c confirmou caminhos, modos e conteúdo em dois repositórios locais. Os 22 commits auditados da retomada tocaram apenas a área de pesquisa e o documento de continuidade. Nenhum aparece no histórico da main publicada. As 19 diferenças experimentais já existiam na revisão inicial do intervalo. A próxima carga Bridge ainda aguarda a janela autorizada. [Evidência](../research/performance-lab-v3/results/legacy-baseline-preservation-checkpoint.json)
 
 O controle Bridge c1000 e o braço com afinidade passaram no preflight antes da pausa. O verificador consulta concorrência no Windows e WSL, recursos descartáveis Docker, espaço no C: e estado do Khomp. Oito casos simulados passaram. A medição de disco é instantânea e C: tinha cerca de 683 MiB livres. O observador após a pausa ainda precisa confirmar o cgroup congelado. A próxima carga aguarda autorização. [Evidência](../research/performance-lab-v3/results/ryzen-bridge-before-khomp-pause-preflight.json)

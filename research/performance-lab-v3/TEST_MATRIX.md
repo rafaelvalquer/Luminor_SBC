@@ -1,5 +1,7 @@
 # Matriz de verificação 3.0
 
+RC.1 Debian 13 amd64 c1640 | PASS da integridade do pacote usado na VM, 19 arquivos, prerm e três relatórios funcionais de instalação, transição, retorno 1×4 e purga. Medição da capacidade do pacote pendente. [Evidência](results/rc1-c1640-package-release-integrity.json)
+
 RC.2 Ryzen, voz distinta antes e depois da reoferta | PASS funcional nas quatro combinações. 32 direções e 14.208 pacotes exatos após os re-INVITEs. Controle negativo de conteúdo trocado detectado. Gate tonal e capacidade fora do escopo. [Replay](results/ryzen-rc2-voice-after-reoffer.json)
 
 RC.2 Ryzen, controle tonal 1×4 e 2×2 | FAIL tonal equivalente em Reference e Optimized. 17 fases, 232 verificações e as mesmas dez reprovações em cada braço; payload coincidente. Novo controle funcional reprovado, sem carga de capacidade. [Evidência](results/ryzen-rc2-tonal-topology-control.json)

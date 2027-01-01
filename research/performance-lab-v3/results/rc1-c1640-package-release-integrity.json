@@ -1,0 +1,40 @@
+{
+  "status": "PASS_LAB_PACKAGE_RELEASE_INTEGRITY",
+  "revision": "2c57e292cae0a75cfe34d4eeca802625835ac7f2",
+  "package": "luminor-sbc-rc1-lab_0.1.0+rc1lab.2c57e292_amd64.deb",
+  "sha256": "2bda54b37ae6ac8fe3344ce90b6b761179a6e6f41bf0f8dc651556c33b78b841",
+  "bytes": 6538832,
+  "target": "Debian 13 amd64",
+  "runtime_dependencies": [
+    "python3 >= 3.13",
+    "systemd >= 257",
+    "iproute2",
+    "util-linux"
+  ],
+  "exact_package_audited_in_vm": true,
+  "package_members_verified": 19,
+  "prerm_syntax": "PASS",
+  "included_scope": "Controlador RC.1, executor administrativo e unidades de laboratório",
+  "separate_lab_runtime": [
+    "OpenSIPS",
+    "RTPengine",
+    "bibliotecas de codec",
+    "selos e imagem descartável da fixture"
+  ],
+  "checked_vm_report_sha256s": {
+    "package_result": "ffaf79ec90fd7fd837fc1c5951b1cc3c74744bf38dd4a96f349efae12da3b669",
+    "queue_result": "a83ee2d59833c49db900e89784145a323f6c80159e786294a802e18671a6d2d8",
+    "exercise_log": "c99d253285b7523d4f805fe406609a18bf58791392d66df65d1b753f23d5a828"
+  },
+  "vm_install_transition_rollback_purge": "PASS",
+  "vm_runtime_completion": "systemd",
+  "vm_admin_queue_generations": 2,
+  "copied_to_private_evidence": true,
+  "installed_during_this_check": false,
+  "production_integration": "pending",
+  "capacity_eligible": false,
+  "auditor": "candidate/audit-rc1-lab-package.py",
+  "auditor_sha256": "ac0ebad09e887749bc25d0a10b30dc151a177b2be0ff10a0557ee615cb9d0a1a",
+  "source_checkout_verified_clean": true,
+  "old_package_branch_returned_by_remote_lookup": false
+}

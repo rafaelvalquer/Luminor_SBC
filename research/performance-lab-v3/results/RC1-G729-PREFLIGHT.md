@@ -1,5 +1,7 @@
 # RC.1 · preflight offline da candidata G.729
 
+O pacote c1640 da revisão 2c57e292 foi comparado com o pacote da fixture executada na VM. O SHA-256 é idêntico. Foram verificados os 19 arquivos do payload interno, a sintaxe do prerm e os três relatórios da prova systemd. A instalação experimental, a transição, o rollback e a purga têm evidência funcional. A medição de capacidade disponível refere-se ao executor nativo do laboratório. [Verificação do pacote](./rc1-c1640-package-release-integrity.json)
+
 **Estado PROMISING.** O maior par aprovado no Ryzen é c624/300 s a 10 CAPS. O 4×1 reduziu em 22,95% a CPU do SBC por pacote NG e usou 98,28 MiB de RSS a mais. A candidata também passou c1500/300 s a 10 CAPS em ensaio individual. A promoção depende do ensaio de ativação opt-in e rollback e das janelas de homologação. A tabela a seguir mantém as identidades do preflight original baseado em c600/90 s. [Par aprovado](CONSOLIDACAO-FINAL.md#g729-c624-por-cinco-minutos-no-ryzen) · [Gates](../COMPLETION_CRITERIA.md)
 
 | Entrada congelada | Identidade |
