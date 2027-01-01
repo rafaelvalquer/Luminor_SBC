@@ -58,6 +58,12 @@
       "rtp_p95_violations_by_recut": [0, 344, 0],
       "rtp_backlog_report": "results/ryzen-g729-c1860-rtp-backlog.json",
       "rtp_backlog_sha256": "57ee8891562eb31eb839135bae2d69bab9191b1268cf8fbec7488270a132d8bc",
+      "central_recut_timing_relative_to_window_s": {
+        "shard_0_forward_peak_pending": 149.9993,
+        "shard_0_reverse_peak_pending": 150.0053,
+        "cdr_query_start": 150.1974,
+        "console_login_start": 150.6646
+      },
       "replay_finished_with_error": "ciclo NG sem duas pernas SIP completas e correlacionadas",
       "first_order_divergence": {
         "shard": 1,
