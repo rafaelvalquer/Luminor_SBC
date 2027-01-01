@@ -308,11 +308,12 @@ def registrant_records(path, expected_digest=None, *, device=None):
     fields = ("trunk", "aor", "username", "password")
     result = []
     for row in records:
-        if (not isinstance(row, dict) or row.keys() != {*fields, "expiry"}
+        required = {*fields, "expiry"}
+        if (not isinstance(row, dict) or not required <= row.keys() or row.keys() - required - {"enabled"}
                 or any(not isinstance(row[field], str) for field in fields)
-                or type(row["expiry"]) is not int):
+                or type(row["expiry"]) is not int or type(row.get("enabled", True)) is not bool):
             raise RuntimeError("invalid protected REGISTER export")
-        result.append(tuple(row[field] for field in fields) + (row["expiry"],))
+        result.append(tuple(row[field] for field in fields) + (row["expiry"], row.get("enabled", True)))
     if len(result) != len(set(result)):
         raise RuntimeError("duplicate protected REGISTER export entry")
     return sorted(result)

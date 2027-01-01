@@ -28,9 +28,9 @@ class RegistrantExportTest(unittest.TestCase):
                                  encoding="utf-8")
         self.contract.chmod(0o644)
 
-    def row(self, trunk, user):
+    def row(self, trunk, user, state=0):
         return [trunk, f"sip:{user}@registrar.lab", user, "synthetic value, with quotes \"x\"",
-                120, self.endpoints[0], f"sip:{user}@{self.endpoints[1]}", f"udp:{self.endpoints[2]}", True]
+                120, self.endpoints[0], f"sip:{user}@{self.endpoints[1]}", f"udp:{self.endpoints[2]}", state, True]
 
     def export_rows(self, rows):
         with patch.dict(self.export.__globals__, {"psql": lambda *_: json.dumps(rows)}):
@@ -47,6 +47,18 @@ class RegistrantExportTest(unittest.TestCase):
         with self.assertRaises(FileExistsError):
             self.export_rows(rows)
 
+    def test_exported_disabled_and_legacy_enabled_records_round_trip(self):
+        self.export_rows([self.row("operator_a", "alpha"), self.row("operator_b", "beta", 1)])
+        snapshot = json.loads(self.destination.read_bytes())
+        self.assertNotIn("enabled", snapshot["registrations"][0])
+        self.assertIs(snapshot["registrations"][1]["enabled"], False)
+
+        profile = json.loads((self.repo / "engines/opensips/templates/p1-trunks.example.json").read_bytes())
+        rows, bindings = self.module["rows_from_profile"](snapshot, profile)
+        self.assertEqual([row[8] for row in rows], [0, 1])
+        self.assertEqual(set(bindings), {"operator_a", "operator_b"})
+        self.assertEqual(rows[1][3], snapshot["registrations"][1]["password"])
+
     def test_empty_registration_store_round_trips_only_with_empty_bindings(self):
         with self.assertRaisesRegex(self.module["ProvisionError"], "without a stored registration"):
             self.export_rows([])
@@ -57,7 +69,7 @@ class RegistrantExportTest(unittest.TestCase):
 
     def test_export_refuses_rows_that_disagree_with_the_contract(self):
         rows = [self.row("operator_a", "alpha"), self.row("operator_b", "beta")]
-        rows[1][-2] = "udp:192.168.56.21:5060"
+        rows[1][-3] = "udp:192.168.56.21:5060"
         with self.assertRaises(self.module["ProvisionError"]):
             self.export_rows(rows)
         self.assertFalse(self.destination.exists())

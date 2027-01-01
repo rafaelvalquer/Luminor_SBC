@@ -16,7 +16,7 @@ import (
 
 func TestSIPRegistrationBoundary(t *testing.T) {
 	const secret = "registration-credential-fixture"
-	const input = `{"user":"1000","auth_user":"auth-1000","password":"` + secret + `","expiry":120}`
+	const input = `{"user":"1000","auth_user":"auth-1000","password":"` + secret + `","expiry":120,"enabled":false}`
 	requests := 0
 	broker := &http.Client{Transport: compilerTestTransport(func(r *http.Request) (*http.Response, error) {
 		requests++
@@ -30,7 +30,7 @@ func TestSIPRegistrationBoundary(t *testing.T) {
 			}
 		}
 		return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(
-			`{"configured":true,"available":true,"user":"1000","auth_user":"auth-1000","expiry":120,"status":"registered","password":"` + secret + `"}`))}, nil
+			`{"configured":true,"available":true,"user":"1000","auth_user":"auth-1000","expiry":120,"enabled":false,"status":"disabled","password":"` + secret + `"}`))}, nil
 	})}
 	write := func(_ context.Context, actor int64, action func() error) error {
 		if actor != 42 {
@@ -49,7 +49,8 @@ func TestSIPRegistrationBoundary(t *testing.T) {
 		{http.MethodGet, "operator_a", "", true, 200, 1},
 		{http.MethodPut, "operator_a", input, false, 426, 0},
 		{http.MethodPut, "operator_a", strings.Replace(input, "120", "9", 1), true, 400, 0},
-		{http.MethodPut, "operator_a", strings.Replace(input, "120}", "120,\"registrar\":\"custom\"}", 1), true, 400, 0},
+		{http.MethodPut, "operator_a", strings.Replace(input, "\"enabled\"", "\"registrar\"", 1), true, 400, 0},
+		{http.MethodPut, "operator_a", strings.Replace(input, "false", "\"false\"", 1), true, 400, 0},
 		{http.MethodPut, "operator_a", input, true, 200, 1},
 	} {
 		before := requests
@@ -61,7 +62,8 @@ func TestSIPRegistrationBoundary(t *testing.T) {
 		result := httptest.NewRecorder()
 		router.ServeHTTP(result, req)
 		if result.Code != tt.status || requests-before != tt.forwards || strings.Contains(result.Body.String(), secret) ||
-			result.Header().Get("Cache-Control") != "no-store" {
+			result.Header().Get("Cache-Control") != "no-store" ||
+			(tt.status == http.StatusOK && !strings.Contains(result.Body.String(), "\"enabled\":false")) {
 			t.Errorf("%s: HTTP %d, requests %d, unexpected response or leaked credential", tt.method, result.Code, requests-before)
 		}
 	}

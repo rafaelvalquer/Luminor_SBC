@@ -86,7 +86,9 @@ def rows_from_profile(settings, profile):
     rows = []
     bindings = {}
     for record in records:
-        if not isinstance(record, dict) or set(record) != {"trunk", "aor", "username", "password", "expiry"}:
+        fields = {"trunk", "aor", "username", "password", "expiry"}
+        if (not isinstance(record, dict) or not fields <= record.keys()
+                or record.keys() - fields - {"enabled"} or type(record.get("enabled", True)) is not bool):
             raise ProvisionError("invalid fields in REGISTER entry")
         name, aor, username, password, expiry = (
             record[key] for key in ("trunk", "aor", "username", "password", "expiry")
@@ -111,7 +113,8 @@ def rows_from_profile(settings, profile):
             raise ProvisionError("duplicate REGISTER identity")
         registered.add(key)
         bindings[name] = [registrar, advertised, bind]
-        rows.append((registrar, aor, username, password, binding, expiry, "udp:" + bind, name))
+        rows.append((registrar, aor, username, password, binding, expiry, "udp:" + bind, name,
+                     0 if record.get("enabled", True) else 1))
     return rows, bindings
 
 
@@ -211,10 +214,10 @@ BEGIN;
 SET LOCAL log_error_verbosity = terse;
 LOCK TABLE public.registrant IN EXCLUSIVE MODE;
 CREATE TEMP TABLE desired ON COMMIT DROP AS
-    SELECT registrar, aor, username, password, binding_uri, expiry, forced_socket
+    SELECT registrar, aor, username, password, binding_uri, expiry, forced_socket, state
     FROM public.registrant WITH NO DATA;
 ALTER TABLE desired ADD COLUMN trunk varchar(32) NOT NULL;
-COPY desired (registrar, aor, username, password, binding_uri, expiry, forced_socket, trunk)
+COPY desired (registrar, aor, username, password, binding_uri, expiry, forced_socket, trunk, state)
     FROM STDIN WITH (FORMAT csv);
 """ + values.getvalue() + """\x5c.
 DO $guard$
@@ -228,10 +231,10 @@ BEGIN
 END;
 $guard$;
 INSERT INTO public.registrant (registrar, aor, username, password, binding_uri, expiry, forced_socket, state)
-SELECT registrar, aor, username, password, binding_uri, expiry, forced_socket, 0 FROM desired
+SELECT registrar, aor, username, password, binding_uri, expiry, forced_socket, state FROM desired
 ON CONFLICT (aor, binding_uri, registrar) DO UPDATE SET
     username = EXCLUDED.username, password = EXCLUDED.password,
-    expiry = EXCLUDED.expiry, forced_socket = EXCLUDED.forced_socket;
+    expiry = EXCLUDED.expiry, forced_socket = EXCLUDED.forced_socket, state = EXCLUDED.state;
 INSERT INTO public.luminor_registrant_trunk (aor, binding_uri, registrar, trunk)
 SELECT aor, binding_uri, registrar, trunk FROM desired
 ON CONFLICT (aor, binding_uri, registrar) DO UPDATE SET trunk = EXCLUDED.trunk;
@@ -317,8 +320,8 @@ def export_records(destination, contract):
     bindings = read_binding_contract(contract)
     rows = json.loads(psql(DATABASE, """
 SELECT coalesce(json_agg(json_build_array(m.trunk, r.aor, r.username, r.password,
-    r.expiry, r.registrar, r.binding_uri, r.forced_socket,
-    r.state = 0 AND r.proxy IS NULL AND r.third_party_registrant IS NULL
+    r.expiry, r.registrar, r.binding_uri, r.forced_socket, r.state,
+    r.state IN (0, 1) AND r.proxy IS NULL AND r.third_party_registrant IS NULL
         AND r.binding_params IS NULL AND r.cluster_shtag IS NULL)
     ORDER BY m.trunk, r.aor, r.binding_uri, r.registrar), '[]')
 FROM public.registrant r LEFT JOIN public.luminor_registrant_trunk m USING (aor, binding_uri, registrar);
@@ -327,7 +330,7 @@ FROM public.registrant r LEFT JOIN public.luminor_registrant_trunk m USING (aor,
         raise ProvisionError("invalid number of stored registrations")
     records = []
     used = set()
-    for trunk, aor, username, password, expiry, registrar, contact, socket, supported in rows:
+    for trunk, aor, username, password, expiry, registrar, contact, socket, state, supported in rows:
         if supported is not True:
             raise ProvisionError("stored registration uses options outside the managed REGISTER profile")
         endpoints = bindings.get(trunk)
@@ -338,7 +341,10 @@ FROM public.registrant r LEFT JOIN public.luminor_registrant_trunk m USING (aor,
         if (registrar, contact, socket) != (peer, f"sip:{user}@{advertised}", f"udp:{bind}"):
             raise ProvisionError("stored REGISTER endpoints differ from the installed contract")
         used.add(trunk)
-        records.append({"trunk": trunk, "aor": aor, "username": username, "password": password, "expiry": expiry})
+        record = {"trunk": trunk, "aor": aor, "username": username, "password": password, "expiry": expiry}
+        if state == 1:
+            record["enabled"] = False
+        records.append(record)
     if set(bindings) != used:
         raise ProvisionError("local REGISTER contract contains a trunk without a stored registration")
     content = (json.dumps({"registrations": records}, ensure_ascii=True) + "\n").encode("ascii")

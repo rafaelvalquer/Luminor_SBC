@@ -29,16 +29,22 @@ class RegisterAdminTest(unittest.TestCase):
         self.row = broker.new_row(self.profile, self.trunk, self.body)
         self.bindings = ["sip:192.168.56.30:5060", "192.168.56.20:5060", "192.168.56.20:5060"]
 
-    def runtime(self, row, state="REGISTERED_STATE"):
+    def runtime(self, row, state="REGISTERED_STATE", enabled=None):
         aor, contact, registrar = broker.coordinates(row)
-        return {"Registrant": {"AOR": aor, "binding": contact, "registrar": registrar, "state": state}}
+        if enabled is None:
+            enabled = row[8] == 0
+        return {"Registrant": {"AOR": aor, "binding": contact, "registrar": registrar,
+                               "state": state, "enabled": "yes" if enabled else "no"}}
+
+    def public_row(self, row):
+        return [*row[:3], None, *row[4:]]
 
     def test_ports_and_id_preserved_and_password_never_returned(self):
         self.assertEqual(broker.coordinates(self.row), ("sip:extension@registrar.lab",
                          "sip:extension@192.168.56.20:5060", "sip:192.168.56.30:5060"))
         detail = broker.response(self.row, self.runtime(self.row))
         self.assertEqual(detail, {"available": True, "configured": True, "user": "extension",
-                                  "auth_user": "unique-auth", "expiry": 60, "status": "registered"})
+                                  "auth_user": "unique-auth", "expiry": 60, "status": "registered", "enabled": True})
         self.assertNotIn(self.body["password"], json.dumps(detail))
         unmatched = self.row.copy()
         unmatched[0] = "sip:192.168.56.31:5060"
@@ -50,6 +56,31 @@ class RegisterAdminTest(unittest.TestCase):
         self.assertEqual(broker.new_row(self.profile, self.trunk, body, self.row)[3], self.row[3])
         with self.assertRaises(broker.RequestError):
             broker.new_row(self.profile, self.trunk, body)
+
+    def test_disable_retains_credentials_and_omission_preserves_state(self):
+        body = {"user": "extension", "auth_user": "unique-auth", "expiry": 60}
+        disabled = broker.new_row(self.profile, self.trunk, body | {"enabled": False}, self.row)
+        self.assertEqual(disabled, [*self.row[:8], 1])
+        self.assertEqual(broker.new_row(self.profile, self.trunk, body, disabled), disabled)
+        self.assertEqual(broker.new_row(self.profile, self.trunk, body | {"enabled": True}, disabled), self.row)
+        with self.assertRaises(broker.RequestError):
+            broker.new_row(self.profile, self.trunk, body | {"enabled": 0}, self.row)
+
+    def test_disabled_reload_requires_matching_database_and_engine_state(self):
+        disabled = [*self.row[:8], 1]
+        observed = self.runtime(disabled)
+        self.assertEqual(broker.response(disabled, observed)["status"], "disabled")
+        self.assertFalse(broker.response(disabled, observed)["enabled"])
+        self.assertEqual(broker.response(self.row, observed)["status"], "unknown")
+        for database, runtime in [(self.row, observed), (disabled, self.runtime(self.row))]:
+            with (patch.object(broker, "stored_row", return_value=self.public_row(database)),
+                  patch.object(broker, "mi", side_effect=[runtime])):
+                with self.assertRaises(broker.RuntimeUnavailable):
+                    broker.reload_and_confirm(disabled, observed)
+        with (patch.object(broker, "stored_row", return_value=self.public_row(disabled)),
+              patch.object(broker, "mi", side_effect=[{}, observed]) as mi):
+            self.assertEqual(broker.reload_and_confirm(disabled, self.runtime(self.row)), observed)
+            self.assertEqual([call.args[0] for call in mi.call_args_list], ["reg_disable", "reg_list"])
 
     def test_aor_change_and_oversized_expiry_are_rejected(self):
         with self.assertRaises(broker.RequestError) as identity:
@@ -66,7 +97,7 @@ class RegisterAdminTest(unittest.TestCase):
               patch.object(broker, "start_pending"),
               patch.object(broker, "clear_pending"),
               patch.object(broker, "configured_trunk", return_value=(self.profile, self.trunk, self.bindings)),
-              patch.object(broker, "stored_row", return_value=self.row),
+              patch.object(broker, "stored_row", side_effect=[self.row, self.public_row(current)]),
               patch.object(broker, "save_row") as write,
               patch.object(broker, "mi", side_effect=[self.runtime(self.row), {}, self.runtime(current), {}]) as mi):
             result = broker.put_registration("operator", {"user": "extension", "auth_user": "unique-auth", "expiry": 120})
@@ -81,7 +112,7 @@ class RegisterAdminTest(unittest.TestCase):
               patch.object(broker, "start_pending"),
               patch.object(broker, "clear_pending"),
               patch.object(broker, "configured_trunk", return_value=(self.profile, self.trunk, self.bindings)),
-              patch.object(broker, "stored_row", return_value=self.row),
+              patch.object(broker, "stored_row", side_effect=[self.row, self.public_row(self.row)]),
               patch.object(broker, "save_row") as write,
               patch.object(broker, "mi", side_effect=[self.runtime(self.row), broker.RuntimeUnavailable(), {}, self.runtime(self.row), {}])):
             with self.assertRaises(broker.RequestError) as error:

@@ -30,6 +30,7 @@ type registrationInput struct {
 	AuthUser string  `json:"auth_user"`
 	Password *string `json:"password,omitempty"`
 	Expiry   int     `json:"expiry"`
+	Enabled  *bool   `json:"enabled,omitempty"`
 }
 
 type registrationStatus struct {
@@ -38,6 +39,7 @@ type registrationStatus struct {
 	User       string `json:"user,omitempty"`
 	AuthUser   string `json:"auth_user,omitempty"`
 	Expiry     int    `json:"expiry,omitempty"`
+	Enabled    *bool  `json:"enabled,omitempty"`
 	Status     string `json:"status"`
 	Reason     string `json:"reason,omitempty"`
 }

@@ -103,6 +103,11 @@ class RegistrantRestoreTests(unittest.TestCase):
                 with patch.dict(CAPTURE, {"export_registrant": lambda out: write_export(out, (FIRST,))}):
                     with self.assertRaisesRegex(RuntimeError, "differs from the provisioned destination"):
                         verify(active, saved, authenticated)
+                with patch.dict(CAPTURE, {"export_registrant": lambda out: write_export(out, (FIRST | {"enabled": True}, SECOND))}):
+                    verify(active, saved, authenticated)
+                with patch.dict(CAPTURE, {"export_registrant": lambda out: write_export(out, (FIRST | {"enabled": False}, SECOND))}):
+                    with self.assertRaisesRegex(RuntimeError, "differs from the provisioned destination"):
+                        verify(active, saved, authenticated)
                 local_bindings.write_text(json.dumps({**ENDPOINTS, FIRST["trunk"]: ["changed"] * 3}))
                 no_export = Mock()
                 with patch.dict(CAPTURE, {"export_registrant": no_export}):
