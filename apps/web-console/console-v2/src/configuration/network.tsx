@@ -13,6 +13,8 @@ type ObservedInterface = NetworkInventory["interfaces"][number] & {
   administrative_up?: boolean;
   operational_state?: string;
   vlan_parent?: boolean;
+  route_target?: boolean;
+  base_target?: boolean;
 };
 type ManagedInterface = {
   name: string;
@@ -24,21 +26,34 @@ type ManagedInterface = {
 };
 type Route = { destination: string; interface: string; gateway?: string; metric: number };
 type ObservedRoute = Omit<Route, "interface"> & { interface?: string; table?: string | number; protocol?: string; type?: string };
-type Configuration = { interfaces: ManagedInterface[]; routes: Route[] };
+type DefaultRoute = Route & { gateway: string };
+type BaseAddress = { interface: string; address: string; replaces?: string };
+type BaseConfiguration = { addresses: BaseAddress[]; defaults: DefaultRoute[]; removed_defaults: DefaultRoute[] };
+type Configuration = { interfaces: ManagedInterface[]; routes: Route[]; base?: BaseConfiguration };
 type OperationState = "applying" | "awaiting_confirmation" | "confirmed" | "rolling_back" | "rolled_back" | "failed" | "unknown";
 type Snapshot = {
   inventory: { interfaces: ObservedInterface[]; routes: ObservedRoute[] };
   writable: boolean;
   reason?: string;
+  base_writable?: boolean;
+  base_reason?: string;
+  base_interfaces?: string[];
   revision: string;
   configuration: Configuration;
   proposal?: Configuration;
-  operation?: { id: string; status: OperationState; deadline?: string; error?: string };
+  operation?: { id: string; status: OperationState; deadline?: string; error?: string; confirmation_url?: string };
 };
 type Draft = { revision: string; configuration: Configuration };
 type Editor =
   | { type: "interface"; original?: ManagedInterface }
-  | { type: "route"; gateway: boolean; index?: number; original?: Route };
+  | { type: "base-address"; device: string; original?: BaseAddress }
+  | { type: "route"; gateway: boolean; index?: number; original?: Route; device?: string; family?: Family; base?: boolean };
+
+type Family = "IPv4" | "IPv6";
+const families: Family[] = ["IPv4", "IPv6"];
+const emptyBase: BaseConfiguration = { addresses: [], defaults: [], removed_defaults: [] };
+const familyOf = (value: string): Family => value.includes(":") ? "IPv6" : "IPv4";
+const familyDefault = (family: Family) => family === "IPv4" ? "0.0.0.0/0" : "::/0";
 
 const operationLabels: Record<OperationState, { text: string; tone: Tone }> = {
   applying: { text: "Aplicação em andamento", tone: "info" },
@@ -52,6 +67,47 @@ const operationLabels: Record<OperationState, { text: string; tone: Tone }> = {
 
 function isDefault(route: Pick<Route, "destination">) {
   return route.destination === "0.0.0.0/0" || route.destination === "::/0" || route.destination === "default";
+}
+
+function externalRouteTarget(link: ObservedInterface) {
+  return link.administrative_up === true && link.route_target !== false &&
+    (link.route_target === true || ["physical", "ether", "veth", "wireguard"].includes(link.kind ?? ""));
+}
+
+function baseTarget(link: ObservedInterface) {
+  return link.base_target !== false && (link.base_target === true || ["physical", "ether", "veth"].includes(link.kind ?? ""));
+}
+
+function defaultFromObserved(route: ObservedRoute): DefaultRoute | undefined {
+  if (!route.interface || !route.gateway || !["main", "254", ""].includes(String(route.table ?? ""))) return undefined;
+  return { destination: route.destination, interface: route.interface, gateway: route.gateway, metric: route.metric };
+}
+
+function nextConsoleURL(configuration?: Configuration) {
+  if (window.location.protocol !== "https:") return undefined;
+  const oldHost = window.location.hostname.replace(/^\[|\]$/g, "");
+  const replacement = configuration?.base?.addresses.find((entry) => entry.replaces?.split("/")[0] === oldHost);
+  const ip = replacement?.address.split("/")[0];
+  if (!ip || !/^[\da-f:.]+$/i.test(ip)) return undefined;
+  const host = familyOf(ip) === "IPv6" ? "[" + ip + "]" : ip;
+  try {
+    return new URL("/#/network", "https://" + host + (window.location.port ? ":" + window.location.port : "")).href;
+  } catch {
+    return undefined;
+  }
+}
+
+function routeKey(route: Route | ObservedRoute) {
+  return [route.destination, route.interface, route.gateway ?? "", route.metric].join("|");
+}
+
+function effectiveDefaults(configuration: Configuration, observed: ObservedRoute[], managed: Route[]) {
+  const base = configuration.base ?? emptyBase;
+  const edited = new Set([...managed, ...base.removed_defaults].map(routeKey));
+  return [...observed.filter(isDefault).filter((item) => !edited.has(routeKey(item))).flatMap((item) => {
+    if (!item.interface || !["main", "254", ""].includes(String(item.table ?? ""))) return [];
+    return [{ destination: item.destination, interface: item.interface, metric: item.metric, gateway: item.gateway }];
+  }), ...configuration.routes.filter(isDefault), ...base.defaults];
 }
 
 function interfaceKind(kind?: string) {
@@ -86,7 +142,9 @@ function differences(before: Configuration, after: Configuration) {
     const to = nextInterfaces.get(key);
     return from === to ? [] : [{ title: key, from, to }];
   });
-  const routeList = (configuration: Configuration) => new Set(configuration.routes.map(routeText));
+  const routeList = (configuration: Configuration) => new Set([
+    ...configuration.routes, ...(configuration.base?.defaults ?? []),
+  ].map(routeText));
   const priorRoutes = routeList(before);
   const nextRoutes = routeList(after);
   const routes = [...new Set([...priorRoutes, ...nextRoutes])].flatMap((key) => {
@@ -94,7 +152,21 @@ function differences(before: Configuration, after: Configuration) {
     const to = nextRoutes.has(key) ? key : undefined;
     return from === to ? [] : [{ title: "Rota IP", from, to }];
   });
-  return [...interfaces, ...routes];
+  const oldBase = before.base ?? emptyBase;
+  const newBase = after.base ?? emptyBase;
+  const indexAddresses = (base: BaseConfiguration) => new Map(base.addresses.map((item) =>
+    [item.interface + "|" + (item.replaces ?? item.address), item]));
+  const oldAddresses = indexAddresses(oldBase);
+  const newAddresses = indexAddresses(newBase);
+  const baseAddresses = [...new Set([...oldAddresses.keys(), ...newAddresses.keys()])].flatMap((key) => {
+    const old = oldAddresses.get(key);
+    const next = newAddresses.get(key);
+    return old?.address === next?.address ? [] : [{ title: "Endereço IP · " + (next ?? old)!.interface,
+      from: old?.address ?? next?.replaces, to: next?.address ?? old?.replaces }];
+  });
+  const changedDefaults = newBase.removed_defaults.filter((item) => !oldBase.removed_defaults.some((old) => routeKey(old) === routeKey(item))).map((item) =>
+    ({ title: "Gateway padrão retirado", from: routeText(item), to: undefined }));
+  return [...interfaces, ...routes, ...baseAddresses, ...changedDefaults];
 }
 
 function useSnapshot({ token, expire }: Access, refresh: number) {
@@ -150,33 +222,109 @@ function Operation({ operation, live, canConfirm, confirming, confirm }: {
   confirming: boolean; confirm: () => void;
 }) {
   const label = live ? operationLabels[operation.status] ?? operationLabels.unknown : operationLabels.unknown;
+  let newAccess: URL | undefined;
+  if (operation.confirmation_url) {
+    try {
+      const url = new URL(operation.confirmation_url);
+      if (url.protocol === "https:" && !url.username && !url.password && url.origin !== window.location.origin) {
+        newAccess = new URL("/#/network", url);
+      }
+    } catch {
+      // The executor remains authoritative when the new access URL is invalid or absent.
+    }
+  }
   return <Panel title="Aplicação da rede" actions={<Status tone={label.tone}>{label.text}</Status>}>
     <p className="muted">Operação <code>{operation.id}</code></p>
     {live && operation.error && <Notice tone="danger">{operation.error}</Notice>}
     {live && operation.status === "awaiting_confirmation" &&
-      <ConfirmationDeadline deadline={operation.deadline}>{(expired) =>
-        <Button tone="primary" disabled={!canConfirm || expired} busy={confirming} onClick={confirm}>
+      <ConfirmationDeadline deadline={operation.deadline}>{(expired) => <>
+        {newAccess && !expired && <p><a href={newAccess.href}>Acessar o novo endereço para confirmar</a></p>}
+        <Button tone="primary" disabled={!canConfirm || expired || !!newAccess} busy={confirming} onClick={confirm}>
           Confirmar e manter alteração
-        </Button>}
-      </ConfirmationDeadline>}
+        </Button>
+      </>}</ConfirmationDeadline>}
   </Panel>;
 }
 
-function InterfaceEditor({ original, parents, save }: {
-  original?: ManagedInterface; parents: ObservedInterface[]; save: (item: ManagedInterface) => void;
+type AddressFieldsValue = { ip: string; mask: string; gateway: string; useDefault: boolean };
+
+function addressFields(cidr = "", route?: Route, setDefault = !!route?.gateway): AddressFieldsValue {
+  const [ip, mask = ""] = cidr.split("/");
+  return { ip, mask, gateway: route?.gateway ?? "", useDefault: setDefault };
+}
+
+function addressCIDR({ ip, mask }: AddressFieldsValue) {
+  const value = ip.trim();
+  let prefix = mask.trim().replace(/^\//, "");
+  if (!value || /[\s/]/.test(value)) return undefined;
+  if (prefix.includes(".") && familyOf(value) === "IPv4") {
+    const octets = prefix.split(".");
+    if (octets.length !== 4 || octets.some((octet) => !/^\d{1,3}$/.test(octet) || Number(octet) > 255)) return undefined;
+    const bits = octets.map((octet) => Number(octet).toString(2).padStart(8, "0")).join("");
+    if (!/^1*0*$/.test(bits)) return undefined;
+    prefix = String(bits.replace(/0/g, "").length);
+  }
+  if (!/^\d{1,3}$/.test(prefix) || Number(prefix) > (familyOf(value) === "IPv4" ? 32 : 128)) return undefined;
+  return value + "/" + Number(prefix);
+}
+
+function AddressFields({ value, onChange, index }: {
+  value: AddressFieldsValue; onChange: (value: AddressFieldsValue) => void; index?: number;
+}) {
+  const suffix = index === undefined ? "" : " " + index;
+  return <>
+    <div className="v2-network-fields">
+      <Field label={"Endereço IP" + suffix} placeholder="192.0.2.10 ou 2001:db8::10" required
+        value={value.ip} maxLength={45} onChange={(event) => onChange({ ...value, ip: event.target.value })} />
+      <Field label={"Máscara ou prefixo" + suffix} placeholder="255.255.255.0, 24 ou 64" required
+        value={value.mask} maxLength={15} onChange={(event) => onChange({ ...value, mask: event.target.value })} />
+      <Field label={"Gateway" + suffix} placeholder="Próximo salto" required={value.useDefault}
+        value={value.gateway} maxLength={45} onChange={(event) => onChange({ ...value, gateway: event.target.value })} />
+    </div>
+    <Check label={"Usar como gateway padrão" + suffix} checked={value.useDefault}
+      onChange={(event) => onChange({ ...value, useDefault: event.target.checked })} />
+  </>;
+}
+
+function defaultForAddress(device: string, address: string, value: AddressFieldsValue, previous?: Route) {
+  if (!value.useDefault || !value.gateway.trim()) return undefined;
+  return { interface: device, destination: familyDefault(familyOf(address)), gateway: value.gateway.trim(),
+    metric: previous?.metric ? previous.metric : 1000 };
+}
+
+function InterfaceEditor({ original, parents, defaults, save }: {
+  original?: ManagedInterface; parents: ObservedInterface[]; defaults: Route[];
+  save: (item: ManagedInterface, routeDefaults: DefaultRoute[]) => void;
 }) {
   const [name, setName] = useState(original?.name ?? "lum-");
   const [kind, setKind] = useState<ManagedInterface["kind"]>(original?.kind ?? "dummy");
   const [up, setUp] = useState(original?.up ?? true);
   const [parent, setParent] = useState(original?.parent ?? "");
   const [vlan, setVlan] = useState(original?.vlan_id?.toString() ?? "");
-  const [addresses, setAddresses] = useState(original?.addresses ?? []);
+  const [addresses, setAddresses] = useState(() => (original?.addresses ?? []).map((value, index, initial) =>
+    addressFields(value, initial.findIndex((item) => familyOf(item) === familyOf(value)) === index ?
+      defaults.find((item) => familyOf(item.destination) === familyOf(value)) : undefined)));
+  const [inputError, setInputError] = useState("");
   const canVlan = parents.length > 0 || kind === "vlan";
   const parentOptions = [...new Set([...parents.map((item) => item.name), ...(parent ? [parent] : [])])];
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    save({ name, kind, up, addresses: addresses.map((value) => value.trim()),
-      ...(kind === "vlan" ? { parent, vlan_id: Number(vlan) } : {}) });
+    const normalized = addresses.map(addressCIDR);
+    if (normalized.some((item) => item === undefined)) {
+      setInputError("Informe um endereço IP com máscara contígua ou prefixo válido.");
+      return;
+    }
+    const routeDefaults = addresses.flatMap((value, index) => {
+      const cidr = normalized[index]!;
+      const route = defaultForAddress(name, cidr, value, defaults.find((item) => familyOf(item.destination) === familyOf(cidr)));
+      return route ? [route] : [];
+    });
+    if (new Set(routeDefaults.map((route) => route.destination)).size !== routeDefaults.length) {
+      setInputError("Escolha um gateway padrão por família de IP nesta interface.");
+      return;
+    }
+    save({ name, kind, up, addresses: normalized as string[],
+      ...(kind === "vlan" ? { parent, vlan_id: Number(vlan) } : {}) }, routeDefaults);
   }
   return <form className="stack" onSubmit={submit}>
     <Field label="Nome da interface" hint="Use o prefixo lum- e até 15 caracteres." value={name} required
@@ -192,31 +340,64 @@ function InterfaceEditor({ original, parents, save }: {
     <fieldset className="v2-network-addresses">
       <legend>Endereços IP</legend>
       {addresses.map((address, index) => <div className="v2-network-address" key={index}>
-        <Field label={"Endereço CIDR " + (index + 1)} placeholder="192.0.2.10/24 ou 2001:db8::10/64" required
-          pattern="[^/\s]+/[0-9]{1,3}" maxLength={53} value={address} onChange={(event) =>
-            setAddresses((items) => items.map((item, position) => position === index ? event.target.value : item))} />
+        <AddressFields index={index + 1} value={address} onChange={(value) =>
+          setAddresses((items) => items.map((item, position) => position === index ? value : item))} />
         <Button onClick={() => setAddresses((items) => items.filter((_, position) => index !== position))}>
           Remover endereço {index + 1}
         </Button>
       </div>)}
-      <Button onClick={() => setAddresses((items) => [...items, ""])}>Adicionar endereço IP</Button>
+      <Button onClick={() => setAddresses((items) => [...items, addressFields()])}>Adicionar endereço IP</Button>
     </fieldset>
+    {inputError && <Notice tone="danger">{inputError}</Notice>}
     <Button tone="primary" type="submit" disabled={kind === "vlan" && !parent}>Salvar no rascunho</Button>
   </form>;
 }
 
-function RouteEditor({ gateway, original, interfaces, save }: {
-  gateway: boolean; original?: Route; interfaces: ManagedInterface[]; save: (route: Route) => void;
+function BaseAddressEditor({ original, defaults, configuredDefaults, device, save }: {
+  original?: BaseAddress; defaults: Route[]; configuredDefaults: Route[]; device: string;
+  save: (item: BaseAddress, route?: DefaultRoute) => void;
 }) {
-  const [destination, setDestination] = useState(original?.destination ?? "");
-  const [family, setFamily] = useState(original?.destination === "::/0" ? "IPv6" : "IPv4");
-  const [device, setDevice] = useState(original?.interface ?? "");
-  const [nextHop, setNextHop] = useState(original?.gateway ?? "");
-  const [metric, setMetric] = useState(original?.metric.toString() ?? "");
-  const outputs = [...new Set([...interfaces.filter((item) => item.up).map((item) => item.name), ...(device ? [device] : [])])];
+  const [value, setValue] = useState(() => {
+    const sameFamily = (item: Route) => !!original && familyOf(item.destination) === familyOf(original.address);
+    const configured = configuredDefaults.find(sameFamily);
+    return addressFields(original?.address, configured ?? defaults.find(sameFamily), !!configured?.gateway);
+  });
+  const [inputError, setInputError] = useState("");
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    save({ destination: gateway ? (family === "IPv4" ? "0.0.0.0/0" : "::/0") : destination.trim(), interface: device,
+    const address = addressCIDR(value);
+    if (!address) {
+      setInputError("Informe um endereço IP com máscara contígua ou prefixo válido.");
+      return;
+    }
+    if (original && familyOf(original.address) !== familyOf(address)) {
+      setInputError("Informe IP e máscara válidos da mesma família do endereço em edição.");
+      return;
+    }
+    save({ interface: device, address, ...(original?.replaces && { replaces: original.replaces }) },
+      defaultForAddress(device, address, value, configuredDefaults.find((item) => familyOf(item.destination) === familyOf(address))));
+  }
+  return <form className="stack" onSubmit={submit}>
+    <p className="muted">Interface <code>{device}</code>{original?.replaces && <>. Endereço observado <code>{original.replaces}</code>.</>}</p>
+    <AddressFields value={value} onChange={setValue} />
+    {inputError && <Notice tone="danger">{inputError}</Notice>}
+    <Button tone="primary" type="submit">Salvar no rascunho</Button>
+  </form>;
+}
+
+function RouteEditor({ gateway, original, interfaces, initialDevice, initialFamily, save }: {
+  gateway: boolean; original?: Route; interfaces: string[]; initialDevice?: string; initialFamily?: Family;
+  save: (route: Route) => void;
+}) {
+  const [destination, setDestination] = useState(original?.destination ?? "");
+  const [family, setFamily] = useState<Family>(initialFamily ?? familyOf(original?.destination ?? ""));
+  const [device, setDevice] = useState(original?.interface ?? initialDevice ?? "");
+  const [nextHop, setNextHop] = useState(original?.gateway ?? "");
+  const [metric, setMetric] = useState(original?.metric.toString() ?? "");
+  const outputs = [...new Set([...interfaces, ...(device ? [device] : [])])];
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    save({ destination: gateway ? familyDefault(family) : destination.trim(), interface: device,
       ...(nextHop.trim() ? { gateway: nextHop.trim() } : {}), metric: Number(metric) });
   }
   return <form className="stack" onSubmit={submit}>
@@ -225,7 +406,7 @@ function RouteEditor({ gateway, original, interfaces, save }: {
       <Field label="Destino CIDR" hint="Informe a rede com o prefixo, como 198.51.100.0/24." required
         pattern="[^/\s]+/[0-9]{1,3}" maxLength={53} value={destination} onChange={(event) => setDestination(event.target.value)} />}
     <Select label="Interface de saída" value={device} onChange={setDevice}
-      options={[{ value: "", label: "Selecione uma interface gerenciada" }, ...outputs.map((value) => ({ value, label: value }))]} />
+      options={[{ value: "", label: "Selecione uma interface" }, ...outputs.map((value) => ({ value, label: value }))]} />
     <Field label="Gateway" hint={gateway ? "Endereço IP do próximo salto." : "Deixe em branco para uma rota diretamente conectada."}
       required={gateway} value={nextHop} maxLength={45} onChange={(event) => setNextHop(event.target.value)} />
     <Field label="Métrica" type="number" min={1} max={4294967295} step={1} required value={metric}
@@ -257,6 +438,7 @@ export function Network({ access, refresh, canEdit }: { access: Access; refresh:
   const [query, setQuery] = useState("");
   const [action, setAction] = useState<"validate" | "apply" | "confirm">();
   const [writeError, setWriteError] = useState("");
+  const [pendingAccess, setPendingAccess] = useState<{ url: string; previousID?: string }>();
   const operation = snapshot?.operation;
   const running = !!operation && ["applying", "awaiting_confirmation", "rolling_back", "unknown"].includes(operation.status);
   const editable = canEdit && snapshot?.writable === true && !readError && !syncing && !running && !action;
@@ -269,6 +451,40 @@ export function Network({ access, refresh, canEdit }: { access: Access; refresh:
   const diff = draft ? differences(applied, proposed) : [];
   const inventory = snapshot?.inventory.interfaces ?? [];
   const observedRoutes = snapshot?.inventory.routes ?? [];
+  const baseWritable = snapshot?.base_writable === true;
+  const eligibleBase = (link: ObservedInterface) => baseTarget(link) &&
+    (!snapshot?.base_interfaces || snapshot.base_interfaces.includes(link.name));
+  const managedOutputs = proposed.interfaces.filter((item) => item.up).map((item) => item.name);
+  const staticOutputs = [...managedOutputs, ...inventory.filter(externalRouteTarget).map((item) => item.name)];
+  const gatewayOutputs = [...managedOutputs, ...(baseWritable ?
+    inventory.filter((item) => eligibleBase(item) && item.administrative_up === true).map((item) => item.name) : [])];
+  const knownDefaults = [...applied.routes.filter(isDefault), ...(applied.base?.defaults ?? [])];
+  const activeDefaults = effectiveDefaults(applied, observedRoutes, knownDefaults);
+  const pendingDefaults = effectiveDefaults(proposed, observedRoutes, knownDefaults);
+  const withdrawnFamilies = families.filter((family) =>
+    activeDefaults.some((route) => familyOf(route.destination) === family) &&
+    !pendingDefaults.some((route) => familyOf(route.destination) === family));
+
+  function toggleGateway(device: string, family: Family, checked: boolean) {
+    if (checked) {
+      setEditor({ type: "route", gateway: true, device, family });
+      return;
+    }
+    const same = (route: Route | ObservedRoute) => route.interface === device && isDefault(route) && familyOf(route.destination) === family;
+    const routes = proposed.routes.filter((route) => !same(route));
+    if (!baseWritable || !inventory.some((item) => item.name === device && eligibleBase(item))) {
+      update({ ...proposed, routes });
+      return;
+    }
+    const base = proposed.base ?? emptyBase;
+    const controlled = new Set(knownDefaults.map(routeKey));
+    const external = observedRoutes.filter((route) => same(route) && !controlled.has(routeKey(route))).flatMap((route) => {
+      const original = defaultFromObserved(route);
+      return original ? [original] : [];
+    });
+    update({ ...proposed, routes, base: { ...base, defaults: base.defaults.filter((route) => !same(route)),
+      removed_defaults: [...new Map([...base.removed_defaults, ...external].map((route) => [routeKey(route), route])).values()] } });
+  }
 
   function update(configuration: Configuration) {
     if (!writableDraft || !snapshot) return;
@@ -285,7 +501,11 @@ export function Network({ access, refresh, canEdit }: { access: Access; refresh:
   }
   async function submit(next: NonNullable<typeof action>) {
     const body = next === "confirm" && operation ? { id: operation.id } : draft;
-    if (action || !body || readError || syncing) return;
+    if (action || !body || readError || syncing || (next !== "confirm" && withdrawnFamilies.length > 0)) return;
+    if (next === "apply") {
+      const url = nextConsoleURL(draft?.configuration);
+      setPendingAccess(url ? { url, previousID: operation?.id } : undefined);
+    }
     setAction(next);
     setWriteError("");
     try {
@@ -302,6 +522,7 @@ export function Network({ access, refresh, canEdit }: { access: Access; refresh:
         setReadError("Resultado desconhecido. Aguarde a próxima consulta ao SBC antes de tentar novamente." +
           (error instanceof APIError && error.details.length ? " " + error.details.join(" ") : ""));
       } else {
+        if (next === "apply") setPendingAccess(undefined);
         setWriteError(error instanceof APIError && error.details.length ? error.details.join(" ") : errorMessage(error));
       }
     } finally {
@@ -322,42 +543,55 @@ export function Network({ access, refresh, canEdit }: { access: Access; refresh:
   });
 
   function configuredRoutes(gateway: boolean) {
+    const rows = proposed.routes.flatMap((item, index) => isDefault(item) === gateway ? [{ item, index, base: false }] : []);
+    if (gateway) (proposed.base?.defaults ?? []).forEach((item, index) => rows.push({ item, index, base: true }));
     return <DataTable label={gateway ? "Gateways gerenciados pelo Luminor" : "Rotas estáticas gerenciadas pelo Luminor"}
-      rows={proposed.routes.flatMap((item, index) => isDefault(item) === gateway ? [{ item, index }] : [])}
-      rowKey={({ item, index }) => routeText(item) + "|" + index} columns={[
+      rows={rows}
+      rowKey={({ item, index, base }) => routeText(item) + "|" + index + "|" + base} columns={[
         { id: "destination", label: gateway ? "Rota padrão" : "Destino CIDR", cell: ({ item }) => <code>{item.destination}</code> },
         { id: "gateway", label: "Gateway", cell: ({ item }) => item.gateway ?? "Diretamente conectada" },
         { id: "interface", label: "Interface", cell: ({ item }) => <code>{item.interface}</code> },
         { id: "metric", label: "Métrica", cell: ({ item }) => item.metric },
-        { id: "state", label: "Configuração", cell: ({ item }) => {
-          if (!applied.routes.some((route) => routeText(route) === routeText(item))) return <Status tone="info">{proposedLabel}</Status>;
+        { id: "state", label: "Configuração", cell: ({ item, base }) => {
+          if (!(base ? applied.base?.defaults ?? [] : applied.routes).some((route) => routeKey(route) === routeKey(item))) {
+            return <Status tone="info">{proposedLabel}</Status>;
+          }
           return observedRoutes.some((route) => routeText(route) === routeText(item))
             ? "Aplicada e observada" : "Configurada · não observada";
         } },
-        ...(writableDraft ? [{ id: "actions", label: "Ações", cell: ({ item, index }: { item: Route; index: number }) =>
+        ...(writableDraft ? [{ id: "actions", label: "Ações", cell: ({ item, index, base }: typeof rows[number]) =>
+          base && !baseWritable ? "Protegida" :
           <div className="v2-network-actions"><Button aria-label={"Editar " + routeText(item)} onClick={() =>
-            setEditor({ type: "route", gateway, index, original: item })}>Editar</Button>
-          <Button aria-label={"Remover " + routeText(item)} onClick={() =>
-            update({ ...proposed, routes: proposed.routes.filter((_, position) => position !== index) })}>Remover</Button></div> }] : []),
+            setEditor({ type: "route", gateway, index, original: item, base })}>Editar</Button>
+          <Button aria-label={"Remover " + routeText(item)} onClick={() => {
+            if (base && proposed.base) update({ ...proposed, base: { ...proposed.base,
+              defaults: proposed.base.defaults.filter((_, position) => position !== index) } });
+            else update({ ...proposed, routes: proposed.routes.filter((_, position) => position !== index) });
+          }}>Remover</Button></div> }] : []),
       ]} />;
   }
 
   return <div className="stack v2-network">
     <p className="muted">Interfaces e rotas IP do Linux. <a href="#/configuration">Abrir configuração SIP</a> para encaminhar chamadas.</p>
     {readError && <Notice tone="danger">{snapshot ? "Inventário exibido da última consulta. " : ""}{readError}</Notice>}
+    {pendingAccess && (running || !operation || operation.id === pendingAccess.previousID) && !operation?.confirmation_url &&
+      <Notice tone="warning">Se perder o acesso, <a href={pendingAccess.url}>acesse o endereço proposto</a> após a aplicação.</Notice>}
     {syncing && <Notice>Aguardando estado observado após a operação.</Notice>}
     {!snapshot && !readError && <ResourceState state="loading" />}
     {writeError && !editor && <Notice tone="danger">{writeError}</Notice>}
     {snapshot && <>
       {(!snapshot.writable || !canEdit) && <Notice tone="info">{canEdit ? snapshot.reason || "Configuração disponível somente para leitura neste nó." :
         "Seu papel permite consultar a rede. Somente administradores podem aplicar alterações."}</Notice>}
+      {snapshot.writable && canEdit && !baseWritable && <Notice tone="info">{snapshot.base_reason ||
+        "Os endereços e gateways do provedor permanecem protegidos neste nó. Rotas estáticas gerenciadas podem usar as interfaces elegíveis."}</Notice>}
       {operation && <Operation operation={operation} live={!readError} canConfirm={canEdit && snapshot.writable && !action && !syncing}
         confirming={action === "confirm"} confirm={() => void submit("confirm")} />}
       {draft && diff.length > 0 && <Panel title="Rascunho de rede" actions={<Status tone="info">{diff.length} alteração(ões)</Status>}>
         {staleDraft && <Notice tone="warning">A configuração aplicada mudou. Descarte o rascunho para trabalhar com a revisão atual.</Notice>}
+        {withdrawnFamilies.length > 0 && <Notice tone="warning">Adicione outra rota padrão {withdrawnFamilies.join(" e ")} neste rascunho antes de revisar.</Notice>}
         <div className="v2-network-actions">
           <Button onClick={discard} disabled={!!action}>Descartar rascunho</Button>
-          <Button tone="primary" onClick={() => void submit("validate")} disabled={!writableDraft} busy={action === "validate"}>Revisar alterações</Button>
+          <Button tone="primary" onClick={() => void submit("validate")} disabled={!writableDraft || withdrawnFamilies.length > 0} busy={action === "validate"}>Revisar alterações</Button>
         </div>
       </Panel>}
       <Panel title="Interfaces" actions={writableDraft && <Button onClick={() => setEditor({ type: "interface" })}>Nova interface</Button>}>
@@ -380,17 +614,41 @@ export function Network({ access, refresh, canEdit }: { access: Access; refresh:
               <span className="muted">{observedStates[item.operational_state?.toUpperCase() ?? ""] ?? "Desconhecido"}</span></> : "Ainda não observada";
           } },
           { id: "addresses", label: "Endereços CIDR", cell: (name) => {
-            const addresses = byName.get(name)?.addresses ?? [];
+            const link = byName.get(name);
+            const addresses = link?.addresses ?? [];
             const item = after.get(name);
             const changed = item && interfaceText(item) !== (before.has(name) ? interfaceText(before.get(name)!) : "");
-            return <>{addresses.length ? <ul className="v2-addresses">{addresses.map((ip) => (
-              <li key={ip.address + "/" + ip.prefix_length}><code>{ip.address}/{ip.prefix_length}</code></li>
-            ))}</ul> : "—"}{changed && <div className="muted">{draft ? "Rascunho" : "Proposta"}: {item.addresses.join(", ") || "Sem endereços"}</div>}</>;
+            const canEditBase = writableDraft && baseWritable && !!link && eligibleBase(link);
+            const changes = proposed.base?.addresses.filter((entry) => entry.interface === name) ?? [];
+            return <>{addresses.length ? <ul className="v2-addresses">{addresses.map((ip) => {
+              const cidr = ip.address + "/" + ip.prefix_length;
+              const pending = changes.find((entry) => entry.replaces === cidr || entry.address === cidr);
+              return <li key={cidr}><code>{cidr}</code>{pending && pending.address !== cidr &&
+                <span className="muted"> → <code>{pending.address}</code></span>}
+                {canEditBase && <Button className="v2-network-address-action" aria-label={"Editar IP " + cidr} onClick={() =>
+                  setEditor({ type: "base-address", device: name, original: pending ?? { interface: name, address: cidr, replaces: cidr } })}>Editar</Button>}</li>;
+            })}</ul> : "—"}
+              {changed && <div className="muted">{draft ? "Rascunho" : "Proposta"} · {item.addresses.join(", ") || "Sem endereços"}</div>}
+              {changes.filter((entry) => !entry.replaces &&
+                !addresses.some((ip) => ip.address + "/" + ip.prefix_length === entry.address)).map((entry) => <div key={entry.address} className="muted">
+                <code>{entry.address}</code>{draft ? " · Rascunho" : ""}
+                {canEditBase && <Button className="v2-network-address-action" aria-label={"Editar IP " + entry.address} onClick={() =>
+                  setEditor({ type: "base-address", device: name, original: entry })}>Editar</Button>}
+              </div>)}
+            </>;
           } },
           { id: "gateway", label: "Gateways padrão", cell: (name) => {
             const routes = observedRoutes.filter((route) => isDefault(route) && route.interface === name);
-            return routes.length ? <ul className="v2-addresses">{routes.map((route, index) => <li key={index}>
-              {route.gateway ?? "Direta"} · métrica {route.metric}</li>)}</ul> : "—";
+            const canChoose = writableDraft && gatewayOutputs.includes(name);
+            return <>
+              {routes.length ? <ul className="v2-addresses">{routes.map((route, index) => <li key={index}>
+                {route.gateway ?? "Direta"} · métrica {route.metric}</li>)}</ul> : "—"}
+              {canChoose && <div className="v2-network-defaults">
+                {families.map((family) => <Check key={family} label={"Gateway padrão " + family + " · " + name}
+                  checked={pendingDefaults.some((route) => route.interface === name && familyOf(route.destination) === family)}
+                  onChange={(event) => toggleGateway(name, family, event.target.checked)} />)}
+              </div>}
+            </>;
           } },
           { id: "owner", label: "Configuração", cell: (name) => {
             const active = before.get(name);
@@ -398,10 +656,17 @@ export function Network({ access, refresh, canEdit }: { access: Access; refresh:
             if (active && !pending) return <Status tone="warning">{draft ? "Remoção em rascunho" : "Remoção proposta"}</Status>;
             if (pending && (!active || interfaceText(active) !== interfaceText(pending))) return <Status tone="info">{proposedLabel}</Status>;
             if (active) return byName.has(name) ? "Gerenciada e observada" : "Gerenciada · não observada";
+            const observed = byName.get(name);
+            if (baseWritable && observed && eligibleBase(observed)) return "Interface externa · endereços editáveis";
             return <span title="O Linux ou outro gerenciador controla esta interface">Somente leitura · externa</span>;
           } },
           { id: "actions", label: "Ações", cell: (name) => {
             const item = after.get(name);
+            const observed = byName.get(name);
+            if (writableDraft && baseWritable && observed && eligibleBase(observed)) {
+              return <Button aria-label={"Adicionar IP a " + name} onClick={() =>
+                setEditor({ type: "base-address", device: name })}>Adicionar IP</Button>;
+            }
             return writableDraft && item ? <div className="v2-network-actions">
               <Button aria-label={"Editar " + name} onClick={() => setEditor({ type: "interface", original: item })}>Editar</Button>
               <Button aria-label={"Remover " + name} onClick={() =>
@@ -409,16 +674,16 @@ export function Network({ access, refresh, canEdit }: { access: Access; refresh:
             </div> : "—";
           } },
         ]} />
-        <p className="muted">Interfaces e endereços externos são protegidos. A edição afeta apenas interfaces e rotas gerenciadas pelo Luminor.</p>
+        <p className="muted">Rotas estáticas gerenciadas podem usar interfaces externas elegíveis.</p>
       </Panel>
-      <Panel title="Gateways" actions={writableDraft && <Button disabled={!proposed.interfaces.some((item) => item.up)} onClick={() =>
+      <Panel title="Gateways" actions={writableDraft && <Button disabled={!gatewayOutputs.length} onClick={() =>
         setEditor({ type: "route", gateway: true })}>Nova rota padrão</Button>}>
         <p className="muted">Rotas padrão observadas, com suas métricas e tabelas. O Linux pode manter mais de uma por família.</p>
         <ObservedRoutes label="Rotas padrão observadas" routes={observedRoutes.filter(isDefault)} />
         <h3>Rotas padrão gerenciadas</h3>
         {configuredRoutes(true)}
       </Panel>
-      <Panel title="Rotas estáticas" actions={writableDraft && <Button disabled={!proposed.interfaces.some((item) => item.up)} onClick={() =>
+      <Panel title="Rotas estáticas" actions={writableDraft && <Button disabled={!staticOutputs.length} onClick={() =>
         setEditor({ type: "route", gateway: false })}>Nova rota estática</Button>}>
         {configuredRoutes(false)}
         <h3>Demais rotas observadas</h3>
@@ -426,23 +691,45 @@ export function Network({ access, refresh, canEdit }: { access: Access; refresh:
       </Panel>
     </>}
     {editor?.type === "interface" && <Modal drawer title={editor.original ? "Editar interface" : "Nova interface"} close={() => setEditor(undefined)}>
-      <InterfaceEditor original={editor.original} parents={inventory.filter((item) => item.vlan_parent)} save={(item) => {
+      <InterfaceEditor original={editor.original} parents={inventory.filter((item) => item.vlan_parent)}
+        defaults={proposed.routes.filter((route) => isDefault(route) && route.interface === editor.original?.name)} save={(item, defaults) => {
         if (!editor.original && (byName.has(item.name) || after.has(item.name))) return setWriteError("Já existe uma interface com este nome.");
-        update({ ...proposed, interfaces: [...proposed.interfaces.filter((value) => value.name !== item.name), item] });
+        const routes = proposed.routes.filter((route) => !isDefault(route) || route.interface !== item.name);
+        update({ ...proposed, interfaces: [...proposed.interfaces.filter((value) => value.name !== item.name), item], routes: [...routes, ...defaults] });
       }} />
       {writeError && <Notice tone="danger">{writeError}</Notice>}
     </Modal>}
+    {editor?.type === "base-address" && <Modal drawer title={editor.original ? "Editar endereço IP" : "Adicionar endereço IP"} close={() => setEditor(undefined)}>
+      <BaseAddressEditor original={editor.original} device={editor.device}
+        defaults={pendingDefaults.filter((route) => route.interface === editor.device)}
+        configuredDefaults={(proposed.base?.defaults ?? []).filter((route) => route.interface === editor.device)}
+        save={(item, nextDefault) => {
+          const base = proposed.base ?? emptyBase;
+          const addresses = base.addresses.filter((entry) => entry.interface !== item.interface ||
+            (entry.address !== editor.original?.address && (!item.replaces || entry.replaces !== item.replaces)));
+          if (item.address !== item.replaces) addresses.push(item);
+          const defaults = nextDefault ? [...base.defaults.filter((route) => route.interface !== item.interface ||
+            route.destination !== nextDefault.destination), nextDefault] : base.defaults;
+          update({ ...proposed, base: { ...base, addresses, defaults } });
+        }} />
+    </Modal>}
     {editor?.type === "route" && <Modal drawer title={editor.original ? "Editar rota IP" : editor.gateway ? "Nova rota padrão" : "Nova rota estática"}
       close={() => setEditor(undefined)}>
-      <RouteEditor gateway={editor.gateway} original={editor.original} interfaces={proposed.interfaces} save={(item) => {
+      <RouteEditor gateway={editor.gateway} original={editor.original} interfaces={editor.gateway ? gatewayOutputs : staticOutputs}
+        initialDevice={editor.device} initialFamily={editor.family} save={(item) => {
         if (!editor.gateway && isDefault(item)) return setWriteError("Configure rotas padrão na seção Gateways.");
-        if (proposed.routes.some((route, index) => index !== editor.index && routeText(route) === routeText(item))) {
+        const base = proposed.base ?? emptyBase;
+        const targetBase = editor.gateway && !managedOutputs.includes(item.interface);
+        if (targetBase && (!baseWritable || !item.gateway)) return setWriteError("O gateway externo não pode ser alterado neste nó.");
+        if ((targetBase ? base.defaults : proposed.routes).some((route, index) =>
+          (index !== editor.index || !!editor.base !== targetBase) && routeKey(route) === routeKey(item))) {
           return setWriteError("Já existe uma rota igual no rascunho.");
         }
-        const routes = [...proposed.routes];
-        if (editor.index === undefined) routes.push(item);
-        else routes[editor.index] = item;
-        update({ ...proposed, routes });
+        const routes = proposed.routes.filter((_, index) => editor.base || index !== editor.index);
+        const defaults = base.defaults.filter((_, index) => !editor.base || index !== editor.index);
+        if (targetBase) defaults.push({ ...item, gateway: item.gateway! });
+        else routes.push(item);
+        update({ ...proposed, routes, ...((targetBase || editor.base) && { base: { ...base, defaults } }) });
       }} />
       {writeError && <Notice tone="danger">{writeError}</Notice>}
     </Modal>}
@@ -453,9 +740,10 @@ export function Network({ access, refresh, canEdit }: { access: Access; refresh:
         { id: "after", label: "Proposto", cell: (item) => item.to ?? "—" },
       ]} />
       <Notice tone="warning">A aplicação é temporária até a confirmação. Se perder o acesso ou não confirmar a tempo, o SBC tentará restaurar a configuração anterior.</Notice>
+      {nextConsoleURL(draft.configuration) && <p>Novo endereço para confirmar a operação <code>{nextConsoleURL(draft.configuration)}</code></p>}
       {writeError && <Notice tone="danger">{writeError}</Notice>}
       <div className="v2-network-actions"><Button onClick={() => setReview(false)}>Voltar ao rascunho</Button>
-        <Button tone="primary" disabled={!writableDraft} busy={action === "apply"} onClick={() => void submit("apply")}>Aplicar temporariamente</Button></div>
+        <Button tone="primary" disabled={!writableDraft || withdrawnFamilies.length > 0} busy={action === "apply"} onClick={() => void submit("apply")}>Aplicar temporariamente</Button></div>
     </Modal>}
   </div>;
 }

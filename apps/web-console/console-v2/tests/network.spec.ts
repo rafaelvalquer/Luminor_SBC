@@ -87,9 +87,11 @@ test("revisa o conjunto, aguarda o Linux e confirma uma VLAN com endereços IPv4
   await dialog.getByLabel("Interface pai").selectOption("ens5");
   await dialog.getByLabel("VLAN ID").fill("42");
   await dialog.getByRole("button", { name: "Adicionar endereço IP" }).click();
-  await dialog.getByLabel("Endereço CIDR 1").fill("203.0.113.8/24");
+  await dialog.getByLabel("Endereço IP 1").fill("203.0.113.8");
+  await dialog.getByLabel("Máscara ou prefixo 1").fill("255.255.255.0");
   await dialog.getByRole("button", { name: "Adicionar endereço IP" }).click();
-  await dialog.getByLabel("Endereço CIDR 2").fill("2001:db8:42::8/64");
+  await dialog.getByLabel("Endereço IP 2").fill("2001:db8:42::8");
+  await dialog.getByLabel("Máscara ou prefixo 2").fill("64");
   await dialog.getByRole("button", { name: "Salvar no rascunho" }).click();
   await expect(interfaces.getByRole("row").filter({ hasText: "lum-v42" })).toContainText("Ainda não observada");
 
@@ -173,11 +175,108 @@ test("rejeição da validação mostra o motivo do executor e preserva o rascunh
   const dialog = page.getByRole("dialog", { name: "Nova interface" });
   await dialog.getByLabel("Nome da interface").fill("lum-teste");
   await dialog.getByRole("button", { name: "Adicionar endereço IP" }).click();
-  await dialog.getByLabel("Endereço CIDR 1").fill("192.0.2.30/24");
+  await dialog.getByLabel("Endereço IP 1").fill("192.0.2.30");
+  await dialog.getByLabel("Máscara ou prefixo 1").fill("24");
   await dialog.getByRole("button", { name: "Salvar no rascunho" }).click();
   await page.getByRole("button", { name: "Revisar alterações" }).click();
   await expect(page.getByRole("alert")).toContainText("O prefixo conflita com uma rede observada no Linux.");
   await expect(page.getByRole("heading", { name: "Rascunho de rede" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Aplicar temporariamente" })).toHaveCount(0);
+});
+
+test("cria e edita rotas estáticas nas interfaces física e WireGuard existentes", async ({ page }) => {
+  await enter(page);
+  await page.route(basePath, (route) => route.fulfill({ json: installed }));
+  await page.route(basePath + "/validate", (route) => {
+    expect(route.request().postDataJSON()).toEqual({ revision: "before", configuration: {
+      interfaces: [], routes: [{ destination: "10.44.0.0/24", interface: "wg-gestao", metric: 1200 }],
+    } });
+    return route.fulfill({ status: 204 });
+  });
+  await openNetwork(page);
+  await expect(page.getByText("Os endereços e gateways do provedor permanecem protegidos neste nó.", { exact: false })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Editar IP 192.0.2.20/24" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Nova rota estática" }).click();
+  const modal = page.getByRole("dialog");
+  await modal.getByLabel("Destino CIDR").fill("10.44.0.0/24");
+  await modal.getByLabel("Interface de saída").selectOption("ens5");
+  await modal.getByLabel("Gateway", { exact: true }).fill("192.0.2.1");
+  await modal.getByLabel("Métrica").fill("1000");
+  await modal.getByRole("button", { name: "Salvar no rascunho" }).click();
+  await page.getByRole("button", { name: /Editar 10\.44\.0\.0/ }).click();
+  await modal.getByLabel("Interface de saída").selectOption("wg-gestao");
+  await modal.getByLabel("Gateway", { exact: true }).fill("");
+  await modal.getByLabel("Métrica").fill("1200");
+  await modal.getByRole("button", { name: "Salvar no rascunho" }).click();
+  await page.getByRole("button", { name: "Revisar alterações" }).click();
+  await expect(modal.getByRole("table", { name: "Comparação antes e depois" })).toContainText("wg-gestao");
+});
+
+test("cadastra IP com máscara separada e ignora gateway sem autorização explícita", async ({ page }) => {
+  await enter(page);
+  await page.route(basePath, (route) => route.fulfill({ json: { ...installed, base_writable: true, base_interfaces: ["ens5"] } }));
+  await page.route(basePath + "/validate", (route) => {
+    expect(route.request().postDataJSON()).toEqual({ revision: "before", configuration: {
+      interfaces: [], routes: [], base: { addresses: [{ interface: "ens5", address: "192.0.2.30/24" }],
+        defaults: [], removed_defaults: [] },
+    } });
+    return route.fulfill({ status: 204 });
+  });
+  await openNetwork(page);
+  await page.getByRole("button", { name: "Adicionar IP a ens5" }).click();
+  const modal = page.getByRole("dialog");
+  await modal.getByLabel("Endereço IP", { exact: true }).fill("192.0.2.30");
+  await modal.getByLabel("Máscara ou prefixo").fill("255.255.0.255");
+  await modal.getByLabel("Gateway", { exact: true }).fill("192.0.2.1");
+  await modal.getByRole("button", { name: "Salvar no rascunho" }).click();
+  await expect(modal.getByRole("alert")).toContainText("máscara contígua");
+  await modal.getByLabel("Máscara ou prefixo").fill("255.255.255.0");
+  await expect(modal.getByLabel("Usar como gateway padrão")).not.toBeChecked();
+  await modal.getByRole("button", { name: "Salvar no rascunho" }).click();
+  await page.getByRole("button", { name: "Revisar alterações" }).click();
+  await expect(modal.getByRole("table")).toContainText("192.0.2.30/24");
+  await expect(modal.getByRole("table")).not.toContainText("192.0.2.1");
+});
+
+test("exige gateway substituto ao desmarcar o último da família e revisa novo IP principal", async ({ page }) => {
+  await enter(page);
+  await page.route(basePath, (route) => route.fulfill({ json: { ...installed, base_writable: true, base_interfaces: ["ens5"] } }));
+  await page.route(basePath + "/validate", (route) => {
+    const payload = route.request().postDataJSON();
+    expect(payload).toMatchObject({ configuration: { base: {
+      addresses: [{ interface: "ens5", address: "192.0.2.50/24", replaces: "192.0.2.20/24" }],
+      defaults: [{ interface: "ens5", destination: "0.0.0.0/0", gateway: "192.0.2.254" }],
+      removed_defaults: [{ interface: "ens5", destination: "0.0.0.0/0", gateway: "192.0.2.1" },
+        { interface: "ens5", destination: "0.0.0.0/0", gateway: "192.0.2.2" }],
+    } } });
+    return route.fulfill({ status: 204 });
+  });
+  await openNetwork(page);
+  await page.getByLabel("Gateway padrão IPv4 · ens5").uncheck();
+  await expect(page.getByRole("button", { name: "Revisar alterações" })).toBeDisabled();
+  await expect(page.getByText("Adicione outra rota padrão IPv4 neste rascunho", { exact: false })).toBeVisible();
+  await expect(page.getByLabel("Gateway padrão IPv6 · ens5")).toBeChecked();
+  await page.getByRole("button", { name: "Editar IP 192.0.2.20/24" }).click();
+  const modal = page.getByRole("dialog");
+  await modal.getByLabel("Endereço IP", { exact: true }).fill("192.0.2.50");
+  await modal.getByLabel("Gateway", { exact: true }).fill("192.0.2.254");
+  await modal.getByLabel("Usar como gateway padrão").check();
+  await modal.getByRole("button", { name: "Salvar no rascunho" }).click();
+  await page.getByRole("button", { name: "Revisar alterações" }).click();
+  const diff = modal.getByRole("table");
+  await expect(diff).toContainText("192.0.2.20/24");
+  await expect(diff).toContainText("192.0.2.50/24");
+  await expect(diff).toContainText("192.0.2.254");
+});
+
+test("exige acesso ao novo endereço quando o executor envia uma origem de confirmação", async ({ page }) => {
+  await enter(page);
+  await page.route(basePath, (route) => route.fulfill({ json: { ...installed, operation: {
+    id: "troca-ip", status: "awaiting_confirmation", deadline: new Date(Date.now() + 90_000).toISOString(),
+    confirmation_url: "https://192.0.2.50:8080",
+  } } }));
+  await openNetwork(page);
+  await expect(page.getByRole("link", { name: "Acessar o novo endereço para confirmar" })).toHaveAttribute("href", "https://192.0.2.50:8080/#/network");
+  await expect(page.getByRole("button", { name: "Confirmar e manter alteração" })).toBeDisabled();
 });
 

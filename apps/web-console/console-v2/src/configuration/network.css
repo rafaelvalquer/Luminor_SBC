@@ -5,8 +5,10 @@
 .console-v2 .v2-network-addresses { display: grid; gap: var(--space-2); min-inline-size: 0;
   padding: var(--space-3); border: 1px solid var(--line); border-radius: var(--radius); }
 .console-v2 .v2-network-addresses > button { justify-self: start; }
-.console-v2 .v2-network-address { display: flex; flex-wrap: wrap; align-items: end; gap: var(--space-2); }
-.console-v2 .v2-network-address > .v2-field { flex: 1 1 12rem; }
+.console-v2 .v2-network-address { display: grid; gap: var(--space-2); padding-block: var(--space-2); min-inline-size: 0; }
+.console-v2 .v2-network-address > button { justify-self: start; }
+.console-v2 .v2-network-address-action { margin-inline-start: var(--space-2); }
+.console-v2 .v2-network-defaults { display: grid; gap: var(--space-1); margin-block-start: var(--space-2); min-inline-size: 0; }
 
 @media (max-width: 700px) {
   .console-v2 .v2-network .v2-table-wrap table, .console-v2 .v2-network .v2-table-wrap tbody { display: block; }
