@@ -1,5 +1,7 @@
 # Estado da pesquisa 3.0
 
+O diagnóstico epoll G.729 c2000/300 s encerrou com histograma íntegro e 77.054 retornos positivos. Foram 15.707 acima de 16 FDs prontos (20,384%). Cada poller atingiu 128 e teve entre 13,842% e 26,428% de retornos acima de 16, sem perda ou retorno de erro. O SBC completou 5.052 chamadas com recepção SIPp exata, mas reprovou p99 RTP central de 9,546 ms. A evidência justifica testar `poller-size=16` em candidata reversível no mesmo ELF e orçamento de CPU. [Histograma](results/ryzen-g729-c2000-epoll-return-summary.json)
+
 O diagnóstico G.729 c2000/300 s com histograma dos retornos epoll iniciou na sessão 35715, rodada 20270101-131356. Quatro pollers, API CPU 6, SOCK_DIAG desligado. O canário confirmou TIDs ftrace, retornos positivos 17, exclusão de chamadas fora da janela e zero descartes. O ensaio mede frequência de retornos acima de 16 FDs prontos para decidir se `poller-size=16` merece comparação pareada.
 
 O diagnóstico central 67679 concluiu 5.052 chamadas com recepção SIPp exata. O p99 RTP central chegou a 14,169 ms e o pico foi de 1.140 pares em trânsito. O trace mostrou a CPU 18 escalonando o poller da NG 22251 durante os 20 ms em volta do pico. Essa instância teve o maior p99 por direção. A sonda da NG 22253 reprovou com 266/300 amostras, pois 34 slots foram atravessados por varreduras ainda em curso. Próxima ação: contar os retornos do epoll dos quatro pollers com histograma tracefs e sem SOCK_DIAG. [Laudo](results/ryzen-g729-c2000-sockdiag-central-diagnostic-summary.json)

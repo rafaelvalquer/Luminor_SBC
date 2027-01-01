@@ -1125,3 +1125,19 @@ headers (+150,873 s). O CDR e o login já tinham terminado. Nessas
 condições, a janela inicial da sonda não alcança o episódio que
 precisa de explicação. A coincidência temporal com SSE é uma
 hipótese a testar.
+
+### Retornos do epoll nos quatro pollers G.729 c2000
+
+O histograma do primeiro recorte registrou 77.054 retornos positivos
+de `epoll_wait`, sem descartes. Em 15.707 retornos (20,384%), mais de
+16 FDs ficaram prontos. A frequência por poller ficou entre 13,842%
+e 26,428%, com máximo de 128 nos quatro. Essa distribuição sustenta
+testar um limite de 16 eventos por chamada, mantendo o mesmo
+executável, a afinidade e as demais opções. O limite menor pode
+alterar a cadência entre sockets e aumentar chamadas ao epoll.
+[Histograma e auditoria](ryzen-g729-c2000-epoll-return-summary.json)
+
+O primeiro recorte ficou abaixo de 5 ms nas duas direções, e o
+central teve p99 de até 9,546 ms. O ensaio concluiu 5.052 chamadas
+com recepção SIPp exata. Seus números qualificam a observação dos
+pollers, e a rodada permanece inelegível para capacidade.

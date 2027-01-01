@@ -1,5 +1,7 @@
 # Matriz de verificação 3.0
 
+G.729 c2000/300 s API6, histograma epoll | DIAGNOSTIC válido, sem perdas, 20,384% dos retornos positivos acima de 16. SBC bruto INVALID_MEASUREMENT, p99 central máximo de 9,546 ms. [Resumo](results/ryzen-g729-c2000-epoll-return-summary.json)
+
 O diagnóstico G.729 c2000/300 s com histograma dos retornos epoll iniciou na sessão 35715, rodada 20270101-131356. Quatro pollers, API CPU 6, SOCK_DIAG desligado. O canário confirmou TIDs ftrace, retornos positivos 17, exclusão de chamadas fora da janela e zero descartes. O ensaio mede frequência de retornos acima de 16 FDs prontos para decidir se `poller-size=16` merece comparação pareada.
 
 G.729 c2000/300 s com SOCK_DIAG central | INVALID_DIAGNOSTIC por 266/300 amostras da sonda. O tracefs passou e o SBC teve p99 RTP central de 14,169 ms, com recepção SIPp exata. [Laudo](results/ryzen-g729-c2000-sockdiag-central-diagnostic-summary.json)

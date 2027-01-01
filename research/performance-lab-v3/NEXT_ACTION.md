@@ -1,5 +1,7 @@
 # Próxima ação
 
+Validar admissão e aplicação de `--poller-size=16` nos quatro RTPengines. Usar o SBC completo G.729 c2000/300 s a 10 CAPS, API CPU 6, SIPp exato e o mesmo binário, sem histograma nem SOCK_DIAG. Se a candidata passar integralmente, verificar equivalência com o controle habitual antes de testar c2400.
+
 O diagnóstico G.729 c2000/300 s com histograma dos retornos epoll iniciou na sessão 35715, rodada 20270101-131356. Quatro pollers, API CPU 6, SOCK_DIAG desligado. O canário confirmou TIDs ftrace, retornos positivos 17, exclusão de chamadas fora da janela e zero descartes. O ensaio mede frequência de retornos acima de 16 FDs prontos para decidir se `poller-size=16` merece comparação pareada.
 
 Validar o histograma privado de retornos epoll e comparar a frequência de lotes acima de 16 entre as quatro instâncias. O diagnóstico é opt-in e separado da sonda de fila. Só testar poller-size se a distribuição justificar.

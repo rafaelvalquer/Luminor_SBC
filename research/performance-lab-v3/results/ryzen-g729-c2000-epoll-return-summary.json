@@ -1,0 +1,71 @@
+{
+  "scope": "g729_c2000_epoll_ready_fd_histogram",
+  "capacity_eligible": false,
+  "histogram_status": "DIAGNOSTIC",
+  "raw_classification": "INVALID_MEASUREMENT",
+  "raw_result_sha256": "ab4a3087d0723bfea7002df4ba3eeb12a0f043bdc025e780cb848953cfabe16e",
+  "histogram_sha256": "3543e565a6aeddc8b4d38effe407e4d6858ed5ae82964f65dc6cdf03aea1852f",
+  "trace_metadata_sha256": "ba67b1c97130613ca8d2fc1ddbcbd6660f6a3d4e564270847591c32d1b05611d",
+  "tracepoints": {
+    "sys_exit_epoll_wait": {
+      "Hits": 77054,
+      "Entries": 495,
+      "Dropped": 0
+    },
+    "sys_exit_epoll_pwait": {
+      "Hits": 0,
+      "Entries": 0,
+      "Dropped": 0
+    },
+    "sys_exit_epoll_pwait2": {
+      "Hits": 0,
+      "Entries": 0,
+      "Dropped": 0
+    }
+  },
+  "positive_returns": 77054,
+  "above_16": 15707,
+  "above_16_pct": 20.384406,
+  "pollers": [
+    {
+      "ng_port": 22250,
+      "cpu": 16,
+      "positive_returns": 29613,
+      "above_16": 4099,
+      "above_16_pct": 13.841894,
+      "max_ready_fds": 128,
+      "zero_returns": 0,
+      "error_returns": 0
+    },
+    {
+      "ng_port": 22251,
+      "cpu": 18,
+      "positive_returns": 18543,
+      "above_16": 4091,
+      "above_16_pct": 22.062234,
+      "max_ready_fds": 128,
+      "zero_returns": 0,
+      "error_returns": 0
+    },
+    {
+      "ng_port": 22252,
+      "cpu": 20,
+      "positive_returns": 15162,
+      "above_16": 4007,
+      "above_16_pct": 26.427912,
+      "max_ready_fds": 128,
+      "zero_returns": 0,
+      "error_returns": 0
+    },
+    {
+      "ng_port": 22253,
+      "cpu": 22,
+      "positive_returns": 13736,
+      "above_16": 3510,
+      "above_16_pct": 25.553291,
+      "max_ready_fds": 128,
+      "zero_returns": 0,
+      "error_returns": 0
+    }
+  ]
+}

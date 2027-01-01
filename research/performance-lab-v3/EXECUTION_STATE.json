@@ -1,4 +1,18 @@
 {
+    "g729_epoll_return_histogram_terminal": {
+      "tag": "20270101-131356",
+      "session": 35715,
+      "session_terminal": true,
+      "histogram_status": "DIAGNOSTIC",
+      "raw_sbc_classification": "INVALID_MEASUREMENT",
+      "histogram_sha256": "3543e565a6aeddc8b4d38effe407e4d6858ed5ae82964f65dc6cdf03aea1852f",
+      "positive_returns": 77054,
+      "above_16_returns": 15707,
+      "above_16_percent": 20.384406,
+      "maximum_ready_fds": 128,
+      "summary": "results/ryzen-g729-c2000-epoll-return-summary.json",
+      "capacity_eligible": false
+    },
     "g729_epoll_return_histogram_started": {
       "tag": "20270101-131356",
       "session": 35715,
