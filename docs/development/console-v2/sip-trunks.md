@@ -163,7 +163,7 @@ O HTTPS autenticado mostrou a opção de exibição em desktop e celular, os doi
 | Ignorar porta de origem | Disponível em ingresso UDP. A origem, o listener e o transporte continuam obrigatórios. O laboratório confirmou a porta alternativa e recusou IP e socket incorretos. |
 | Usar IP de origem em vez de Contact | Depende de validar a construção do destino no diálogo, a topologia NAT, as retransmissões e as duas pernas. |
 | Usar número chamado da URI | A seleção existente parte do usuário da Request-URI e da política de numeração da rota. Um modo alternativo ainda precisa de semântica e validação próprias. |
-| Solicitar RTCP mux na saída | Depende de negociação SDP com o outro ponto e da prova de RTP e RTCP nas duas pernas. |
+| Solicitar RTCP mux na saída | Standard e W2 passaram no ensaio direto de negociação NG, com aceite e recusa do peer. A seleção por NAP no OpenSIPS, as revisões do SDP e o editor permanecem pendentes. |
 | Adicionar proxy ao cabeçalho Route | O proxy de transporte do B2BUA e o cabeçalho Route têm efeitos distintos. A opção depende de comprovar o cabeçalho no fio e o próximo salto aplicado. |
 | Balancear entre proxies ativos | Depende do cadastro de proxies e de evidências de sondagem, seleção, falha e recuperação. A seleção de trunks por grupos permanece no gerenciador de rotas. |
 | Aguardar timeout de desconexão da transferência | Depende de identificar e acompanhar a perna que concluiu a transferência. |
@@ -205,3 +205,9 @@ Uma VM QEMU Debian 13 sem interface de rede instalou o bundle de laboratório co
 Na primeira tentativa da chamada após a instalação, o verificador reutilizado consultou o mesmo socket NG ao tentar enumerar os dois relays. O teste viu o mesmo Call-ID duas vezes e parou antes do HOLD. O resultado dessa tentativa comprova a instalação e a ativação dos serviços. As evidências da VM estão em `LuminorP7Recovery:/var/tmp/luminor-hold-installed.PO9UFsND`.
 
 O reteste abriu uma cópia da VM instalada, reiniciou os serviços e aguardou o binário e o listener SIP. O verificador consultou separadamente as portas NG 2223 e 2224. A chamada permaneceu no W2. As seis ofertas de HOLD do ingresso receberam 488 local e preservaram RTP 8/8 e RTCP bilateral. O HOLD do egresso foi aceito e interrompeu o fluxo esperado, com RTP 8/0. A retomada voltou a 8/8, e o BYE deixou os dois relays sem sessões. O SHA-256 de `hold.log` é `40e21884f0a509f4850580a427ffd73767152ba4fc1a749b0094c49da44c2bfa`. O log dos serviços tem SHA-256 `83ceec2db2437e9e2998a606eacf9eb1e5220c890237aadc4d79e58c4756126e`. Os arquivos estão em `LuminorP7Recovery:/var/tmp/luminor-hold-installed-retest.VQBcA7Qw`.
+
+### Negociação RTCP mux no relay
+
+O ensaio `lab/verify-rtcp-mux-relay.py` testou RTPengine Standard da revisão Debian `12.5.1.31-1+deb13u1` e o W2 pareado. O roteiro compara o modo desativado, uma oferta aceita e uma oferta recusada. A oferta habilitada solicita multiplexação na saída e mantém RTP e RTCP em portas separadas no ingresso. Quando o destino aceita, RTP e RTCP usam a mesma porta de saída. Quando o destino responde sem multiplexação, as duas portas continuam separadas. Nos seis casos houve RTP e RTCP nos dois sentidos e zero sessões após o DELETE.
+
+A prova usa SDP e tráfego UDP real dentro de um namespace descartável. Ela chama o controle NG diretamente. O teste SIP da política por NAP ainda precisa confirmar a seleção do destino efetivo, as ofertas e respostas em diálogo e a convivência com os perfis de mídia.
