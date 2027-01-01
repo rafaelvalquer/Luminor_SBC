@@ -94,3 +94,15 @@ Em **Mídia**, a tela mostra o perfil efetivo por rota e suas substituições po
 Em **Registro**, o editor consulta a perna de saída UDP da revisão publicada. A suspensão preserva AOR, usuário de autorização, senha e expiração. O executor verifica a convergência da configuração durável com o estado lido no OpenSIPS. O teste isolado confirmou retirada com Digest e SIP 200, ausência de renovação durante a suspensão, preservação no export e no reprovisionamento, e nova inscrição com a mesma senha. O SHA-256 do log é `431650c3311d48ef2f3e2e00532999483ea2ad82b137f465baefa917cfafbbfd`. A confirmação apresentada pelo editor descreve o estado local. A aceitação remota depende do registrador.
 
 Os 74 testes de Chrome usam fixtures e cobrem os fluxos de desktop e celular, inclusive editor, rascunho, status e permissões. Os ensaios em namespace verificam SIP e mídia reais. A atualização na Hostinger e a migração instalada exigem suas próprias verificações.
+
+### Recuperação da ativação inicial
+
+O executor de ativação para um nó existente preserva os bytes do perfil da revisão aplicada, confere uma compilação idêntica pelo Node Agent e abre uma publicação auditada para o artefato com REGISTER. Execute a ativação em janela de manutenção depois de drenar o ingresso e confirmar a ausência de chamadas. O pacote valida os dois schemas SQL oficiais do OpenSIPS 3.6.11 que acompanham a distribuição unificada.
+
+Se a ativação for interrompida antes de concluir, mantenha a janela de manutenção e execute localmente o recuperador específico.
+
+```bash
+sudo python3 -IB /opt/luminor/sbc/alpha/current/registrant-admin/activate-existing.py recover
+```
+
+O diário privado em `/var/lib/luminor-registrant-transition` identifica os arquivos anteriores, os arquivos da ativação e a operação reservada. O retorno valida o artefato antigo, a prontidão da sinalização e a restauração das permissões PostgreSQL antes de encerrar a operação. Uma interrupção entre a criação do banco e a gravação do comentário de propriedade exige inspeção local. O recuperador preserva um banco cuja procedência não consegue comprovar. A compensação é para ativação incompleta. Um downgrade após concluir a ativação exige uma versão com suporte ao modo REGISTER instalado e à base vazia ou preenchida.
