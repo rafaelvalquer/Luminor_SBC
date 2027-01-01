@@ -7,16 +7,44 @@ param(
 
 $ErrorActionPreference = 'Stop'
 . $NativeCommandHelper
-function Get-CompetingProcessDetails([string[]]$Origins) {
-    foreach ($group in ($Origins | Group-Object { ($_ -split '/', 2)[0] })) {
-        $distro = [uri]::UnescapeDataString($group.Name)
-        $ids = $group.Group | ForEach-Object { ($_ -split '/', 2)[1] }
-        $ps = Invoke-LabNativeCommand 'wsl.exe' @('-d',$distro,'--exec','ps','-p',($ids -join ','),'-o','pid=,ppid=,comm=') 4
-        foreach ($line in $ps.Lines) {
-            if ($line -match '^\s*(?<pid>\d+)\s+(?<parent>\d+)\s+(?<name>\S+)\s*$' -and $Matches.pid -in $ids) {
-                [ordered]@{ distro = $group.Name; pid = [int]$Matches.pid; ppid = [int]$Matches.parent; name = $Matches.name }
+function Get-BridgeWslSnapshot([string]$ExcludeDistribution) {
+    $encoding = if ($env:WSL_UTF8 -eq '1') { [Text.Encoding]::UTF8 } else { [Text.Encoding]::Unicode }
+    $list = Invoke-LabNativeCommand 'wsl.exe' @('--list','--running','--quiet') 4 $encoding
+    if ($list.TimedOut -or $list.ExitCode -ne 0 -or !$list.Lines.Count) {
+        return @{ Status = 2; Origins = @(); Details = @() }
+    }
+    $names = @($list.Lines | ForEach-Object { $_.Trim([char]0xFEFF).Trim() })
+    if ($names | Where-Object { !$_ -or $_.StartsWith('-') -or $_ -match '[\x00-\x1f\x7f\ufffd]' }) {
+        return @{ Status = 2; Origins = @(); Details = @() }
+    }
+    $details = @(
+        foreach ($name in ($names | Select-Object -Unique)) {
+            if ($name -eq $ExcludeDistribution) { continue }
+            $ps = Invoke-LabNativeCommand 'wsl.exe' @('-d',$name,'--exec','ps','-eo','pid=,ppid=,stat=,comm=') 4
+            if ($ps.TimedOut -or $ps.ExitCode -ne 0 -or !$ps.Lines.Count) {
+                return @{ Status = 2; Origins = @(); Details = @() }
+            }
+            foreach ($line in $ps.Lines) {
+                if ($line -notmatch '^\s*(?<pid>\d+)\s+(?<parent>\d+)\s+(?<state>[A-Za-z]\S*)\s+(?<name>\S.*?)\s*$') {
+                    return @{ Status = 2; Origins = @(); Details = @() }
+                }
+                $process = $Matches
+                $command = $process.name -creplace ' <defunct>$', ''
+                if ($command -cnotmatch '^(qemu-system-x86(?:_64)?|sipp|rtpengine|opensips)$') { continue }
+                [ordered]@{
+                    distro = [uri]::EscapeDataString($name)
+                    pid = [int]$process.pid
+                    ppid = [int]$process.parent
+                    name = $command
+                    state = $process.state
+                }
             }
         }
+    )
+    return @{
+        Status = [int]($details.Count -eq 0)
+        Origins = @($details | ForEach-Object { "$($_.distro)/$($_.pid)" })
+        Details = $details
     }
 }
 
@@ -52,7 +80,7 @@ try {
         $paused = @($contenders | Where-Object { $PausedKhomp -and $_ -ceq "$PausedKhomp paused" })
         $khomp = @($contenders | Where-Object { $_ -cnotin $paused })
         $pauseMissing = $PausedKhomp -and $paused.Count -ne 1
-        $wsl = Get-LabWslProcesses $HistoricalDistribution 'qemu-system-x86|sipp|rtpengine|opensips' 4 $HistoricalDistribution
+        $wsl = Get-BridgeWslSnapshot $HistoricalDistribution
         $timestamp = [DateTimeOffset]::UtcNow
         $sampleStatus = if ($khomp.Count -or $pauseMissing -or $wsl.Status -eq 0) { 'busy' }
                         elseif ($docker.TimedOut -or $docker.ExitCode -ne 0 -or $wsl.Status -ne 1) { 'unknown' }
@@ -63,7 +91,7 @@ try {
             khomp = $khomp
             paused_khomp = $paused
             wsl = @($wsl.Origins)
-            wsl_process_details = @(if ($wsl.Status -eq 0) { Get-CompetingProcessDetails @($wsl.Origins) })
+            wsl_process_details = @($wsl.Details)
             wsl_probe_status = $wsl.Status
             docker_exit_code = $docker.ExitCode
         }

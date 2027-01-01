@@ -1,0 +1,34 @@
+{
+  "simulated_cases_passed": [
+    "quiet",
+    "busy_with_zombie",
+    "malformed_response",
+    "timeout"
+  ],
+  "khomp_active": true,
+  "real_quiet_gate": "BUSY",
+  "live_wsl_observations": [
+    {
+      "ppid": 84698,
+      "state": "Sl",
+      "distro": "LuminorP7Recovery",
+      "verified_on_followup": true,
+      "command": "qemu-system-x86",
+      "pid": 84699
+    },
+    {
+      "ppid": 784,
+      "state": "S",
+      "distro": "docker-desktop",
+      "container_identity_proven": false,
+      "command": "qemu-system-x86",
+      "pid": 840
+    }
+  ],
+  "historical_missing_names_reconstructed": false,
+  "process_ancestry_recovered": false,
+  "new_load_started": false,
+  "query": "ps -eo pid=,ppid=,stat=,comm=",
+  "scope": "bridge_wsl_single_process_snapshot_preflight",
+  "observer_sha256": "18b6545ea4f891cf90763c65a8ea19f41a35bb210ae1371a3a40a9ab0a50ce6a"
+}

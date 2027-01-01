@@ -1,5 +1,7 @@
 # Próxima ação
 
+Reverificar se os processos QEMU já deixaram as distros WSL antes de abrir outra janela. O observador agora liga PID, pai, nome e estado em uma única amostra e mantém a recusa quando registra concorrência. Aguarde a autorização de nova pausa do Khomp antes da carga. [Evidência](results/ryzen-bridge-wsl-snapshot-preflight.json)
+
 O C: foi recuperado para 1.307 MiB livres sem excluir arquivos. O Bridge 2×2 com dois traces passou no preflight com três amostras WSL quietas. Retomar após autorização da pausa do Khomp, conservando o monitor de disco e a confirmação de retomada. [Evidência](results/ryzen-workspace-disk-headroom-recovery.json)
 
 Liberar espaço de C: antes de nova execução com dois traces e excluir a concorrência do WSL. A última tentativa atingiu o limite de proteção e saiu sem exportar os traces. Manter o Khomp em execução enquanto não houver nova janela autorizada. [Interrupção](results/ryzen-bridge-c1000-two-recuts-d5231fc28b.json)

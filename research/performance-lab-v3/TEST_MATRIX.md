@@ -504,3 +504,5 @@ Tracefs com dois recortes, Bridge 2×2 c1000 | Admissão e regressão offline PA
 Bridge 2×2 c1000 com dois traces em carga | INVALID_MEASUREMENT | Proteção de disco acionada com cerca de 223 MiB livres em C:. Sem resultado e traces exportados. OpenSIPS transitório detectado em outra distro WSL. Khomp retomado. [Evidência](results/ryzen-bridge-c1000-two-recuts-d5231fc28b.json)
 
 Recuperação de espaço do Ryzen | PASS de preparação | 118 → 1.307 MiB livres em C:, com compressão NTFS reversível de resultados duplicados. Dez hashes conferidos, três amostras WSL quietas e Khomp ativo. [Evidência](results/ryzen-workspace-disk-headroom-recovery.json)
+
+Observador externo WSL | Quatro casos offline passaram. Leitura real BUSY. | Uma consulta por distro vincula PID, pai, nome e estado. Processos encerrados e resposta indeterminada continuam visíveis no veredito. [Evidência](results/ryzen-bridge-wsl-snapshot-preflight.json)
