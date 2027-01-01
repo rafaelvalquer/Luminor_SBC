@@ -672,7 +672,7 @@ de CPU da API ao SBC mesmo fora das quatro vCPUs dos relays.
 
 Com os manifestos fechados, produza os replays SIP/NG e CDR vinculados para ambos os braços. Execute
 `audit_g729_console_timing` com `--api-cpu6 --control-sip-ng-replay CONTROLE.json --sip-ng-replay API_CPU6.json`.
-O controle usa o mesmo canário instrumentado. O laudo preserva as classificações dos braços.
+O controle usa o mesmo canário instrumentado. O comparador exige cpusets, cotas e limites de memória iguais e tolera até 1% de diferença em chamadas ativas, CAPS e pacotes NG/s. O laudo separa CPU dos processos do SBC da CPU do cgroup com captura e gerador, e preserva as classificações dos braços.
 
 ### Reconciliação monotônica do G.729 RC.1
 

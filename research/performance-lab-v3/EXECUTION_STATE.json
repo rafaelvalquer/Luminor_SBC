@@ -27,6 +27,31 @@
       "api_cpu6_raw": false,
       "api_cpu6_with_monotonic": true,
       "injected_relay_error_rejected": true
+    },
+    "conditional_api_cpu6_repeat_session": 3409,
+    "residual_flow_packet_order": {
+      "capture": "rtp_sample_2.pcap",
+      "run": "g729-c1720-w300-4x1-rc1-api-cpu6-20270101-053220",
+      "ingress_interpacket_ms": 20.023,
+      "delayed_pairs": [
+        {
+          "frames": [
+            527258,
+            529448
+          ],
+          "delay_ms": 5.807,
+          "same_shard_other_egress": 261
+        },
+        {
+          "frames": [
+            534056,
+            536320
+          ],
+          "delay_ms": 5.676,
+          "same_shard_other_egress": 364
+        }
+      ],
+      "interpretation": "delays on one stream without complete egress stop on its shard"
     }
   },
   "g729_c1720_management_api_cpu6": {
@@ -130,6 +155,38 @@
         ],
         "wall_delta_us": -510.931,
         "monotonic_delta_us": 377.951
+      }
+    },
+    "budget_comparison": {
+      "report_sha256": "07e4ac3070a6f232ca3b76fd94c47230b178aceff80313c3e27bd67f7e7d305b",
+      "shared_sbc_capture_generator_cpuset": [
+        6,
+        8,
+        10,
+        12,
+        14,
+        16,
+        18,
+        20,
+        22,
+        24,
+        26,
+        28,
+        30
+      ],
+      "shared_postgres_cpuset": [
+        4
+      ],
+      "cgroup_cpu_max": "max 100000",
+      "control_cgroup_cpu_s": 1374.831753,
+      "api_cpu6_cgroup_cpu_s": 1380.340842,
+      "cgroup_throttled_intervals_each": 0,
+      "cgroup_oom_kills_each": 0,
+      "admin_cpu6_busy_pct": null,
+      "within_1pct": {
+        "active_calls": true,
+        "caps": true,
+        "relayed_packets_per_second": true
       }
     }
   },

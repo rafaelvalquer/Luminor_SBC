@@ -53,11 +53,60 @@ def inspect_pair(control, measured, sip_ng_replay, *, control_replay=None, api_c
     return baseline, diagnostic, result, offsets, {"control": expected, "diagnostic": instrumented}, control_result
 
 
+def native_resource_identity(run):
+    metrics = ("cpuset.cpus.effective", "cpu.max", "memory.max")
+    environment = (run / "environment.txt").read_text(encoding="utf-8-sig").splitlines()
+    postgres = (run / "postgres-resources-sample.txt").read_text(encoding="utf-8-sig").splitlines()
+    sbc = {}
+    db = {}
+    for metric in metrics:
+        values = [line.split(maxsplit=1)[1] for line in environment if line.startswith(metric + " ")]
+        if len(values) != 1 or postgres.count(metric) != 1:
+            raise ValueError(f"Prova de orçamento incompleta: {metric}")
+        sbc[metric] = values[0]
+        db[metric] = postgres[postgres.index(metric) + 1]
+    if (sbc["cpuset.cpus.effective"] != "6,8,10,12,14,16,18,20,22,24,26,28,30"
+            or db["cpuset.cpus.effective"] != "4"):
+        raise ValueError("As reservas efetivas de CPU não correspondem ao perfil nativo ensaiado")
+    return {"sbc": sbc, "postgres": db}
+
+
+def comparable_native_load(control, diagnostic):
+    def load(result):
+        row = result["metrics_row"]
+        wall = result["system"]["cpu"]["allocated_wall_s"]
+        return {
+            "active_calls": row["active_avg"],
+            "caps": row["caps_observed"],
+            "relayed_packets_per_second": row["ng_relayedpackets_delta"] / wall,
+        }
+    if control["window"]["end_epoch"] >= diagnostic["window"]["start_epoch"]:
+        raise ValueError("As janelas da comparação precisam ser consecutivas e sem sobreposição")
+    reference, candidate = load(control), load(diagnostic)
+    for metric, value in reference.items():
+        if value <= 0 or abs(candidate[metric] - value) / value > 0.01:
+            raise ValueError(f"Carga observada diverge em mais de 1%: {metric}")
+    return {"control": reference, "diagnostic": candidate}
+
+
 def operational_metrics(result):
     system = result["system"]
     api = system["sbc_services"]["management-api"]
     if api["processes"] != 1 or api["cpu_s"] <= 0:
         raise ValueError("A contabilidade de CPU da Management API ficou incompleta.")
+    cgroup = system["cgroups"]["/"]
+    if cgroup["samples"] != system["window_samples"] or cgroup["samples"] < 3:
+        raise ValueError("Contabilidade de CPU do cgroup sem cobertura da janela")
+    first, last = (cgroup[key]["cpu_stat"] for key in ("first", "last"))
+    counters = {}
+    for key in ("usage_usec", "nr_throttled", "throttled_usec"):
+        start, stop = first[key], last[key]
+        if type(start) is not int or type(stop) is not int or not 0 <= start <= stop:
+            raise ValueError(f"Contador inválido do cgroup: {key}")
+        counters[key] = stop - start
+    oom_kills = cgroup["memory_events_delta"]["oom_kill"]
+    if type(oom_kills) is not int or oom_kills < 0:
+        raise ValueError("Contador OOM do cgroup inválido")
     return {
         "metrics": {key: result["metrics_row"][key] for key in (
             "successful_calls", "failed_calls", "active_avg", "caps_observed", "setup_p99_ms",
@@ -66,6 +115,11 @@ def operational_metrics(result):
         "sbc_cpu_s_including_management_api": system["cpu"]["sbc_process_cpu_s"],
         "measurement_wall_s": system["cpu"]["allocated_wall_s"],
         "management_api": api,
+        "sbc_capture_and_generator_cgroup_cpu_s": counters["usage_usec"] / 1_000_000,
+        "cgroup_throttled_intervals": counters["nr_throttled"],
+        "cgroup_throttled_usec": counters["throttled_usec"],
+        "cgroup_oom_kills": oom_kills,
+        "observed_browser_cpu_busy_pct": system["cpu"]["per_cpu_busy_avg_pct"].get("6"),
     }
 
 
@@ -131,8 +185,15 @@ def main():
         control_replay=json.loads(control_replay) if control_replay else None,
         api_cpu=6 if args.api_cpu6 else None,
     )
+    resources = None
+    if args.api_cpu6:
+        resources = native_resource_identity(args.control)
+        if native_resource_identity(args.measured) != resources:
+            raise ValueError("Limites efetivos de CPU ou memória divergem entre os braços")
     print(json.dumps({
         "capacity_eligible": False,
+        "shared_native_resource_limits": resources,
+        "comparable_native_load": comparable_native_load(control_result, result) if args.api_cpu6 else None,
         "clock_scope": "playwright_callback_delivery_wall_anchored_from_monotonic_deltas",
         "browser_epoch_bracket_us": result["p4_full_services"]["console"]["phase_timing"]["epoch_bracket_us"],
         "probe_sha256": probe_hash,

@@ -683,3 +683,22 @@ resposta do login (+150,434597 s) e do último retorno NG statistics observado (
 Ainda estavam dentro do intervalo entre a requisição SSE e os headers recebidos pelo navegador.
 A proximidade temporal não atribui o atraso à telemetria. O gate do fluxo reprova o braço
 mesmo com p99 agregado abaixo de 5 ms. O replay integral segue em execução. [Estado e revisão](../EXECUTION_STATE.json)
+
+### Cadência do fluxo residual após isolamento da API
+
+No PCAP do segundo recorte, os quadros 527258 → 529448 e 534056 → 536320 demoraram
+5,807 e 5,676 ms para atravessar o SBC. As entradas chegaram com intervalo de 20,023 ms,
+próximo ao ptime de 20 ms. O próprio shard 1 enviou 261 e 364 outros pacotes nos
+respectivos intervalos. Nos mesmos intervalos, os shards 0, 2 e 3 enviaram, respectivamente,
+188/353/336 e 204/322/346 pacotes. Os dados mostram atraso no fluxo sem interrupção
+completa do encaminhamento da instância. Sem timestamps de leitura e de envio do poller,
+a causa permanece em aberto. [Identidade do ensaio e arquivos](../EXECUTION_STATE.json)
+
+O comparador confirmou o mesmo cpuset efetivo de SBC, captura e gerador nos dois braços,
+com a CPU 6 incluída em ambos. O PostgreSQL permaneceu na CPU 4. As alocações não tinham
+quota de CPU nem teto de memória configurados. A oferta variou menos de 1% em chamadas
+ativas, CAPS e pacotes NG/s. Sem throttling ou OOM registrado, a CPU total do cgroup de
+SBC, captura e gerador foi de 1.374,832 s no controle e 1.380,341 s no isolado. O subtotal
+do SBC caiu de 752,25 s para 750,80 s. O cgroup total subiu 0,4%. O agregado original não
+amostrou a ocupação individual da CPU 6 e o controle não registrou as afinidades de
+cada thread da API. Um teste prospectivo deve medir ambas as evidências nos dois braços.
