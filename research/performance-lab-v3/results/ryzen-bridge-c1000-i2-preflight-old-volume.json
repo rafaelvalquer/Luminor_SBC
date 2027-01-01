@@ -1,0 +1,20 @@
+{
+  "scope": "bridge_2x2_c1000_docker_preflight",
+  "status": "BLOCKED_BEFORE_LOAD",
+  "calls_requested": 1000,
+  "caps_requested": 10,
+  "measurement_window_s": 120,
+  "historical_revision": "0b9acc60569177a1876ccb5e27100c6293b3ed57",
+  "actual_calls": 0,
+  "khomp_paused_utc": "2027-01-01T17:50:03.2279853Z",
+  "khomp_resumed_utc": "2027-01-01T17:50:12.0977860Z",
+  "launch_profile_sha256": "8233fb3723f078f6df448caf22f589539aadc74eedf80f8e7c07b078276f375d",
+  "host_preflight_sha256": "59b81d6e5cbb410f97ea5bbf12758668ba984fa6105dfba8f9761d062dc08bf4",
+  "blocker": "luminor-p4-db-9b26e0d947",
+  "old_volume_has_container_references": false,
+  "old_volume_archive_sha256": "6b25af4ad5e3071dad8f05ef6c29ef9b75f564c9ee4a86545c3d8d7e38b4362a",
+  "old_volume_archive_entries": 21,
+  "old_volume_archive_digest_agreed_between_two_reads": true,
+  "old_volume_removed": false,
+  "omitted_from_archive": "Inactive PostgreSQL Unix socket node"
+}

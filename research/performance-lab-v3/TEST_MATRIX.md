@@ -474,3 +474,5 @@ O preflight passivo dos relógios Windows/WSL confirmou compatibilidade QPC–RA
 Bridge histórico 1×4 c1000/120 s | PASS de integridade do arquivo de evidências | Os SHA-256 dos 18 arquivos conferiram, inclusive capturas SIP/NG, RTP amostral e contínuo. A verificação não executou novo replay e a comparação automática continua inelegível. [Evidência](results/ryzen-bridge-c1000-control-archive-integrity.json)
 
 A admissão de um único contêiner já congelado passou em quatro casos offline adicionais, totalizando 12. O observador recusou o Khomp ativo real e aceitou o estado congelado simulado. A preparação não suspendeu o serviço nem iniciou carga.
+
+Bridge 2×2 c1000/120 s a 10 CAPS | BLOCKED no preflight | Volume destacado da campanha G.729 c600. Zero chamadas. O Khomp foi retomado em 8,87 s e o volume ficou preservado. [Preflight](results/ryzen-bridge-c1000-i2-preflight-old-volume.json)
