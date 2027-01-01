@@ -58,3 +58,11 @@ A suíte Go completa, os testes unitários do executor, TypeScript e o build de 
 O pacote `luminor-alpha-90c5d79f29b2fcbd1cd619b764846396ee9f4bf9.tar.gz` passou na conferência do manifesto. O SHA-256 é `9c9a71d430861a943923b879f8753c6364b3ab16889fa0d5f2628272f837fc67`.
 
 O instalador interrompeu a atualização da Hostinger porque a operação de publicação 2, para a revisão SIP 3, está em `pending`. O retorno registrou `HOSTINGER_ROLLBACK_OK` no ponto privado `/root/luminor-register-console-update.EOqhiCwf`. O Alpha `ad73f32d` voltou a servir o Console. A revisão SIP 2 confere com o hash ativo do OpenSIPS. O firewall está ativo, o HTTPS público retornou 200 e a API anônima retornou 401. A operação pendente foi preservada. O banco dedicado e o runtime de REGISTER da VPS aguardam provisionamento.
+
+## Atualização da Hostinger em 4433cd39
+
+Após autorização do proprietário, o operador encerrou a operação pendente 2, vinculada à revisão 3, sob o bloqueio do executor e o bloqueio transacional de publicação. O esquema registra esse encerramento em `failed`, com evento `config.publish.cancelled_locally` para identificar o descarte. O registro da operação e a revisão 3 foram preservados. A revisão SIP 2 e seu hash ativo conferiram antes e depois da atualização.
+
+O pacote Alpha `luminor-alpha-4433cd39f0b3b3d9ba3fd50f1759390faa2f6e61.tar.gz` passou na conferência do manifesto. Seu SHA-256 é `2d5bea93276278eca4f2c72fe941732327525462c3500786b0f922a66e22051b`. O ponto de retorno fica em `/root/luminor-register-console-update.7UaNlUxK`. A rotina comparou rotas, firewall, WireGuard, configuração e PIDs das engines. O teste autenticado em Chrome conferiu os dois trunks, a revisão ativa 2 e os estados saudáveis de OpenSIPS, Standard, W2, API, Node Agent e PostgreSQL.
+
+A API retornou `not_provisioned` e o Console exibiu a indisponibilidade do cadastro. Em Debian isolado, `registrant.py check` recusou `{"registrations":[]}` com o código 1. O instalador atual exige uma inscrição inicial. A ativação sobre o nó existente também exige uma transição do artefato OpenSIPS com histórico e retorno coordenados, pois o executor só publica e restaura revisões compatíveis com o modo local vigente. Nenhum registro ou configuração SIP foi gravado durante essa verificação.

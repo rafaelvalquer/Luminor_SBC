@@ -998,3 +998,5 @@ A pesquisa de Chamadas e CDRs na develop mantém o recebimento local da telefoni
 A prova funcional da leitura de trunks publicados usa o PostgreSQL da develop. As referências e a próxima hipótese de pesquisa de capacidade permanecem registradas acima.
 
 O REGISTER em `90c5d79f` passou em laboratório funcional com OpenSIPS 3.6.11. A hipótese, os baselines de CPS, latência, jitter, CPU e RAM e o próximo passo da pesquisa permanecem nas referências acima.
+
+A atualização administrativa `4433cd39` na Hostinger conferiu os PIDs das engines e a revisão SIP ativa antes e depois. As referências históricas e o próximo passo de pesquisa permanecem nos registros anteriores.
