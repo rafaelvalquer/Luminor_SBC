@@ -615,7 +615,7 @@ def read_trunks(rows, listener, sip_listeners=None, endpoints=None, *, groups=No
         if isinstance(row, dict) and "reuse_tls_flow" in row:
             fields += ("reuse_tls_flow",)
         if isinstance(row, dict):
-            fields += tuple(field for field in ("max_caps", "max_sessions", "caller_id", "source_group", "source_user_match", "ignore_source_port") if field in row)
+            fields += tuple(field for field in ("max_caps", "max_sessions", "caller_id", "source_group", "source_user_match", "ignore_source_port", "hold_forwarding") if field in row)
         require_fields(row, fields)
         name = row["id"]
         if not isinstance(name, str) or not re.fullmatch(r"[a-z][a-z0-9_-]{0,31}", name) or name in trunks:
@@ -679,6 +679,8 @@ def read_trunks(rows, listener, sip_listeners=None, endpoints=None, *, groups=No
         if "ignore_source_port" in row:
             if direction != "inbound" or transport != "udp" or type(row["ignore_source_port"]) is not bool:
                 raise ValueError(f"{name}: ignore_source_port requires an inbound UDP trunk and a Boolean value")
+        if "hold_forwarding" in row and type(row["hold_forwarding"]) is not bool:
+            raise ValueError(f"{name}: hold_forwarding requires a Boolean value")
         if "caller_id" in row:
             if direction != "inbound":
                 raise ValueError(f"{name}: caller_id is supported only on inbound trunks")
@@ -1827,9 +1829,23 @@ def render_source_user_checks(source_user_matches):
     return lines
 
 
+def nap_hold_policy(route, blocked):
+    inbound = route.inbound in blocked
+    if route.group:
+        policies = {member.trunk in blocked for member in route.group.members}
+        if len(policies) != 1:
+            raise NumberPolicyError("trunks.hold_forwarding",
+                                    "route group members must share the same HOLD forwarding policy")
+        outbound = policies.pop()
+    else:
+        outbound = route.outbound in blocked
+    return inbound, outbound
+
+
 def render_routes(routes, listener, digest, caller_id, b2b_profiles, domain_proxy, session_policies, direction_caps,
                   number_normalization, capture_hmr, *, source_user_matches=None, sip_inventory=False, routing_trace=False, routing_unmatched=False, routing_availability=False,
-                  trace_provenance=False, trace_evaluation=False, advertised_ip=None, setup_timeout=None, trunk_listeners=None):
+                  trace_provenance=False, trace_evaluation=False, advertised_ip=None, setup_timeout=None,
+                  trunk_listeners=None, hold_blocked=None):
     destination_check = f'$rd != "{listener}"'
     if advertised_ip is not None:
         destination_check += f' && $rd != "{advertised_ip}"'
@@ -1997,6 +2013,12 @@ def render_routes(routes, listener, digest, caller_id, b2b_profiles, domain_prox
         if probed and not (weighted or tariffed):
             uri = f'{number_uri} + $var(healthy_target) + "{route.uri_parameters}"'
         lines.extend([f'    $ru = {uri};', f'    $var(media_profile) = "{route.media}";'])
+        if hold_blocked:
+            block_ingress, block_egress = nap_hold_policy(route, hold_blocked)
+            if block_ingress:
+                lines.append('    $b2b_logic.ctx(nap_hold_in) = "1";')
+            if block_egress:
+                lines.append('    $b2b_logic.ctx(nap_hold_out) = "1";')
         for member in dynamic_media:
             lines.append(f'    if ($var({member_var}) == "{member.trunk}") {{ '
                          f'$var(media_profile) = "{member.media_profile}"; }}')
@@ -3489,6 +3511,7 @@ def compile_profile(profile, config, *, ng_context_identity=False, rc2_affinity=
         routes, session_limits, group_limits, direction_limits, profiles, engine_session_limits)
     response_rules = [rule for rule in header_rules if rule.response]
     mappings = read_response_code_map(profile.get("response_code_map", {}))
+    hold_blocked = {row["id"] for row in profile["trunks"] if row.get("hold_forwarding") is False}
     source_user_matches = {row["id"]: row["source_user_match"] for row in profile["trunks"]
                            if "source_user_match" in row}
     ignore_source_ports = {row["id"] for row in profile["trunks"] if row.get("ignore_source_port")}
@@ -3497,7 +3520,8 @@ def compile_profile(profile, config, *, ng_context_identity=False, rc2_affinity=
                                  routing_trace=routing_trace,
                                  routing_unmatched=routing_unmatched, routing_availability=routing_availability,
                                  trace_provenance=trace_provenance, trace_evaluation=trace_evaluation, advertised_ip=advertised_ip,
-                                 setup_timeout=setup_timeout, trunk_listeners=trunk_listeners)
+                                 setup_timeout=setup_timeout, trunk_listeners=trunk_listeners,
+                                 hold_blocked=hold_blocked)
     retry_caller_id = any(route.v2 and route.uses_retry_caller_id for route in routes)
     failover_trunks = {member.trunk for route in routes if route.group and route.group.failover_retries
                        for member in route.group.members[1:]}
@@ -3635,6 +3659,11 @@ event_route[E_RTPENGINE_NOTIFICATION] {
     config = replace_policy(config, "destination", destinations)
     if "trunk_probes" in profile:
         config = render_trunk_probes(config, profile["trunk_probes"], listener, trunks, trunk_listeners)
+    if hold_blocked:
+        anchor = 'modparam("b2b_logic", "db_mode", 0)\n'
+        if config.count(anchor) != 1:
+            raise ValueError("missing B2BUA module parameters for the HOLD filter")
+        config = config.replace(anchor, anchor + 'modparam("b2b_logic", "luminor_hold_policy", 1)\n', 1)
     engage = '    if (!rtp_relay_engage("rtpengine")) {'
     admission = []
     route_group_caps = any(route.group and route.group.max_caps for route in routes)

@@ -101,6 +101,8 @@ test("edição de trunk valida IPv4, exige revisão e preserva o restante do per
   });
   await page.getByRole("link", { name: "SIP Trunks", exact: true }).click();
   await page.getByRole("button", { name: "Editar pbx", exact: true }).click();
+  await expect(page.getByLabel("Encaminhar HOLD iniciado pela perna de entrada")).toBeChecked();
+  await expect(page.getByLabel("Encaminhar HOLD iniciado pela perna de saída")).toHaveCount(0);
   await page.getByLabel("Domínio", { exact: true }).fill("203.0.113.8");
   await page.getByRole("button", { name: "Revisar alterações" }).click();
   await expect(page.getByRole("alert")).toContainText("IPv4 privado");
@@ -526,4 +528,43 @@ test("página completa funciona em celular e o cancelamento mantém a lista", as
   await editor.getByRole("button", { name: "Cancelar", exact: true }).click();
   await expect(page).toHaveURL(/#\/configuration$/);
   await expect(page.getByRole("table", { name: "SIP Trunks" })).not.toContainText("rascunho-local");
+});
+
+test("o HOLD é configurado e revisado separadamente em cada perna bidirecional", async ({ page }) => {
+  const ingress = { id: "par", direction: "inbound", address: "192.168.60.40", port: 5060, transport: "udp" };
+  const egress = { ...ingress, id: "par-out", direction: "outbound", hold_forwarding: false };
+  const current = {
+    ...profile,
+    trunk_pairs: { par: { ingress: ingress.id, egress: egress.id } },
+    trunks: [...profile.trunks, ingress, egress],
+  };
+  await login(page);
+  await page.route("**/api/v1/config/versions/12", (route) => route.fulfill({ json: { ...revision, profile: current } }));
+  let created = 0;
+  await page.route("**/api/v1/config/drafts", (route) => {
+    created++;
+    expect(route.request().postDataJSON().profile).toEqual({
+      ...current,
+      trunks: [...profile.trunks, { ...ingress, hold_forwarding: false }, { ...egress, hold_forwarding: true }],
+    });
+    return route.fulfill({ status: 201, json: { ...revision, id: 13 } });
+  });
+  await page.getByRole("link", { name: "SIP Trunks", exact: true }).click();
+  await page.getByRole("button", { name: "Editar par", exact: true }).click();
+  const editor = page.getByRole("region", { name: "Editar par", exact: true });
+  const inbound = editor.getByLabel("Encaminhar HOLD iniciado pela perna de entrada");
+  const outbound = editor.getByLabel("Encaminhar HOLD iniciado pela perna de saída");
+  await expect(inbound).toBeChecked();
+  await expect(outbound).not.toBeChecked();
+  await inbound.uncheck();
+  await outbound.check();
+  await editor.getByRole("button", { name: "Revisar alterações" }).click();
+  await expect(editor.getByText("HOLD iniciado pela perna de entrada", { exact: true })).toBeVisible();
+  await expect(editor.getByText("Recusar", { exact: true })).toBeVisible();
+  await expect(editor.getByText("HOLD iniciado pela perna de saída", { exact: true })).toBeVisible();
+  await expect(editor.getByText("Encaminhar", { exact: true })).toBeVisible();
+  expect(created).toBe(0);
+  await editor.getByRole("button", { name: "Criar rascunho" }).click();
+  await expect(editor.getByText(/Rascunho #13 criado/)).toBeVisible();
+  expect(created).toBe(1);
 });

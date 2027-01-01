@@ -1,0 +1,111 @@
+--- a/modules/b2b_logic/b2b_logic.c
++++ b/modules/b2b_logic/b2b_logic.c
+@@ -195,4 +195,5 @@
+  * MI cmd, when the tuple is not created yet */
+ struct b2b_ctx_val *local_ctx_vals;
++int luminor_hold_policy;
+ 
+ unsigned int ent_term_interval;
+@@ -280,4 +281,5 @@
+ 	{"cleanup_period",  INT_PARAM,                &b2b_clean_period          },
+ 	{"update_period",   INT_PARAM,                &b2b_update_period         },
++	{"luminor_hold_policy",   INT_PARAM,          &luminor_hold_policy      },
+ 	{"script_req_route",      STR_PARAM,          &script_req_route          },
+ 	{"script_reply_route",    STR_PARAM,          &script_reply_route        },
+@@ -400,4 +402,10 @@
+ 	}
+ 	b2bl_hsize = 1<<b2bl_hsize;
++
++	if (luminor_hold_policy != 0 &&
++	    (luminor_hold_policy != 1 || b2bl_db_mode != NO_DB)) {
++		LM_ERR("luminor_hold_policy requires the in-memory B2B mode\n");
++		return E_CFG;
++	}
+ 
+ 	if (server_address.s)
+--- a/modules/b2b_logic/logic.c
++++ b/modules/b2b_logic/logic.c
+@@ -57,4 +57,5 @@
+ #include "entity_storage.h"
+ #include "bridging.h"
++#include "../../parser/sdp/sdp.h"
+ 
+ static str cancel_reason_hdr=
+@@ -1488,4 +1489,56 @@
+ }
+ 
++extern int luminor_hold_policy;
++
++static int b2bl_blocked_hold(struct sip_msg *msg, const b2bl_tuple_t *tuple,
++	const b2bl_entity_id_t *entity)
++{
++	static const str block_ingress = str_init("nap_hold_in");
++	static const str block_egress = str_init("nap_hold_out");
++	const struct b2b_ctx_val *value;
++	const str *key;
++	sdp_info_t *sdp;
++	sdp_session_cell_t *session;
++	sdp_stream_cell_t *stream;
++	const sdp_attr_t *attribute;
++	unsigned int port;
++	int session_hold;
++
++	if (entity == tuple->bridge_entities[0])
++		key = &block_ingress;
++	else if (entity == tuple->bridge_entities[1])
++		key = &block_egress;
++	else
++		return 0;
++
++	/* The caller holds the tuple lock. The context is read in place. */
++	for (value = tuple->vals; value; value = value->next)
++		if (value->name.len == key->len &&
++		    !memcmp(value->name.s, key->s, key->len))
++			break;
++	if (!value || value->val.len != 1 || value->val.s[0] != '1')
++		return 0;
++
++	sdp = parse_sdp(msg);
++	if (!sdp)
++		return 0;
++	for (session = sdp->sessions; session; session = session->next) {
++		session_hold = 0;
++		for (attribute = session->attr; attribute; attribute = attribute->next)
++			if (attribute->attribute.len == 8 && !attribute->value.len &&
++			    (!memcmp(attribute->attribute.s, "sendonly", 8) ||
++			     !memcmp(attribute->attribute.s, "inactive", 8))) {
++				session_hold = 1;
++				break;
++			}
++		for (stream = session->streams; stream; stream = stream->next)
++			if (stream->media.len == 5 && !memcmp(stream->media.s, "audio", 5) &&
++			    !(str2int(&stream->port, &port) == 0 && port == 0) &&
++			    (stream->is_on_hold || (session_hold && !stream->sendrecv_mode.len)))
++				return 1;
++	}
++	return 0;
++}
++
+ int b2b_logic_notify_request(int src, struct sip_msg* msg, str* key, str* body, str* extra_headers,
+ 		str* b2bl_key, unsigned int hash_index, unsigned int local_index, int flags)
+@@ -1555,4 +1608,20 @@
+ 	LM_DBG("request received for tuple[%p]->[%.*s]\n", tuple, tuple->key->len, tuple->key->s);
+ 	request_id = b2b_get_request_id(&method);
++	/* Refuse the offer before either leg's saved SDP or media state changes. */
++	if (luminor_hold_policy && !tuple->to_del && tuple->state == B2B_BRIDGED_STATE &&
++	    (method_value == METHOD_INVITE || method_value == METHOD_UPDATE) &&
++	    body && body->len && b2bl_blocked_hold(msg, tuple, entity)) {
++		static str disabled = str_init("HOLD Disabled");
++
++		memset(&rpl_data, 0, sizeof(rpl_data));
++		PREP_RPL_DATA(entity);
++		rpl_data.method = method_value;
++		rpl_data.code = 488;
++		rpl_data.text = &disabled;
++		if (b2b_api.send_reply(&rpl_data) < 0)
++			goto error;
++		goto done;
++	}
++
+ 	if(request_id < 0)
+ 	{

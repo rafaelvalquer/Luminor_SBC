@@ -233,6 +233,7 @@ if [[ $tm_destroy_observer == 1 ]]; then
 fi
 if [[ $upstream == 3.6.11 ]]; then
     patch --batch -F0 -p1 < "$repo/engines/opensips/patches/3.6.11-pinned-uac-lifecycle.patch"
+    patch --batch -F0 -p1 < "$repo/engines/opensips/patches/3.6.11-reject-nap-hold-before-sdp.patch"
 fi
 if [[ $ordered_shutdown == 1 ]]; then
     if ! make -j2 opensips >"$out/core-build.log" 2>&1; then

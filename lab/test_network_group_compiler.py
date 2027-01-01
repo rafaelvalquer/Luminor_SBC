@@ -75,12 +75,32 @@ class NetworkGroupsTest(unittest.TestCase):
         self.assertLess(config.index('proxy_authorize("lab.invalid")'),
                         config.index('send_reply(403, "SIP Source User Required")'))
 
+    def test_hold_policy_keeps_admission_and_requires_uniform_group_egress(self):
+        settings = profile()
+        original = compile_profile(settings)
+        settings["trunks"][0]["hold_forwarding"] = True
+        self.assertEqual(compile_profile(settings), original)
+
+        settings["trunks"][0]["hold_forwarding"] = False
+        settings["response_code_map"] = {"503": 500}
+        config = compile_profile(settings)
+        self.assertIn('modparam("b2b_logic", "luminor_hold_policy", 1)', config)
+        self.assertLess(config.index('proxy_authorize("lab.invalid")'), config.index('ctx(nap_hold_in) = "1"'))
+        self.assertNotIn('ctx(nap_hold_out) = "1"', config)
+
+        settings["trunks"][1]["hold_forwarding"] = False
+        with self.assertRaisesRegex(ValueError, "same HOLD forwarding policy"):
+            compile_profile(settings)
+        settings["trunks"][2]["hold_forwarding"] = False
+        self.assertIn('ctx(nap_hold_out) = "1"', compile_profile(settings))
+
     def test_invalid_ingress_policy_is_rejected(self):
         for index, field, value in (
             (0, "source_user_match", ["from"]),
             (0, "source_user_match", "pai"),
             (1, "source_user_match", "from"),
             (0, "ignore_source_port", 1),
+            (0, "hold_forwarding", 0),
             (1, "ignore_source_port", True),
         ):
             with self.subTest(trunk=index, field=field, value=value):

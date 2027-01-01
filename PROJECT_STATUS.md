@@ -1,5 +1,7 @@
 # Estado do projeto
 
+O controle de HOLD por perna passou no laboratório com OpenSIPS 3.6.11 e W2. O bloqueio retornou SIP 488 na origem e preservou RTP e RTCP. O HOLD permitido e a retomada passaram nos dois sentidos. A atualização da Hostinger depende do pacote pareado e da validação instalada. [Contrato e evidências](docs/development/console-v2/sip-trunks.md#encaminhamento-de-hold-por-perna)
+
 A Hostinger recebeu o Alpha `8bfa2e76` com leitura do estado SIP OPTIONS por NAP. O controle foi conferido pelo HTTPS público em desktop e celular com a revisão SIP 4 e o REGISTER preservados. O ensaio isolado confirmou estado inicial, SIP 200, SIP 503, falta de resposta e recuperação, além de preservar o artefato legado. [Contratos e evidências](docs/development/console-v2/sip-trunks.md#implantação-do-keep-alive-na-hostinger)
 
 No Alpha `67c41788`, a Hostinger passou a servir a página completa de SIP Trunks com REGISTER provisionado. O REGISTER está disponível para cadastro em trunks UDP de saída já aplicados. A revisão técnica 4 preserva o perfil SIP da revisão 2, com dois trunks e seis serviços saudáveis conferidos pelo HTTPS público. A VM confirmou ativação inicial, retorno forçado e retomada após reiniciar a sinalização. [Evidências, pacote e backup](docs/development/console-v2/sip-trunks.md#cadastro-register-habilitado-na-hostinger)

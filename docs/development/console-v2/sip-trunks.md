@@ -81,7 +81,7 @@ As provas incluem 25 INVITEs de admissão no OpenSIPS 3.6.11, com 403 por falta 
 
 A ativação numa instalação existente depende de provar diferença restrita ao bloco REGISTER, backup, prontidão de OpenSIPS e PostgreSQL, revisão auditada e retorno coordenado. A inspeção atual da Hostinger encontrou o Alpha `4433cd39`, a revisão 2 com seu hash aplicado, OpenSIPS 3.6.11 e seu driver PostgreSQL da mesma versão, PostgreSQL 17.12 e sinalização com usuário estático `opensips`. O banco dedicado, a seleção do runtime e o contrato de vínculos estavam ausentes. O firewall, o HTTPS, o agente e a sinalização responderam. A inspeção não alterou o servidor. A instalação limpa pode passar um JSON privado com `{"registrations":[]}` ao provisionador. Se houver registros armazenados, a proteção continua recusando uma entrada que os omita.
 
-HOLD por trunk e retomada de áudio, proxy de ingresso, substituição do destino Contact pela origem IP, RTCP mux, Route para proxies, pool de proxies, controles de transferência, identidade por P-Asserted-Identity, temporizadores individuais, STUN, RTP sobre TCP e sobrescrita de User-Agent ou From exigem contratos ou validações próprios. A capacidade de SDP, failover, HMR ou re-INVITE em outros fluxos não comprova essas políticas por trunk.
+Proxy de ingresso, substituição do destino Contact pela origem IP, RTCP mux, Route para proxies, pool de proxies, controles de transferência, identidade por P-Asserted-Identity, temporizadores individuais, STUN, RTP sobre TCP e sobrescrita de User-Agent ou From exigem contratos ou validações próprios. A capacidade de SDP, failover, HMR ou re-INVITE em outros fluxos não comprova essas políticas por trunk.
 
 ## Editor completo do SIP Trunk
 
@@ -155,7 +155,7 @@ O HTTPS autenticado mostrou a opção de exibição em desktop e celular, os doi
 
 | Opção solicitada | Estado e critério restante |
 | --- | --- |
-| Encaminhar HOLD | O fluxo legado encaminha re-INVITE e tem ensaios de HOLD e retomada. O controle por NAP depende de recusar a oferta na perna correta antes de afetar o relay. A prova de bloqueio deve confirmar SIP 488 local, ausência de novo INVITE no peer e áudio contínuo no mesmo diálogo. |
+| Encaminhar HOLD | O editor ajusta a política por perna. OpenSIPS 3.6.11 com o módulo Luminor recusa o HOLD localmente quando desmarcado. O laboratório W2 confirmou recusa, encaminhamento e retomada. A validação instalada permanece pendente. |
 | Usar o IP do pacote como origem | A autorização atual usa o IP observado, o listener, o transporte e Digest quando configurado. Uma alternativa exige uma associação autenticada equivalente. |
 | Forçar entrada por proxy | Depende de identificar proxies autorizados e preservar o controle de origem da NAP. |
 | Ignorar porta de origem | Disponível em ingresso UDP. A origem, o listener e o transporte continuam obrigatórios. O laboratório confirmou a porta alternativa e recusou IP e socket incorretos. |
@@ -170,4 +170,14 @@ O HTTPS autenticado mostrou a opção de exibição em desktop e celular, os doi
 
 O prazo atual do B2BUA é o tempo total de estabelecimento em segundos. Uma resposta qualificada pode acionar a próxima tentativa dentro desse prazo. A expiração encerra o estabelecimento. O controle solicitado de 5.000 ms por tentativa exige uma regra própria de disparo da próxima saída. [Flags de inicialização do B2BUA](https://docs.opensips.org/manual/3-6/modules/b2b_logic/#b2b_init_requestid-flags-req_route-reply_route)
 
-O OpenSIPS oferece um detector de HOLD para SDP de áudio e uma resposta local na perna que originou o pedido. A política de bloqueio precisa conservar a associação da NAP durante o diálogo e evitar alteração antecipada de mídia. O escopo inicial verificável é re-INVITE em rota direta, com reteste de retomada. [Detector de HOLD](https://docs.opensips.org/manual/3-6/modules/sipmsgops/#is_audio_on_hold)
+### Encaminhamento de HOLD por perna
+
+Em **Opções SIP**, **Encaminhar HOLD iniciado pela perna de entrada** e **Encaminhar HOLD iniciado pela perna de saída** aparecem conforme a direção do trunk. As duas opções são independentes em um trunk bidirecional. O padrão permite o encaminhamento. O campo `hold_forwarding` aceita booleano por perna física. A omissão e a permissão explícita geram o mesmo artefato SIP. A política de saída de um grupo precisa ser igual em todos os membros elegíveis. O compilador recusa a configuração mista.
+
+O OpenSIPS registra as pernas quando estabelece o diálogo. Se a política da perna de origem bloquear o HOLD, a engine retorna SIP 488 para a oferta de áudio de um re-INVITE ou UPDATE estabelecido, antes de guardar o SDP ou chamar o relay. O detector cobre `sendonly`, `inactive` e o endereço IPv4 zero. A mídia pode definir sua própria direção em vez de herdar a direção da sessão. A publicação que desabilita o encaminhamento requer o módulo Luminor para OpenSIPS 3.6.11. O parser do módulo original recusa a configuração com essa política.
+
+O ensaio `lab/verify-trunk-hold.py` usou duas pontas UDP e RTP PCMA em namespace isolado. Com W2, o bloqueio em cada perna retornou SIP 488 local, sem nova oferta na outra ponta. Foram conferidas seis formas por perna, incluindo `sendonly` e `inactive` no nível da sessão, e, depois de cada recusa, oito pacotes em cada sentido e RTCP bilateral. Com o HOLD permitido, o áudio parou no sentido esperado e voltou a oito pacotes em cada sentido após a retomada. Os diálogos mantiveram os identificadores e foram drenados após BYE. Os 65 testes Python dos compiladores e os 15 cenários Playwright de Configuration passaram. Um cenário Playwright opt-in ficou sem execução.
+
+As evidências estão em `LuminorP7Recovery:/var/tmp/luminor-hold-w2-1798838236685`. O módulo de laboratório teve SHA-256 `b3056c303f1a08c5da1d87af8e8e454230ea5301568a331395a0cb2199c591af`. O controle de bloqueio também passou com o upstream e a guarda isolada. Nessa base upstream, com a política desligada, o HOLD permitido originado na saída retornou SDP sem ancoragem no relay. A prova de retomada bilateral se aplica à composição W2 ensaiada. A validação do pacote instalado e a atualização da Hostinger exigem verificação própria.
+
+No ensaio adicional com direção de mídia `sendrecv` e direção de sessão `sendonly`, a guarda encaminhou a oferta, mas a projeção SDP do W2 enviou `sendonly` ao destino. A precedência descrita acima se aplica à classificação da guarda. A prova de áudio não cobre ofertas com essas duas direções simultâneas.

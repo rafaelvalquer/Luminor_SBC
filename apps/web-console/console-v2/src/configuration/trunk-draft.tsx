@@ -34,6 +34,7 @@ function TrunkSection({ name, children }: { name: Section; children: ReactNode }
     <h3 id={"nap-" + name} tabIndex={-1}>{label}</h3>{children}
   </section>;
 }
+type HoldChange = Partial<Record<Trunk["direction"], boolean>>;
 type Probe = { enabled: boolean; interval?: number; reportState?: boolean };
 type SourceGroup = { name: string; members: string[]; bindings: Record<string, string> };
 
@@ -80,6 +81,10 @@ export function TrunkDraft({ access, revision, trunk, logicalID, pair, registrat
   const [group, setGroup] = useState(originalGroup);
   const admissionGroups = record(revision.profile.ip_groups);
   const oldIngress = pair?.ingress ?? (trunk?.direction === "inbound" ? trunk.id : undefined);
+  const originalHoldIn = record(revision.profile.trunks.find(({ id }) => id === oldIngress)).hold_forwarding !== false;
+  const originalHoldOut = record(revision.profile.trunks.find(({ id }) => id === oldEgress)).hold_forwarding !== false;
+  const [holdIn, setHoldIn] = useState(originalHoldIn);
+  const [holdOut, setHoldOut] = useState(originalHoldOut);
   const previousAdmission = Object.entries(admissionGroups).find(([, entry]) => {
     const members = record(entry).members;
     return Array.isArray(members) && members.includes(oldIngress);
@@ -102,6 +107,7 @@ export function TrunkDraft({ access, revision, trunk, logicalID, pair, registrat
   const [channelUnlimited, setChannelUnlimited] = useState(original.max_sessions === undefined);
   const [proposed, setProposed] = useState<{
     id: string; changes: Changes; approved?: string; sourceGroup?: SourceGroup | null; probe?: Probe; listenerChange?: ListenerChange; mediaChange?: MediaChange;
+    hold: HoldChange;
   } | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -272,8 +278,11 @@ export function TrunkDraft({ access, revision, trunk, logicalID, pair, registrat
       setError(failure instanceof Error ? failure.message : errorMessage(failure));
       return;
     }
+    const hold: HoldChange = {};
+    if (hasIngress && holdIn !== originalHoldIn) hold.inbound = holdIn;
+    if (hasEgress && holdOut !== originalHoldOut) hold.outbound = holdOut;
     setError("");
-    setProposed({ id, changes, approved: approvedIP, sourceGroup, probe, listenerChange, mediaChange });
+    setProposed({ id, changes, approved: approvedIP, sourceGroup, probe, listenerChange, mediaChange, hold });
   }
 
   async function save() {
@@ -282,9 +291,11 @@ export function TrunkDraft({ access, revision, trunk, logicalID, pair, registrat
     active.current = controller;
     setBusy(true);
     setError("");
-    const { id, changes, approved: approvedIP, sourceGroup, probe, listenerChange, mediaChange } = proposed;
+    const { id, changes, approved: approvedIP, sourceGroup, probe, listenerChange, mediaChange, hold } = proposed;
     const apply = (item: Trunk): Trunk => {
-      const updated = { ...record(item), ...item, ...changes };
+      const holdForwarding = hold[item.direction];
+      const updated = { ...record(item), ...item, ...changes,
+        ...(holdForwarding !== undefined ? { hold_forwarding: holdForwarding } : {}) };
       if (pair || direction === "bidirectional") updated.transport = transport;
       if (item.direction === "outbound") {
         for (const key of ["max_sessions", "max_caps", "source_group", "reuse_tls_flow", "digest", "caller_id", "source_user_match", "ignore_source_port"]) {
@@ -442,7 +453,14 @@ export function TrunkDraft({ access, revision, trunk, logicalID, pair, registrat
           onChange={(event) => setIgnorePort(event.target.checked)} />}
         {hasIngress && transport === "udp" &&
           <p className="muted">Ignorar a porta mantém os controles por IP, transporte e listener. Conflitos de origem impedem a publicação.</p>}
-        <p className="muted">Controles individuais de HOLD, uso do endereço de origem do pacote, proxy de entrada, destino de requisições no lugar de Contact, número chamado da URI, Route, balanceamento, transferência, Refer-To e P-Asserted-Identity ainda indisponíveis.</p>
+        {hasIngress && <Check label="Encaminhar HOLD iniciado pela perna de entrada" checked={holdIn}
+          onChange={(event) => setHoldIn(event.target.checked)} />}
+        {hasEgress && <Check label="Encaminhar HOLD iniciado pela perna de saída" checked={holdOut}
+          onChange={(event) => setHoldOut(event.target.checked)} />}
+        <p className="muted">Ao desmarcar, o SBC recusa pedidos de HOLD iniciados nessa perna durante a chamada.
+          Todos os membros de um grupo de saída precisam usar a mesma política.
+          O bloqueio exige um runtime OpenSIPS com suporte à política por perna.</p>
+        <p className="muted">Controles individuais de uso do endereço de origem do pacote, proxy de entrada, destino de requisições no lugar de Contact, número chamado da URI, Route, balanceamento, transferência, Refer-To e P-Asserted-Identity ainda indisponíveis.</p>
       </TrunkSection>
       <TrunkSection name="limits">
       {hasIngress && <>
@@ -512,6 +530,10 @@ export function TrunkDraft({ access, revision, trunk, logicalID, pair, registrat
         {admission !== previousAdmission && <div><dt>Grupo de admissão IP</dt><dd>{admission || "Sem grupo de admissão"}</dd></div>}
         {proposed.changes.ignore_source_port !== undefined && <div><dt>Ignorar porta de origem</dt>
           <dd>{proposed.changes.ignore_source_port ? "Sim" : "Não"}</dd></div>}
+        {proposed.hold.inbound !== undefined && <div><dt>HOLD iniciado pela perna de entrada</dt>
+          <dd>{proposed.hold.inbound ? "Encaminhar" : "Recusar"}</dd></div>}
+        {proposed.hold.outbound !== undefined && <div><dt>HOLD iniciado pela perna de saída</dt>
+          <dd>{proposed.hold.outbound ? "Encaminhar" : "Recusar"}</dd></div>}
         {proposed.sourceGroup !== undefined && <div><dt>Grupo de origens adicional</dt>
           <dd>{proposed.sourceGroup ? `${proposed.sourceGroup.name} · ${proposed.sourceGroup.members.join(", ")}` : "Sem grupo adicional"}</dd></div>}
         {proposed.probe && <div><dt>Keep Alive</dt><dd>{proposed.probe.enabled

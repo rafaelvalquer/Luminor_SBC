@@ -126,6 +126,7 @@ doc=$stage/usr/share/doc/luminor-sbc-opensips-modules
 install -d -m 0755 "$stage/DEBIAN" "$modules" "$doc"
 if [[ $upstream_package == 3.6.11-1 ]]; then
     install -m 0644 "$root/engines/opensips/patches/3.6.11-pinned-uac-lifecycle.patch" "$doc/"
+    install -m 0644 "$root/engines/opensips/patches/3.6.11-reject-nap-hold-before-sdp.patch" "$doc/"
     if [[ $deferred_w2 == 1 || ${LUMINOR_OPENSIPS_RECOVERY_CANDIDATE:-0} == 1 ]]; then
         install -m 0644 "$patches/3.6.10-recover-reliable-reinvite-media.patch" "$doc/"
     fi

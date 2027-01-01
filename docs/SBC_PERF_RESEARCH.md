@@ -1004,3 +1004,5 @@ O REGISTER em `90c5d79f` passou em laboratório funcional com OpenSIPS 3.6.11. A
 A atualização administrativa `4433cd39` na Hostinger conferiu os PIDs das engines e a revisão SIP ativa antes e depois. As referências históricas e o próximo passo de pesquisa permanecem nos registros anteriores.
 
 Os ensaios de configuração integrada de SIP Trunks exercitaram sinalização e renovação em isolamento. A hipótese, os baselines históricos e o próximo passo de pesquisa mantêm suas referências anteriores.
+
+A verificação funcional de HOLD por perna confirmou RTP e RTCP no laboratório W2. Os baselines históricos e a hipótese de pesquisa continuam registrados nas referências anteriores.
