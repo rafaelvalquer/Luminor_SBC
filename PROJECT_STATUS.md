@@ -1,8 +1,8 @@
 # Estado do projeto
 
-O User-Agent por perna passou em nove cenários SIP com os módulos OpenSIPS 3.6.11 recompilados. Foram conferidos HMR, cabeçalho único, tráfego nas duas direções, failover e OPTIONS. O replay Digest de saída foi isolado da âncora de mídia devido a uma falha reproduzida também no nap3 sem a política nova. [Contrato e limites](docs/development/console-v2/sip-trunks.md#user-agent-por-perna)
+O User-Agent por perna passou em nove cenários SIP com os pacotes nap4 extraídos em Standard e W2. Foram conferidos HMR, cabeçalho único, tráfego nas duas direções, failover e OPTIONS. O replay Digest de saída foi isolado da âncora de mídia devido a uma falha reproduzida também no nap3 sem a política nova. O bundle do Alpha `1c2804ef` passou no instalador offline em modo de conferência. [Contrato e limites](docs/development/console-v2/sip-trunks.md#user-agent-por-perna)
 
-O reteste em Debian 13 detectou que a implantação do broker REGISTER recusava um launcher Debian com a integração já incorporada. A preparação agora aceita os blocos esperados após conferir o pacote e continua recusando alterações no controle ou no FIFO. Os testes locais passaram e a confirmação instalada segue em reteste.
+O reteste em Debian 13 detectou que a implantação do broker REGISTER recusava um launcher Debian com a integração já incorporada. A preparação agora aceita os blocos esperados após conferir o pacote e continua recusando alterações no controle ou no FIFO. Na cópia da VM, a atualização Alpha `5c03be67` preservou o trio nap2 e o broker iniciou com o socket privado pronto. [Fluxo e evidências](docs/development/console-v2/sip-trunks.md#register-gerenciado-no-console)
 
 O From por trunk de saída teve prova SIP em cinco cenários com os pacotes OpenSIPS 3.6.11 e W2 nap3, incluindo failover com restauração da identidade, HMR, proteção da lista Caller ID e Digest de ingresso. O instalador offline conferiu o bundle do Alpha `795bd53b`. A validação do nap3 em serviços instalados e a atualização da Hostinger seguem pendentes. [Contrato e evidências](docs/development/console-v2/sip-trunks.md#from-no-destino)
 

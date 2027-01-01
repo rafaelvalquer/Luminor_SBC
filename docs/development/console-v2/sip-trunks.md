@@ -51,6 +51,8 @@ sudo bash /opt/luminor/sbc/alpha/current/registrant-admin/install.sh
 
 O comando verifica os arquivos do release e valida o runtime antes de preparar o serviço. A API e a sinalização adotam a integração em uma reinicialização planejada dos serviços. Faça o retorno ou a atualização sem chamada ativa, preserve o banco de registros e o contrato de endpoints e mantenha a sinalização fora do nível de depuração. A tela informa a indisponibilidade quando o serviço ou o runtime ainda não está provisionado.
 
+No reteste offline, o Alpha `5c03be67` foi aplicado sobre o trio nap2 e corrigiu a recusa de um launcher Debian que já continha o controle de REGISTER. Depois da etapa de ativação, o broker ficou ativo com o socket privado e os quatro serviços principais continuaram ativos. A atualização conferiu 46 arquivos do bundle. O manifesto tem SHA-256 `5c21bd710064ce7a2dfe3659b588ea41e8b5c141fc0b6a445db55c5256e8a286`. A evidência está em `LuminorP7Recovery:/var/tmp/luminor-nap-installed-retest.xkYU61oU/guest.log`. O roteiro de chamada posterior parou ao receber uma sonda OPTIONS entre as mensagens da chamada. Esse resultado comprova a ativação do broker.
+
 ## Qualificação do REGISTER em 90c5d79f
 
 Em Debian isolado, o executor local cadastrou uma conta com usuário SIP e usuário de autorização distintos. OpenSIPS 3.6.11 trocou SIP 401 e 200 com o registrador de teste, informou estado registrado e renovou em 40,69 segundos para uma expiração negociada de 45 segundos. A edição sem senha preservou a credencial. A tentativa de mudar o AOR foi recusada e a senha inválida produziu falha de registro na engine. O SHA-256 do log é `f76248849943938ba87df29cb3b852fa63c1c1c8c6a78c6a3f6dc81e2ff9cfba`.
@@ -122,6 +124,10 @@ Em **Avançado**, configure a cópia ou a sobrescrita do User-Agent para cada pe
 O failover usa o cabeçalho original da chamada e a política do novo destino. Os ACKs encaminhados seguem a política de cada requisição. Quando o SBC gera um ACK sem referência ao INVITE enviado, recorre à assinatura padrão. CANCEL mantém o fluxo da transação. As sondas OPTIONS e os REGISTER gerados localmente usam sua assinatura habitual.
 
 No OpenSIPS 3.6.11 de laboratório, `lab/verify-trunk-user-agent.py` passou nove casos, incluindo UPDATE e re-INVITE nas duas direções, ACK e BYE, cabeçalho duplicado, Digest, sonda OPTIONS e 503 com From, listener nomeado, proxy e RTCP mux. O replay Digest foi verificado sem âncora de mídia. A composição anterior, com a âncora e sem a nova política, já interrompia esse replay com `unknown session`. As demais chamadas do ensaio usaram o relay Standard e encerraram sem sessões residuais.
+
+Os nove casos passaram novamente com os binários extraídos do trio Debian nap4, em Standard e W2. O resultado de cada relay tem SHA-256 `912c7b9102537627b0ce150399a7ed5bd90f3c4953f2646d87e239097121244c`. Os seis casos de RTCP mux com reoferta diferida reproduziram a evidência nap3. O manifesto pareado está em `LuminorP7Recovery:/var/tmp/luminor-w2-ua-package.60AGpKdm/qualification.i6eu3q61/PAIR.sha256` e tem SHA-256 `b88d8f6b7304aef7437a20bb2b7fcf3ea60270a09083405a9bd8a46be9015e07`.
+
+O Alpha `1c2804ef` tem SHA-256 `811a5100d8ee9a3f2340f994e67de243cfea78b1ffee94bf147f12305cc32416`. O instalador offline conferiu o bundle com User-Agent, From, RTCP mux, Keep Alive de Entrada e REGISTER inicialmente vazio. O SHA-256 do manifesto é `a0fa8e78bdeb42594491f59d50e4399097fca3403cb8fdcdac876a88d031a074`. A evidência está em `LuminorP7Recovery:/var/tmp/luminor-w2-ua-package.60AGpKdm/installer-preflight.2yCW9Xdv`.
 
 ### Recuperação da ativação inicial
 
