@@ -1000,3 +1000,5 @@ A prova funcional da leitura de trunks publicados usa o PostgreSQL da develop. A
 O REGISTER em `90c5d79f` passou em laboratório funcional com OpenSIPS 3.6.11. A hipótese, os baselines de CPS, latência, jitter, CPU e RAM e o próximo passo da pesquisa permanecem nas referências acima.
 
 A atualização administrativa `4433cd39` na Hostinger conferiu os PIDs das engines e a revisão SIP ativa antes e depois. As referências históricas e o próximo passo de pesquisa permanecem nos registros anteriores.
+
+Os ensaios de configuração integrada de SIP Trunks exercitaram sinalização e renovação em isolamento. A hipótese, os baselines históricos e o próximo passo de pesquisa mantêm suas referências anteriores.

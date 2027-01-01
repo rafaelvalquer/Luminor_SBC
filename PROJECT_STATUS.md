@@ -1,5 +1,7 @@
 # Estado do projeto
 
+O trabalho de configuração integrada de SIP Trunks na `develop` tem provas isoladas de primeiro REGISTER a partir de armazenamento vazio e dos modos de identificação por presença de usuário no INVITE. Os commits `bd64c935` e `38250a84` preservam a compilação padrão e a autorização de origem. O preflight `c3a6d4b8` prepara a comparação de uma instalação já ativa sem aplicar a migração. [Contratos e evidências](docs/development/console-v2/sip-trunks.md#contratos-da-configuração-integrada)
+
 A Hostinger executa o Alpha `4433cd39`. Com autorização do proprietário, a operação SIP 2 foi encerrada com auditoria e a revisão 3 continuou no histórico. O HTTPS público autenticado confirmou dois trunks na revisão ativa 2 e seis serviços saudáveis. O REGISTER segue indisponível porque o provisionador exige uma inscrição inicial e a composição atual carece de uma migração para base vazia. [Implantação e limites](docs/development/console-v2/sip-trunks.md#atualização-da-hostinger-em-4433cd39)
 
 A `develop` contém o REGISTER de saída no Alpha `90c5d79f`. OpenSIPS 3.6.11 confirmou autenticação Digest e renovação em laboratório. Na Hostinger, o instalador encontrou a operação SIP 2 pendente para a revisão 3 e retornou a `ad73f32d`. O HTTPS público, o firewall e a revisão SIP ativa 2 foram conferidos. [Evidências e pacote](docs/development/console-v2/sip-trunks.md#qualificação-do-register-em-90c5d79f)
