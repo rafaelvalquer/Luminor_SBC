@@ -1,0 +1,59 @@
+{
+  "scope": "G.729 no SBC completo, Ryzen, WSL2 nativo, loopback, quatro vCPUs para SBC",
+  "revision": "548b0a455e14bd6a83104fe0abc18251b7a5c0fe",
+  "target_calls": 624,
+  "window_s": 300,
+  "caps": 10,
+  "archive_sha256": {
+    "control": "e1a2ffae69042e91ce9b31b0799b566b4bb9830b4200cb4026f13cc1d2a99d0e",
+    "candidate": "1518053753cd37cfddd8b29d2655b7925883c7c22ef7db30b6ad701099ef918a",
+    "paired_audit": "dab7bbae0e850b416612f20891e954ad2a7f6e1c983e400b4341aa3d8b4a4acc"
+  },
+  "shared_inputs_sha256": {
+    "opensips": "29f2d909bf0d4443dd74f71d53913f2881d7866cae97d4376575114327534087",
+    "rtpengine": "702e6f7fd98f1827bcea8fa7256316cd95bd05b7c9be1dbebc9282506a0356f8",
+    "sipp": "d903da291250c18eaad8ae3f06bc2783797c00af65c5a7f8024aa70264ff58a8",
+    "compile_trunks": "670f718ca20256db325f84e68fbc912ddc186515cca36921682be485eeb8d187",
+    "g729_encoder_lib": "3c8586e46fc25e4cfb5a7d4ad76c0861e45116e8960c8541005dda8c29810c2d"
+  },
+  "both_arms_completed_calls": 3676,
+  "active_mean_control_candidate": [
+    625.003,
+    625.007
+  ],
+  "sbc_cpu_us_per_ng_packet_control_candidate": [
+    17.92868317035245,
+    13.814614677836486
+  ],
+  "sbc_cpu_per_packet_delta_pct": -22.946852557019604,
+  "trial_cgroup_cpu_per_packet_delta_pct": -20.525115732104517,
+  "rss_mib_control_candidate": [
+    335.96,
+    434.24
+  ],
+  "rss_mib_extra": 98.28,
+  "pss_peak_mib_extra": 21.57,
+  "sip_p99_ms_control_candidate": [
+    2.014,
+    2.667
+  ],
+  "worst_directional_rtp_p99_ms_control_candidate": [
+    0.538,
+    3.97
+  ],
+  "pair_summary_rtp_p99_ms_control_candidate": [
+    0.413,
+    3.78
+  ],
+  "observed_guest_busy_pct_control_candidate": [
+    23.237,
+    7.206
+  ],
+  "limits": [
+    "Ordem arquivada 4×1 → 1×4, sem repetição inversa vinculada a este laudo.",
+    "A ocupação selecionada das vCPUs do guest diferiu em 16,031 pontos percentuais.",
+    "O resultado não determina o ganho máximo de chamadas entre topologias e não tem recepção exata por diálogo no SIPp.",
+    "O p99 agregado de cada braço no comparador e o pior p99 direcional nos recortes são medidas distintas."
+  ],
+  "repeat_control_c624_needed": false
+}
