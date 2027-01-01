@@ -1,5 +1,7 @@
 # Estado da pesquisa 3.0
 
+A janela G.729 4×1 c1720/600 s a 10 CAPS terminou e o gerador encerrou 7.772 chamadas em cada ponta. Cada uma teve 8.600 quadros G.729 no SIPp. A sessão 71634 ainda consolida o resultado e o replay integral. A fila 99431 permanece condicionada ao laudo e à liberação da bancada. [Artefatos e sessões](EXECUTION_STATE.json)
+
 Canário do gerador direto aprovado após corrigir o fechamento da evidência. A confirmação G.729 c1720/600 s com recepção por aplicação iniciou na sessão 71634. C1860 permanece inelegível por mídia e correlação SIP/NG. [Vínculos e hashes](EXECUTION_STATE.json)
 
 C1860 concluiu 4.912 chamadas e recepção SIPp exata. A qualidade reprovou no recorte central por p99 RTP reverso de 5,796 ms e 344 fluxos acima do p95 de 5 ms. O replay integral não emitiu veredito por divergência na correlação SIP/NG. [Evidências](EXECUTION_STATE.json)

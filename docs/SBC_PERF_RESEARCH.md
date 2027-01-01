@@ -1,5 +1,7 @@
 # SBC_PERF_RESEARCH.md
 
+A janela G.729 4×1 c1720/600 s a 10 CAPS terminou e o gerador encerrou 7.772 chamadas em cada ponta. Cada uma teve 8.600 quadros G.729 no SIPp. A sessão 71634 ainda consolida o resultado e o replay integral. A fila 99431 permanece condicionada ao laudo e à liberação da bancada.
+
 No recorte central c1860, o pico de RTP em trânsito do shard 0 ocorreu em +149,999 s na ida e +150,005 s na volta. A consulta CDR começou em +150,197 s e o login do Console em +150,665 s. O pico antecede as duas operações. A hipótese do login como início da cauda requer outra evidência. O próximo diagnóstico cruza o recorte com a captura contínua e mede espera por CPU e filas com instrumentos limitados.
 
 Na confirmação G.729 c1720/600 s, a amostra mais recente registrou 4.089 pernas UAC e 4.089 UAS completas, todas com 8.600 quadros PT 18 e zero erros de buffer UDP. Os relays tinham 430/431/431/430 sessões. A janela ainda está em execução na sessão 71634. A comparação direta do gerador 50→25 tarefas por worker está na fila 99431 e exige o laudo terminal da confirmação mais a trava livre. O diagnóstico em tracefs c2000 CPU 6 passou em 122 testes offline e no preflight nativo. A coleta curta de filas UDP também passou em testes sintéticos. A instrumentação permanece pendente de uso controlado, com coleta separada da capacidade.

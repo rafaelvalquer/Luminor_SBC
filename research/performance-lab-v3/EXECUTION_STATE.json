@@ -1,4 +1,14 @@
 {
+    "g729_c1720_w600_traffic_ended": {
+      "session": 71634,
+      "tag": "20270101-101000",
+      "window_s": 600,
+      "completed_application_records_per_side": 7772,
+      "frames_per_application_leg": 8600,
+      "application_frame_count_or_payload_type_mismatches": 0,
+      "integral_verdict": "PENDING",
+      "direct_generator_queue_session": 99431
+    },
     "g729_c1720_w600_partial_and_diagnostics_queue": {
       "c1720_session": 71634,
       "partial_receiver_records_per_side": 4089,
