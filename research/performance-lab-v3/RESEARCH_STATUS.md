@@ -1,5 +1,7 @@
 # Estado da pesquisa 3.0
 
+A VM corrigida aprovou o retorno com o mesmo diálogo G.729 durante a reconciliação. A captura da fixture verificou oito quadros por direção antes e depois, com invocações preservadas, BYE e drenagem NG. A fila registrou o retorno 7 e a revisão ordinária distinta 8. O CDR da RC.1 conciliou 45 eventos e 45 marcos de nove chamadas. [Evidência](results/rc1-generic-return-live-reconcile.json)
+
 A prova com um diálogo G.729 vivo chegou à reconciliação e foi recusada pela guarda de exclusividade SIP. A fixture usava a mesma porta local nos dois geradores. Os trunks e os dois geradores agora usam 15060, e o listener do SBC permanece em 5060. O compilador confirmou os quatro destinos. A repetição isolada aguarda o fim da regressão NAP em execução. [Evidência](results/rc1-generic-return-live-reconcile.json)
 
 A VM Debian comprovou o retorno da RC.1 para o runtime genérico, a confirmação no PostgreSQL e a aplicação de uma revisão ordinária distinta. Quatro diálogos G.729 genéricos passaram com oito quadros por direção e inventário NG vazio após BYE. A RC.1 conciliou 45 eventos e marcos de nove chamadas. A rodada de confirmação com o mesmo diálogo durante a reconciliação já está em curso. [Evidência](results/rc1-generic-return-installed-vm.json)

@@ -1,14 +1,14 @@
 {"rc1_generic_return_live_reconcile": {
-  "status": "LIVE_DIALOGUE_FIXTURE_RETEST_PENDING",
+  "status": "PASS_SAME_G729_DIALOGUE_DURING_ORDINARY_RECONCILIATION",
   "worktree_commit": "af87ac2e5bc002f11cee7c2319f86d410ffc862c",
   "evidence": "results/rc1-generic-return-live-reconcile.json",
-  "bench": "WAIT_EXTERNAL_QEMU"
+  "bench": "FINISHED_VM_PASS"
 },
 "rc1_generic_return_installed_vm": {
   "status": "PASS_EXPERIMENTAL_SYSTEMD_RUNTIME_HANDBACK",
   "worktree_commit": "256565d16f5b3370908fe68be1a51b5c6579f9c4",
   "evidence": "results/rc1-generic-return-installed-vm.json",
-  "same_dialogue_confirmation": "RETEST_AFTER_FIXTURE_PORT_COLLISION",
+  "same_dialogue_confirmation": "PASS",
   "proxima_acao": "Verificar a reconciliação com diálogo G.729 ativo em VM separada."
 },
 "rc1_generic_return_vm_fixture": {

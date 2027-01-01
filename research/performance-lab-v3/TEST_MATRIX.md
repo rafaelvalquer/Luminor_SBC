@@ -1,5 +1,7 @@
 # Matriz de verificação 3.0
 
+RC.1 reconciliação com diálogo genérico ativo | PASS na VM sem NIC. Mesmo Call-ID e sessão de mídia, oito quadros RTP por direção antes e depois, zero resíduos NG, revisão posterior aplicada e recibo conciliado. CDR conferido nas chamadas RC.1. [Evidência](results/rc1-generic-return-live-reconcile.json)
+
 RC.1 diálogo G.729 vivo na confirmação | Reteste pendente. A rodada com geradores locais em 5060 falhou na checagem da identidade SIP. O perfil corrigido compilou os quatro destinos em 15060, preservando o listener 5060. [Evidência](results/rc1-generic-return-live-reconcile.json)
 
 Ryzen Bridge 2×2 c1000/120 s a 10 CAPS | BLOCKED no preflight de disco com a captura anterior e a reserva de segurança contabilizadas. O Khomp ficou em execução. [Evidência](results/ryzen-bridge-c1000-disk-admission.json)

@@ -1,5 +1,7 @@
 # Consolidação da engine de performance
 
+A RC.1 confirmou em VM Debian o retorno para as unidades genéricas, a manutenção de um diálogo G.729 na reconciliação e a aplicação ordinária posterior. A prova funcional usa amostras RTP antes e depois do ACK. Os pontos de capacidade publicados abaixo vêm dos perfis de carga do Ryzen e permanecem separados. [Evidência](./rc1-generic-return-live-reconcile.json)
+
 O controle RC.2 com estímulos tonais idênticos em 1×4 e 2×2 apresentou a mesma saída e as mesmas dez reprovações de 232 verificações em Reference e Optimized. A topologia multi-instância não é condição necessária para a falha observada. O gate continua reprovado nos quatro braços dessa fixture, independentemente da aprovação complementar de voz. [Evidência](ryzen-rc2-tonal-topology-control.json)
 
 A fixture complementar RC.2 com voz distinta por chamada passou em quatro braços no Ryzen. Os 14.208 pacotes de egresso corresponderam ao controle offline específico de cada diálogo, nos dois sentidos de transcoding. O teste cobre a fase estabelecida. A falha tonal histórica mantém sua classificação e a prova não determina capacidade nem qualidade perceptual. [Evidência](ryzen-rc2-distinct-voice-isolation.json)

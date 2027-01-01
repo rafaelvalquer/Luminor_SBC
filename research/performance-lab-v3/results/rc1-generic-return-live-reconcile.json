@@ -1,5 +1,5 @@
 {
-  "status": "LIVE_DIALOGUE_FIXTURE_RETEST_PENDING",
+  "status": "PASS_SAME_G729_DIALOGUE_DURING_ORDINARY_RECONCILIATION",
   "installed_return_prior_pass": "results/rc1-generic-return-installed-vm.json",
   "observed_failure": {
     "source_commit": "3079be26ac4896d44b018ec0cc22459560f116b7",
@@ -17,5 +17,48 @@
     "sbc_sip_port": 5060
   },
   "khomp_paused": false,
-  "capacity_eligible": false
+  "capacity_eligible": false,
+  "fixture_manifest_sha256": "6a25fa4a11346a7c84eb2d995131d7064300adc4b9e572db150575dc446715b1",
+  "package_sha256": "1f406cdb2146488213860ba916f6b518330508e6b47176c051c9eae6ca56b89d",
+  "offline_peer_sip_check": [
+    "bind",
+    "destino",
+    "Via",
+    "Contact"
+  ],
+  "verified": {
+    "guest_exit": 0,
+    "queue_result_sha256": "1a28858a01679ff19c07a9b54fbfd1c68da8bde0b9d5ab0b2bef0b2601a59a8a",
+    "ordinary_journal_sha256": "711413a7a5d3e0248a8f2a86f80e5c1832e2251412744ae9ff9e639a43c8525e",
+    "vm_environment_sha256": "5408f48d5a45a9faa22f8985b5e06cbb824e904b76ccbb0807be3c4294007f8a",
+    "same_dialogue_spanning_reconcile": true,
+    "ordinary_runtime_invocations_unchanged_across_reconcile": true,
+    "rtp_per_direction_before_and_after": [
+      [
+        8,
+        8
+      ],
+      [
+        8,
+        8
+      ]
+    ],
+    "ordinary_ng_zero_after_bye": true,
+    "rc1_return_id": 7,
+    "rc1_return_receipt_sha256": "58978bf22788798c6ae8254d6cd89b9f13bcc8e9970f28466e7190e0bd980914",
+    "subsequent_deployment_id": 8,
+    "subsequent_ordinary_hash_and_sip_invocation_changed": true,
+    "rc1_cdr_postgres": {
+      "events": 45,
+      "milestones": 45,
+      "sessions": 9
+    },
+    "package_removal_fenced": true
+  },
+  "limits": {
+    "rtp_streamed_during_reconcile": false,
+    "ordinary_cdr_covered": false,
+    "database_applied_before_local_ack_injected": false,
+    "production_changed": false
+  }
 }

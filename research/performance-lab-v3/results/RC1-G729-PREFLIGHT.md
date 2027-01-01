@@ -367,6 +367,25 @@ vinculada aos hashes do pacote, do manifesto e do resultado da fila.
 [Patch](../candidate/rc1-generic-return-installed-fixture.patch) ·
 [Laudo](rc1-generic-return-installed-vm.json)
 
+### Reconciliação com diálogo G.729 ativo
+
+A repetição confirmou oito quadros por direção antes e depois, usando o
+mesmo diálogo e a mesma sessão NG. O BYE drenou o inventário e os serviços
+genéricos preservaram suas invocações durante o reconhecimento da fila.
+Depois, outra revisão atualizou os hashes e iniciou nova invocação SIP.
+A coleta RTP ocorreu em amostras antes e depois da reconciliação. A prova
+de CDR cobriu os nove diálogos RC.1. O cenário de interrupção após o commit
+e antes do ACK local permanece um gate separado.
+
+Para reproduzir, aplique o patch complementar sobre `256565d1` e use
+`prepare-fixture.py --return-runtime` com `--admin-binaries`, `--lab-deb`
+e `--cdr-spool`. Os geradores SIP usam 15060 nos aliases de loopback
+dos trunks, enquanto o SBC mantém a porta 5060. O preparo conferiu os
+quatro arquivos de serviço e launchers contra a entrada da prova.
+Use o mesmo runner Debian sem NIC e conserve as provas privadas.
+[Patch complementar](../candidate/rc1-generic-return-live-reconcile.patch) ·
+[Laudo](rc1-generic-return-live-reconcile.json)
+
 ## Confirmação nativa c1500 com admissão selada
 
 A primeira execução G.729 4×1 a 10 CAPS abriu a admissão somente após os quatro NG prontos e registrou SIP 503 no arranque fechado. Estabeleceu 1.626 chamadas, das quais 124 concluíram antes do encerramento. A observação externa marcou `unknown` no começo da janela e o guardião encerrou a carga. A classificação é `INVALID_MEASUREMENT`. A revisão seguinte dá até oito segundos por consulta do WSL e registra separadamente qual consulta falhou. O limite de 15 segundos de cobertura e a invalidação por qualquer observação desconhecida continuam aplicados. [Manifesto](../EXECUTION_STATE.json) · [Monitor](https://github.com/rafaelvalquer/Luminor_SBC/commit/f9671e11)
