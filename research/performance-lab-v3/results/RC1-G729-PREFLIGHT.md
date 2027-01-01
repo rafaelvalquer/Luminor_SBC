@@ -207,6 +207,22 @@ revogação concorrente e a retomada autorizada do mesmo pedido precisam
 ser definidas com o executor de runtime antes da integração.
 [Patch da fila](../candidate/rc1-generic-return-queue.patch) · [Evidência](rc1-generic-return-queue-contract.json)
 
+O comando experimental `rc1-lab check-return ID` verifica um retorno já
+reivindicado na VM isolada. Mantém os locks dos dois executores durante a
+checagem, compara snapshots da autorização, pede ao Node Agent a validação
+do artefato ordinário e consulta o controlador RC.1 dentro do mesmo prazo.
+O controlador confere a geração selada, a admissão, as invocações e o
+listener SIP IPv4 em 192.168.56.20:5060. A saída registra as identidades
+observadas. O preflight apenas verifica as condições para a troca.
+
+Passaram os testes Go de configuração e do executor, 14 testes Python
+do controlador e o teste com PostgreSQL 17.12 descartável. Os negativos
+cobrem autorização pendente, recuperação, bytes alterados, cancelamento,
+admissão fechada e divergência de listener ou invocação. O comando completo
+ainda precisa ser exercitado com o Node Agent e systemd na VM. Aplique
+primeiro o patch da fila e, em seguida, o patch incremental do preflight.
+[Patch de preflight](../candidate/rc1-generic-return-preflight.patch) · [Evidência](rc1-generic-return-preflight.json)
+
 A alternativa em revisão usa uma operação explícita na fila compartilhada,
 reivindicada pelo executor RC.1. O pedido fixa o ID ativo esperado e uma
 revisão genérica aprovada e aplicada anteriormente, com seu vínculo de

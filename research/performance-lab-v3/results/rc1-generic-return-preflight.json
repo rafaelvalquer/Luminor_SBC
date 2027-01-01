@@ -1,0 +1,26 @@
+{
+  "status": "PASS_EXPERIMENTAL_PREFLIGHT_COMPONENTS",
+  "base_queue_commit": "d5244ad92e85a686fcc50ecfcfc7db63c80dfd63",
+  "local_commit": "6d82874b0afc65ceb9750e4751364e00f39de046",
+  "preflight_command": "luminor-config-deploy rc1-lab check-return ID",
+  "go": "go1.26.12 linux/amd64",
+  "postgres": "17.12 isolado, sem rede",
+  "tests": [
+    "go test ./internal/configuration ./apps/config-deploy",
+    "TestRC1RollbackRetainsQueueOwnership em PostgreSQL real",
+    "14 testes Python do controlador"
+  ],
+  "confirmed": [
+    "solicitação pendente não inicia runtime",
+    "revisões distintas conferidas",
+    "alteração de bytes invalida vínculo",
+    "recovery_required permite apenas inspeção",
+    "cancelamento do caller propagado",
+    "identificação de socket UDP por endereço IPv4",
+    "origem com admissão fechada, invocação divergente ou sem listener recusada"
+  ],
+  "patch_sha256": "69f64abfbe76ceb5da7e900d0d01e8bab3c267c171d177dae538cfa8bc7eae30",
+  "sql_test_binary_sha256": "e68db5bf015982a3c39376c69a9e1c016b7f2a62d3d2cde2f96f67251e92e87e",
+  "runtime_end_to_end": "PENDING_VM",
+  "capacity_eligible": false
+}

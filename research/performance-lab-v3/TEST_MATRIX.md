@@ -1,5 +1,7 @@
 # Matriz de verificação 3.0
 
+RC.1 preflight do retorno ao executor genérico | PASS dos componentes Go, Python e PostgreSQL 17.12. Verificação do vínculo do alvo, da origem selada e do listener SIP por endereço. A prova do comando completo em VM e a transferência de runtime seguem pendentes. [Evidência](results/rc1-generic-return-preflight.json)
+
 RC.1 transferência da fila com revisões distintas | PASS experimental no PostgreSQL 17.12. Slot e reivindicação exclusivos, estado de recuperação preservado, recibo obrigatório e retorno ao worker genérico após aplicar. Prova de runtime em VM pendente. [Evidência](results/rc1-generic-return-queue-contract.json)
 
 RC.1 rollback, contrato de propriedade no PostgreSQL 17.12 | PASS da regressão do Store com banco descartável. Publicação e rollback genéricos recusados após `rc1_rollback`, sem mudança do registro ativo ou nova reivindicação pelo worker genérico. Handback integrado pendente. [Evidência](results/rc1-rollback-queue-ownership.json)

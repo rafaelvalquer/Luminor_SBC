@@ -1,0 +1,447 @@
+diff --git a/apps/config-deploy/rc1_lab.go b/apps/config-deploy/rc1_lab.go
+index 656d13c6..9796d422 100644
+--- a/apps/config-deploy/rc1_lab.go
++++ b/apps/config-deploy/rc1_lab.go
+@@ -32,12 +32,24 @@ const (
+ var rc1Controller = "/opt/luminor-rc1/repo/research/performance-lab-v3/multi-instance/rc1_systemd.py"
+
+ type rc1Receipt struct {
+-	DeploymentID int64  `json:"deployment_id"`
+-	Previous     string `json:"previous"`
+-	Target       string `json:"target"`
+-	Status       string `json:"status"`
++	DeploymentID   int64               `json:"deployment_id"`
++	Previous       string              `json:"previous"`
++	Target         string              `json:"target"`
++	Status         string              `json:"status"`
++	SourceIdentity *rc1RuntimeIdentity `json:"source_identity,omitempty"`
++}
++
++type rc1ProcessIdentity struct {
++	PID         int    `json:"pid"`
++	Invocation  string `json:"invocation"`
++	StartTicks  uint64 `json:"start_ticks"`
++	SocketInode string `json:"socket_inode"`
+ }
+
++type rc1RuntimeIdentity struct {
++	SIP   rc1ProcessIdentity            `json:"sip"`
++	Media map[string]rc1ProcessIdentity `json:"media"`
++}
+ type rc1Result struct {
+ 	DeploymentID int64  `json:"deployment_id"`
+ 	Status       string `json:"status"`
+@@ -46,19 +58,24 @@ type rc1Result struct {
+
+ func runRC1Lab(args []string) error {
+ 	var reconcileID int64
++	var checkReturnID int64
+ 	var leaveApplying bool
+ 	switch {
+ 	case len(args) == 1 && args[0] == "apply":
+ 	case len(args) == 2 && args[0] == "apply" && args[1] == "--leave-applying":
+ 		leaveApplying = true
+-	case len(args) == 2 && args[0] == "reconcile":
++	case len(args) == 2 && (args[0] == "reconcile" || args[0] == "check-return"):
+ 		id, err := strconv.ParseInt(args[1], 10, 64)
+ 		if err != nil || id <= 0 {
+ 			return errors.New("invalid RC.1 deployment ID")
+ 		}
+-		reconcileID = id
++		if args[0] == "check-return" {
++			checkReturnID = id
++		} else {
++			reconcileID = id
++		}
+ 	default:
+-		return errors.New("usage: luminor-config-deploy rc1-lab {apply [--leave-applying]|reconcile ID}")
++		return errors.New("usage: luminor-config-deploy rc1-lab {apply [--leave-applying]|reconcile ID|check-return ID}")
+ 	}
+ 	if err := requireRC1Guest(); err != nil {
+ 		return err
+@@ -87,12 +104,60 @@ func runRC1Lab(args []string) error {
+ 	}
+ 	defer pool.Close()
+ 	store := configuration.Store{Pool: pool}
++	if checkReturnID != 0 {
++		return checkRC1GenericReturn(store, checkReturnID, lock)
++	}
+ 	if reconcileID != 0 {
+ 		return reconcileRC1(store, reconcileID, lock)
+ 	}
+ 	return applyRC1(ctx, store, leaveApplying, lock)
+ }
+
++func checkRC1GenericReturn(store configuration.Store, id int64, rc1Lock *os.File) error {
++	ordinaryLock, err := os.OpenFile(activeConfig+".deployment-lock", os.O_CREATE|os.O_RDWR|syscall.O_NOFOLLOW, 0600)
++	if err != nil {
++		return fmt.Errorf("cannot open ordinary deployment lock: %w", err)
++	}
++	defer ordinaryLock.Close()
++	if err := syscall.Flock(int(ordinaryLock.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
++		return fmt.Errorf("cannot lock ordinary deployment: %w", err)
++	}
++	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
++	defer cancel()
++	execution, err := store.GetRC1GenericReturnExecution(ctx, id, true)
++	if err != nil {
++		return errors.New("RC.1 return authorization or revision binding unavailable")
++	}
++	if err := validate(ctx, execution.Target); err != nil {
++		return fmt.Errorf("ordinary return target failed Node Agent validation: %w", err)
++	}
++	proof, err := callRC1ControllerContext(ctx, rc1Lock, "verify-return-source", strconv.FormatInt(id, 10),
++		execution.SourceGenerationSHA256, execution.SourceSealedSHA256)
++	if err != nil {
++		return err
++	}
++	if proof.DeploymentID != id || proof.Previous != execution.SourceGenerationSHA256 || proof.Status != "ready" ||
++		proof.SourceIdentity == nil || proof.SourceIdentity.SIP.PID <= 0 || proof.SourceIdentity.SIP.Invocation == "" ||
++		proof.SourceIdentity.SIP.StartTicks == 0 || proof.SourceIdentity.SIP.SocketInode == "" || len(proof.SourceIdentity.Media) == 0 {
++		return errors.New("controller source proof differs from authorized RC.1 return")
++	}
++	latest, err := store.GetRC1GenericReturnExecution(ctx, id, true)
++	if err != nil {
++		return errors.New("could not revalidate RC.1 return authorization after preflight")
++	}
++	if latest.ExpectedActiveID != execution.ExpectedActiveID || latest.TargetDeploymentID != execution.TargetDeploymentID ||
++		latest.ValidationID != execution.ValidationID || latest.SourceGenerationSHA256 != execution.SourceGenerationSHA256 ||
++		latest.SourceSealedSHA256 != execution.SourceSealedSHA256 || latest.Target.ProfileSHA256 != execution.Target.ProfileSHA256 ||
++		latest.Target.OpenSIPSSHA256 != execution.Target.OpenSIPSSHA256 {
++		return errors.New("RC.1 return binding changed during preflight")
++	}
++	return json.NewEncoder(os.Stdout).Encode(struct {
++		rc1Result
++		SourceIdentity *rc1RuntimeIdentity `json:"source_identity"`
++	}{rc1Result: rc1Result{DeploymentID: id, Status: "applying", LocalStatus: "preflight_ready"},
++		SourceIdentity: proof.SourceIdentity})
++}
++
+ func requireRC1Guest() error {
+ 	init, initErr := os.ReadFile("/proc/1/comm")
+ 	cmdline, cmdlineErr := os.ReadFile("/proc/cmdline")
+@@ -198,6 +263,12 @@ func verifyRC1Receipt(execution configuration.RC1Execution, lock *os.File) (rc1R
+ func callRC1Controller(lock *os.File, action string, args ...string) (rc1Receipt, error) {
+ 	ctx, cancel := context.WithTimeout(context.Background(), rc1ControllerTimeout)
+ 	defer cancel()
++	return callRC1ControllerContext(ctx, lock, action, args...)
++}
++
++func callRC1ControllerContext(ctx context.Context, lock *os.File, action string, args ...string) (rc1Receipt, error) {
++	ctx, cancel := context.WithCancel(ctx)
++	defer cancel()
+ 	cmd := exec.CommandContext(ctx, "/usr/bin/python3", append([]string{"-B", rc1Controller, action}, args...)...)
+ 	cmd.ExtraFiles = []*os.File{lock}
+ 	cmd.Stderr = os.Stderr
+diff --git a/apps/config-deploy/rc1_lab_test.go b/apps/config-deploy/rc1_lab_test.go
+new file mode 100644
+index 00000000..0d83d742
+--- /dev/null
++++ b/apps/config-deploy/rc1_lab_test.go
+@@ -0,0 +1,24 @@
++//go:build linux
++
++package main
++
++import (
++	"context"
++	"errors"
++	"os"
++	"testing"
++)
++
++func TestRC1ControllerRespectsCallerCancellation(t *testing.T) {
++	lock, err := os.Open(os.DevNull)
++	if err != nil {
++		t.Fatal(err)
++	}
++	defer lock.Close()
++	ctx, cancel := context.WithCancel(context.Background())
++	cancel()
++	_, err = callRC1ControllerContext(ctx, lock, "verify-return-source")
++	if !errors.Is(err, context.Canceled) {
++		t.Fatalf("expected caller cancellation, got %v", err)
++	}
++}
+diff --git a/internal/configuration/deployment_rc1_generic_execution.go b/internal/configuration/deployment_rc1_generic_execution.go
+new file mode 100644
+index 00000000..e6f1cc7a
+--- /dev/null
++++ b/internal/configuration/deployment_rc1_generic_execution.go
+@@ -0,0 +1,89 @@
++package configuration
++
++import (
++	"context"
++	"errors"
++
++	"github.com/jackc/pgx/v5"
++)
++
++type RC1GenericReturnExecution struct {
++	RC1GenericReturn
++	SourceGenerationSHA256 string
++	SourceSealedSHA256     string
++	Target                 Draft
++}
++
++// GetRC1GenericReturnExecution reads the committed binding and artifact bytes
++// in one snapshot. Starting runtime requires a current approval; recovery may
++// inspect the originally authorized binding without permitting a new start.
++func (s Store) GetRC1GenericReturnExecution(ctx context.Context, id int64, startRuntime bool) (RC1GenericReturnExecution, error) {
++	var result RC1GenericReturnExecution
++	if id <= 0 {
++		return result, ErrDeploymentUnavailable
++	}
++	err := s.Pool.QueryRow(ctx, `
++		WITH active AS (
++			SELECT id, revision_id, validation_id, operation FROM luminor.configuration_deployments
++			WHERE status = 'applied' ORDER BY id DESC LIMIT 1
++		)
++		SELECT request.id, request.revision_id, request.previous_revision_id, request.validation_id, request.operation,
++			request.status, request.restart_authorized, request.requested_at,
++			binding.expected_active_deployment_id, binding.target_deployment_id,
++			source.generation_sha256, source.sealed_opensips_sha256,
++			target.id, target.profile, target.profile_sha256, target.opensips_config, target.opensips_sha256
++		FROM luminor.configuration_deployments request
++		JOIN luminor.configuration_rc1_generic_returns binding ON binding.deployment_id = request.id
++		JOIN active ON active.id = binding.expected_active_deployment_id
++			AND active.revision_id = request.previous_revision_id AND active.operation IN ('rc1_publish', 'rc1_rollback')
++		JOIN luminor.configuration_rc1_deployments source_binding ON source_binding.deployment_id = active.id
++		JOIN luminor.configuration_rc1_generations source ON source.generation_sha256 = source_binding.target_generation_sha256
++			AND source.revision_id = active.revision_id
++		JOIN luminor.configuration_revisions source_revision ON source_revision.id = source.revision_id
++			AND source_revision.opensips_sha256 = source.base_opensips_sha256
++		JOIN luminor.configuration_validations source_approval ON source_approval.id = active.validation_id
++			AND source_approval.revision_id = active.revision_id AND source_approval.result = 'approved'
++		JOIN luminor.configuration_deployments baseline ON baseline.id = binding.target_deployment_id
++			AND baseline.revision_id = request.revision_id AND baseline.status = 'applied'
++			AND baseline.operation IN ('publish', 'rollback')
++		JOIN luminor.configuration_validations historical ON historical.id = baseline.validation_id
++			AND historical.revision_id = baseline.revision_id AND historical.result = 'approved'
++		JOIN luminor.configuration_validations approved ON approved.id = request.validation_id
++			AND approved.revision_id = request.revision_id AND approved.result = 'approved'
++		JOIN luminor.configuration_revisions target ON target.id = baseline.revision_id
++		WHERE request.id = $1 AND request.operation = 'rc1_return_to_generic' AND request.restart_authorized
++			AND request.status IN ('applying', 'recovery_required')
++			AND source_revision.opensips_sha256 = encode(sha256(convert_to(source_revision.opensips_config, 'UTF8')), 'hex')
++			AND source_revision.profile_sha256 = encode(sha256(source_revision.profile), 'hex')
++			AND target.opensips_sha256 = encode(sha256(convert_to(target.opensips_config, 'UTF8')), 'hex')
++			AND target.profile_sha256 = encode(sha256(target.profile), 'hex')
++			AND (NOT $2 OR (
++				request.status = 'applying'
++				AND NOT EXISTS (
++					SELECT 1 FROM luminor.configuration_validations later
++					WHERE later.revision_id = request.revision_id AND later.id > request.validation_id
++				)
++				AND EXISTS (
++					SELECT 1 FROM luminor.users actor
++					JOIN luminor.role_permissions permission ON permission.role_name = actor.role_name
++					WHERE actor.id = request.actor_id AND actor.enabled AND permission.permission = 'config:deploy'
++				)
++			))`, id, startRuntime).Scan(
++		&result.ID, &result.RevisionID, &result.PreviousRevisionID, &result.ValidationID, &result.Operation,
++		&result.Status, &result.RestartAuthorized, &result.RequestedAt,
++		&result.ExpectedActiveID, &result.TargetDeploymentID,
++		&result.SourceGenerationSHA256, &result.SourceSealedSHA256,
++		&result.Target.ID, &result.Target.Profile, &result.Target.ProfileSHA256, &result.Target.OpenSIPS,
++		&result.Target.OpenSIPSSHA256,
++	)
++	if errors.Is(err, pgx.ErrNoRows) {
++		return RC1GenericReturnExecution{}, ErrDeploymentUnavailable
++	}
++	if err != nil {
++		return RC1GenericReturnExecution{}, err
++	}
++	if err := CheckDeployableArtifact(result.Target.OpenSIPS); err != nil {
++		return RC1GenericReturnExecution{}, err
++	}
++	return result, nil
++}
+diff --git a/internal/configuration/deployment_rc1_handoff_integration_test.go b/internal/configuration/deployment_rc1_handoff_integration_test.go
+index e15dd2f4..8b8e9f77 100644
+--- a/internal/configuration/deployment_rc1_handoff_integration_test.go
++++ b/internal/configuration/deployment_rc1_handoff_integration_test.go
+@@ -149,6 +149,9 @@ func TestRC1RollbackRetainsQueueOwnership(t *testing.T) {
+ 	if _, err := store.RequestRC1GenericReturn(ctx, actor, request); !errors.Is(err, ErrDeploymentUnavailable) {
+ 		t.Fatalf("a second return acquired the unresolved slot: %v", err)
+ 	}
++	if _, err := store.GetRC1GenericReturnExecution(ctx, handback.ID, true); !errors.Is(err, ErrDeploymentUnavailable) {
++		t.Fatalf("pending return was authorized for runtime: %v", err)
++	}
+ 	if _, err := store.ClaimDeployment(ctx); !errors.Is(err, ErrNotFound) {
+ 		t.Fatalf("ordinary executor claimed the return: %v", err)
+ 	}
+@@ -162,6 +165,21 @@ func TestRC1RollbackRetainsQueueOwnership(t *testing.T) {
+ 	if _, err := store.ClaimRC1GenericReturn(ctx); !errors.Is(err, ErrNotFound) {
+ 		t.Fatalf("return could be claimed twice: %v", err)
+ 	}
++	execution, err := store.GetRC1GenericReturnExecution(ctx, claimed.ID, true)
++	if err != nil || execution.ExpectedActiveID != active.ID || execution.TargetDeploymentID != baseline.ID ||
++		execution.SourceGenerationSHA256 != fourInstances || execution.SourceSealedSHA256 != fourInstances ||
++		execution.Target.ID != revision || execution.Target.OpenSIPS != "# ordinary fixture" {
++		t.Fatalf("runtime authorization: %+v, %v", execution.RC1GenericReturn, err)
++	}
++	if _, err := pool.Exec(ctx, `UPDATE luminor.configuration_revisions SET opensips_config = 'inconsistent' WHERE id = $1`, revision); err != nil {
++		t.Fatal(err)
++	}
++	if _, err := store.GetRC1GenericReturnExecution(ctx, claimed.ID, true); !errors.Is(err, ErrDeploymentUnavailable) {
++		t.Fatalf("changed artifact bytes were authorized: %v", err)
++	}
++	if _, err := pool.Exec(ctx, `UPDATE luminor.configuration_revisions SET opensips_config = '# ordinary fixture' WHERE id = $1`, revision); err != nil {
++		t.Fatal(err)
++	}
+ 	if err := store.CompleteDeployment(ctx, claimed.ID, "applied"); !errors.Is(err, ErrDeploymentState) {
+ 		t.Fatalf("ordinary executor completed the return: %v", err)
+ 	}
+@@ -182,6 +200,12 @@ func TestRC1RollbackRetainsQueueOwnership(t *testing.T) {
+ 	if _, err := store.RequestDeployment(ctx, revision, actor, "publish", true, &active.ID); !errors.Is(err, ErrDeploymentUnavailable) {
+ 		t.Fatalf("ordinary request during return recovery: %v", err)
+ 	}
++	if _, err := store.GetRC1GenericReturnExecution(ctx, claimed.ID, true); !errors.Is(err, ErrDeploymentUnavailable) {
++		t.Fatalf("return in recovery could start runtime: %v", err)
++	}
++	if _, err := store.GetRC1GenericReturnExecution(ctx, claimed.ID, false); err != nil {
++		t.Fatalf("return in recovery lost its original binding: %v", err)
++	}
+
+ 	receipt := strings.Repeat("a", 64)
+ 	if _, err := pool.Exec(ctx, `UPDATE luminor.users SET enabled = false WHERE id = $1`, actor); err != nil {
+diff --git a/research/performance-lab-v3/multi-instance/capacity_config.py b/research/performance-lab-v3/multi-instance/capacity_config.py
+index 37a6c047..2c99b8a6 100644
+--- a/research/performance-lab-v3/multi-instance/capacity_config.py
++++ b/research/performance-lab-v3/multi-instance/capacity_config.py
+@@ -1,5 +1,6 @@
+ """Contrato de topologia P4 com orçamento de CPU e shards SIPp."""
+ from dataclasses import asdict, dataclass
++from ipaddress import IPv4Address
+ from pathlib import Path
+
+ from bridge_config import Daemon, render_sets
+@@ -54,9 +55,10 @@ def capacity_layout(cpus: list[int], instances: int, calls: int, *, native: bool
+     )
+
+
+-def socket_inode(pid: int, port: int) -> str:
++def socket_inode(pid: int, port: int, *, host: str = "127.0.0.1", role: str = "NG") -> str:
+     proc = Path("/proc") / str(pid)
+-    address = f"0100007F:{port:04X}"
++    ipv4 = IPv4Address(host).packed[::-1].hex().upper()
++    address = f"{ipv4}:{port:04X}"
+     inodes = {row.split()[9] for row in (proc / "net/udp").read_text().splitlines()[1:]
+               if row.split()[1] == address}
+     owned = set()
+@@ -66,5 +68,5 @@ def socket_inode(pid: int, port: int) -> str:
+         except FileNotFoundError:
+             continue
+     if len(inodes) != 1 or f"socket:[{next(iter(inodes))}]" not in owned:
+-        raise RuntimeError(f"socket NG {port} não pertence exclusivamente ao PID {pid}")
++        raise RuntimeError(f"socket {role} {port} não pertence exclusivamente ao PID {pid}")
+     return next(iter(inodes))
+diff --git a/research/performance-lab-v3/multi-instance/rc1_systemd.py b/research/performance-lab-v3/multi-instance/rc1_systemd.py
+index 743e30a5..79776324 100644
+--- a/research/performance-lab-v3/multi-instance/rc1_systemd.py
++++ b/research/performance-lab-v3/multi-instance/rc1_systemd.py
+@@ -345,6 +345,16 @@ class SystemdLab:
+             raise RuntimeError("geração anterior ou admissão mudou durante a checagem")
+         return identity
+
++    def verify_return_source(self, deployment_id, generation):
++        base, rows = self.validate(generation)
++        identity = self.open_identity(generation, base, rows)
++        sip = identity["sip"]
++        listener = socket_inode(sip["pid"], 5060, host="192.168.56.20", role="SIP")
++        if self.open_identity(generation, base, rows) != identity:
++            raise RuntimeError("invocação RC.1 mudou durante a checagem do listener SIP")
++        return {"deployment_id": deployment_id, "previous": generation, "status": "ready",
++                "source_identity": {**identity, "sip": {**sip, "socket_inode": listener}}}
++
+     def preflight(self, previous, target):
+         _, target_rows = self.validate(target)
+         port_range = ephemeral_ports()
+@@ -530,6 +540,10 @@ def main():
+         bound.add_argument("target")
+         bound.add_argument("previous_sealed")
+         bound.add_argument("target_sealed")
++    source_check = sub.add_parser("verify-return-source")
++    source_check.add_argument("deployment_id", type=int)
++    source_check.add_argument("previous")
++    source_check.add_argument("previous_sealed")
+     launcher = sub.add_parser("launch")
+     launcher.add_argument("role", choices=("sip", "media"))
+     launcher.add_argument("set_id", nargs="?", type=int, choices=MEDIA_UNITS)
+@@ -561,6 +575,16 @@ def main():
+                 (args.previous, args.target, args.previous_sealed, args.target_sealed))):
+             raise ValueError("gerações ou hashes PostgreSQL inválidos")
+         sealed_hashes = {args.previous: args.previous_sealed, args.target: args.target_sealed}
++    if args.command == "verify-return-source":
++        if os.geteuid() != 0 or not MANAGED.exists():
++            raise RuntimeError("a VM não está no modo de execução PostgreSQL")
++        require_worker_lock()
++        if not 0 < args.deployment_id < 2**63 or not all(REVISION.fullmatch(value) for value in
++                                             (args.previous, args.previous_sealed)):
++            raise ValueError("geração ou hash de origem PostgreSQL inválido")
++        backend = SystemdLab({args.previous: args.previous_sealed}, WORKER_FD)
++        print(json.dumps(backend.verify_return_source(args.deployment_id, args.previous)))
++        return
+     backend = SystemdLab(sealed_hashes, worker_fd)
+     if args.command == "launch":
+         launch(backend, args.role, args.set_id)
+diff --git a/research/performance-lab-v3/multi-instance/test_rc1_systemd_receipt.py b/research/performance-lab-v3/multi-instance/test_rc1_systemd_receipt.py
+index 78f5c2d8..893f4206 100644
+--- a/research/performance-lab-v3/multi-instance/test_rc1_systemd_receipt.py
++++ b/research/performance-lab-v3/multi-instance/test_rc1_systemd_receipt.py
+@@ -13,11 +13,52 @@ from unittest.mock import Mock, patch
+ if sys.platform == "win32":
+     raise unittest.SkipTest("validação de recibo do controlador Linux")
+
+-from capacity_config import capacity_layout
++from capacity_config import capacity_layout, socket_inode
+ from rc1_systemd import SystemdLab, ephemeral_ports, evi_listener_inode, media_port_overlap, startup_spool, validate_media_rows
+
+
+ class SystemdReceiptTest(unittest.TestCase):
++    def test_sip_listener_lookup_requires_the_bound_ipv4_address(self):
++        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as listener:
++            listener.bind(("127.0.0.2", 0))
++            port = listener.getsockname()[1]
++            self.assertEqual(socket_inode(os.getpid(), port, host="127.0.0.2", role="SIP"),
++                             str(os.fstat(listener.fileno()).st_ino))
++            with self.assertRaisesRegex(RuntimeError, "socket SIP"):
++                socket_inode(os.getpid(), port, role="SIP")
++
++    def test_return_preflight_checks_source_without_mutating_runtime(self):
++        old = "a" * 64
++        live = {"sip": {"pid": 7, "invocation": "original"}, "media": {}}
++        backend = SystemdLab()
++        with (patch.object(backend, "validate", return_value=(None, [])),
++              patch.object(backend, "selected", return_value=old) as selected,
++              patch.object(backend, "ready", return_value=live) as ready,
++              patch.object(backend, "mi", return_value=1) as mi,
++              patch("rc1_systemd.socket_inode", return_value="43") as listener,
++              patch("rc1_systemd.systemctl") as systemctl):
++            self.assertEqual(backend.verify_return_source(7, old),
++                             {"deployment_id": 7, "previous": old, "status": "ready",
++                              "source_identity": {**live, "sip": {**live["sip"], "socket_inode": "43"}}})
++            self.assertEqual(mi.call_count, 2)
++            listener.assert_called_once_with(7, 5060, host="192.168.56.20", role="SIP")
++            listener.side_effect = RuntimeError("listener indisponível")
++            with self.assertRaisesRegex(RuntimeError, "listener indisponível"):
++                backend.verify_return_source(7, old)
++            listener.side_effect = None
++            mi.return_value = 0
++            with self.assertRaisesRegex(RuntimeError, "admissão mudou"):
++                backend.verify_return_source(7, old)
++            mi.return_value = 1
++            selected.return_value = "b" * 64
++            with self.assertRaisesRegex(RuntimeError, "geração anterior"):
++                backend.verify_return_source(7, old)
++            selected.return_value = old
++            ready.side_effect = [live, {**live, "sip": {"pid": 8, "invocation": "other"}}]
++            with self.assertRaisesRegex(RuntimeError, "geração anterior"):
++                backend.verify_return_source(7, old)
++            systemctl.assert_not_called()
++
+     def test_terminal_receipt_requires_same_revision_and_live_invocations(self):
+         old, new = "a" * 64, "b" * 64
+         identity = {"sip": {"pid": 7, "invocation": "original"}, "media": {}}

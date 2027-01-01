@@ -1,5 +1,7 @@
 # SBC_PERF_RESEARCH.md
 
+O preflight RC.1 de retorno ao executor genérico passou nos testes isolados de Go, Python e PostgreSQL 17.12. O comando verifica a autorização, o destino no Node Agent e a origem selada com listener SIP e invocações sob os locks locais. A execução completa na VM e a transferência do runtime permanecem pendentes. [Evidência](../research/performance-lab-v3/results/rc1-generic-return-preflight.json)
+
 A operação experimental `rc1_return_to_generic` passou no PostgreSQL 17.12 com revisões distintas, recuperação, recusa de ator desabilitado e retomada do worker genérico após o recibo. A prova injeta o recibo no Store. A integração do executor e a prova em VM com SIP, mídia e CDR seguem pendentes. [Evidência](../research/performance-lab-v3/results/rc1-generic-return-queue-contract.json)
 
 A regressão do Store RC.1 passou no PostgreSQL 17.12 descartável. Após o rollback para 1×4, publicação e rollback genéricos foram recusados, o worker genérico não recebeu trabalho e o registro ativo permaneceu `rc1_rollback`. O patch preserva a regressão para a futura transferência da fila. [Evidência](../research/performance-lab-v3/results/rc1-rollback-queue-ownership.json)
