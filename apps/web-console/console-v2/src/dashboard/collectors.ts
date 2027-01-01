@@ -5,10 +5,10 @@ import type { Access } from "../../../src/resources";
 const interval = 15_000;
 const limit = 12;
 type Point<T> = { data: T; observed: string };
-type Sample<T> = { points: Point<T>[]; status: "loading" | "ready" | "unauthorized" | "unavailable" };
+type Sample<T> = { points: Point<T>[]; pending?: boolean; status: "loading" | "ready" | "unauthorized" | "unavailable" };
 type Loader<T> = (token: string, signal: AbortSignal) => Promise<T>;
 
-export function useSample<T>({ token, expire }: Access, loader: Loader<T>, refresh: number, enabled = true, intervalMs = interval): Sample<T> {
+export function useSample<T>({ token, expire }: Access, loader: Loader<T>, refresh: number, enabled = true, intervalMs = interval, retained = limit): Sample<T> {
   const [sample, setSample] = useState<Sample<T>>({ points: [], status: "loading" });
 
   useEffect(() => {
@@ -28,12 +28,13 @@ export function useSample<T>({ token, expire }: Access, loader: Loader<T>, refre
       if (document.hidden || disposed || controller || !authorized) return;
       const current = new AbortController();
       controller = current;
+      if (retained === 1) setSample((sample) => ({ ...sample, pending: true }));
       let retry = true;
       try {
         const data = await loader(token, current.signal);
         if (!current.signal.aborted) {
           const point = { data, observed: new Date().toISOString() };
-          setSample(({ points }) => ({ points: [...points, point].slice(-limit), status: "ready" }));
+          setSample(({ points }) => ({ points: [...points, point].slice(-retained), status: "ready" }));
         }
       } catch (error) {
         if (current.signal.aborted) return;
@@ -63,7 +64,7 @@ export function useSample<T>({ token, expire }: Access, loader: Loader<T>, refre
     void collect();
     document.addEventListener("visibilitychange", visibility);
     return () => { disposed = true; suspend(); document.removeEventListener("visibilitychange", visibility); };
-  }, [token, expire, loader, refresh, enabled, intervalMs]);
+  }, [token, expire, loader, refresh, enabled, intervalMs, retained]);
 
   return enabled ? sample : { points: [], status: "unauthorized" };
 }

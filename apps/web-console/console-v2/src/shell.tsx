@@ -2,9 +2,10 @@ import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { request, type EngineReport, type Session } from "../../src/api";
 import { Icon } from "./design/icon";
 import { Button, ThemeControl } from "./design/controls";
-import { DataTable, Panel, ResourceState, Status } from "./design/operations";
+import { Panel, ResourceState, Status } from "./design/operations";
 import type { Theme } from "./design/theme";
 import { Dashboard } from "./dashboard/dashboard";
+import { collectOverview, sampleIntervalMs } from "./dashboard/overview-data";
 import { useSample } from "./dashboard/collectors";
 import { Brand } from "./session";
 import { PageBoundary } from "./page-boundary";
@@ -32,9 +33,6 @@ type Page = keyof typeof pages;
 const ids = Object.keys(pages) as Page[];
 const groups = [...new Set(ids.map((id) => pages[id].group))];
 const roleLabels: Record<string, string> = { admin: "Administrador", operator: "Operador", viewer: "Consulta" };
-const unitLabels: Record<string, string> = {
-  "luminor-sbc-signaling.service": "OpenSIPS", "luminor-sbc-media.service": "RTPengine",
-};
 const Network = lazy(() => import("./configuration/views").then(({ Network }) => ({ default: Network })));
 const Configuration = lazy(() => import("./configuration/views").then(({ Configuration }) => ({ default: Configuration })));
 const Routing = lazy(() => import("./configuration/views").then(({ Routing }) => ({ default: Routing })));
@@ -72,17 +70,6 @@ async function collectEngineStatus(token: string, signal: AbortSignal) {
   return result;
 }
 
-function Summary({ engines }: { engines: ReturnType<typeof useSample<EngineReport>> }) {
-  const report = engines.points.at(-1)?.data;
-  if (!report || engines.status !== "ready") return <ResourceState state={engines.status === "ready" ? "unavailable" : engines.status}
-    message={engines.status === "unauthorized" ? "Seu papel não tem permissão para esta operação." : undefined} />;
-  return <DataTable label="Estado de OpenSIPS e RTPengine" rows={report.units} rowKey={(unit) => unit.unit} columns={[
-    { id: "unit", label: "Serviço", cell: (unit) => unitLabels[unit.unit] ?? unit.unit },
-    { id: "state", label: "Processo", cell: (unit) => unit.active_state ?? "Desconhecido" },
-    { id: "sub", label: "Estado reportado", cell: (unit) => unit.sub_state ?? "Desconhecido" },
-  ]} />;
-}
-
 export function Shell({ session, expire, signOut, theme, setTheme }: {
   session: Session; expire: () => void; signOut: () => void; theme: Theme; setTheme: (theme: Theme) => void;
 }) {
@@ -94,7 +81,9 @@ export function Shell({ session, expire, signOut, theme, setTheme }: {
   const search = useRef<HTMLInputElement>(null);
   const [refresh, setRefresh] = useState(0);
   const access = useMemo(() => ({ token: session.access_token, expire }), [session.access_token, expire]);
-  const engines = useSample(access, collectEngineStatus, refresh);
+  const inOverview = page === "overview";
+  const overview = useSample(access, collectOverview, refresh, inOverview, sampleIntervalMs, 1);
+  const engines = useSample(access, collectEngineStatus, refresh, !inOverview);
   const heading = useRef<HTMLHeadingElement>(null);
   const focusOnChange = useRef(false);
 
@@ -128,8 +117,14 @@ export function Shell({ session, expire, signOut, theme, setTheme }: {
     }
   }, [page, denied]);
 
-  const condition = engines.status === "ready" ? engines.points.at(-1)?.data.healthy === true ? "success" : "warning" : "unknown";
-  const received = engines.points.at(-1)?.observed;
+  const overviewReport = overview.points.at(-1)?.data;
+  const overviewHealth = overviewReport?.health ?? [];
+  const condition = inOverview ?
+    (overview.status !== "ready" ? "unknown" :
+      overviewHealth.some(({ health }) => health === "degraded" || health === "unavailable") ? "warning" :
+        overviewHealth.length > 0 && overviewHealth.every(({ health }) => health === "healthy" || health === "disabled") ? "success" : "unknown") :
+    engines.status === "ready" ? engines.points.at(-1)?.data.healthy === true ? "success" : "warning" : "unknown";
+  const received = inOverview ? overviewReport?.sampled_at : engines.points.at(-1)?.observed;
   const visiblePages = ids.filter((id) => enabled(id, session.user.role) &&
     normalize([pages[id].title, pages[id].group, id === "configuration" ? "trunks perfis listeners" : "",
       id === "calls" ? "call intelligence pernas sip" : "", id === "health" ? "saúde incidentes" : "", id === "packet-capture" ? "pcap captura" : ""].join(" ")).includes(normalize(query)));
@@ -148,7 +143,7 @@ export function Shell({ session, expire, signOut, theme, setTheme }: {
           onClick={() => { setCollapsed(!collapsed); setQuery(""); }}><Icon name="toggle" /></Button>
         <span className="muted">Serviços do nó</span>
         <Status tone={condition}>{condition === "success" ? "Operacional" : condition === "warning" ? "Degradado" : "Estado desconhecido"}</Status>
-        {received && <time title="Última resposta de /system/status" dateTime={received}>{new Date(received).toLocaleTimeString("pt-BR")}</time>}
+        {received && <time title="Horário da última coleta" dateTime={received}>{new Date(received).toLocaleTimeString("pt-BR")}</time>}
       </div>
       <div className="inline v2-user">
         <span className="v2-avatar" aria-hidden="true">{session.user.username.slice(0, 2).toUpperCase()}</span>
@@ -194,16 +189,16 @@ export function Shell({ session, expire, signOut, theme, setTheme }: {
       </nav>
     </aside>
     <main className="v2-workspace stack" id="console-main" tabIndex={-1}>
-      <div className="v2-page-heading">
+      {page !== "overview" && <div className="v2-page-heading">
         <div><p className="v2-section-label">{pages[page].group}</p>
           <h1 ref={heading} tabIndex={-1}>{pages[page].title}</h1></div>
         {!["help", "routing", "simulation", "wizard", "settings", "reports"].includes(page) &&
           <Button onClick={() => setRefresh((value) => value + 1)}><Icon name="refresh" />Atualizar</Button>}
-      </div>
+      </div>}
       {denied && <ResourceState state="unauthorized" message="Seu papel não permite abrir a página solicitada." />}
       <PageBoundary key={page}><Suspense fallback={<ResourceState state="loading" />}>
-        {page === "overview" && <Dashboard access={access} refresh={refresh} role={session.user.role}
-          engineStatus={<Summary engines={engines} />} />}
+        {page === "overview" && <Dashboard sample={overview} headingRef={heading}
+          canConfigure={enabled("configuration", session.user.role)} onRefresh={() => setRefresh((value) => value + 1)} />}
         {page === "network" && <Network access={access} refresh={refresh} />}
         {page === "configuration" && <Configuration access={access} refresh={refresh} canEdit={session.user.role === "admin"} />}
         {page === "routing" && <Routing access={access} refresh={refresh} canEdit={session.user.role === "admin"} />}

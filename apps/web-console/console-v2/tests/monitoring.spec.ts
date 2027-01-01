@@ -293,7 +293,7 @@ test("inventário SIP é consultado sob demanda, com cursor opaco, expiração e
         from_uri: "sip:100@pbx.invalid", to_uri: "sip:200@trunk.invalid", state: "confirmed", age_seconds: 0 },
     ] } });
   });
-  await page.getByRole("link", { name: "Investigar chamada" }).click();
+  await page.getByRole("link", { name: "Chamadas e CDRs" }).click();
   const inventory = page.getByRole("tab", { name: "Pernas SIP" });
   await expect(inventory).toBeVisible();
   expect(reads).toBe(0);

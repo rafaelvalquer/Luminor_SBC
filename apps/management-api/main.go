@@ -218,6 +218,9 @@ func routes(client *http.Client, store auth.Store, shutdown context.Context, col
 	systemRead.Get("/api/v1/system/status", engineReport(false))
 	systemRead.Get("/api/v1/system/health", engineReport(true))
 	systemRead.Get("/api/v1/system/health/history", healthHistory(client))
+	if collectors.overview != nil {
+		systemRead.Get("/api/v1/system/overview", collectors.overview.handle(store))
+	}
 	sipScrape := sipMetrics(client)
 	router.Get("/api/v1/sip/metrics", collectors.sip.allowScrape(sipScrape, requirePermission(store, "system:read")(sipScrape)))
 	networkPermission := requirePermission(store, "network:read")
@@ -295,6 +298,7 @@ func serve(ctx context.Context, socket string, store auth.Store, webDirectory st
 			return http.ErrUseLastResponse
 		},
 	}
+	collectors.overview = &overviewHistory{}
 	handler := routes(client, store, ctx, collectors)
 	if webDirectory != "" {
 		root, err := openWebConsole(webDirectory)
@@ -318,6 +322,16 @@ func serve(ctx context.Context, socket string, store auth.Store, webDirectory st
 		defer tlsListener.Close()
 	}
 	server := newConsoleHTTPServer(handler)
+	overviewCtx, stopOverview := context.WithCancel(ctx)
+	overviewDone := make(chan struct{})
+	go func() {
+		defer close(overviewDone)
+		collectors.overview.collect(overviewCtx, client, store, os.Getenv("LUMINOR_SBC_OVERVIEW_INTERFACE"))
+	}()
+	defer func() {
+		stopOverview()
+		<-overviewDone
+	}()
 	done := make(chan error, 2)
 	go func() { done <- server.Serve(listener) }()
 	slog.Info("management API listening", "address", listenAddress)

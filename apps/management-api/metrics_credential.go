@@ -21,6 +21,7 @@ const cdrMetricsTokenPrefix = "luminor-cdr-metrics-"
 type scrapeCredentials struct {
 	media, system, sip, collection *metricsCredential
 	cdr                            cdrMetricsScraper
+	overview                       *overviewHistory
 }
 
 type metricsCredential struct {

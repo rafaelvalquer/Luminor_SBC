@@ -13,10 +13,11 @@ async function enter(page: Page, options: {
       access_token: testToken, expires_at: expiresAt, user: { username: "admin", role },
     } : {} });
   });
-  await page.route("**/api/v1/system/status", (route) => {
+  await page.route("**/api/v1/system/overview", (route) => {
     expect(route.request().headers().authorization).toBe(`Bearer ${testToken}`);
     return route.fulfill({ status: systemStatus, json: systemStatus === 200 ? {
-      healthy: true, units: [{ unit: "luminor-sbc-signaling.service", active_state: "active", sub_state: "running" }],
+      window_start: new Date(Date.now() - 3_600_000).toISOString(), points: [], trunks: [],
+      health: [{ id: "opensips", label: "OpenSIPS", process: "running", probe: "responding", health: "healthy" }],
     } : {} });
   });
   await page.goto("/");
@@ -73,10 +74,10 @@ test("primeiro acesso troca a senha antes de montar o painel", async ({ page }) 
       access_token: replacementToken, expires_at: expiresAt, user: { username: "admin", role: "admin" },
     } });
   });
-  await page.route("**/api/v1/system/status", (route) => {
+  await page.route("**/api/v1/system/overview", (route) => {
     systemRequests++;
     expect(route.request().headers().authorization).toBe(`Bearer ${replacementToken}`);
-    return route.fulfill({ json: { healthy: true, units: [] } });
+    return route.fulfill({ json: { window_start: new Date(Date.now() - 3_600_000).toISOString(), points: [], health: [], trunks: [] } });
   });
   await page.goto("/#/users");
   await page.getByLabel("Usuário").fill("admin");
@@ -93,6 +94,8 @@ test("primeiro acesso troca a senha antes de montar o painel", async ({ page }) 
   await page.getByLabel("Confirme a nova senha").fill("Frase longa de teste");
   await page.getByRole("button", { name: "Alterar senha" }).click();
   await expect(page.getByRole("navigation", { name: "Console administrativo" })).toBeVisible();
+  await page.getByRole("link", { name: "Visão geral", exact: true }).click();
+  await expect.poll(() => systemRequests).toBe(1);
   expect(await page.evaluate(() => Object.entries(sessionStorage))).toEqual([]);
 });
 
