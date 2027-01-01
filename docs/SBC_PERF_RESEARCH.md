@@ -1,5 +1,7 @@
 # SBC_PERF_RESEARCH.md
 
+A restauração do bundle privado do RC.1 c1640 recuperou o commit 2c57e292 e a árvore exata sobre o baseline 55daf2c. A reconstrução com Go 1.26.12, dpkg-deb 1.22.22 e os finais LF verificados em oito arquivos produziu o mesmo SHA-256 do pacote instalado na VM. Os hashes, a receita e o normalizador foram registrados. Resta medir a capacidade do pacote no SBC completo. [Evidência](../research/performance-lab-v3/results/rc1-c1640-source-bundle-reproducibility.json)
+
 O pacote RC.1 c1640 de laboratório foi conferido contra a cópia usada na VM e preservado em E: com SHA-256. Os 19 arquivos do manifesto interno e os relatórios de instalação, transição, rollback e purga passaram. O pacote contém o controlador e as unidades de laboratório. O runtime, as bibliotecas e a homologação da capacidade do pacote permanecem em seus escopos próprios. [Evidência](../research/performance-lab-v3/results/rc1-c1640-package-release-integrity.json)
 
 A verificação dos 710 arquivos do baseline 55daf2c confirmou caminhos, modos e conteúdo em dois repositórios locais. Os 22 commits auditados da retomada tocaram apenas a área de pesquisa e o documento de continuidade. Nenhum aparece no histórico da main publicada. As 19 diferenças experimentais já existiam na revisão inicial do intervalo. A próxima carga Bridge ainda aguarda a janela autorizada. [Evidência](../research/performance-lab-v3/results/legacy-baseline-preservation-checkpoint.json)

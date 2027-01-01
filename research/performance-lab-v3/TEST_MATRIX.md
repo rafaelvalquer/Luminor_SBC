@@ -1,5 +1,7 @@
 # Matriz de verificação 3.0
 
+RC.1 Debian 13 amd64 c1640 | PASS da restauração da fonte e da reconstrução byte a byte do pacote da VM. Bundle incremental com pré-requisito 55daf2c e oito arquivos normalizados para LF. Capacidade do pacote pendente. [Evidência](results/rc1-c1640-source-bundle-reproducibility.json)
+
 RC.1 Debian 13 amd64 c1640 | PASS da integridade do pacote usado na VM, 19 arquivos, prerm e três relatórios funcionais de instalação, transição, retorno 1×4 e purga. Medição da capacidade do pacote pendente. [Evidência](results/rc1-c1640-package-release-integrity.json)
 
 RC.2 Ryzen, voz distinta antes e depois da reoferta | PASS funcional nas quatro combinações. 32 direções e 14.208 pacotes exatos após os re-INVITEs. Controle negativo de conteúdo trocado detectado. Gate tonal e capacidade fora do escopo. [Replay](results/ryzen-rc2-voice-after-reoffer.json)

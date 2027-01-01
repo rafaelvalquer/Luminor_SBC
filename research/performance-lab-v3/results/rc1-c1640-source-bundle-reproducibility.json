@@ -1,0 +1,61 @@
+{
+  "status": "PASS",
+  "candidate": "2c57e292cae0a75cfe34d4eeca802625835ac7f2",
+  "tree": "2888ebea128e53cfa993610f75cf0f8f2a9f3ece",
+  "prerequisite": "55daf2c190dffe94be1d90b7129c36ad043c922e",
+  "bytes": 28707179,
+  "sha256": "7445fb7bfbc03069b523c413176e74eefaab5a1511c005e17ffeb732fce5cd63",
+  "normalize_source_lf": {
+    "apps/config-deploy/rc1_lab.go": {
+      "required_eol": "LF",
+      "build_sha256": "4acb349b07704015a3d5921e025eee23451b5364b77f5a74ee42fe3c9dce18f4"
+    },
+    "research/performance-lab-v3/candidate/systemd/luminor-rc1-lab-cdr.service": {
+      "required_eol": "LF",
+      "build_sha256": "a85948ae194082f6237daa4a1281c9ba9290ad8deac74ddfcee65cc989db74dc"
+    },
+    "research/performance-lab-v3/candidate/systemd/prepare-fixture.py": {
+      "required_eol": "LF",
+      "build_sha256": "3e601a4a6769cc56b46b6f3d266733c0a1ec4017e8000783005ded1950c028da"
+    },
+    "research/performance-lab-v3/candidate/verify-rc1-admin-queue.py": {
+      "required_eol": "LF",
+      "build_sha256": "0a71b4fa3652f975545a17798810af80d8c838870437af02851fcb90c5f74edd"
+    },
+    "research/performance-lab-v3/multi-instance/rc1_systemd.py": {
+      "required_eol": "LF",
+      "build_sha256": "7919a25fa493ea5fc6fb28bc21fc91ae6e5c5384c40158bfce32bb88df1044bc"
+    },
+    "research/performance-lab-v3/multi-instance/rc1_transition.py": {
+      "required_eol": "LF",
+      "build_sha256": "ddacc57997f4b0d9c4a30b9b59eb350e56567244327d2a9379b8a6f516080d27"
+    },
+    "research/performance-lab-v3/multi-instance/test_rc1_systemd_receipt.py": {
+      "required_eol": "LF",
+      "build_sha256": "88d5173aca649942f159cad711de318d965ce74afcfc207817d919f90120790d"
+    },
+    "research/performance-lab-v3/multi-instance/test_rc1_transition.py": {
+      "required_eol": "LF",
+      "build_sha256": "9d8cbc93eb51b79fc0e1241f96403e503012bd1e1f806b27ae4e34d1769c28e8"
+    }
+  },
+  "source_bundle": "luminor-rc1-lab-2c57e292-source.bundle",
+  "package": "luminor-sbc-rc1-lab_0.1.0+rc1lab.2c57e292_amd64.deb",
+  "package_sha256": "2bda54b37ae6ac8fe3344ce90b6b761179a6e6f41bf0f8dc651556c33b78b841",
+  "first_export_without_historical_eol_sha256": "6b8e267b24f09d4df9d333ac88581f5d609126a858e3964ef008785324176f32",
+  "rebuilt_from_normalized_bundle_sha256": "2bda54b37ae6ac8fe3344ce90b6b761179a6e6f41bf0f8dc651556c33b78b841",
+  "rebuilt_from_original_checkout_sha256": "2bda54b37ae6ac8fe3344ce90b6b761179a6e6f41bf0f8dc651556c33b78b841",
+  "recipe": {
+    "git_archive_core_autocrlf": "true",
+    "build_script": "installer/packages/build-rc1-lab-deb.sh",
+    "build_arguments": ["0.1.0+rc1lab.2c57e292", "<novo-diretorio>"],
+    "go": "go1.26.12 linux/amd64",
+    "dpkg_deb": "1.22.22",
+    "source_date_epoch": 1798557613,
+    "goflags": "-buildvcs=false",
+    "goproxy": "off",
+    "gosumdb": "off"
+  },
+  "production_integrated": false,
+  "capacity_eligible": false
+}
