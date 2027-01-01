@@ -54,3 +54,11 @@ O formulário de IP separa endereço, máscara ou prefixo e gateway. O gateway d
 O executor salva antes da aplicação o IP original, seu broadcast quando presente e a identidade das rotas padrão estáticas simples removidas. As alterações confirmadas são reaplicadas depois da rede de base no boot. O retorno de 90 segundos restaura os recursos anteriores mesmo sem a Management API. O executor recusa endereços dinâmicos e rotas ou endereços de base com atributos que não consegue restaurar. A troca de um IPv4 primário dentro do mesmo prefixo depende de a interface estar preparada para promover endereços secundários sem removê-los.
 
 A escrita em endereços e gateways externos depende da qualificação local. O executor só oferece a edição de links Ethernet incluídos no inventário aprovado da instalação. Para a troca do IP de gestão, a API precisa ter dois listeners HTTPS concretos e um certificado válido para os dois endereços. A confirmação precisa chegar pelo novo endereço local TLS e pelo mesmo administrador. O executor arma o retorno antes da alteração. A habilitação de rotas estáticas sobre a eth0 e o WireGuard é independente dessa qualificação.
+
+## Validação de rotas e gateways em 89d566fb
+
+A escrita de rotas estáticas pelas interfaces `eth0` e `lum-v010` ficou disponível na Hostinger. O Chrome verificou os controles em desktop e celular, sem gravar alterações. Seis serviços responderam às sondas e as duas consultas anônimas retornaram 401. Rotas, regras, endereços, firewall, Netplan, WireGuard e PIDs das engines conferiram antes e depois. O IP público e os gateways atuais permanecem protegidos até a qualificação da transição HTTPS nessa instalação.
+
+Em Debian 13 isolado, os testes verificaram criação, edição, exclusão e retorno de rotas via Ethernet e WireGuard. A API confirmou a troca do IP principal pelo novo endereço HTTPS e recusou confirmação pelo endereço anterior. Passaram a preservação de IP secundário, a substituição de defaults IPv4/IPv6, a persistência após reboot e a restauração após timeout com a API desligada ou reboot com alteração pendente.
+
+O pacote é `luminor-alpha-89d566fb5791d8777ab80da3c94b8f4d734712f9.tar.gz`, SHA-256 `824cd53751a6129ff16396906cf8206c74ad6a13e64551e61b91e3fa2d5f81f7`. O ponto de retorno na VPS é `/root/luminor-network-routes-89d566fb.GrForYo0`, para o Alpha `9a4c3256`.

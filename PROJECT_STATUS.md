@@ -1,5 +1,7 @@
 # Estado do projeto
 
+A Hostinger executa o Alpha `89d566fb` com criação de rotas estáticas pelas interfaces existentes `eth0` e `lum-v010`. O Chrome verificou os controles em desktop e celular pelo HTTPS público. O inventário, as rotas, o firewall, o WireGuard e os processos das engines conferiram antes e depois. A troca do IP de gestão e das rotas padrão foi comprovada no Debian isolado e permanece protegida na VPS, onde a transição por HTTPS ainda precisa de qualificação. [Evidências de rede](docs/development/console-v2/network-administration.md#validação-de-rotas-e-gateways-em-89d566fb)
+
 A Hostinger executa o Alpha `9a4c3256` com a Health Intelligence redesenhada. O Chrome confirmou seis serviços saudáveis, histórico atualizado com um incidente aberto, atualização automática em 15 segundos, atualização manual e detalhes do W2. A implantação preservou os processos SIP/RTP e o executor de Rede. [Validação do painel](docs/development/console-v2/operacao.md#health-intelligence--layout-operacional-revisado)
 
 A escrita gerenciada da página Rede segue habilitada na Hostinger após autorização explícita. O Chrome confirmou o editor de VLAN e os controles para o administrador, sem envio de escrita. A configuração gerenciada segue vazia e o inventário real, as rotas, o firewall, o WireGuard e os processos SIP/RTP conferiram antes e depois. [Administração de rede](docs/development/console-v2/network-administration.md#ativação-do-executor-na-hostinger)

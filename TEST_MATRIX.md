@@ -1600,3 +1600,13 @@ Os 46 itens reproduzem a seção 50 do plano mestre. ISOLADO indica evidência f
 | Histórico e acessibilidade | A linha do tempo preservou lacunas, eliminou duplicatas, respeitou o período e informou retenção e persistência. Detalhes abriram pelo teclado e devolveram o foco. O diagnóstico reutilizou a consulta de histórico, e os recortes não fizeram novos pedidos. |
 | Layout | Capturas em tema claro, escuro e viewport de 390 px. A comparação lado a lado verificou cabeçalho, faixa, cartões, tabelas e linha do tempo. |
 | Hostinger | Alpha 9a4c3256. O painel refletiu seis serviços saudáveis, um incidente aberto, atualização manual e automática, detalhes W2 e perfil de rede vazio com escrita habilitada. As duas APIs recusaram acesso anônimo. |
+
+### Rotas e gateways em interfaces existentes
+
+| Verificação | Evidência |
+| --- | --- |
+| Rotas gerenciadas | Namespaces Debian com Ethernet e WireGuard validaram criação, edição, exclusão e retorno, com preservação das rotas externas e recusa de destinos protegidos ou fora dos `AllowedIPs`. |
+| IP, gateway e acesso | API, agente e PostgreSQL 17 em rede descartável validaram preservação de IPs secundários e da rota padrão sem a caixa marcada, troca de IPv4, substituição dos defaults IPv4/IPv6, confirmação no novo HTTPS, recusa pelo listener antigo, reinício da API e retorno com a API desligada. |
+| Persistência e recuperação | Três boots da VM Debian 13 validaram persistência da troca confirmada e restauração da configuração anterior após boot com troca pendente. |
+| Build e navegador | TypeScript, Vite, `go test -race` e `go vet` passaram nos componentes afetados. Passaram nove testes Playwright da página de rede. |
+| Hostinger | Alpha `89d566fb`. Os controles de rotas por `eth0` e `lum-v010` apareceram pelo HTTPS público. Seis serviços saudáveis, 401 para acesso anônimo e inventário preservado. A troca do IP de gestão permanece protegida até a qualificação local. |
