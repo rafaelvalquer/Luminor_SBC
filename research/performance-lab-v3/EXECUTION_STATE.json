@@ -1,4 +1,39 @@
 {
+    "g729_prospective_console_recut": {
+      "classification": "QUEUED_AFTER_PREVIOUS_REPLAY",
+      "revision": "5e33f1c747915d581e1a2a6975cd806c1e50a034",
+      "parent_revision": "ce6b60f9941d0be1fa25084769c72ff9c797312b",
+      "patch_sha256": "cc85754ff0f745a7941920263ea5af0932f54bad2637abfb688a542a60e7e6de",
+      "previous_cpu6_replay_sha256": "f617c62960e0f62c6f114e959a8f7a0dcac675f0be2576d0abd759e73303abcf",
+      "previous_cpu6_strict_replay_status": "PASS",
+      "previous_cpu6_console_login_sampled": "FAIL",
+      "previous_cpu6_login_after_second_recut_ms": 60.497,
+      "previous_cpu6_eligible": false,
+      "deactivated_c2000_queue_session": 79033,
+      "c2000_started": false,
+      "prior_pair_replay_session": 30942,
+      "corrected_pair_queue_session": 29854,
+      "calls": 1720,
+      "window_s": 300,
+      "caps": 10,
+      "middle_recut_shift_s": 0.7,
+      "recut_duration_s": 1.2,
+      "execution_order": [
+        "shared",
+        "cpu6"
+      ],
+      "linux_tests_passed": 33,
+      "preflight": [
+        {
+          "calls": 1720,
+          "window_s": 300
+        },
+        {
+          "calls": 2000,
+          "window_s": 600
+        }
+      ]
+    },
     "g729_c2000_exploratory_arm_auditor": {
       "classification": "OFFLINE_READY_AWAITING_CAPTURE",
       "auditor_revision": "ce6b60f9941d0be1fa25084769c72ff9c797312b",

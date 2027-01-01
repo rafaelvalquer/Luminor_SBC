@@ -1,5 +1,7 @@
 # Matriz de verificação 3.0
 
+G.729 4×1 c1720/300 s, API CPU 6: PASS no replay estrito, inelegível no laudo do braço por cobertura incompleta do login. Recorte central deslocado em +700 ms, PASS offline em 33 testes e no preflight de duas janelas. Novo par em fila. [Reprodução](candidate/README.md#recorte-do-login-do-console)
+
 Laudo individual G.729 c2000/300 s a 10 CAPS: dois testes offline aprovados. O laudo conserva a reprovação de qualquer critério e não confere elegibilidade a uma rodada isolada. [Reprodução](candidate/README.md#laudo-exploratório-c2000)
 
 Perfil G.729 RC.1 4×1 c1720/c2000 a 10 CAPS, janela de 600 s: PASS offline em 82 testes e no preflight de insumos dos quatro braços. A prova em carga permanece pendente. Gates de SIP, RTP, CDR e drenagem preservados. [Reprodução](candidate/README.md#janela-prospectiva-de-600-s)

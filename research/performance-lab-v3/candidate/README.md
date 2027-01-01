@@ -773,3 +773,16 @@ O laudo reaplica os critérios de mídia, SIP, fase do Console, CPU, orçamento 
 afinidade do comparador prospectivo sem alterar a evidência original.
 O resultado individual mantém `capacity_eligible: false`, inclusive
 quando todos os critérios passam. A elegibilidade depende da comparação pareada.
+
+### Recorte do login do Console
+
+No c1720/300 s do braço CPU 6, o replay estrito passou, e a resposta do login
+chegou 60,497 ms depois do fim do recorte RTP central. O braço ficou inelegível.
+Aplique [o ajuste de recorte](g729-prospective-console-recut.patch) sobre `ce6b60f9941d0be1fa25084769c72ff9c797312b`.
+O SHA-256 é `cc85754ff0f745a7941920263ea5af0932f54bad2637abfb688a542a60e7e6de`. A revisão testada é `5e33f1c747915d581e1a2a6975cd806c1e50a034`.
+
+O executor desloca o segundo recorte em +700 ms nos dois braços prospectivos,
+em 300 e 600 s. Conserva três recortes de 1,2 s, a guarda e o cronograma do
+Console. Registre os horários efetivos e aceite o braço somente se o login
+inteiro couber no segundo recorte. Compare os braços da mesma revisão.
+Passaram 33 testes offline. A carga de confirmação segue em fila.

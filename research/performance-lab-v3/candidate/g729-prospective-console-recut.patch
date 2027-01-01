@@ -1,0 +1,75 @@
+diff --git a/benchmarks/capacity-cps10/generator/experiment.py b/benchmarks/capacity-cps10/generator/experiment.py
+index 052fc10c..eb31c6d6 100644
+--- a/benchmarks/capacity-cps10/generator/experiment.py
++++ b/benchmarks/capacity-cps10/generator/experiment.py
+@@ -387,9 +387,11 @@ def measurement_classification(result, legacy, *, expected_topology, require_sip
+     return legacy, None
+ 
+ 
+-def rtp_sample_offsets(window_s: float, duration_s: float, count: int) -> list[float]:
++def rtp_sample_offsets(window_s: float, duration_s: float, count: int, *, console_pair: bool = False) -> list[float]:
+     if count < 1 or duration_s <= 0:
+         raise ValueError("quantidade e duração das amostras devem ser positivas")
++    if console_pair and count != 3:
++        raise ValueError("o par prospectivo exige três amostras RTP")
+     if count == 1:
+         first = min(2.0, max(0.5, window_s * 0.2))
+         if first + duration_s >= window_s:
+@@ -398,7 +400,13 @@ def rtp_sample_offsets(window_s: float, duration_s: float, count: int) -> list[f
+     gap = (window_s - 3 - duration_s) / (count - 1)
+     if gap <= duration_s + 0.5:
+         raise ValueError("as amostras RTP não cabem sem sobreposição na janela")
+-    return [1 + index * gap for index in range(count)]
++    offsets = [1 + index * gap for index in range(count)]
++    if console_pair:
++        # O navegador e a requisição de login podem atravessar o meio da janela.
++        offsets[1] += 0.7
++        if offsets[1] + duration_s >= offsets[2]:
++            raise ValueError("a amostra do Console se sobrepõe à última amostra RTP")
++    return offsets
+ 
+ 
+ def mapped_shared_libraries(pid: int) -> list[str]:
+@@ -716,7 +724,8 @@ def main() -> int:
+         or args.p4_cdr_nice != 5 or not args.p4_rtp_quiet or not args.p4_sample_guard
+         or args.bridge_engine_sched or args.bridge_sched_slice or args.p4_rotate_relay_cpus
+         or args.bridge_udp_stage_so or args.sip_process_order or args.p4_native_selection or args.sample_sipp_tasks
+-        or args.rtp_capture != "sample" or (args.rtp_sample_seconds, args.rtp_sample_packets) != (1.2, 2_000_000)
++        or args.rtp_capture != "sample" or args.rtp_sample_count != 3
++        or (args.rtp_sample_seconds, args.rtp_sample_packets) != (1.2, 2_000_000)
+         or parse_cpus(args.sbc_cpus) != [16, 18, 20, 22]
+         or parse_cpus(args.gen_cpus) != [24, 26, 28, 30]
+         or args.uac_cpus is not None or args.uas_cpus is not None or args.tcpdump_cpu != 14
+@@ -1287,7 +1296,8 @@ def main() -> int:
+     udp_stage_writer = None
+     try:
+         rtp_offsets = rtp_sample_offsets(
+-            args.window, rtp_sample_duration + 2 * rtp_guard_s, args.rtp_sample_count
++            args.window, rtp_sample_duration + 2 * rtp_guard_s, args.rtp_sample_count,
++            console_pair=bool(api_pair),
+         ) if args.rtp_capture == "sample" else []
+         if args.p4_full_services:
+             from capacity_services import CapacityServices
+diff --git a/research/performance-lab-v3/regression-tests/test_experiment_configuration.py b/research/performance-lab-v3/regression-tests/test_experiment_configuration.py
+index 839ca4ff..57c632b1 100644
+--- a/research/performance-lab-v3/regression-tests/test_experiment_configuration.py
++++ b/research/performance-lab-v3/regression-tests/test_experiment_configuration.py
+@@ -39,6 +39,18 @@ class ConfigurationTest(unittest.TestCase):
+         with self.assertRaises(ValueError):
+             rtp_sample_offsets(3, 2, 3)
+ 
++    def test_console_sample_is_delayed_without_moving_other_recuts(self):
++        for window in (300, 600):
++            with self.subTest(window=window):
++                offsets = rtp_sample_offsets(window, 1.7, 3)
++                timed = rtp_sample_offsets(window, 1.7, 3, console_pair=True)
++                self.assertEqual([timed[0], timed[2]], [offsets[0], offsets[2]])
++                self.assertAlmostEqual(timed[1] - offsets[1], 0.7)
++                self.assertLess(timed[1] + 0.25, window / 2 + 0.211072)
++                self.assertGreater(timed[1] + 0.25 + 1.2, window / 2 + 0.562815)
++        with self.assertRaisesRegex(ValueError, "três amostras"):
++            rtp_sample_offsets(300, 1.7, 2, console_pair=True)
++
+     def test_configuration_and_sample_count_are_gates(self):
+         result = {"metrics_row": {"window_s": 60, "success_ratio": 1, "ng_calls_after_bye": 0},
+                   "rtpengine_topology": {"verified": False},

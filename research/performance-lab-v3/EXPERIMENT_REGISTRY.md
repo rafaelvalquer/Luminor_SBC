@@ -3,7 +3,8 @@
 | ID | Estado | Evidência e inferência |
 | --- | --- | --- |
 | G.729 RC.1 4×1, c1720/c2000 a 10 CAPS, 600 s | PREPARADO OFFLINE | 82 testes e preflight de insumos nos dois patamares e nos dois braços. Confirmação em carga pendente de seleção após as rodadas de 300 s. [Reprodução](candidate/README.md#janela-prospectiva-de-600-s) |
-| G.729 RC.1 4×1, API CPU 6, c2000/300 s | EM FILA CONDICIONAL | Exploração a 10 CAPS condicionada à aprovação integral do c1720 prospectivo. Sem início de carga. [Estado](EXECUTION_STATE.json) |
+| G.729 RC.1 4×1, API CPU 6, c2000/300 s | AGUARDA NOVO PAR | Fila anterior encerrada sem iniciar carga. O gate do login exige o novo c1720 com o recorte central corrigido. [Estado](EXECUTION_STATE.json) |
+| G.729 RC.1 4×1, c1720/300 s, recorte do Console +700 ms | EM FILA | Mesmo patamar e critérios. Ordem compartilhada → CPU 6 após o replay anterior. 33 testes offline. [Reprodução](candidate/README.md#recorte-do-login-do-console) |
 | Laudo prospectivo G.729, validação de evidência detalhada | PASS OFFLINE | 42 testes Linux. Rejeita replay incompleto, CPU regressiva e kernel divergente. [Revisão](EXECUTION_STATE.json) |
 | G.729 RC.1 prospectivo 4×1, API compartilhada versus CPU 6 | CARGAS CONCLUÍDAS, REPLAYS ATIVOS | Controle p99 RTP até 5,752 ms e três fluxos acima do p95. CPU 6 até 2,924 ms e zero fluxos acima do p95. Inversão NG comprovada por datagrama. [Revisão e estado](EXECUTION_STATE.json) |
 | G.729 RC.1 c1720, repetição API CPU 6 | SUBSTITUÍDA ANTES DE CARGA | Fila encerrada. A próxima comparação usa o perfil prospectivo com afinidade e ocupação comprovadas em ambos os braços. [Estado](EXECUTION_STATE.json) |
