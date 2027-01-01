@@ -1,6 +1,6 @@
 {
   "g729_c1720_management_api_cpu6": {
-    "classification": "RUNNING_DIAGNOSTIC",
+    "classification": "INVALID_MEASUREMENT",
     "capacity_eligible": false,
     "parent_revision": "706528ffd08a915957f8d9757ee8b1acb34fb78d",
     "tested_revision": "7d5c7ce962d4859e1f3221cb84a4e9283e8841fe",
@@ -18,7 +18,90 @@
       22
     ],
     "p4_console_delay_s": 148,
-    "control_result_sha256": "6322464ccbbe3975510690f3f3fe177591dc4413b8203e36acc226425e984f93"
+    "control_result_sha256": "6322464ccbbe3975510690f3f3fe177591dc4413b8203e36acc226425e984f93",
+    "run": "g729-c1720-w300-4x1-rc1-api-cpu6-20270101-053220",
+    "completed_calls": 4772,
+    "failed_calls": 0,
+    "residual_groups": 0,
+    "caps_observed": 10.0033,
+    "active_avg": 1721.363,
+    "sip_setup_p99_ms": 36.745,
+    "wire_records": 164156802,
+    "wire_kernel_drops": 0,
+    "sbc_cpu_s_including_api": 750.8,
+    "control_sbc_cpu_s_including_api": 752.25,
+    "measured_wall_s": 299.0,
+    "api_cpu_s": 0.14,
+    "control_api_cpu_s": 0.23,
+    "sbc_rss_peak_mib": 528.44,
+    "control_sbc_rss_peak_mib": 524.09,
+    "login_request_response_ms": 230.395,
+    "control_login_request_response_ms": 270.918,
+    "second_capture_full_login_both_arms": true,
+    "api_threads_checked": 7,
+    "api_affinity_phases": [
+      "startup",
+      "console_start",
+      "console_complete",
+      "window_end"
+    ],
+    "rtp_p99_ms_by_capture_and_direction": [
+      [
+        0.922,
+        0.791
+      ],
+      [
+        3.884,
+        2.324
+      ],
+      [
+        1.186,
+        1.01
+      ]
+    ],
+    "ssrc_p95_above_5ms_by_capture": [
+      0,
+      1,
+      0
+    ],
+    "second_capture_tail_flow": {
+      "shard": 1,
+      "direction": "forward",
+      "p95_ms": 5.676
+    },
+    "second_capture_payload_pairs": 206455,
+    "raw_sip_ng_counters_verified": false,
+    "replay": {
+      "status": "PASS",
+      "packets": 86535,
+      "cdr_calls": 4772,
+      "sha256": "87acfeb24214289f72d4f0cdb96e745491a95474a76ea14ba0cbf7dcbcbc2cfe"
+    },
+    "result_sha256": "3c1eb4042b124734d4260b31c808fc30f3b7d7d1bdd4f8953ee2e548d6a2a1dc",
+    "bridge_manifest_sha256": "6bbd5ad43aa110a92e0f43cc21937de5ccb948e8f94c94eb121de0fc59c0f192",
+    "wire_manifest_sha256": "a4caa7a596337541073b8d8c59aebd7dd7e02052c7de4bdaa8ed75d101b65512",
+    "native_inputs_sha256": "36d7d8d67c9bac4dc7a7a24e6925e380b7bc95252748e5849c97025e9760649a",
+    "comparison_sha256": "9cbf99b0a5dae845d274058df5bd798fb27555e78ff2f91ff660a5bab3d8557e",
+    "observed_host_samples": 351,
+    "observed_external_samples": 229,
+    "sip_bye_clock_comparison": {
+      "control": {
+        "wall_frames": [
+          203333,
+          203336
+        ],
+        "wall_delta_us": -419.14,
+        "monotonic_delta_us": 688.607
+      },
+      "api_cpu6": {
+        "wall_frames": [
+          221457,
+          221460
+        ],
+        "wall_delta_us": -510.931,
+        "monotonic_delta_us": 377.951
+      }
+    }
   },
   "g729_c1720_console_timing": {
     "classification": "INVALID_MEASUREMENT",

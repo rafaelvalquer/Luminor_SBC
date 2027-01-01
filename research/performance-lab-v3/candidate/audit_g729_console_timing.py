@@ -69,6 +69,24 @@ def operational_metrics(result):
     }
 
 
+def login_coverage(result):
+    timing = result["p4_full_services"]["console"].get("phase_timing")
+    if timing is None:
+        return None
+    delta_ms = phase_offsets(timing, result["window"]["start_epoch"])
+    last = len(timing["login"])
+    sample = result["rtp_samples"][1]
+    start_ms, end_ms = [(sample[key] - result["window"]["start_epoch"]) * 1_000
+                        for key in ("start_epoch", "end_epoch")]
+    before_ms = delta_ms["login_1_request"] - start_ms
+    after_ms = end_ms - delta_ms[f"login_{last}_response"]
+    return {
+        "request_after_capture_start_ms": round(before_ms, 3),
+        "response_before_capture_end_ms": round(after_ms, 3),
+        "full_login_in_second_capture": before_ms >= 1 and after_ms >= 1,
+    }
+
+
 def pause_offsets(report, diagnostic, result, phases):
     start_epoch = result["window"]["start_epoch"]
     sample = report["capture"]
@@ -120,6 +138,7 @@ def main():
         "probe_sha256": probe_hash,
         "diagnostic_sip_ng_replay_sha256": sha256(replay).hexdigest(),
         "metrics": {"control": operational_metrics(control_result), "diagnostic": operational_metrics(result)},
+        "second_capture_login_coverage": {"control": login_coverage(control_result), "diagnostic": login_coverage(result)},
         "control_sip_ng_replay_sha256": sha256(control_replay).hexdigest() if control_replay else None,
         "management_api_cpu_checks": result["p4_full_services"].get("management_api_cpu_checks"),
         "controls": baseline,

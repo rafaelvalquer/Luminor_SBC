@@ -626,3 +626,44 @@ Concluíram 4.772 chamadas sem falha SIP e zero resíduos. CPU média do SBC e d
 524,09 MiB e p99 SIP de 36,739 ms. O executor marcou `INVALID_MEASUREMENT` por divergência no
 vínculo convencional SIP/NG. O replay monotônico vinculado à captura original conferiu 86.534
 registros e conciliou os 4.772 CDRs. Essa prova sustenta o diagnóstico e mantém a recusa de capacidade.
+
+## Management API na CPU 6 G.729 c1720
+
+SBC completo no Ryzen, 1.720 chamadas solicitadas, 10 CAPS, 300 s e quatro relays.
+A CPU 6 já fazia parte da bancada por executar o navegador. A candidata mudou somente a
+afinidade da Management API para compartilhar essa CPU administrativa. Foram confirmadas sete
+threads na CPU 6 durante as quatro verificações. Os outros serviços, os relays, as capturas e o
+gerador preservaram seus lugares. O canário permaneceu em +148 s e o recorte 2 cobriu o login
+inteiro em ambos os braços. [Revisões, manifestos e replay](../EXECUTION_STATE.json)
+
+| Métrica | API nas CPUs dos relays | API na CPU 6 |
+| --- | ---: | ---: |
+| RTP p99, recorte 1, ida/volta (ms) | 0,834 / 0,718 | 0,922 / 0,791 |
+| RTP p99, recorte 2, ida/volta (ms) | 6,058 / 5,695 | 3,884 / 2,324 |
+| RTP p99, recorte 3, ida/volta (ms) | 0,799 / 0,823 | 1,186 / 1,010 |
+| Fluxos com p95 acima de 5 ms, recorte 2 | 216 | 1 |
+| CPU SBC incluindo API (s em 299 s) | 752,25 | 750,80 |
+| CPU API (s) | 0,23 | 0,14 |
+| RSS pico SBC (MiB) | 524,09 | 528,44 |
+| SIP p99 (ms) | 36,739 | 36,745 |
+| Intervalo de login entregue ao Playwright (ms) | 270,918 | 230,395 |
+
+A candidata reduziu o p99 do segundo recorte em cerca de 36% na ida e 59% na volta, com
+CPU total praticamente igual na janela observada. O primeiro e terceiro recortes ficaram
+abaixo de 1,2 ms. O único fluxo acima do limite ficou no shard 1, na ida, com p95 de
+5,676 ms. Os 206.455 pares do segundo recorte foram conciliados sem perda,
+duplicação, inversão temporal ou alteração de payload no interior auditado.
+
+O SBC completou 4.772 chamadas sem falhas SIP e sem sessões residuais. A captura contínua
+teve 164.156.802 registros e zero descartes. O replay registrou 86.535 mensagens no
+ciclo monotônico e conciliou os 4.772 CDRs. O veredito convencional permaneceu
+`INVALID_MEASUREMENT` por divergência de vínculo SIP/NG. Uma execução por configuração e
+um fluxo acima do gate impedem confirmar ganho reproduzível ou homologar c1720.
+
+Nos dois PCAPs, a divergência foi reproduzida na perna de entrada do shard 2. O arquivo gravou
+o BYE antes do 200, mas o timestamp civil do 200 veio 419,140 µs antes do BYE no controle e
+510,931 µs antes no braço isolado. No coletor monotônico, os mesmos datagramas identificados
+por conteúdo e endpoints ficaram na ordem causal, separados por 688,607 e 377,951 µs,
+respectivamente. Ordenar o PCAP pelo relógio civil ainda reprova o vínculo. A correção deve
+usar o relógio monotônico para a ordem do ciclo SIP/NG, vinculada à íntegra dos datagramas
+originais. O relógio dos recortes RTP continua submetido aos critérios atuais de mídia.
