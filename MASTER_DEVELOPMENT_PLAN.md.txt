@@ -2848,13 +2848,7 @@ Antes de iniciar:
 9. Crie TEST_MATRIX.md.
 10. Crie o backlog técnico.
 
-Utilize uma branch dedicada:
-
-```text
-feature/luminor-sbc-v0.1
-```
-
-Caso a estrutura do repositório justifique branches independentes por fase, utilize-as.
+Use `develop` como branch permanente do produto. Quando necessário, abra branches temporárias a partir dela e reintegre as alterações validadas. Promova versões à `main` após homologação e aprovação dos gates. Preserve `research/luminor-sbc-performance-v3` como linha isolada de pesquisa. Consulte o [fluxo oficial de branches](docs/development/codex-workflow.md#branches-permanentes).
 
 Realize commits pequenos e coerentes.
 

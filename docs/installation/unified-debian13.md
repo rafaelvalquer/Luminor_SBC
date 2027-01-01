@@ -753,7 +753,15 @@ Conclua a troca inicial de senha antes de criar o primeiro backup operacional. N
 
 O instalador unificado recusa uma instalação existente para preservar configuração e credenciais. A atualização isolada do Alpha exige o mesmo esquema nas duas revisões. A transição para a migração 24 usa o procedimento administrativo de migração em janela de manutenção, com backup PostgreSQL verificado e o auxiliar `lab/install-alpha-console.sh` da composição autenticada. Use o checkout do pacote correspondente e teste a restauração antes da mudança no nó. O auxiliar cria uma cópia do banco antes de trocar a revisão ativa. Contas existentes mantêm as próprias senhas e o estado da troca inicial. Para recuperação, use o [fluxo de restauração](restored-clean-debian13.md).
 
-Em uma instalação anterior que exigia código, o primeiro `luminorctl upgrade --apply --alpha-only` usa o executor que já estava instalado. Depois de confirmar o Console atualizado, reaplique o mesmo bundle com o `luminorctl` da revisão nova para retirar a referência à credencial de código da unidade de gestão. O arquivo legado protegido e a origem anterior permitem retornar a uma revisão que ainda usa código. Uma instalação limpa sem esse material só pode retornar a revisões compatíveis com o primeiro acesso sem código. As senhas já escolhidas continuam válidas. [Atualização isolada](#atualização-do-plano-administrativo)
+Para atualizar uma instalação anterior que exigia código, use o auxiliar da nova composição verificada. O auxiliar instalado nas versões anteriores pode falhar na transição. Siga a [verificação e extração do Alpha](#atualização-do-plano-administrativo). Depois, execute a troca com a revisão anterior fixada.
+
+```bash
+anterior=$(readlink /opt/luminor/sbc/alpha/current)
+sudo env LUMINOR_ALPHA_EXPECT_CURRENT="$anterior" \
+  bash bundle/lab/install-alpha-console.sh COMMIT_COMPLETO DIRETÓRIO_DO_ALPHA_EXTRAÍDO
+```
+
+O auxiliar retira a dependência do arquivo legado na unidade de gestão e preserva as senhas já escolhidas. Se o arquivo protegido e a origem da configuração antiga estiverem presentes, o auxiliar pode restaurar a referência ao voltar a uma revisão que exige código. Uma instalação limpa só pode retornar a revisões compatíveis com o fluxo sem código de ativação.
 
 ### Composição Standard e W2
 

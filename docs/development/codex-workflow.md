@@ -2,6 +2,18 @@
 
 A configuração em [`.codex/config.toml`](../../.codex/config.toml) define Sol Medium para o Lead e como padrão para subagentes, com teto de quatro subagentes por sessão. Trabalhe normalmente com até dois. Amplie a concorrência quando frentes independentes ou revisões especializadas justificarem. Se a sessão aplicar um limite menor, execute revisões excedentes em sequência. Use worktrees para edições paralelas e defina um responsável por arquivo. O Lead integra conforme os gates do [Quality First](quality-first.md).
 
+## Branches permanentes
+
+| Branch | Responsabilidade |
+| --- | --- |
+| `develop` | Base oficial do trabalho comercial. Integra e valida Console, API, CLI, instalador, segurança, documentação, linhas de correção e melhorias do produto. |
+| `main` | Referência estável. Recebe a composição de `develop` após os gates de promoção e a homologação da versão. |
+| `research/luminor-sbc-performance-v3` | Laboratório de capacidade, paralelismo, W2, EXP-113, SIMD, AVX2 e transcoding experimental. Propostas comprovadas passam por revisão seletiva antes de entrar no produto. |
+
+Sincronize `origin/develop` e use-a como origem de cada mudança comercial. Se precisar trabalhar em paralelo, crie uma branch temporária e um worktree separado. Execute regressões, registre evidências, faça commits e publique em `develop` ou integre nela o trabalho temporário validado. O CI de qualidade roda em pushes para `develop` e `main` e nas solicitações de integração.
+
+Antes da promoção, verifique o histórico, os artefatos e todos os gates obrigatórios. A integração em `main` deve preservar o histórico. Para retirar uma branch antiga, confira se o conteúdo está na linha oficial ou em uma referência histórica, audite worktrees e índices e obtenha a autorização explícita do proprietário. Para branches remotas, publique e verifique a tag `archive/branches/<branch>` no mesmo commit antes da exclusão. Preserve em arquivo local os commits ainda não publicados. Use o [registro da consolidação](branch-consolidation.md).
+
 ## Especialistas e skills
 
 | Especialista | Quando delegar | Skills relacionadas |

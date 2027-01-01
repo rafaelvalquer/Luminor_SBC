@@ -2,6 +2,8 @@
 
 O Luminor SBC é um controlador de borda de sessões SIP para interligar PABXs e operadoras. A versão 0.1.0 reúne sinalização, mídia, roteamento, administração e diagnóstico em um nó Debian sem ambiente gráfico. A candidata `43a924bf` inclui as correções de segurança do OpenSIPS e do RTPengine, o inventário SIP e a fila W2 ordenada. A chamada TLS/SRTP da Standard, a transcodificação PCMU ↔ G.729 no W2 e o REGISTER passaram no Ryzen. A candidata está ativa na Hostinger e completou três chamadas PCMA com a Lightsail pelo WireGuard persistente. [Manifesto e SBOM](docs/installation/v0.1.0-qualification-report.md#composição-43a924bf-com-opensips-3611) · [Prova de rede](docs/installation/firewall-debian13.md#chamada-pcma-confirmada-pelo-enlace-persistente)
 
+O desenvolvimento comercial usa `develop`. A `main` é a referência estável e `research/luminor-sbc-performance-v3` concentra a pesquisa de capacidade. [Fluxo de desenvolvimento](docs/development/codex-workflow.md#branches-permanentes)
+
 ## Arquitetura
 
 - O **OpenSIPS 3.6 LTS** termina as pernas SIP no B2BUA, aplica as políticas de troncos e roteamento e coordena o failover.
