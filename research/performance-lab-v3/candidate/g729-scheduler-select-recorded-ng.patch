@@ -1,0 +1,54 @@
+diff --git a/research/performance-lab-v3/capacity/audit_bridge_engine_sched.py b/research/performance-lab-v3/capacity/audit_bridge_engine_sched.py
+index a8a39471..a9b3dfb2 100644
+--- a/research/performance-lab-v3/capacity/audit_bridge_engine_sched.py
++++ b/research/performance-lab-v3/capacity/audit_bridge_engine_sched.py
+@@ -108,6 +108,9 @@ def anchors_covering_capture(anchors, capture):
+     return anchors[first:last + 1]
+ 
+ 
++G729_SCHED_PORTS = (22250, 22251, 22252, 22253)
++
++
+ def g729_c2000_focus(run, result, meta, expected_ports, rtp_sample, ready_ng_port):
+     profile = result.get("sched_diagnostic_profile")
+     if profile is None and ready_ng_port is None:
+@@ -115,12 +118,12 @@ def g729_c2000_focus(run, result, meta, expected_ports, rtp_sample, ready_ng_por
+     if (profile != "g729-c2000" or result.get("clock_control_profile") != "passive-c2000"
+             or result.get("machine") != "ryzen-wsl2-native" or result.get("mode") != "passthrough_g729"
+             or result.get("bridge_sched_rtp_sample") != 1 or rtp_sample != 1
+-            or ready_ng_port not in {22250, 22252} or ready_ng_port not in expected_ports):
++            or ready_ng_port not in G729_SCHED_PORTS or ready_ng_port not in expected_ports):
+         raise ValueError("A seleção da NG exige o diagnóstico G.729 c2000 no primeiro recorte.")
+     parameters = result["parameters"]
+     if (parameters["target_calls"], parameters["window_s"], parameters["caps"], parameters["shard_count"]) != (2000, 300, 10, 4):
+         raise ValueError("O diagnóstico de escalonamento diverge do perfil G.729 c2000 selado.")
+-    if (expected_ports != {22250, 22251, 22252, 22253}
++    if (expected_ports != set(G729_SCHED_PORTS)
+             or parameters["sbc_cpus"] != [16, 18, 20, 22]
+             or sorted(meta.get("occupancy_cpus", [])) != parameters["sbc_cpus"]):
+         raise ValueError("O diagnóstico G.729 c2000 exige ocupação das quatro CPUs e os quatro daemons previstos.")
+@@ -287,7 +290,7 @@ def main():
+     scope.add_argument("--rtp-sample", type=int, metavar="N",
+                        help="Valida somente o recorte RTP N (numeração a partir de 1) e suas guardas.")
+     parser.add_argument("--pause-report", type=Path, help="Relatório da pausa no mesmo PCAP do recorte selecionado.")
+-    parser.add_argument("--ready-ng-port", type=int, choices=(22250, 22252),
++    parser.add_argument("--ready-ng-port", type=int, choices=G729_SCHED_PORTS,
+                         help="Seleciona os intervalos de espera do poller no diagnóstico G.729 c2000.")
+     parser.add_argument("--lab-tids", type=Path, help="Inventário de TIDs dos serviços da rodada G.729 c2000.")
+     args = parser.parse_args()
+diff --git a/research/performance-lab-v3/capacity/test_audit_bridge_engine_sched.py b/research/performance-lab-v3/capacity/test_audit_bridge_engine_sched.py
+index 3b0229bd..36af7d24 100644
+--- a/research/performance-lab-v3/capacity/test_audit_bridge_engine_sched.py
++++ b/research/performance-lab-v3/capacity/test_audit_bridge_engine_sched.py
+@@ -193,8 +193,10 @@ class BridgeRTPSampleSelectionTest(unittest.TestCase):
+         pause.write_text(json.dumps(data), encoding="utf-8")
+         with self.assertRaisesRegex(ValueError, "outra instância, captura ou rodada"):
+             audit(self.root, rtp_sample=1, pause=pause, ready_ng_port=22252)
++        for port in (22251, 22253):
++            self.assertEqual(audit(self.root, rtp_sample=1, ready_ng_port=port)["ready_ng_port"], port)
+         with self.assertRaisesRegex(ValueError, "seleção da NG exige"):
+-            audit(self.root, rtp_sample=1, ready_ng_port=22253)
++            audit(self.root, rtp_sample=1, ready_ng_port=22254)
+         with self.assertRaisesRegex(ValueError, "inventário de TIDs deve pertencer"):
+             audit(self.root, rtp_sample=1, ready_ng_port=22252, lab_tids=self.root/"external.jsonl")
+         (self.root / "bridge-sched-trace.txt").write_text("trilha divergente")

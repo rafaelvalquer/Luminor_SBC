@@ -8246,11 +8246,40 @@
       "sha256": "cd83da4b4c6423a0b0c37b74c082d81e0fa81560daab28bf1c8b11879d2d5486",
       "wsl_tests_passed": 98,
       "softirq_collected": false,
-      "status": "LIVE_DIAGNOSTIC_STARTED",
+      "status": "TRACE_PASS_CAPACITY_INVALID",
       "local_execution_revision": "5fcab5e99b065aa4b62b1d30be9e7f6121154497",
       "run_id": "g729-c2000-w300-4x1-rc1-sched-20270101-030320",
       "executor_session": 85197,
-      "audit_session": 33203
+      "audit_session": 33203,
+      "terminal": {
+        "executor_exit": 1,
+        "sched_replay_exit": 0,
+        "pause_replay_exit": 0,
+        "calls_completed": 5052,
+        "failed_calls": 0,
+        "residual_ng_calls": 0,
+        "sbc_cpu_pct_four_vcpus": 69.621,
+        "generator_cpu_pct_four_vcpus": 45.573,
+        "rss_mib": 490.12,
+        "sip_p99_ms": 52.183,
+        "rtp_p99_by_sample_forward_reverse_ms": [[31.761, 34.322], [2.794, 2.529], [3.099, 2.727]],
+        "rtp_sample_capture_drops": [0, 0, 0],
+        "trace_overruns": 0,
+        "trace_first_sample_events": 52579,
+        "window_boundary_uncertainty_max_ms": 0.603,
+        "quiet_native_observations": 375,
+        "quiet_external_observations": 246,
+        "observed_pauses": {
+          "22253": {"egress_gap_ms": 11.666, "arrivals_matched": 539, "poller_ready_wait_ms": 11.611, "scheduled_management_api_ms": 11.611, "drain_p95_ms": 10.683},
+          "22251": {"egress_gap_ms": 6.336, "arrivals_matched": 119, "poller_ready_wait_ms": 2.617, "scheduled_management_api_ms": 2.617, "drain_p95_ms": 1.509}
+        },
+        "result_sha256": "d3c2098e4f8197f6657d243cc11c4efdc1fb0c98e39b098e32708d7adcc00fdd",
+        "sched_meta_sha256": "d812461abee4de4e2ecbd9f5b8ff23827de1877c9e98b44a55dac623f49ba404",
+        "audit_manifest_sha256": "1527096bf64e9f4374ba92d951ec61f5088f484609d5745e442f7fcded2afaaa",
+        "pause_replay_manifest_sha256": "a33dc3084f698171a91de982a6f98969c2aff9eb50ece2bd0627b52ea10f8fed",
+        "pause_occupants_manifest_sha256": "084238ff7eb8cd91021c8343e482869345768f4ddb35fe499d304439abc53873",
+        "select_recorded_ng_patch_sha256": "5c1427b0e04270f1e85cf000170dfe019023053ea4c058e5860b675e8a131584"
+      }
     },
     "executor_session": 21338,
     "run_id": "g729-c2000-w300-4x1-rc1-sched-20270101-024532",
@@ -8288,7 +8317,7 @@
       "native",
       "external"
     ],
-    "next": "Repeat the diagnostic with sched_switch and sched_wakeup only. Keep the same media gates and require zero trace overruns."
+    "next": "Compare Management API niceness at the same 4x1 CPU budget. Keep all services and measure RTP/SIP/CDR and Console with the same gates."
   },
   "bridge_native_udp_c1000_interrupted_ramp": {
     "classification": "INVALID_MEASUREMENT_INTERRUPTED_BEFORE_SUSTAINED_WINDOW",
