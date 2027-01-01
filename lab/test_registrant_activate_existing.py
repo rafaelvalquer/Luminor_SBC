@@ -69,7 +69,7 @@ class TransitionRecoveryTests(unittest.TestCase):
         fifo, editor = Mock(), Mock()
         fifo.lstat.return_value = SimpleNamespace(st_mode=stat.S_IFIFO)
         editor.lstat.side_effect = [FileNotFoundError(), SimpleNamespace(st_mode=stat.S_IFSOCK)]
-        command = Mock(return_value=subprocess.CompletedProcess([], 0, b'{"status":"unavailable"}'))
+        command = Mock(return_value=subprocess.CompletedProcess([], 0, b'{"ready":true}'))
         clock = SimpleNamespace(monotonic=Mock(side_effect=[0, 0, 1]), sleep=Mock())
         with patch.dict(GLOBALS, {"FIFO": fifo, "EDITOR_SOCKET": editor, "run": command, "time": clock}):
             ACTIVATE["broker_ready"]()

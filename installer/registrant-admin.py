@@ -56,6 +56,10 @@ class RuntimeUnavailable(Exception):
     pass
 
 
+class ReadinessRejected(RuntimeUnavailable):
+    pass
+
+
 def unavailable(reason):
     return {"available": False, "configured": False, "status": "unavailable", "reason": reason}
 
@@ -130,7 +134,8 @@ def mi(method, coords=None):
 def psql(database, sql, step):
     try:
         result = subprocess.run(
-            ["/usr/sbin/runuser", "-u", "postgres", "--", "/usr/bin/psql", "-XAtqw",
+            ["/usr/bin/setpriv", "--reuid=postgres", "--regid=postgres", "--clear-groups",
+             "--", "/usr/bin/psql", "-XAtqw",
              "-h", "/var/run/postgresql", "-p", "5432", "-d", database, "-v", "ON_ERROR_STOP=1"],
             input=sql, text=True, capture_output=True, timeout=3,
             env={"PATH": "/usr/bin:/bin", "LC_ALL": "C"}, check=False,
@@ -529,6 +534,27 @@ def put_registration(name, body):
         return response(row, result)
 
 
+def ready():
+    try:
+        registrant.read_binding_contract(BINDINGS)
+    except (registrant.ProvisionError, OSError, ValueError) as error:
+        raise ReadinessRejected("contrato de endpoints") from error
+    try:
+        deployed = psql("luminor_alpha", "SELECT 1 FROM luminor.configuration_deployments LIMIT 1;", "readiness")
+        schema = psql(registrant.DATABASE, """
+SELECT to_regclass('public.registrant') IS NOT NULL AND
+       to_regclass('public.luminor_registrant_trunk') IS NOT NULL;
+""", "readiness")
+        if deployed != "1" or schema != "t":
+            raise RuntimeUnavailable()
+    except (registrant.ProvisionError, RuntimeUnavailable, OSError) as error:
+        raise ReadinessRejected("PostgreSQL") from error
+    try:
+        mi("reg_list")
+    except RuntimeUnavailable as error:
+        raise ReadinessRejected("FIFO OpenSIPS") from error
+
+
 class Handler(http.server.BaseHTTPRequestHandler):
     def setup(self):
         self.request.settimeout(4)
@@ -554,6 +580,15 @@ class Handler(http.server.BaseHTTPRequestHandler):
         self.handle_request()
 
     def handle_request(self):
+        if self.command == "GET" and self.path == "/v1/ready":
+            try:
+                ready()
+            except ReadinessRejected as error:
+                print(f"REGISTER indisponível durante a verificação de {error}.", flush=True)
+                self.send_json(503, {"ready": False})
+            else:
+                self.send_json(200, {"ready": True})
+            return
         match = ENDPOINT.fullmatch(self.path)
         if not match:
             self.send_json(404, {"error": "Endpoint inexistente."})

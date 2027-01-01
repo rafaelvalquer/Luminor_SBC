@@ -167,16 +167,14 @@ def sip_ready():
 
 
 def broker_ready():
-    # The activating revision is unresolved, so only the control channel is
-    # expected to answer here. The applied revision is checked after completion.
-    deadline = time.monotonic() + 12
+    deadline = time.monotonic() + 18
     while time.monotonic() < deadline:
         try:
             if stat.S_ISFIFO(FIFO.lstat().st_mode) and stat.S_ISSOCK(EDITOR_SOCKET.lstat().st_mode):
-                response = run("/usr/bin/curl", "-fsS", "--max-time", "1", "--max-filesize", "1024",
+                response = run("/usr/bin/curl", "-fsS", "--max-time", "6", "--max-filesize", "1024",
                                "--unix-socket", str(EDITOR_SOCKET),
-                               "http://localhost/v1/registrations/registration_preflight", timeout=2)
-                if json.loads(response.stdout).get("status") == "unavailable":
+                               "http://localhost/v1/ready", timeout=7)
+                if json.loads(response.stdout).get("ready") is True:
                     return
         except (OSError, ValueError, subprocess.SubprocessError, TransitionError):
             pass
