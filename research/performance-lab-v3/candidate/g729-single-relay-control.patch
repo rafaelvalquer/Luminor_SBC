@@ -1,0 +1,916 @@
+diff --git a/benchmarks/capacity-cps10/generator/experiment.py b/benchmarks/capacity-cps10/generator/experiment.py
+index 345cee9c..498b9df2 100644
+--- a/benchmarks/capacity-cps10/generator/experiment.py
++++ b/benchmarks/capacity-cps10/generator/experiment.py
+@@ -641,6 +641,8 @@ def main() -> int:
+     parser.add_argument("--p4-rc1-mi-module", type=Path, help="qualifica o gate selado no G.729 nativo RC.1")
+     parser.add_argument("--p4-port-reserve-pct", type=int, default=25,
+                         help="reserva RTP do laboratório P4 por instância (0 a 100%%, padrão 25%%)")
++    parser.add_argument("--p4-g729-topology-control", action="store_true",
++                        help="controle 1×4 selado para comparação de topologia em c1720")
+     parser.add_argument("--p4-g729-api-pair", choices=("shared", "cpu6"),
+                         help="braço de afinidade da Management API para o par G.729 RC.1 selado")
+     parser.add_argument("--strict-measurement", action="store_true",
+@@ -667,6 +669,14 @@ def main() -> int:
+     api_pair = args.p4_g729_api_pair
+     if api_pair != globals().get("P4_G729_API_PAIR"):
+         parser.error("--p4-g729-api-pair exige o executor nativo selado")
++    topology_control = args.p4_g729_topology_control
++    if topology_control != bool(globals().get("G729_TOPOLOGY_CONTROL", False)):
++        parser.error("--p4-g729-topology-control exige o executor nativo selado")
++    if topology_control and (
++        api_pair != "cpu6" or not args.sipp_receive_stats or (args.calls, args.window, args.p4_instances) != (1720, 300, 1)
++    ):
++        parser.error("controle 1×4 exige G.729 c1720/300 s, API na CPU 6 e recepção SIPp")
++    prospective_instances = 1 if topology_control else 4
+     sealed_g729_comparison = c1720_diagnostic or bool(api_pair)
+     timed_console = args.p4_g729_c1720_console_delay or bool(api_pair)
+     isolated_api = args.p4_g729_c1720_api_cpu6 or api_pair == "cpu6"
+@@ -722,7 +732,7 @@ def main() -> int:
+         or globals().get("CLOCK_CONTROL_PROFILE") or args.p4_management_api_nice is not None
+         or args.machine != "ryzen-wsl2-native" or mode != "passthrough_g729"
+         or args.calls not in (1720, 2000)
+-        or args.window not in (300, 600) or (args.caps, args.p4_instances, args.shards) != (10, 4, 4)
++        or args.window not in (300, 600) or (args.caps, args.p4_instances, args.shards) != (10, prospective_instances, 4)
+         or not args.p4_full_services or not args.p4_rc1_ports or args.p4_rc1_mi_module is None
+         or args.p4_cdr_nice != 5 or not args.p4_rtp_quiet or not args.p4_sample_guard
+         or args.bridge_engine_sched or args.bridge_sched_slice or args.p4_rotate_relay_cpus
+@@ -819,10 +829,11 @@ def main() -> int:
+                                   or args.p4_native_selection or len(parse_cpus(args.sbc_cpus)) != 4):
+         parser.error("--p4-full-services exige P4 por trunk sem transcodificação com quatro CPUs do SBC")
+     if args.p4_rc1_ports and (
+-        args.machine != "ryzen-wsl2-native" or mode != "passthrough_g729" or not args.p4_full_services or args.p4_instances != 4
++        args.machine != "ryzen-wsl2-native" or mode != "passthrough_g729" or not args.p4_full_services
++        or args.p4_instances != prospective_instances
+         or args.caps != 10 or (args.bridge_engine_sched and not g729_sched)
+     ):
+-        parser.error("--p4-rc1-ports exige o perfil nativo G.729 4×1 completo a 10 CAPS sem sonda")
++        parser.error("--p4-rc1-ports exige G.729 completo, topologia selada e 10 CAPS")
+     if args.p4_rc1_mi_module is not None:
+         canary = (args.calls, args.window) == (32, 30)
+         confirmation = ((args.calls in (1500, 1640) and args.window in (300, 1800))
+@@ -845,9 +856,9 @@ def main() -> int:
+         except (OSError, ValueError):
+             parser.error("--p4-rc1-ports exige a faixa efêmera efetiva do namespace")
+     if args.p4_cdr_nice and (mode != "passthrough_g729" or not args.p4_full_services
+-                             or args.p4_instances != 4 or args.caps != 10
++                             or args.p4_instances != prospective_instances or args.caps != 10
+                              or (args.bridge_engine_sched and not g729_sched)):
+-        parser.error("--p4-cdr-nice exige G.729 completo 4×1 a 10 CAPS sem sonda de escalonamento")
++        parser.error("--p4-cdr-nice exige G.729 completo, topologia selada e 10 CAPS")
+     if args.sip_process_order:
+         bridge_order = mode == "bridge" and args.calls <= 752 and args.window <= 120
+         g729_order = (mode == "passthrough_g729" and args.machine == "ryzen-wsl2-native"
+@@ -894,7 +905,8 @@ def main() -> int:
+         try:
+             p4_layout = capacity_layout(
+                 relay_cpus, args.p4_instances, args.calls, native=args.p4_native_selection,
+-                port_reserve_pct=args.p4_port_reserve_pct, shards=args.shards, rc1_ports=args.p4_rc1_ports)
++                port_reserve_pct=args.p4_port_reserve_pct, shards=args.shards,
++                rc1_ports=args.p4_rc1_ports, topology_control=topology_control)
+         except ValueError as exc:
+             parser.error(str(exc))
+         if args.p4_rc1_ports and any(
+@@ -1018,6 +1030,8 @@ def main() -> int:
+     if api_pair:
+         result["p4_capacity_pair_profile"] = "api-affinity-v1"
+         result["p4_management_api_arm"] = api_pair
++    if topology_control:
++        result["p4_topology_control"] = "single-relay-v1"
+     if sealed_g729_comparison:
+         result["capacity_eligible"] = False
+ 
+@@ -1129,7 +1143,9 @@ def main() -> int:
+             artifact, manifest = seal_revision(profile_path.read_bytes(), base, relay_cpus, hashes_inputs,
+                                                cdr_nice=args.p4_cdr_nice,
+                                                capacity_calls=max(1500, args.calls),
+-                                               admission_cfgutils_sha256=rc1_cfgutils_hash)
++                                               admission_cfgutils_sha256=rc1_cfgutils_hash,
++                                               media_instances=args.p4_instances,
++                                               topology_control=topology_control)
+             (out / "opensips.base.cfg").write_bytes(base)
+             (out / "opensips.rc1.cfg").write_bytes(artifact)
+             cfg_path.write_bytes(artifact)
+diff --git a/research/performance-lab-v3/candidate/audit_clock_lifecycle.py b/research/performance-lab-v3/candidate/audit_clock_lifecycle.py
+index 99ad6a51..8a4894c4 100644
+--- a/research/performance-lab-v3/candidate/audit_clock_lifecycle.py
++++ b/research/performance-lab-v3/candidate/audit_clock_lifecycle.py
+@@ -42,7 +42,8 @@ def verify_startup_control(run, result, *, independent_sip):
+     ng_ports = {daemon["ng_port"] for daemon in result["p4"]["daemons"]}
+     shards = [Shard(**row) for row in result["parameters"]["shards"]]
+     peers = {peer: shard.index for shard in shards for peer in (shard.uac_ip, shard.uas_ip)}
+-    if len(ng_ports) != 4 or len(shards) != 4 or len(peers) != 8:
++    expected_ports = 1 if result.get("p4_topology_control") == "single-relay-v1" else 4
++    if len(ng_ports) != expected_ports or len(shards) != 4 or len(peers) != 8:
+         raise ValueError("Escopo de arranque inválido para quatro shards G.729")
+     directory = run / "clock-control"
+     collector_file = directory / "collector.json"
+diff --git a/research/performance-lab-v3/candidate/audit_docker_pair.py b/research/performance-lab-v3/candidate/audit_docker_pair.py
+index 653b4274..884fe2d7 100644
+--- a/research/performance-lab-v3/candidate/audit_docker_pair.py
++++ b/research/performance-lab-v3/candidate/audit_docker_pair.py
+@@ -51,6 +51,18 @@ def inspect_rc1_revision(bridge, result):
+     sealed = (bridge / "opensips.rc1.cfg").read_bytes()
+     revision = read_json(manifest)
+     topology = revision["media"]
++    control = result.get("p4_topology_control")
++    if control not in (None, "single-relay-v1") or topology.get("topology_control") != control:
++        raise ValueError("Marcador de controle 1×4 fora do selo RC.1")
++    if control is not None:
++        native_inputs = (bridge.parent / "native-inputs.txt").read_text(encoding="utf-8").splitlines()
++        if (calls != 1720 or result["window"]["duration_s"] != 300
++                or result.get("p4_capacity_pair_profile") != "api-affinity-v1"
++                or result.get("p4_management_api_arm") != "cpu6"
++                or not result.get("sipp_receive_stats")
++                or len(topology["daemons"]) != 1
++                or native_inputs.count("p4_topology_control single-relay-v1") != 1):
++            raise ValueError("Controle RC.1 1×4 com perfil observado divergente")
+     cfgutils = None
+     admission = result["p4"].get("rc1_admission")
+     if requires_expanded_seal and ("admission" not in revision or admission is None):
+@@ -76,7 +88,8 @@ def inspect_rc1_revision(bridge, result):
+                     sealed, manifest.read_bytes(), expected, result["parameters"]["sbc_cpus"],
+                     result["hashes_inputs"], cdr_nice=result["p4_full_services"].get("cdr_nice", 0),
+                     capacity_calls=max(1500, result["parameters"]["target_calls"]),
+-                    admission_cfgutils_sha256=cfgutils)
++                    admission_cfgutils_sha256=cfgutils,
++                    media_instances=len(topology["daemons"]), topology_control=control is not None)
+     if digest(cfg) != effective or effective != result["config_sha256"]:
+         raise ValueError("configuração efetiva RC.1 diverge da rodada auditada")
+     verify_effective_config(sealed, artifact)
+diff --git a/research/performance-lab-v3/candidate/compare_g729_capacity_pair.py b/research/performance-lab-v3/candidate/compare_g729_capacity_pair.py
+index 1f069e8f..32cba3c3 100644
+--- a/research/performance-lab-v3/candidate/compare_g729_capacity_pair.py
++++ b/research/performance-lab-v3/candidate/compare_g729_capacity_pair.py
+@@ -1,5 +1,5 @@
+ #!/usr/bin/env python3
+-"""Avalia um par prospectivo 4×1 usando os replays monotônicos vinculados."""
++"""Avalia pares prospectivos G.729 usando os replays monotônicos vinculados."""
+ 
+ import argparse
+ import json
+@@ -7,6 +7,7 @@ import math
+ from pathlib import Path
+ 
+ from audit_clock_lifecycle import END, MARKER_PORT, control_records, parse_udp
++from capacity_config import capacity_layout
+ from capacity_wire import COMMANDS, TAIL_PORT
+ from bridge_capture import read_ng
+ from qualify_g729_monotonic import evaluate
+@@ -23,11 +24,14 @@ WALL_ORDER_ERROR = "ciclo NG sem duas pernas SIP completas e correlacionadas"
+ NG_WALL_WINDOW_ERROR = "operação NG fora da janela de captura"
+ 
+ 
+-def recorded_arm(result, inputs, expected_arm):
++def recorded_arm(result, inputs, expected_arm, *, topology_control=False):
++    expected_topology = "single-relay-v1" if topology_control else None
+     if (inputs.get("p4_capacity_pair_profile") != PROFILE
+             or inputs.get("p4_management_api_arm") != expected_arm
+             or result.get("p4_capacity_pair_profile") != PROFILE
+             or result.get("p4_management_api_arm") != expected_arm
++            or result.get("p4_topology_control") != expected_topology
++            or inputs.get("p4_topology_control") != expected_topology
+             or result.get("capacity_eligible") is not False
+             or any(name in result for name in ("p4_relay_cpu_rotation", "bridge_engine_sched_diagnostic",
+                                                 "clock_control_profile", "bridge_udp_stage", "sip_process_order"))):
+@@ -285,11 +289,11 @@ def receiver_proof(run, result, inputs):
+     return {"status": "PASS" if verified else "FAIL", "evidence": evidence}
+ 
+ 
+-def arm_result(run, replay_bytes, arm):
++def arm_result(run, replay_bytes, arm, *, topology_control=False):
+     result = json.loads((run / "bridge/result.json").read_bytes())
+     replay = json.loads(replay_bytes)
+     inputs = dict(line.split(maxsplit=1) for line in (run / "native-inputs.txt").read_text(encoding="utf-8").splitlines())
+-    recorded_arm(result, inputs, arm)
++    recorded_arm(result, inputs, arm, topology_control=topology_control)
+     duration = prospective_window(result, inputs)
+     report = evaluate(run, replay_bytes)
+     recorder_hash = recorder_inputs(run, result, replay, report["result_sha256"])
+@@ -352,35 +356,81 @@ def arm_result(run, replay_bytes, arm):
+     return result["window"], identity, report
+ 
+ 
+-def compare(control_run, control_replay, isolated_run, isolated_replay):
+-    control_window, control_id, control = arm_result(control_run, control_replay, "shared")
+-    isolated_window, isolated_id, isolated = arm_result(isolated_run, isolated_replay, "cpu6")
+-    if control_id != isolated_id:
+-        raise ValueError("Os braços divergem em versão, topologia, serviços ou orçamento")
++def topology_identity(identity, instances):
++    if identity["sipp_receive_stats"] != "1":
++        raise ValueError("Par de topologia exige recepção RTP na aplicação")
++    params = identity["params"]
++    if (params["target_calls"], params["window_s"], params["caps"], params["shard_count"]) != (1720, 300, 10, 4):
++        raise ValueError("Par de topologia fora do perfil c1720/300 s")
++    layout = capacity_layout(RELAYS, instances, 1720, rc1_ports=True, shards=4, topology_control=instances == 1)
++    daemons = [dict(row, cpus=list(row["cpus"])) for row in layout.evidence()["daemons"]]
++    if identity["daemons"] != daemons:
++        raise ValueError("Topologia, afinidade ou pool de portas divergente")
++    runtime = identity["relay_runtime"]
++    first = runtime["22250"]
++    if (set(runtime) != {str(daemon.ng_port) for daemon in layout.daemons}
++            or any(row != first for row in runtime.values())):
++        raise ValueError("Runtime divergente entre instâncias")
++    ports = " or ".join(f"port {daemon.ng_port}" for daemon in layout.daemons)
++    collector = dict(identity["capture"]["collector"])
++    expected_filter = ("ip and udp and ((host 192.168.56.20 and port 5060) or "
++                       f"(src host 127.0.0.1 and dst host 127.0.0.1 and ({ports} or dst port {MARKER_PORT})))")
++    if collector.pop("filter") != expected_filter:
++        raise ValueError("Filtro de controle não corresponde às portas NG seladas")
++    return dict(identity, relay_runtime=first, daemons=None,
++                capture=dict(identity["capture"], collector=collector))
++
++
++def check_pair_conditions(control_window, isolated_window, control, isolated, *, topology_control=False):
+     if not (control_window["end_epoch"] <= isolated_window["start_epoch"]
+             or isolated_window["end_epoch"] <= control_window["start_epoch"]):
+         raise ValueError("Os braços têm janelas simultâneas")
++    differences = []
+     for metric in ("active_calls", "caps_observed", "packets_per_s"):
+         before, after = control[metric], isolated[metric]
+         if not math.isfinite(before) or not math.isfinite(after) or before <= 0 or abs(after - before) > before * 0.01:
+-            raise ValueError(f"Os braços divergem na carga observada: {metric}")
++            differences.append(metric)
++    if differences and not topology_control:
++        raise ValueError(f"Os braços divergem na carga observada: {', '.join(differences)}")
+     for report in (control, isolated):
+-        report["capacity_eligible"] = report["status"] == "PASS"
++        report["capacity_eligible"] = not differences and report["status"] == "PASS"
+         report["scope"] = "p4_rc1_prospective_capacity_arm"
+-    return {
+-        "scope": "p4_rc1_api_affinity_prospective_pair",
++    return differences
++
++
++def compare(control_run, control_replay, isolated_run, isolated_replay, *, topology_control=False):
++    if topology_control:
++        control_window, control_id, control = arm_result(control_run, control_replay, "cpu6", topology_control=True)
++        isolated_window, isolated_id, isolated = arm_result(isolated_run, isolated_replay, "cpu6")
++        control_id, isolated_id = topology_identity(control_id, 1), topology_identity(isolated_id, 4)
++        control["topology"], isolated["topology"] = "1x4", "4x1"
++    else:
++        control_window, control_id, control = arm_result(control_run, control_replay, "shared")
++        isolated_window, isolated_id, isolated = arm_result(isolated_run, isolated_replay, "cpu6")
++    if control_id != isolated_id:
++        raise ValueError("Os braços divergem em versão, topologia, serviços ou orçamento")
++    differences = check_pair_conditions(control_window, isolated_window, control, isolated,
++                                       topology_control=topology_control)
++    report = {
++        "scope": "p4_rc1_topology_prospective_pair" if topology_control else "p4_rc1_api_affinity_prospective_pair",
+         "profile": PROFILE,
+         "control": control, "isolated": isolated,
+     }
++    if topology_control:
++        report["load_comparison"] = "INCOMPARABLE" if differences else "COMPARABLE"
++        report["load_differences"] = differences
++    return report
+ 
+ 
+ def main():
+     parser = argparse.ArgumentParser(description=__doc__)
+     for name in ("control", "control_replay", "isolated", "isolated_replay"):
+         parser.add_argument(name, type=Path)
++    parser.add_argument("--single-relay-control", action="store_true", help="compara 1×4 e 4×1 com API na CPU 6")
+     args = parser.parse_args()
+     print(json.dumps(compare(args.control, args.control_replay.read_bytes(),
+-                             args.isolated, args.isolated_replay.read_bytes()), indent=2))
++                             args.isolated, args.isolated_replay.read_bytes(),
++                             topology_control=args.single_relay_control), indent=2))
+ 
+ 
+ if __name__ == "__main__":
+diff --git a/research/performance-lab-v3/candidate/docker-isolated.sh b/research/performance-lab-v3/candidate/docker-isolated.sh
+index d68eacce..9f0e1ff9 100644
+--- a/research/performance-lab-v3/candidate/docker-isolated.sh
++++ b/research/performance-lab-v3/candidate/docker-isolated.sh
+@@ -25,6 +25,16 @@ console_delay=${LUMINOR_DOCKER_G729_C1720_CONSOLE_DELAY:-0}
+ api_cpu6=${LUMINOR_DOCKER_G729_C1720_API_CPU6:-0}
+ api_pair=${LUMINOR_DOCKER_G729_API_PAIR:-}
+ sipp_receive_stats=${LUMINOR_DOCKER_SIPP_RECEIVE_STATS-0}
++topology_control=${LUMINOR_DOCKER_G729_TOPOLOGY_CONTROL-0}
++sealed_g729_instances=4
++if [[ $topology_control != 0 ]]; then
++    if [[ $topology_control != 1 || $profile != passthrough_g729 || $api_pair != cpu6 ||
++        $sipp_receive_stats != 1 ]]; then
++        printf '%s\n' 'O controle de topologia exige G.729 RC.1, API na CPU 6 e recepção RTP ativa.' >&2
++        exit 2
++    fi
++    sealed_g729_instances=1
++fi
+ cpu_occupancy=${LUMINOR_DOCKER_SCHED_CPU_OCCUPANCY:-0}
+ sched_rtp_sample=${LUMINOR_DOCKER_SCHED_RTP_SAMPLE:-0}
+ udp_stage_diagnostic=${LUMINOR_DOCKER_UDP_STAGE_DIAGNOSTIC:-0}
+@@ -79,7 +89,7 @@ elif [[ ( $# == 4 || $# == 5 ) && ( $profile == bridge || $profile == passthroug
+     if [[ $full == 1 ]]; then mode_args+=(--p4-full-services); fi
+     cdr_nice=${LUMINOR_DOCKER_P4_CDR_NICE:-0}
+     if [[ $cdr_nice != 0 ]]; then
+-        [[ $cdr_nice == 5 && $full == 1 && $profile == passthrough_g729 && $instances == 4 &&
++        [[ $cdr_nice == 5 && $full == 1 && $profile == passthrough_g729 && $instances == "$sealed_g729_instances" &&
+             $caps == 10 && ( $sched_diagnostic == 0 || $sched_profile == g729-c2000 ) ]]
+         mode_args+=(--p4-cdr-nice "$cdr_nice")
+     fi
+@@ -125,17 +135,24 @@ fi
+ if [[ -n $api_pair ]]; then
+     if [[ ! ( $api_pair == shared || $api_pair == cpu6 ) || $machine != ryzen-wsl2-native ||
+         $profile != passthrough_g729 || ! ( $calls == 1720 || $calls == 2000 ) ||
+-        ( $window != 300 && $window != 600 ) || $instances != 4 || $caps != 10 || $shard_count != 4 ||
++        ( $window != 300 && $window != 600 ) || $instances != "$sealed_g729_instances" || $caps != 10 || $shard_count != 4 ||
+         $full != 1 || $rc1_ports != 1 || $rc1_mi != /scratch/mi_datagram.so || $cdr_nice != 5 ||
+         $rtp_sample_packets != 2000000 || $sample_guard != 1 || $quiet != 1 || -n $port_reserve ||
+         $swap_relay_cpus != 0 || $console_delay != 0 || $api_cpu6 != 0 || -n $management_api_nice ||
+         $sip_order != 0 || $early_ingress != 0 || $sched_diagnostic != 0 || $udp_stage_diagnostic != 0 ||
+         ${LUMINOR_DOCKER_NG_DIAGNOSTIC:-0} != 0 || ${LUMINOR_DOCKER_CLOCK_CONTROL:-0} != 1 ]]; then
+-        printf '%s\n' 'O par de afinidade da Management API exige G.729 RC.1 c1720 ou c2000 por 300 ou 600 s 4×1 a 10 CAPS, sem outros diagnósticos.' >&2
++        printf '%s\n' 'O par de afinidade da Management API exige o perfil nativo G.729 RC.1 selado a 10 CAPS, sem outros diagnósticos.' >&2
+         exit 2
+     fi
+     mode_args+=(--p4-g729-api-pair "$api_pair")
+ fi
++if [[ $topology_control == 1 ]]; then
++    if [[ $calls != 1720 || $window != 300 ]]; then
++        printf '%s\n' 'O controle de topologia exige G.729 RC.1 c1720/300 s 1×4.' >&2
++        exit 2
++    fi
++    mode_args+=(--p4-g729-topology-control)
++fi
+ if [[ $sipp_receive_stats != 0 ]]; then
+     if [[ $sipp_receive_stats != 1 || -z $api_pair ]]; then
+         printf '%s\n' 'A recepção RTP exige opt-in no par nativo G.729 RC.1.' >&2
+diff --git a/research/performance-lab-v3/candidate/docker-run.py b/research/performance-lab-v3/candidate/docker-run.py
+index a695641d..891903e1 100644
+--- a/research/performance-lab-v3/candidate/docker-run.py
++++ b/research/performance-lab-v3/candidate/docker-run.py
+@@ -190,6 +190,7 @@ G729_C1720_SWAP_OPTION = "--p4-g729-c1720-swap-relay-cpus"
+ G729_C1720_CONSOLE_OPTION = "--p4-g729-c1720-console-delay"
+ G729_C1720_API_CPU6_OPTION = "--p4-g729-c1720-api-cpu6"
+ G729_API_PAIR_OPTION = "--p4-g729-api-pair"
++G729_TOPOLOGY_CONTROL_OPTION = "--p4-g729-topology-control"
+ SIPP_RECEIVE_STATS_OPTION = "--sipp-receive-stats"
+ SIPP_381_SHA256 = "ef2e158727f8b197a24c2bde93a9bfd333bddab8876a9d11538ef28f0a8ef4a5"
+ 
+@@ -205,7 +206,7 @@ def validate_g729_c1720_diagnostic(argv, clock_enabled, ng_enabled, early_ingres
+ 
+ 
+ def valid_sealed_g729_args(argv, clock_enabled, ng_enabled, early_ingress, sched_profile, calls, *,
+-                           diag_flags=(), pair_arm="", window="300"):
++                           diag_flags=(), pair_arm="", window="300", instances="4"):
+     values = {
+         "--machine": "ryzen-wsl2-native",
+         "--mode": "passthrough_g729",
+@@ -217,7 +218,7 @@ def valid_sealed_g729_args(argv, clock_enabled, ng_enabled, early_ingress, sched
+         "--gen-cpus": "24,26,28,30",
+         "--tcpdump-cpu": "14",
+         "--tcpdump-user": "root",
+-        "--p4-instances": "4",
++        "--p4-instances": instances,
+         "--shards": "4",
+         "--p4-cdr-nice": "5",
+         "--p4-rc1-mi-module": "/scratch/mi_datagram.so",
+@@ -253,7 +254,7 @@ def valid_sealed_g729_args(argv, clock_enabled, ng_enabled, early_ingress, sched
+ 
+ 
+ def validate_g729_api_pair(argv, clock_enabled, ng_enabled, early_ingress, sched_profile, arm, *,
+-                           legacy_settings, receive_stats=False):
++                           legacy_settings, receive_stats=False, topology_control=False):
+     options = [argument.partition("=")[0] for argument in argv if argument.startswith("--p4-g")]
+     if not arm:
+         if any(G729_API_PAIR_OPTION.startswith(option) for option in options):
+@@ -261,7 +262,11 @@ def validate_g729_api_pair(argv, clock_enabled, ng_enabled, early_ingress, sched
+         return
+     arguments = dict(zip(argv, argv[1:]))
+     calls, window = arguments.get("--calls"), arguments.get("--window")
+-    diag_flags = (SIPP_RECEIVE_STATS_OPTION,) if receive_stats else ()
++    diag_flags = {SIPP_RECEIVE_STATS_OPTION} if receive_stats else set()
++    if topology_control:
++        diag_flags.add(G729_TOPOLOGY_CONTROL_OPTION)
++        if (arm, calls, window, receive_stats) != ("cpu6", "1720", "300", True):
++            raise SystemExit("O controle de topologia exige G.729 RC.1 c1720/300 s, API na CPU 6 e recepção RTP ativa.")
+     probes = ("UDP_STAGE_DIAGNOSTIC", "SCHED_DIAGNOSTIC", "SCHED_CPU_OCCUPANCY", "SCHED_RTP_SAMPLE",
+               "ROTATE_RELAY_CPUS", "SIP_PROCESS_ORDER")
+     if (
+@@ -270,7 +275,8 @@ def validate_g729_api_pair(argv, clock_enabled, ng_enabled, early_ingress, sched
+         or any(os.environ.get(f"LUMINOR_DOCKER_{probe}", "0") != "0" for probe in probes)
+         or os.environ.get("LUMINOR_DOCKER_UDP_STAGE_RECORDS")
+         or not valid_sealed_g729_args(argv, clock_enabled, ng_enabled, early_ingress, sched_profile,
+-                                      calls, diag_flags=diag_flags, pair_arm=arm, window=window)
++                                      calls, diag_flags=diag_flags, pair_arm=arm, window=window,
++                                      instances="1" if topology_control else "4")
+     ):
+         raise SystemExit("O par de afinidade da Management API exige o perfil nativo "
+                          "G.729 RC.1 c1720 ou c2000 por 300 ou 600 s selado, sem outros diagnósticos.")
+@@ -374,17 +380,26 @@ def main():
+     console_delay = os.environ.get("LUMINOR_DOCKER_G729_C1720_CONSOLE_DELAY", "0")
+     api_cpu6 = os.environ.get("LUMINOR_DOCKER_G729_C1720_API_CPU6", "0")
+     api_pair = os.environ.get("LUMINOR_DOCKER_G729_API_PAIR", "")
++    topology_opt_in = os.environ.get("LUMINOR_DOCKER_G729_TOPOLOGY_CONTROL", "0")
++    if topology_opt_in not in {"0", "1"}:
++        raise SystemExit("LUMINOR_DOCKER_G729_TOPOLOGY_CONTROL aceita 0 ou 1.")
++    topology_control = topology_opt_in == "1"
+     receive_stats = os.environ.get("LUMINOR_DOCKER_SIPP_RECEIVE_STATS", "0")
+     if receive_stats not in {"0", "1"}:
+         raise SystemExit("LUMINOR_DOCKER_SIPP_RECEIVE_STATS aceita 0 ou 1.")
+     if receive_stats == "1" and not api_pair:
+         raise SystemExit("A recepção RTP exige o opt-in do par nativo G.729 RC.1.")
+     options = {argument.partition("=")[0] for argument in sys.argv[1:] if argument.startswith("--")}
++    topology_option_present = any(G729_TOPOLOGY_CONTROL_OPTION.startswith(option)
++                                  for option in options if option.startswith("--p4-g"))
++    if (topology_control and not api_pair) or (topology_option_present and not topology_control):
++        raise SystemExit("O controle de topologia exige opt-in nativo no par G.729 RC.1.")
+     if receive_stats == "0" and any(SIPP_RECEIVE_STATS_OPTION.startswith(option) for option in options - {"--", "--sipp"}):
+         raise SystemExit("A recepção RTP exige opt-in nativo.")
+     validate_g729_api_pair(sys.argv[1:], clock_enabled, ng_enabled, early_ingress, sched_profile, api_pair,
+                            legacy_settings=(swap_relay_cpus != "0", console_delay != "0", api_cpu6 != "0",
+-                                            bool(management_api_nice)), receive_stats=receive_stats == "1")
++                                            bool(management_api_nice)), receive_stats=receive_stats == "1",
++                           topology_control=topology_control)
+     if receive_stats == "1" and sipp_sha256() != SIPP_381_SHA256:
+         raise SystemExit("A recepção RTP exige o binário SIPp 3.8.1 selado.")
+     if (api_cpu6 not in {"0", "1"}
+@@ -466,6 +481,8 @@ def main():
+         trial_metadata = {"P4_G729_API_PAIR": api_pair}
+         if receive_stats == "1":
+             trial_metadata["SIPP_RECEIVE_STATS"] = True
++        if topology_control:
++            trial_metadata["G729_TOPOLOGY_CONTROL"] = True
+     try:
+         with clock, recorder as wire, ng_diagnostic:
+             try:
+diff --git a/research/performance-lab-v3/candidate/qualify_g729_monotonic.py b/research/performance-lab-v3/candidate/qualify_g729_monotonic.py
+index 4b9c80e7..02deffe9 100644
+--- a/research/performance-lab-v3/candidate/qualify_g729_monotonic.py
++++ b/research/performance-lab-v3/candidate/qualify_g729_monotonic.py
+@@ -64,10 +64,14 @@ def verify_bound_replay(run, result, result_hash, report):
+ 
+ def rc1_layout(result):
+     params, p4 = result["parameters"], result["p4"]
++    control = result.get("p4_topology_control")
++    expected_daemons = 1 if control == "single-relay-v1" else 4
+     if (result.get("machine") != NATIVE_MACHINE or result.get("mode") != "passthrough_g729"
+-            or params["target_calls"] not in (1720, 2000) or len(p4["daemons"]) != 4
++            or params["target_calls"] not in (1720, 2000) or len(p4["daemons"]) != expected_daemons
++            or control not in (None, "single-relay-v1")
++            or (control is not None and params["target_calls"] != 1720)
+             or p4.get("selection") != "trunk_affinity"):
+-        raise ValueError("Perfil fora do escopo G.729 RC.1 4×1")
++        raise ValueError("Perfil fora do escopo G.729 RC.1")
+     return CapacityLayout(tuple(Daemon(**daemon) for daemon in p4["daemons"]), p4["ingress_trunk_sets"],
+                           {int(port): calls for port, calls in p4["calls_target_by_ng_port"].items()}, False)
+ 
+diff --git a/research/performance-lab-v3/candidate/run-full-sbc-native.sh b/research/performance-lab-v3/candidate/run-full-sbc-native.sh
+index 7f47827e..05b98238 100644
+--- a/research/performance-lab-v3/candidate/run-full-sbc-native.sh
++++ b/research/performance-lab-v3/candidate/run-full-sbc-native.sh
+@@ -41,12 +41,22 @@ console_delay=${LUMINOR_NATIVE_G729_C1720_CONSOLE_DELAY:-0}
+ api_cpu6=${LUMINOR_NATIVE_G729_C1720_API_CPU6:-0}
+ api_pair=${LUMINOR_NATIVE_G729_API_PAIR:-}
+ sipp_receive_stats=${LUMINOR_NATIVE_SIPP_RECEIVE_STATS-0}
++topology_control=${LUMINOR_NATIVE_G729_TOPOLOGY_CONTROL-0}
++sealed_g729_instances=4
++if [[ $topology_control != 0 ]]; then
++    if [[ $topology_control != 1 || $1 != passthrough_g729 || $2 != 1720 ||
++        $3 != 300 || $4 != 1 || $api_pair != cpu6 || $sipp_receive_stats != 1 ]]; then
++        printf '%s\n' 'O controle de topologia exige G.729 RC.1 c1720/300 s 1×4, API na CPU 6 e recepção RTP ativa.' >&2
++        exit 2
++    fi
++    sealed_g729_instances=1
++fi
+ sched_profile=
+ if [[ $api_cpu6 != 0 && ! ( $api_cpu6 == 1 && $console_delay == 1 && $swap_relay_cpus == 0 ) ]]; then
+     echo 'A CPU administrativa 6 exige o diagnóstico selado de fase do Console G.729 c1720.' >&2
+     exit 2
+ fi
+-[[ $rc1_ports == 0 || ( $rc1_ports == 1 && $1 == passthrough_g729 && $4 == 4 &&
++[[ $rc1_ports == 0 || ( $rc1_ports == 1 && $1 == passthrough_g729 && $4 == "$sealed_g729_instances" &&
+    $5 == 10 && $shard_count == 4 && $udp_diagnostic == 0 && -n $external ) ]]
+ if [[ -n $rc1_mi ]]; then
+     if [[ $rc1_ports != 1 || ! (
+@@ -97,16 +107,22 @@ if [[ $swap_relay_cpus != 0 || $console_delay != 0 ]]; then
+ fi
+ if [[ -n $api_pair ]]; then
+     if [[ ! ( $api_pair == shared || $api_pair == cpu6 ) || $1 != passthrough_g729 ||
+-        ! ( $2 == 1720 || $2 == 2000 ) || ( $3 != 300 && $3 != 600 ) || $4 != 4 || $5 != 10 ||
++        ! ( $2 == 1720 || $2 == 2000 ) || ( $3 != 300 && $3 != 600 ) || $4 != "$sealed_g729_instances" || $5 != 10 ||
+         $rc1_ports != 1 || -z $rc1_mi || -z $external || $shard_count != 4 || $cdr_nice != 5 ||
+         $swap_relay_cpus != 0 || $console_delay != 0 || $api_cpu6 != 0 ||
+         $sip_order != 0 || $early_ingress != 0 || $sched_diagnostic != 0 || $udp_diagnostic != 0 ||
+         -n $management_api_nice || -n ${LUMINOR_DOCKER_P4_PORT_RESERVE_PCT:-} ||
+         ${LUMINOR_DOCKER_RTP_SAMPLE_PACKETS:-} != 2000000 ]]; then
+-        printf '%s\n' 'O par de afinidade da Management API exige G.729 RC.1 c1720 ou c2000 por 300 ou 600 s 4×1 a 10 CAPS, sem outros diagnósticos.' >&2
++        printf '%s\n' 'O par de afinidade da Management API exige o perfil nativo G.729 RC.1 selado a 10 CAPS, sem outros diagnósticos.' >&2
+         exit 2
+     fi
+ fi
++if [[ $topology_control == 1 ]] && ! printf '%s  %s\n' \
++    'e69da45f00689508dcab569fc2888eebcd2a66a5e2a05a50e7a030adc42a67b2' "$rc1_mi" |
++    sha256sum --strict --check --status -; then
++    printf '%s\n' 'O controle de topologia exige o módulo MI selado.' >&2
++    exit 2
++fi
+ case "$sipp_receive_stats" in
+     0) ;;
+     1)
+@@ -133,8 +149,9 @@ if [[ $rc1_ports == 1 ]] && (( $2 > 1500 )); then
+     esac
+ fi
+ if [[ $cdr_nice != 0 ]] &&
+-   [[ $cdr_nice != 5 || $1 != passthrough_g729 || $4 != 4 || $5 != 10 || $udp_diagnostic != 0 || -z $external ]]; then
+-    printf '%s\n' 'O ajuste de prioridade CDR exige G.729 4×1 a 10 CAPS, sem sonda e com observação externa.' >&2
++   [[ $cdr_nice != 5 || $1 != passthrough_g729 || $4 != "$sealed_g729_instances" ||
++      $5 != 10 || $udp_diagnostic != 0 || -z $external ]]; then
++    printf '%s\n' 'O ajuste de prioridade CDR exige a topologia G.729 selada a 10 CAPS, sem sonda e com observação externa.' >&2
+     exit 2
+ fi
+ [[ $udp_diagnostic == 0 || $udp_diagnostic == 1 ]]
+@@ -208,6 +225,7 @@ cp -- "${root%/*}/packages.tsv" "$evidence/native-rootfs-packages.tsv"
+         printf 'p4_capacity_pair_profile api-affinity-v1\np4_management_api_arm %s\n' "$api_pair"
+     fi
+     if [[ $sipp_receive_stats == 1 ]]; then printf 'sipp_receive_stats 1\n'; fi
++    if [[ $topology_control == 1 ]]; then printf 'p4_topology_control single-relay-v1\n'; fi
+     if [[ -n $sched_profile ]]; then printf 'sched_diagnostic_profile %s\n' "$sched_profile"; fi
+     if [[ $early_ingress == passive-c2000 ]]; then
+         printf 'clock_control_tap ETH_P_ALL\nclock_control_profile passive-c2000\n'
+@@ -394,6 +412,7 @@ enter sbc "$sbc_cpus" \
+     LUMINOR_DOCKER_ROTATE_RELAY_CPUS=0 LUMINOR_DOCKER_SIP_PROCESS_ORDER="$sip_order" LUMINOR_DOCKER_NG_DIAGNOSTIC=0 \
+     LUMINOR_DOCKER_G729_C1720_API_CPU6="$api_cpu6" LUMINOR_DOCKER_G729_C1720_CONSOLE_DELAY="$console_delay" \
+     LUMINOR_DOCKER_G729_C1720_SWAP_RELAY_CPUS="$swap_relay_cpus" LUMINOR_DOCKER_G729_API_PAIR="$api_pair" \
++    LUMINOR_DOCKER_G729_TOPOLOGY_CONTROL="$topology_control" \
+     LUMINOR_DOCKER_SIPP_RECEIVE_STATS="$sipp_receive_stats" \
+     LUMINOR_DOCKER_P4_CDR_NICE="$cdr_nice" LUMINOR_DOCKER_P4_RC1_PORTS="$rc1_ports" \
+     LUMINOR_DOCKER_P4_RC1_MI_MODULE="$rc1_mi_guest" "${diagnostic_env[@]}" \
+diff --git a/research/performance-lab-v3/candidate/test_compare_g729_capacity_pair.py b/research/performance-lab-v3/candidate/test_compare_g729_capacity_pair.py
+index 9a0a8028..6f6d9a00 100644
+--- a/research/performance-lab-v3/candidate/test_compare_g729_capacity_pair.py
++++ b/research/performance-lab-v3/candidate/test_compare_g729_capacity_pair.py
+@@ -1,13 +1,15 @@
+ from copy import deepcopy
++import json
+ from pathlib import Path
+ from tempfile import TemporaryDirectory
+ import unittest
+ from unittest.mock import patch
+ 
+ from compare_g729_capacity_pair import (
+-    END, MARKER_PORT, PROFILE, SBC_CPUSET, TAIL_PORT, budget, check_api_affinity,
++    END, MARKER_PORT, PROFILE, RELAYS, SBC_CPUSET, TAIL_PORT, budget, check_api_affinity,
+     compare, console_login_is_sampled, prospective_window, prove_ng_ack_clock_inversion, recorded_arm, receiver_proof,
+ )
++from capacity_config import capacity_layout
+ from protocol_canary import Datagram
+ 
+ 
+@@ -41,6 +43,17 @@ class ProspectiveCapacityPairTest(unittest.TestCase):
+         with self.assertRaisesRegex(ValueError, "fora das fases"):
+             check_api_affinity(result, "cpu6")
+ 
++    def test_keeps_the_topology_marker_out_of_the_api_affinity_pair(self):
++        inputs = {"p4_capacity_pair_profile": PROFILE, "p4_management_api_arm": "cpu6",
++                  "p4_topology_control": "single-relay-v1"}
++        result = dict(inputs, capacity_eligible=False)
++        recorded_arm(result, inputs, "cpu6", topology_control=True)
++        with self.assertRaisesRegex(ValueError, "prospectivo"):
++            recorded_arm(result, inputs, "cpu6")
++        inputs.pop("p4_topology_control")
++        with self.assertRaisesRegex(ValueError, "prospectivo"):
++            recorded_arm(result, inputs, "cpu6", topology_control=True)
++
+     def test_rejects_a_regressive_cgroup_cpu_counter(self):
+         first = {"cpuset_cpus_effective": SBC_CPUSET, "cpu_max": "max 100000",
+                  "cpu_stat": {"nr_throttled": 0, "usage_usec": 10_000}}
+@@ -162,6 +175,58 @@ class ProspectiveCapacityPairTest(unittest.TestCase):
+         self.assertIs(report["control"]["capacity_eligible"], False)
+         self.assertIs(report["isolated"]["capacity_eligible"], True)
+ 
++    def topology_pair(self):
++        control, candidate = self.pair()
++        for arm, instances in ((control, 1), (candidate, 4)):
++            identity = arm[1]
++            daemons = capacity_layout(RELAYS, instances, 1720, rc1_ports=True, shards=4,
++                                      topology_control=instances == 1).evidence()["daemons"]
++            daemons = json.loads(json.dumps(daemons))
++            ports = {str(daemon["ng_port"]): {"executable_sha256": "rtpengine"} for daemon in daemons}
++            filter_ports = " or ".join("port " + port for port in ports)
++            identity.update(
++                sipp_receive_stats="1", daemons=daemons, relay_runtime=ports,
++                params={"target_calls": 1720, "window_s": 300, "caps": 10, "shard_count": 4},
++                capture={"collector": {"filter": "ip and udp and ((host 192.168.56.20 and port 5060) or "
++                                      "(src host 127.0.0.1 and dst host 127.0.0.1 and "
++                                      f"({filter_ports} or dst port {MARKER_PORT})))"}},
++            )
++        return control, candidate
++
++    @patch("compare_g729_capacity_pair.arm_result")
++    def test_accepts_only_the_expected_topology_delta(self, arm_result):
++        arm_result.side_effect = self.topology_pair()
++        report = compare("a", b"ra", "b", b"rb", topology_control=True)
++        self.assertEqual(report["scope"], "p4_rc1_topology_prospective_pair")
++        self.assertEqual(report["load_comparison"], "COMPARABLE")
++        self.assertEqual((report["control"]["topology"], report["isolated"]["topology"]), ("1x4", "4x1"))
++        arm_result.assert_any_call("a", b"ra", "cpu6", topology_control=True)
++        arm_result.assert_any_call("b", b"rb", "cpu6")
++
++        for change, expected_error in (
++            (lambda i: i["daemons"][0].update(port_max=26149), "pool de portas"),
++            (lambda i: i["relay_runtime"]["22251"].update(executable_sha256="changed"), "Runtime"),
++            (lambda i: i["capture"]["collector"].update(filter="udp"), "Filtro"),
++            (lambda i: i.update(sipp_receive_stats=None), "recepção RTP"),
++            (lambda i: i.update(runner_sha256="changed"), "versão"),
++        ):
++            control, candidate = self.topology_pair()
++            change(candidate[1])
++            arm_result.side_effect = (control, candidate)
++            with self.assertRaisesRegex(ValueError, expected_error):
++                compare("a", b"ra", "b", b"rb", topology_control=True)
++
++    @patch("compare_g729_capacity_pair.arm_result")
++    def test_keeps_arm_verdicts_when_topology_pair_loads_differ(self, arm_result):
++        control, candidate = self.topology_pair()
++        control[2]["active_calls"] = 1400
++        arm_result.side_effect = (control, candidate)
++        report = compare("a", b"ra", "b", b"rb", topology_control=True)
++        self.assertEqual(report["load_comparison"], "INCOMPARABLE")
++        self.assertEqual(report["load_differences"], ["active_calls"])
++        self.assertEqual((report["control"]["status"], report["isolated"]["status"]), ("FAIL", "PASS"))
++        self.assertFalse(report["isolated"]["capacity_eligible"])
++
+     @patch("compare_g729_capacity_pair.arm_result")
+     def test_rejects_cpu_budget_overlap_and_different_load(self, arm_result):
+         for index, key, value, error in (
+diff --git a/research/performance-lab-v3/candidate/test_docker_run.py b/research/performance-lab-v3/candidate/test_docker_run.py
+index 367b9618..9ba58a78 100644
+--- a/research/performance-lab-v3/candidate/test_docker_run.py
++++ b/research/performance-lab-v3/candidate/test_docker_run.py
+@@ -46,6 +46,12 @@ C1720_ARGS = [
+ ]
+ C1720_ARGS[C1720_ARGS.index("--calls") + 1] = "1720"
+ C1720_ENV = dict(ENV, LUMINOR_DOCKER_CLOCK_EARLY_INGRESS="0")
++TOPOLOGY_OPTION = docker_run.G729_TOPOLOGY_CONTROL_OPTION
++TOPOLOGY_OPT_IN = "LUMINOR_DOCKER_G729_TOPOLOGY_CONTROL"
++TOPOLOGY_ENV = dict(
++    C1720_ENV, LUMINOR_DOCKER_G729_API_PAIR="cpu6", LUMINOR_DOCKER_SIPP_RECEIVE_STATS="1",
++    **{TOPOLOGY_OPT_IN: "1"},
++)
+ C1720_ARMS = (
+     ("--p4-g729-c1720-swap-relay-cpus", "LUMINOR_DOCKER_G729_C1720_SWAP_RELAY_CPUS",
+      "P4_G729_C1720_SWAP_RELAY_CPUS", "troca de pares"),
+@@ -60,6 +66,13 @@ def replace_option(argv, name, value):
+     return updated
+ 
+ 
++def topology_argv():
++    return [
++        *replace_option(C1720_ARGS, "--p4-instances", "1"),
++        docker_run.G729_API_PAIR_OPTION, "cpu6", docker_run.SIPP_RECEIVE_STATS_OPTION, TOPOLOGY_OPTION,
++    ]
++
++
+ class ClockLaunchTest(unittest.TestCase):
+     def run_wrapper(self, args, env, *, sipp_digest=None):
+         scenarios = ModuleType("scenarios")
+@@ -225,6 +238,53 @@ class ClockLaunchTest(unittest.TestCase):
+                     run_name="__main__",
+                 )
+ 
++    def test_topology_control_forwards_one_instance_and_explicit_consent(self):
++        code, clock, wire, experiment = self.run_wrapper(
++            topology_argv(), TOPOLOGY_ENV, sipp_digest=docker_run.SIPP_381_SHA256,
++        )
++        self.assertEqual(code, 0)
++        clock.assert_called_once_with(1, docker_run.MARKER_PORT, immediate=False, early_ingress=False)
++        wire.assert_called_once_with(1720, 300, True, True, 131072)
++        experiment.assert_called_once_with(
++            "experiment.py",
++            init_globals={"P4_G729_API_PAIR": "cpu6", "SIPP_RECEIVE_STATS": True, "G729_TOPOLOGY_CONTROL": True},
++            run_name="__main__",
++        )
++
++    def test_topology_control_rejects_other_arms_and_instrumentation_before_recording(self):
++        args = topology_argv()
++        changed_values = [
++            ("--calls", "2000"), ("--window", "600"), ("--caps", "12"),
++            ("--p4-instances", "4"), ("--shards", "8"), ("--sbc-cpus", "16"),
++            ("--mode", "bridge"), ("--machine", "ryzen-docker-wsl2"),
++            ("--p4-rc1-mi-module", "/tmp/mi_datagram.so"),
++        ]
++        cases = [
++            *((replace_option(args, option, value), TOPOLOGY_ENV) for option, value in changed_values),
++            (args[:-1], TOPOLOGY_ENV),
++            ([*args, TOPOLOGY_OPTION], TOPOLOGY_ENV),
++            ([*args[:-1], TOPOLOGY_OPTION[:-1]], TOPOLOGY_ENV),
++            ([*args[:-1], f"{TOPOLOGY_OPTION}=1"], TOPOLOGY_ENV),
++            ([arg for arg in args if arg != "--p4-rc1-ports"], TOPOLOGY_ENV),
++            (args, dict(TOPOLOGY_ENV, **{TOPOLOGY_OPT_IN: "0"})),
++            (args, dict(TOPOLOGY_ENV, **{TOPOLOGY_OPT_IN: ""})),
++            (args, dict(TOPOLOGY_ENV, LUMINOR_DOCKER_SIPP_RECEIVE_STATS="0")),
++            (args, dict(TOPOLOGY_ENV, LUMINOR_DOCKER_SIP_PROCESS_ORDER="1")),
++            (replace_option(args, docker_run.G729_API_PAIR_OPTION, "shared"),
++             dict(TOPOLOGY_ENV, LUMINOR_DOCKER_G729_API_PAIR="shared")),
++        ]
++        for argv, env in cases:
++            with self.subTest(argv=argv, env=env):
++                self.assert_topology_rejected(argv, env, sipp_digest=docker_run.SIPP_381_SHA256)
++        self.assert_topology_rejected(args, TOPOLOGY_ENV, sipp_digest="0" * 64)
++
++    def assert_topology_rejected(self, args, env, *, sipp_digest):
++        code, clock, wire, experiment = self.run_wrapper(args, env, sipp_digest=sipp_digest)
++        self.assertIsInstance(code, str)
++        clock.assert_not_called()
++        wire.assert_not_called()
++        experiment.assert_not_called()
++
+     def test_sipp_receive_stats_denies_unsealed_launches_before_recording(self):
+         flag = docker_run.SIPP_RECEIVE_STATS_OPTION
+         pair = [*C1720_ARGS, docker_run.G729_API_PAIR_OPTION, "shared"]
+diff --git a/research/performance-lab-v3/multi-instance/capacity_config.py b/research/performance-lab-v3/multi-instance/capacity_config.py
+index 8b472cff..5cb990be 100644
+--- a/research/performance-lab-v3/multi-instance/capacity_config.py
++++ b/research/performance-lab-v3/multi-instance/capacity_config.py
+@@ -31,8 +31,14 @@ class CapacityLayout:
+ 
+ def capacity_layout(cpus: list[int], instances: int, calls: int, *, native: bool = False,
+                     port_reserve_pct: int = 25, shards: int | None = None,
+-                    rc1_ports: bool = False) -> CapacityLayout:
++                    rc1_ports: bool = False, topology_control: bool = False) -> CapacityLayout:
+     shards = len(cpus) if shards is None else shards
++    if type(topology_control) is not bool:
++        raise ValueError("topology_control deve ser booleano")
++    if topology_control and (instances != 1 or calls != 1720 or cpus != [16, 18, 20, 22]
++                             or shards != 4 or native or not rc1_ports or port_reserve_pct != 25):
++        raise ValueError("o controle RC.1 c1720 exige 1×4, CPUs 16/18/20/22, quatro shards, "
++                         "afinidade de trunk e reserva de 25%")
+     if shards not in (4, 8) or instances not in (1, 2, 4, 8) or shards % instances or calls < shards or calls % shards:
+         raise ValueError("P4 exige quatro ou oito shards, distribuídos igualmente entre instâncias e chamadas")
+     if native and instances < 2:
+@@ -40,13 +46,16 @@ def capacity_layout(cpus: list[int], instances: int, calls: int, *, native: bool
+     planned = allocate(cpus, instances, calls, reserve_pct=port_reserve_pct)
+     media_plan = planned
+     if rc1_ports:
+-        expanded = calls in RC1_EXPANDED_POOLS and instances == 4
++        expanded = calls in RC1_EXPANDED_POOLS and (instances == 4 or topology_control)
+         if (len(cpus) != 4 or instances not in (1, 4) or native or shards != 4
+                 or (calls > 1500 and not expanded) or port_reserve_pct != 25):
+             raise ValueError("RC.1 exige quatro shards, reserva de 25% e até 1.500 chamadas ou c1640/c1720/c2000 em 4×1")
+         first, last = RC1_EXPANDED_POOLS[calls] if expanded else (24000, 31503)
+         media_plan = allocate(cpus, instances, calls if expanded else 1500,
+                               first=first, last=last, reserve_pct=port_reserve_pct)
++        if topology_control:
++            # Iguala o total de portas físicas do braço 4×1, incluindo a folga de arredondamento.
++            media_plan["instances"][0]["port_max"] = last
+     daemons = tuple(
+         Daemon(50 if native else row["set"], row["ng_port"], row["port_min"], row["port_max"], tuple(row["cpus"]))
+         for row in media_plan["instances"]
+diff --git a/research/performance-lab-v3/multi-instance/rc1_revision.py b/research/performance-lab-v3/multi-instance/rc1_revision.py
+index 1ed5eb46..eee929a9 100644
+--- a/research/performance-lab-v3/multi-instance/rc1_revision.py
++++ b/research/performance-lab-v3/multi-instance/rc1_revision.py
+@@ -17,7 +17,8 @@ def digest_bytes(data: bytes) -> str:
+ 
+ def seal_revision(profile: bytes, base: bytes, cpus: list[int], hashes: dict[str, str],
+                   *, cdr_nice: int, admission_cfgutils_sha256: str | None = None,
+-                  media_instances: int = 4, capacity_calls: int = 1500) -> tuple[bytes, bytes]:
++                  media_instances: int = 4, capacity_calls: int = 1500,
++                  topology_control: bool = False) -> tuple[bytes, bytes]:
+     """Return the rendered draft and a canonical manifest. Never start a daemon here."""
+     if cdr_nice not in (0, 5):
+         raise ValueError("prioridade do spool fora das opções verificadas para a RC.1")
+@@ -29,10 +30,15 @@ def seal_revision(profile: bytes, base: bytes, cpus: list[int], hashes: dict[str
+         raise ValueError("o ponto de partida deve ser o OpenSIPS antes do renderizador RC.1")
+     if media_instances != 4 and (media_instances != 1 or admission_cfgutils_sha256 is None):
+         raise ValueError("o controle 1×4 da RC.1 exige admissão fechada no arranque")
+-    if capacity_calls != 1500 and (capacity_calls not in RC1_EXPANDED_POOLS or media_instances != 4
++    if topology_control and (media_instances != 1 or capacity_calls != 1720
++                             or cdr_nice != 5 or admission_cfgutils_sha256 is None):
++        raise ValueError("o controle RC.1 c1720 exige 1×4, admissão fechada e spool em nice 5")
++    if capacity_calls != 1500 and (capacity_calls not in RC1_EXPANDED_POOLS
++                                   or (media_instances != 4 and not topology_control)
+                                    or cdr_nice != 5 or admission_cfgutils_sha256 is None):
+-        raise ValueError("o selo de c1640/c2000 exige 4×1, admissão fechada e spool em nice 5")
+-    layout = capacity_layout(cpus, media_instances, capacity_calls, shards=4, rc1_ports=True)
++        raise ValueError("o selo de c1640/c1720/c2000 exige 4×1, admissão fechada e spool em nice 5")
++    layout = capacity_layout(cpus, media_instances, capacity_calls, shards=4, rc1_ports=True,
++                             topology_control=topology_control)
+     artifact = MARKER + layout.render(base.decode("utf-8")).encode("utf-8")
+     manifest = {
+         "schema": "luminor-rc1-g729-lab-v1",
+@@ -51,6 +57,8 @@ def seal_revision(profile: bytes, base: bytes, cpus: list[int], hashes: dict[str
+     }
+     if capacity_calls in RC1_EXPANDED_POOLS:
+         manifest["media"]["capacity_calls"] = capacity_calls
++    if topology_control:
++        manifest["media"]["topology_control"] = "single-relay-v1"
+     if admission_cfgutils_sha256 is not None:
+         if not re.fullmatch(r"[0-9a-f]{64}", admission_cfgutils_sha256):
+             raise ValueError("hash do cfgutils da revisão RC.1 inválido")
+@@ -65,13 +73,14 @@ def seal_revision(profile: bytes, base: bytes, cpus: list[int], hashes: dict[str
+ def verify_revision(profile: bytes, base: bytes, artifact: bytes, manifest: bytes,
+                     expected_sha256: str, cpus: list[int], hashes: dict[str, str], *,
+                     cdr_nice: int, admission_cfgutils_sha256: str | None = None,
+-                    media_instances: int = 4, capacity_calls: int = 1500) -> None:
++                    media_instances: int = 4, capacity_calls: int = 1500,
++                    topology_control: bool = False) -> None:
+     """Rebuild the pair using trusted inputs and compare against an external manifest hash."""
+     if digest_bytes(manifest) != expected_sha256:
+         raise ValueError("hash do manifesto RC.1 divergente da referência")
+     expected_artifact, expected_manifest = seal_revision(
+         profile, base, cpus, hashes, cdr_nice=cdr_nice, admission_cfgutils_sha256=admission_cfgutils_sha256,
+-        media_instances=media_instances, capacity_calls=capacity_calls
++        media_instances=media_instances, capacity_calls=capacity_calls, topology_control=topology_control
+     )
+     if artifact != expected_artifact or manifest != expected_manifest:
+         raise ValueError("artefato ou topologia RC.1 diverge do plano reproduzido")
+diff --git a/research/performance-lab-v3/multi-instance/test_capacity_config.py b/research/performance-lab-v3/multi-instance/test_capacity_config.py
+index c2e708dc..a80c6277 100644
+--- a/research/performance-lab-v3/multi-instance/test_capacity_config.py
++++ b/research/performance-lab-v3/multi-instance/test_capacity_config.py
+@@ -124,6 +124,28 @@ class CapacityLayoutTest(unittest.TestCase):
+             with self.subTest(changes=changes), self.assertRaises(ValueError):
+                 capacity_layout(**{**dict(cpus=cpus, instances=4, calls=1720, rc1_ports=True), **changes})
+ 
++    def test_rc1_c1720_single_relay_control_matches_total_physical_ports(self):
++        cpus = [16, 18, 20, 22]
++        single = capacity_layout(cpus, 1, 1720, shards=4, rc1_ports=True, topology_control=True)
++        multi = capacity_layout(cpus, 4, 1720, shards=4, rc1_ports=True)
++        self.assertEqual(len(single.daemons), 1)
++        self.assertEqual(single.daemons[0].cpus, tuple(cpus))
++        self.assertEqual(single.targets, {22250: 1720})
++        self.assertEqual(single.evidence()["selection"], "trunk_affinity")
++        self.assertEqual(single.trunk_sets, {f"pbx_{i}": 50 for i in range(4)})
++        self.assertEqual((single.daemons[0].port_min, single.daemons[0].port_max), (24000, 32607))
++        self.assertEqual(sum(d.port_max - d.port_min + 1 for d in multi.daemons), 8608)
++
++    def test_rc1_single_relay_control_refuses_other_layout_shapes(self):
++        options = dict(cpus=[16, 18, 20, 22], instances=1, calls=1720, shards=4,
++                       rc1_ports=True, topology_control=True)
++        changes = ({"topology_control": False}, {"topology_control": "true"}, {"rc1_ports": False},
++                   {"instances": 4}, {"calls": 1640}, {"calls": 2000}, {"shards": 8}, {"native": True},
++                   {"cpus": [18, 16, 20, 22]}, {"cpus": [16, 18, 20, 24]}, {"port_reserve_pct": 20})
++        for change in changes:
++            with self.subTest(change=change), self.assertRaises(ValueError):
++                capacity_layout(**{**options, **change})
++
+     def test_eight_cpu_arms_keep_eight_shards_and_640_ports(self):
+         cpus = [4, 6, 8, 10, 16, 18, 20, 22]
+         for instances in (1, 2, 4, 8):
+diff --git a/research/performance-lab-v3/multi-instance/test_rc1_revision.py b/research/performance-lab-v3/multi-instance/test_rc1_revision.py
+index b420c793..d2c96432 100644
+--- a/research/performance-lab-v3/multi-instance/test_rc1_revision.py
++++ b/research/performance-lab-v3/multi-instance/test_rc1_revision.py
+@@ -23,6 +23,7 @@ class RC1RevisionTest(unittest.TestCase):
+             (artifact, manifest),
+         )
+         media = json.loads(manifest)["media"]
++        self.assertNotIn("topology_control", media)
+         self.assertEqual([d["ng_port"] for d in media["daemons"]], [22250, 22251, 22252, 22253])
+         self.assertEqual([d["cpus"] for d in media["daemons"]], [[16], [18], [20], [22]])
+         self.assertEqual(media["trunk_sets"], {f"pbx_{i}": 50 + i for i in range(4)})
+@@ -145,6 +146,51 @@ class RC1RevisionTest(unittest.TestCase):
+                 seal_revision(self.profile, base, self.cpus, self.hashes, capacity_calls=1720,
+                               **{**options, **changes})
+ 
++    def test_c1720_single_relay_seal_is_reproducible_and_binds_opt_in(self):
++        repo = Path(__file__).resolve().parents[3]
++        base = (repo / "engines/opensips/templates/p0.cfg").read_text().encode()
++        options = dict(cdr_nice=5, admission_cfgutils_sha256="b" * 64, capacity_calls=1720,
++                       media_instances=1, topology_control=True)
++        artifact, manifest = seal_revision(self.profile, base, self.cpus, self.hashes, **options)
++        plan = json.loads(manifest)
++        self.assertEqual(plan["media"]["topology_control"], "single-relay-v1")
++        self.assertEqual(plan["media"]["capacity_calls"], 1720)
++        self.assertEqual(plan["media"]["cdr_nice"], 5)
++        self.assertEqual(plan["media"]["daemons"], [
++            {"set_id": 50, "cpus": self.cpus, "ng_port": 22250, "port_min": 24000, "port_max": 32607},
++        ])
++        self.assertEqual(plan["admission"], {"initial_state": "closed", "cfgutils_sha256": "b" * 64})
++        self.assertEqual(artifact.count(b'loadmodule "cfgutils.so"'), 1)
++        import_paths = sys.path.copy()
++        try:
++            compiler = runpy.run_path(str(repo / "engines/opensips/compile-trunks.py"))
++        finally:
++            sys.path[:] = import_paths
++        config = compiler["enable_cdr_events"](artifact.decode(), "/tmp/evi.sock", "test", "0" * 32)
++        effective = config.replace('loadmodule "cfgutils.so"', f'loadmodule "{CFGUTILS}"')
++        verify_effective_config(artifact, effective.encode())
++        verify_revision(self.profile, base, artifact, manifest, digest_bytes(manifest), self.cpus, self.hashes,
++                        **options)
++        with self.assertRaises(ValueError):
++            verify_revision(self.profile, base, artifact, manifest, digest_bytes(manifest), self.cpus, self.hashes,
++                            **{**options, "topology_control": False})
++        changed = manifest.replace(b"single-relay-v1", b"single-relay-v2")
++        with self.assertRaisesRegex(ValueError, "topologia RC.1 diverge"):
++            verify_revision(self.profile, base, artifact, changed, digest_bytes(changed), self.cpus, self.hashes,
++                            **options)
++
++    def test_c1720_single_relay_seal_refuses_unqualified_profiles(self):
++        base = (Path(__file__).resolve().parents[3] / "engines/opensips/templates/p0.cfg").read_text().encode()
++        options = dict(cdr_nice=5, admission_cfgutils_sha256="b" * 64, capacity_calls=1720,
++                       media_instances=1, topology_control=True)
++        changes = ({"cdr_nice": 0}, {"admission_cfgutils_sha256": None}, {"admission_cfgutils_sha256": "invalid"},
++                   {"capacity_calls": 1500}, {"capacity_calls": 2000}, {"media_instances": 4})
++        for change in changes:
++            with self.subTest(change=change), self.assertRaises(ValueError):
++                seal_revision(self.profile, base, self.cpus, self.hashes, **{**options, **change})
++        with self.assertRaises(ValueError):
++            seal_revision(self.profile, base, [18, 16, 20, 22], self.hashes, **options)
++
+     def test_c1640_seal_binds_the_expanded_pools_and_requires_closed_admission(self):
+         base = (Path(__file__).resolve().parents[3] / "engines/opensips/templates/p0.cfg").read_text().encode()
+         options = {"cdr_nice": 5, "admission_cfgutils_sha256": "b" * 64}

@@ -2,6 +2,7 @@
 
 | ID | Estado | Evidência e inferência |
 | --- | --- | --- |
+| G.729 1×4 c1720/300 s a 10 CAPS com recepção SIPp | PREPARADO OFFLINE | Revisão `a6c224b4`, 132 testes e preflight dos insumos. Um RTPengine, quatro CPUs, quatro shards, API na CPU 6 e pool 24000–32607. Comparação em carga pendente. [Reprodução](candidate/README.md#controle-g729-1×4-com-recepção-sipp) |
 | G.729 4×1 c1720/300 s, SIPp com recepção na aplicação | EM EXECUÇÃO | Canário e preflight aprovados. SBC completo Ryzen, 10 CAPS, ordem CPU 6 e compartilhada, sessão 91385. [Reprodução](candidate/README.md#recepção-rtp-na-aplicação-sipp) |
 | Ryzen G.729 c1720/300 s, receptor SIPp 3.8.1 | FALHA DE QUALIFICAÇÃO | Drops UDP atribuídos aos sockets do SIPp por inode. Prova de entrega à aplicação pendente após corrigir ou trocar receptor. [Diagnóstico](results/CONSOLIDACAO-FINAL.md#recepção-udp-do-sipp-no-ryzen) |
 | Bridge 4×1 c1000/120 s, identificação passiva de TIDs | PREPARADO OFFLINE | 54 testes e preflight de insumos. Só tarefas do SBC no cgroup com identidade comprovada nos dois lados da espera. [Reprodução](candidate/README.md#atribuição-passiva-dos-tids-no-bridge) |

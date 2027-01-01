@@ -879,8 +879,8 @@ um daemon com quatro workers nas mesmas CPUs 16, 18, 20 e 22. Mantém o
 pool 24000–32607 e 432 reservas. Oito portas são mantidas para igualar
 o arredondamento do 4×1. O rascunho já inclui a admissão fechada.
 
-O executor selado restringe a expansão c1720 ao 4×1. A qualificação
-do controle exige um perfil próprio que preserve a fronteira de
-admissão, a afinidade administrativa, o gerador, as capturas e a
-recepção em ambos os braços. O plano offline ainda não comprova que a
-instância única sustenta c1720. [Hashes e plano](../EXECUTION_STATE.json)
+O perfil 1×4 foi implementado no executor selado da revisão `a6c224b4`.
+Os 132 testes offline e o preflight de insumos confirmaram a configuração
+e os critérios do comparador. A capacidade da instância única em c1720
+continua pendente de comparação no SBC completo, com a mesma revisão
+e a API na CPU 6 em ambos os braços. [Hashes e plano](../EXECUTION_STATE.json)

@@ -1,5 +1,41 @@
 # Engine experimental do laboratório
 
+## Controle G.729 1×4 com recepção SIPp
+
+Aplique [o patch](g729-single-relay-control.patch) sobre a revisão
+`e630484ae4544aafd78cb52aad484c864fdc4ef4` em checkout experimental.
+O SHA-256 do patch é `9f571d2f2e49144fc47a3c1bf7213646734032b836d69f75da98ae9d706195cf`.
+A revisão resultante usada nos testes offline é `a6c224b401026cde6c8b16bdaf722d620490310a`.
+
+Use o mesmo rootfs, runtime, serviços, Console, SIPp selado e observador
+externo para os dois braços. O exemplo pressupõe as variáveis de caminho
+da bancada já qualificadas. As pastas de evidência devem ser novas.
+
+```bash
+cand=research/performance-lab-v3/candidate
+export LUMINOR_NATIVE_REVISION="$(git rev-parse HEAD)"
+export LUMINOR_NATIVE_EXTERNAL_OBSERVATIONS="$observations"
+export LUMINOR_NATIVE_SHARD_COUNT=4 LUMINOR_NATIVE_CDR_NICE=5
+export LUMINOR_NATIVE_RC1_PORTS=1 LUMINOR_NATIVE_RC1_MI_MODULE="$mi_module"
+export LUMINOR_DOCKER_RTP_SAMPLE_PACKETS=2000000
+export LUMINOR_DOCKER_SIPP_SHA256=ef2e158727f8b197a24c2bde93a9bfd333bddab8876a9d11538ef28f0a8ef4a5
+export LUMINOR_NATIVE_G729_API_PAIR=cpu6 LUMINOR_NATIVE_SIPP_RECEIVE_STATS=1
+LUMINOR_NATIVE_G729_TOPOLOGY_CONTROL=1 bash "$cand/run-full-sbc-native.sh" \
+    "$rootfs" "$runtime" "$services" "$console" "$sipp" "$control" passthrough_g729 1720 300 1 10
+LUMINOR_NATIVE_G729_TOPOLOGY_CONTROL=0 bash "$cand/run-full-sbc-native.sh" \
+    "$rootfs" "$runtime" "$services" "$console" "$sipp" "$candidate" passthrough_g729 1720 300 4 10
+```
+
+Execute o [replay integral](#prova-de-ordem-de-probes-ng-no-arranque)
+para cada braço, preservando os resultados e hashes originais. Compare
+com `compare_g729_capacity_pair.py --single-relay-control`, informando
+o diretório e o laudo do 1×4, depois o diretório e o laudo do 4×1. O
+laudo exige os mesmos insumos, quatro CPUs de mídia, quatro shards,
+API na CPU 6 e o mesmo total de portas RTP. Diferença de carga acima
+de 1% torna o par incomparável e preserva os vereditos individuais.
+A configuração passou em testes offline e ainda precisa de validação
+em carga. Retire a variável de opt-in para restaurar o perfil 4×1.
+
 A candidata reúne os executores de laboratório do Luminor em uma configuração que conserva o OpenSIPS 3.6 B2BUA e o RTPengine. A unidade de comparação é uma execução com runtime selado, perfil, afinidade e binário efetivo registrados. O runtime de referência fica disponível para repetir o controle. Instalação, serviços e firewall do produto não participam desta bancada.
 
 ## Referência e cópia experimental P6

@@ -1,6 +1,6 @@
 # Matriz de verificação 3.0
 
-Controle G.729 1×4 c1720: PASS na reprodução offline de portas, CPUs, quatro trunks e renderização da admissão fechada. O launcher ainda restringe esse patamar em 1×4. [Escopo e reprodução](results/CONSOLIDACAO-FINAL.md#controle-1×4-para-uma-comparação-equivalente)
+Controle G.729 1×4 c1720: PASS offline em 132 testes e no preflight de insumos do launcher. Selo, recepção por chamada e paridade do orçamento são exigidos no laudo. Capacidade do 1×4 nesse patamar ainda pendente. [Escopo e reprodução](results/CONSOLIDACAO-FINAL.md#controle-1×4-para-uma-comparação-equivalente)
 
 G.729 c1720/300 s com recepção SIPp: todos os 4.772 diálogos dos dois braços tiveram recepção exata em ambas as pontas. CPU 6 PASS bruto e compartilhado INVALID_MEASUREMENT por cauda RTP. Replay integral ativo. [Métricas](results/CONSOLIDACAO-FINAL.md#par-g729-com-recepção-sipp-no-ryzen)
 
