@@ -1,0 +1,90 @@
+{
+  "scope": "RC.2 1×4 e 2×2, voz sintética diferente em cada chamada",
+  "status": "PASS_FUNCTIONAL_CONTENT_ISOLATION",
+  "capacity_eligible": false,
+  "tonal_gate_evaluated": false,
+  "subjective_fidelity_evaluated": false,
+  "voice_matrix_sha256": "f2f440e97137d56324a4e868be525538d0ad08162d55b03b491730a5e2f2e940",
+  "run_manifest_sha256": "f7b5870c1e20206109e39a78112cb2ae5c53847201464f67daae45472f036ec1",
+  "arms": {
+    "1x4-reference": {
+      "result_sha256": "c69ab09d629296d37dfb03b7007fb2180d85b13a8490b4130f456fbf98592aeb",
+      "pcap_sha256": "f02ad19a6818b39e59222015b6e2a778cfd559b9911c9e01fea3555f6c3dcae2",
+      "verified_directions": 8,
+      "egress_packets": 3552,
+      "per_lane_output_sha256": {
+        "0/PCMA": "b6189492e88d1f1a351bfa045b97a03bd1e908f78e7ed63615a0182afb30587b",
+        "0/G729": "73c2e763cafcf46c06b072b6b9cb5f6d487995de45740ff34c01bf5b27a86117",
+        "1/PCMA": "c668bdbc47224a17694737d4ebe2b8f3471c87fbf69db1b696e5643caccb18d0",
+        "1/G729": "78098dd2df376367549a02105e265336b148b81bd88a62f6d9e6172d0fdb00bc",
+        "2/PCMA": "f5c1cc89a2fc45cd49f14a17cda81f18961e148755c394469104aff76fc5d752",
+        "2/G729": "bc3d10fbc4d2eafa1fb86036742ea41f42b2dc65c7dea84e170572bfe9589cbd",
+        "3/PCMA": "125e832cf3e0f8f2c5f4e0842d684a26a57c9587688bcfa4b40af939c4d59fd9",
+        "3/G729": "3789723ca6de3fb32056ee155bdaad2c4ab4f7e837bfb73c605339acb6bb6fc5"
+      }
+    },
+    "1x4-optimized": {
+      "result_sha256": "6952aed6691f4c2411a69ab94aea619992f0c719debee64cd62a97321d40e96a",
+      "pcap_sha256": "25c0df8a580d6f564386062cdc64284de288121081b9b0389043fef3393745f5",
+      "verified_directions": 8,
+      "egress_packets": 3552,
+      "per_lane_output_sha256": {
+        "0/PCMA": "b6189492e88d1f1a351bfa045b97a03bd1e908f78e7ed63615a0182afb30587b",
+        "0/G729": "73c2e763cafcf46c06b072b6b9cb5f6d487995de45740ff34c01bf5b27a86117",
+        "1/PCMA": "c668bdbc47224a17694737d4ebe2b8f3471c87fbf69db1b696e5643caccb18d0",
+        "1/G729": "78098dd2df376367549a02105e265336b148b81bd88a62f6d9e6172d0fdb00bc",
+        "2/PCMA": "f5c1cc89a2fc45cd49f14a17cda81f18961e148755c394469104aff76fc5d752",
+        "2/G729": "bc3d10fbc4d2eafa1fb86036742ea41f42b2dc65c7dea84e170572bfe9589cbd",
+        "3/PCMA": "125e832cf3e0f8f2c5f4e0842d684a26a57c9587688bcfa4b40af939c4d59fd9",
+        "3/G729": "3789723ca6de3fb32056ee155bdaad2c4ab4f7e837bfb73c605339acb6bb6fc5"
+      }
+    },
+    "2x2-reference": {
+      "result_sha256": "a6bb121a0a3f8791262f2ee31b57dc7d2c8b5fd95d6671dcb3e0e7a12d6986a0",
+      "pcap_sha256": "74ae6f090000a522b6176887bbf2198ddbf2c3608d63a46fd8b0fbace4a7f3c4",
+      "verified_directions": 8,
+      "egress_packets": 3552,
+      "per_lane_output_sha256": {
+        "0/PCMA": "b6189492e88d1f1a351bfa045b97a03bd1e908f78e7ed63615a0182afb30587b",
+        "0/G729": "73c2e763cafcf46c06b072b6b9cb5f6d487995de45740ff34c01bf5b27a86117",
+        "1/PCMA": "c668bdbc47224a17694737d4ebe2b8f3471c87fbf69db1b696e5643caccb18d0",
+        "1/G729": "78098dd2df376367549a02105e265336b148b81bd88a62f6d9e6172d0fdb00bc",
+        "2/PCMA": "f5c1cc89a2fc45cd49f14a17cda81f18961e148755c394469104aff76fc5d752",
+        "2/G729": "bc3d10fbc4d2eafa1fb86036742ea41f42b2dc65c7dea84e170572bfe9589cbd",
+        "3/PCMA": "125e832cf3e0f8f2c5f4e0842d684a26a57c9587688bcfa4b40af939c4d59fd9",
+        "3/G729": "3789723ca6de3fb32056ee155bdaad2c4ab4f7e837bfb73c605339acb6bb6fc5"
+      }
+    },
+    "2x2-optimized": {
+      "result_sha256": "9fa93155628601adf6a16579f273fb36846d7cb7787f60801dfeccdd5e2c1554",
+      "pcap_sha256": "e305ac5e5300bdb5085cae1eeeb5ea756e07b239b60f3590e8c629c210b82953",
+      "verified_directions": 8,
+      "egress_packets": 3552,
+      "per_lane_output_sha256": {
+        "0/PCMA": "b6189492e88d1f1a351bfa045b97a03bd1e908f78e7ed63615a0182afb30587b",
+        "0/G729": "73c2e763cafcf46c06b072b6b9cb5f6d487995de45740ff34c01bf5b27a86117",
+        "1/PCMA": "c668bdbc47224a17694737d4ebe2b8f3471c87fbf69db1b696e5643caccb18d0",
+        "1/G729": "78098dd2df376367549a02105e265336b148b81bd88a62f6d9e6172d0fdb00bc",
+        "2/PCMA": "f5c1cc89a2fc45cd49f14a17cda81f18961e148755c394469104aff76fc5d752",
+        "2/G729": "bc3d10fbc4d2eafa1fb86036742ea41f42b2dc65c7dea84e170572bfe9589cbd",
+        "3/PCMA": "125e832cf3e0f8f2c5f4e0842d684a26a57c9587688bcfa4b40af939c4d59fd9",
+        "3/G729": "3789723ca6de3fb32056ee155bdaad2c4ab4f7e837bfb73c605339acb6bb6fc5"
+      }
+    }
+  },
+  "negative_controls": {
+    "duplicate_expected_digest": "rejected",
+    "swapped_lane_expected_output": "rejected"
+  },
+  "reproduction_files": {
+    "prepare-rc2-distinct-voice.py": "7152ed5624d0cd54eb82e6151b47c283a23a27e6da827ff207f8bfe914edebb0",
+    "rc2-distinct-voice.patch": "c001b96c485bf39a2b936c780231341106d9bcf6bed46d4e73db22d0e5a59f83",
+    "audit-rc2-distinct-voice.py": "22e184779626c180d41b5826129ee8bda9e8937e3c2cf7ae967f48b194666abc"
+  },
+  "canary_base_revision": "b109f4276cf74ada6fa7d31798380f2d5bd1ff08",
+  "total_verified_egress_packets": 14208.0,
+  "total_verified_directions": 32.0,
+  "offline_regressions_passed": 97,
+  "notes": "A fixture usa rotações distintas da mesma voz sintética, recodificadas separadamente. A prova vincula conteúdo a cada diálogo e à conversão offline nos dois sentidos, para uma fase SIP estabelecida. Não mede o gate tonal, fidelidade perceptual, áudio pós-reoferta ou capacidade.",
+  "reproduce": "Aplique rc2-distinct-voice.patch no checkout b109f427. Use prepare-rc2-distinct-voice.py com esse checkout, o PCMA sintético de origem, a biblioteca Reference local e um diretório de saída novo. Execute run_bridge.py nas duas topologias e variantes com --lifecycle --rc2-speech-fixture DIR e CPUs 16,18,20,22 para SBC e 24,26,28,30 para as pontas, em namespace isolado. Execute audit-rc2-distinct-voice.py com o checkout e o diretório contendo os quatro resultados, fixture e reports.sha256."
+}

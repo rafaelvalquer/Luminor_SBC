@@ -1,5 +1,7 @@
 # Consolidação da engine de performance
 
+A fixture complementar RC.2 com voz distinta por chamada passou em quatro braços no Ryzen. Os 14.208 pacotes de egresso corresponderam ao controle offline específico de cada diálogo, nos dois sentidos de transcoding. O teste cobre a fase estabelecida. A falha tonal histórica mantém sua classificação e a prova não determina capacidade nem qualidade perceptual. [Evidência](ryzen-rc2-distinct-voice-isolation.json)
+
 Na prova complementar de voz sintética RC.2, o replay dos quatro PCAPs confirmou 14.208 pacotes RTP de egresso. As 16 direções PCMA e as 16 G.729 coincidiram byte a byte com os respectivos controles de conversão offline. A equivalência vale para essa fixture e não altera a regressão tonal nem aprova capacidade multi-instância. [Evidência](ryzen-rc2-speech-content-equivalence.json)
 
 O par G.729 c624/300 s do Ryzen foi conferido no arquivo original, com SHA-256 idêntico ao manifesto para os dois resultados e o comparador. A 10 CAPS, cada braço concluiu 3.676 chamadas. O custo do SBC por pacote NG passou de 17,929 para 13,815 µs no 4×1. O RSS subiu de 335,96 a 434,24 MiB e o p99 RTP direcional, de 0,538 a 3,970 ms. A diferença de 16,031 pontos percentuais na ocupação observada do guest e a ordem única limitam a atribuição do delta à topologia. Esse par mede eficiência no mesmo patamar. [Evidência](ryzen-g729-c624-paired-archive-integrity.json)

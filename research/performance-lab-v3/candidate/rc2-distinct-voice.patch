@@ -1,0 +1,125 @@
+--- a/research/performance-lab-v3/multi-instance/bridge_rc2.py
++++ b/research/performance-lab-v3/multi-instance/bridge_rc2.py
+@@ -1,5 +1,6 @@
+ """Mídia funcional RC.2 para o canário P4, sem métricas de capacidade."""
+ from hashlib import sha256
++import json
+ import math
+ from pathlib import Path
+ from runpy import run_path
+@@ -22,6 +23,7 @@
+ STIMULUS_VERSION = "rc2-continuous-source-v2"
+ LEGACY_STIMULUS_VERSION = "rc2-phase-reset-v1"
+ SPEECH_STIMULUS_VERSION = "rc2-speech-8k-v1"
++SPEECH_MATRIX_VERSION = 'rc2-speech-distinct-8k-v1'
+ SPEECH_FRAMES = 444
+ SPEECH_INPUTS = (
+     ("speech-8k.alaw", "4db27cc7bf08fe4067d9f44040c53da2e14362e41abf4b240f4dfdd329f7f72c"),
+@@ -166,22 +168,41 @@
+                                            "file_bytes": len(whole_file), "file_sha256": sha256(whole_file).hexdigest()})
+ 
+ 
++def speech_tracks(fixture_directory):
++    lanes = len(FREQUENCIES) // len(CODECS)
++    matrix = fixture_directory / "speech-matrix.json" if fixture_directory is not None else None
++    if matrix is None or not matrix.is_file():
++        return SPEECH_STIMULUS_VERSION, [(name, digest, None) for _ in range(lanes) for name, digest in SPEECH_INPUTS]
++    data = json.loads(matrix.read_bytes())
++    rows = data["tracks"]
++    if data["version"] != 1 or data["frames_per_phase"] != SPEECH_FRAMES or len(rows) != lanes * len(CODECS):
++        raise ValueError("Manifesto de voz distinta RC.2 incompatível")
++    result = []
++    for index, row in enumerate(rows):
++        lane, side = divmod(index, len(CODECS))
++        name = f"lane-{lane}.{'alaw' if side == 0 else 'g729'}"
++        tx, rx = row["tx_sha256"], row["rx_sha256"]
++        if row["path"] != name or any(len(bytes.fromhex(value)) != 32 or len(value) != 64 for value in (tx, rx)):
++            raise ValueError("Trilha de voz distinta RC.2 inválida")
++        result.append((name, tx, rx))
++    if any(len({row[key] for row in result[side::2]}) != lanes for side in range(2) for key in (1, 2)):
++        raise ValueError("O manifesto RC.2 repete conteúdo em chamadas distintas")
++    return SPEECH_MATRIX_VERSION, result
++
++
+ class SpeechMedia(MediaSampler):
+     frames_per_phase = SPEECH_FRAMES
+     stimulus_version = SPEECH_STIMULUS_VERSION
+ 
+     def __init__(self, fixture_directory):
+         super().__init__()
+-        sealed = []
+-        for side, (name, expected) in enumerate(SPEECH_INPUTS):
++        self.stimulus_version, tracks = speech_tracks(fixture_directory)
++        for index, (name, expected, _) in enumerate(tracks):
+             content = (fixture_directory / name).read_bytes()
+-            if len(content) != SPEECH_FRAMES * FRAME_BYTES[side] or sha256(content).hexdigest() != expected:
++            if len(content) != SPEECH_FRAMES * FRAME_BYTES[index % 2] or sha256(content).hexdigest() != expected:
+                 raise ValueError(f"fixture de voz RC.2 divergente: {name}")
+-            sealed.append((content, {"path": name, "file_bytes": len(content), "file_sha256": expected}))
+-        for _ in range(len(FREQUENCIES) // len(CODECS)):
+-            for content, artifact in sealed:
+-                self.fixtures.append(content)
+-                self.fixture_artifacts.append(artifact)
++            self.fixtures.append(content)
++            self.fixture_artifacts.append({"path": name, "file_bytes": len(content), "file_sha256": expected})
+ 
+     def sample(self, stage, active, retired=()):
+         if stage != "before-cancel":
+@@ -415,9 +436,10 @@
+     }
+ 
+ 
+-def verify_speech(packets, lifecycle, evidence, tail_at):
++def verify_speech(packets, lifecycle, evidence, tail_at, fixture_directory=None):
+     phases = evidence["phases"]
+-    if (evidence.get("stimulus_version") != SPEECH_STIMULUS_VERSION
++    version, tracks = speech_tracks(fixture_directory)
++    if (evidence.get("stimulus_version") != version
+             or evidence.get("frames_per_phase") != SPEECH_FRAMES
+             or len(lifecycle) != len(FREQUENCIES) // len(CODECS)
+             or [phase["name"] for phase in phases] != ["before-cancel"]):
+@@ -425,7 +447,7 @@
+     expected_fixtures = [
+         {"path": name, "file_bytes": SPEECH_FRAMES * FRAME_BYTES[side], "file_sha256": digest,
+          "tx_bytes": SPEECH_FRAMES * FRAME_BYTES[side], "tx_sha256": digest}
+-        for _ in lifecycle for side, (name, digest) in enumerate(SPEECH_INPUTS)
++        for index, (name, digest, _) in enumerate(tracks) for side in (index % 2,)
+     ]
+     if evidence.get("fixtures") != expected_fixtures:
+         raise ValueError("manifesto transmitido diverge da fixture de voz RC.2")
+@@ -442,14 +464,19 @@
+         side = flow["side"]
+         if not tx:
+             raise ValueError("a prova de voz RC.2 exige mídia nas quatro chamadas")
++        _, tx_digest, rx_digest = tracks[flow["lane"] * 2 + side]
++        output = speech_metrics(auditor, rx, side)
++        if rx_digest is not None and output["payload_sha256"] != rx_digest:
++            raise ValueError(f'egresso RC.2 não corresponde ao conteúdo da lane {flow["lane"]}, lado {side}')
+         rows.append({
+             **flow, "codec": CODECS[side],
+-            "tx_voice": speech_metrics(auditor, tx, side, expected_input=SPEECH_INPUTS[side][1]),
+-            "rx_voice": speech_metrics(auditor, rx, side),
++            "tx_voice": speech_metrics(auditor, tx, side, expected_input=tx_digest),
++            "rx_voice": output,
+         })
++    isolated = version == SPEECH_MATRIX_VERSION
+     return {
+         "status": "PASS", "scope": "functional_rc2_synthetic_speech", "capacity_eligible": False,
+-        "tonal_gate_evaluated": False, "payload_isolation_evaluated": False,
+-        "content_fidelity_evaluated": False,
++        "tonal_gate_evaluated": False, "payload_isolation_evaluated": isolated,
++        "content_fidelity_evaluated": False, "offline_content_equivalence_evaluated": isolated,
+         "phases": [{**phase, "flows": rows}],
+     }
+--- a/research/performance-lab-v3/multi-instance/run_bridge.py
++++ b/research/performance-lab-v3/multi-instance/run_bridge.py
+@@ -426,7 +426,8 @@
+             else:
+                 from bridge_rc2 import verify_speech
+ 
+-                media_evidence["speech_verification"] = verify_speech(packets, evidence, media_evidence, capture_tail_at)
++                media_evidence["speech_verification"] = verify_speech(
++                    packets, evidence, media_evidence, capture_tail_at, args.rc2_speech_fixture)
+                 result.update(scope="functional_rc2_synthetic_speech_complement", capacity_eligible=False,
+                               tonal_gate="separate_required")
+             result["rc2"] = {"variant": args.rc2_variant, "reference_sha256": reference_hash,
