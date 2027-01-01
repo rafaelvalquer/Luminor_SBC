@@ -1,0 +1,377 @@
+diff --git a/benchmarks/capacity-cps10/generator/experiment.py b/benchmarks/capacity-cps10/generator/experiment.py
+index 9f47670e..804066b5 100644
+--- a/benchmarks/capacity-cps10/generator/experiment.py
++++ b/benchmarks/capacity-cps10/generator/experiment.py
+@@ -721,8 +721,12 @@ def main() -> int:
+     sched_profile = globals().get("SCHED_DIAGNOSTIC_PROFILE")
+     g729_sched_api6 = sched_profile == "g729-c2000-api6"
+     native_sockdiag = os.getenv("LUMINOR_NATIVE_SOCKDIAG", "0")
+-    if native_sockdiag not in {"0", "1"} or (native_sockdiag == "1" and not g729_sched_api6):
++    native_sockdiag_recut = os.getenv("LUMINOR_NATIVE_SOCKDIAG_RECUT", "1")
++    if (native_sockdiag not in {"0", "1"} or native_sockdiag_recut not in {"1", "2"}
++            or (native_sockdiag == "1" and not g729_sched_api6)
++            or (native_sockdiag_recut == "2" and native_sockdiag != "1")):
+         parser.error("SOCK_DIAG exige o perfil G.729 c2000 API6 com tracefs.")
++    sched_sample = int(native_sockdiag_recut) if g729_sched_api6 else 1
+     g729_sched_passive = sched_profile == "g729-c2000"
+     g729_sched = g729_sched_passive or g729_sched_api6
+     if api_pair and (
+@@ -759,7 +763,7 @@ def main() -> int:
+         or (args.calls, args.window, args.caps, args.p4_instances, args.shards) != (2000, 300, 10, 4, 4)
+         or not args.p4_full_services or not args.p4_rc1_ports or args.p4_rc1_mi_module is None
+         or args.p4_cdr_nice != 5 or not args.p4_rtp_quiet or not args.p4_sample_guard
+-        or not args.bridge_engine_sched or args.bridge_sched_rtp_sample != 1
++        or not args.bridge_engine_sched or args.bridge_sched_rtp_sample != sched_sample
+         or not args.bridge_sched_cpu_occupancy or args.bridge_sched_buffer_kib != 8192
+         or args.p4_rotate_relay_cpus or args.bridge_sched_slice or args.bridge_udp_stage_so or args.sip_process_order
+         or args.sample_sipp_tasks
+@@ -1022,6 +1026,7 @@ def main() -> int:
+         result["sched_diagnostic_profile"] = sched_profile
+     if native_sockdiag == "1":
+         result["native_sockdiag_requested"] = True
++        result["native_sockdiag_rtp_sample"] = sched_sample
+     if args.p4_g729_c1720_swap_relay_cpus:
+         result["p4_relay_cpu_rotation"] = 2
+     if timed_console:
+@@ -1640,6 +1645,7 @@ def main() -> int:
+                 try:
+                     save_json(Path("/evidence/native-sockdiag-request.json"), {
+                         "scope": sched_profile,
++                        "rtp_sample": sched_sample,
+                         "target_start_ns": round(launch_mono_base * 1e9) + round(args.bridge_sched_slice[0] * 1e9),
+                         **{f"{kind}ns": os.readlink(f"/proc/self/ns/{kind}") for kind in ("net", "pid", "time")},
+                         "relays": [{"pid": relay_instances[daemon.ng_port][0],
+diff --git a/research/performance-lab-v3/candidate/docker-isolated.sh b/research/performance-lab-v3/candidate/docker-isolated.sh
+index b6e6c471..aa7d3d26 100644
+--- a/research/performance-lab-v3/candidate/docker-isolated.sh
++++ b/research/performance-lab-v3/candidate/docker-isolated.sh
+@@ -52,11 +52,16 @@ if [[ -n $sipp_sha256 ]]; then
+     printf '%s  /usr/bin/sipp\n' "$sipp_sha256" | sha256sum --strict --check -
+ fi
+ if [[ -n $sched_profile ]]; then
+-    if [[ $sched_diagnostic != 1 || $sched_rtp_sample != 1 || $cpu_occupancy != 1 || $rotate_relay_cpus != 0 ||
++    expected_sched_sample=1
++    if [[ $sched_profile == g729-c2000-api6 && ${LUMINOR_NATIVE_SOCKDIAG:-0} == 1 &&
++          ${LUMINOR_NATIVE_SOCKDIAG_RECUT:-1} == 2 ]]; then
++        expected_sched_sample=2
++    fi
++    if [[ $sched_diagnostic != 1 || $sched_rtp_sample != "$expected_sched_sample" || $cpu_occupancy != 1 || $rotate_relay_cpus != 0 ||
+         ! ( ( $sched_profile == g729-c2000 && $early_ingress == passive-c2000 ) ||
+             ( $sched_profile == g729-c2000-api6 && $early_ingress == 0 &&
+               $api_pair == cpu6 && $sipp_receive_stats == 1 ) ) ]]; then
+-        printf '%s\n' 'O tracefs G.729 c2000 exige perfil de coleta selado e ocupação de CPU no primeiro recorte.' >&2
++        printf '%s\n' 'O tracefs G.729 c2000 exige perfil de coleta selado e ocupação de CPU no recorte selecionado.' >&2
+         exit 2
+     fi
+ fi
+diff --git a/research/performance-lab-v3/candidate/docker-run.py b/research/performance-lab-v3/candidate/docker-run.py
+index 21fda75d..f333d83b 100644
+--- a/research/performance-lab-v3/candidate/docker-run.py
++++ b/research/performance-lab-v3/candidate/docker-run.py
+@@ -206,7 +206,7 @@ def validate_g729_c1720_diagnostic(argv, clock_enabled, ng_enabled, early_ingres
+ 
+ 
+ def valid_sealed_g729_args(argv, clock_enabled, ng_enabled, early_ingress, sched_profile, calls, *,
+-                           diag_flags=(), pair_arm="", window="300"):
++                           diag_flags=(), pair_arm="", window="300", rtp_sample="1"):
+     values = {
+         "--machine": "ryzen-wsl2-native",
+         "--mode": "passthrough_g729",
+@@ -244,7 +244,7 @@ def valid_sealed_g729_args(argv, clock_enabled, ng_enabled, early_ingress, sched
+     if sched_profile:
+         if sched_profile != API6_SCHED_PROFILE or not valid_trace_args(argv):
+             return False
+-        values.update({"--bridge-sched-rtp-sample": "1", "--bridge-sched-buffer-kib": "8192"})
++        values.update({"--bridge-sched-rtp-sample": rtp_sample, "--bridge-sched-buffer-kib": "8192"})
+         flags.update({"--bridge-engine-sched", "--bridge-sched-cpu-occupancy"})
+         trace_args = 3
+     options = [argument for argument in argv if argument.startswith("--")]
+@@ -269,6 +269,11 @@ def validate_g729_api_pair(argv, clock_enabled, ng_enabled, early_ingress, sched
+             and (arm != "cpu6" or not receive_stats)):
+         raise SystemExit(f"G.729 c{calls} exige o perfil nativo com Management API na CPU 6 e recepção SIPp exata.")
+     trace = sched_profile == API6_SCHED_PROFILE
++    sockdiag = os.environ.get("LUMINOR_NATIVE_SOCKDIAG", "0")
++    recut = os.environ.get("LUMINOR_NATIVE_SOCKDIAG_RECUT", "1")
++    if (sockdiag not in {"0", "1"} or recut not in {"1", "2"}
++            or (sockdiag == "1" and not trace) or (recut == "2" and sockdiag != "1")):
++        raise SystemExit("O recorte central exige SOCK_DIAG no perfil tracefs G.729 API6.")
+     if trace and (calls, window, arm, receive_stats) != ("2000", "300", "cpu6", True):
+         raise SystemExit("O tracefs API CPU 6 exige o perfil G.729 c2000/300 s com recepção SIPp.")
+     if not arm:
+@@ -276,8 +281,8 @@ def validate_g729_api_pair(argv, clock_enabled, ng_enabled, early_ingress, sched
+             raise SystemExit("O par de afinidade da Management API exige opt-in nativo.")
+         return
+     diag_flags = (SIPP_RECEIVE_STATS_OPTION,) if receive_stats else ()
+-    expected_probes = dict.fromkeys(("SCHED_DIAGNOSTIC", "SCHED_CPU_OCCUPANCY", "SCHED_RTP_SAMPLE"),
+-                                    "1" if trace else "0")
++    expected_probes = dict.fromkeys(("SCHED_DIAGNOSTIC", "SCHED_CPU_OCCUPANCY"), "1" if trace else "0")
++    expected_probes["SCHED_RTP_SAMPLE"] = recut if trace else "0"
+     expected_probes.update(dict.fromkeys(("UDP_STAGE_DIAGNOSTIC", "ROTATE_RELAY_CPUS", "SIP_PROCESS_ORDER"), "0"))
+     if (
+         arm not in {"shared", "cpu6"} or calls not in {"1720", "1860", "2000", "2400"}
+@@ -285,7 +290,7 @@ def validate_g729_api_pair(argv, clock_enabled, ng_enabled, early_ingress, sched
+         or any(os.environ.get(f"LUMINOR_DOCKER_{probe}", "0") != state for probe, state in expected_probes.items())
+         or os.environ.get("LUMINOR_DOCKER_UDP_STAGE_RECORDS")
+         or not valid_sealed_g729_args(argv, clock_enabled, ng_enabled, early_ingress, sched_profile,
+-                                      calls, diag_flags=diag_flags, pair_arm=arm, window=window)
++                                      calls, diag_flags=diag_flags, pair_arm=arm, window=window, rtp_sample=recut)
+     ):
+         raise SystemExit("O par de afinidade da Management API exige o perfil nativo G.729 RC.1 "
+                          "c1720, c1860, c2000 ou c2400 por 300 ou 600 s selado, sem outros diagnósticos.")
+diff --git a/research/performance-lab-v3/candidate/run-full-sbc-native.sh b/research/performance-lab-v3/candidate/run-full-sbc-native.sh
+index a662f90c..6e6684a6 100644
+--- a/research/performance-lab-v3/candidate/run-full-sbc-native.sh
++++ b/research/performance-lab-v3/candidate/run-full-sbc-native.sh
+@@ -43,6 +43,12 @@ api_pair=${LUMINOR_NATIVE_G729_API_PAIR:-}
+ sipp_receive_stats=${LUMINOR_NATIVE_SIPP_RECEIVE_STATS-0}
+ sched_profile=
+ sockdiag=${LUMINOR_NATIVE_SOCKDIAG:-0}
++sockdiag_recut=${LUMINOR_NATIVE_SOCKDIAG_RECUT:-1}
++if [[ ( $sockdiag_recut != 1 && $sockdiag_recut != 2 ) ||
++      ( $sockdiag_recut == 2 && $sockdiag != 1 ) ]]; then
++    printf '%s\n' 'O recorte central exige SOCK_DIAG nativo habilitado.' >&2
++    exit 2
++fi
+ if [[ $sockdiag != 0 && ( $sockdiag != 1 || $sched_diagnostic != api6 ) ]]; then
+     printf '%s\n' 'SOCK_DIAG exige o perfil nativo G.729 c2000 API6 com tracefs.' >&2
+     exit 2
+@@ -190,7 +196,7 @@ if [[ $udp_diagnostic == 1 ]]; then
+         LUMINOR_DOCKER_SCHED_DIAGNOSTIC=1 LUMINOR_DOCKER_SCHED_RTP_SAMPLE=1 LUMINOR_DOCKER_SCHED_CPU_OCCUPANCY=1)
+ elif [[ -n $sched_profile ]]; then
+     diagnostic_env=(LUMINOR_DOCKER_UDP_STAGE_DIAGNOSTIC=0 LUMINOR_DOCKER_UDP_STAGE_RECORDS=
+-        LUMINOR_DOCKER_SCHED_DIAGNOSTIC=1 LUMINOR_DOCKER_SCHED_RTP_SAMPLE=1 LUMINOR_DOCKER_SCHED_CPU_OCCUPANCY=1)
++        LUMINOR_DOCKER_SCHED_DIAGNOSTIC=1 LUMINOR_DOCKER_SCHED_RTP_SAMPLE="$sockdiag_recut" LUMINOR_DOCKER_SCHED_CPU_OCCUPANCY=1)
+ fi
+ 
+ if [[ -z ${LUMINOR_NATIVE_PARENT_NET:-} ]]; then
+@@ -237,7 +243,7 @@ cp -- "${root%/*}/packages.tsv" "$evidence/native-rootfs-packages.tsv"
+     if [[ $sipp_receive_stats == 1 ]]; then printf 'sipp_receive_stats 1\n'; fi
+     if [[ -n $sched_profile ]]; then printf 'sched_diagnostic_profile %s\n' "$sched_profile"; fi
+     if [[ $sockdiag == 1 ]]; then
+-        printf 'sockdiag_observer cpu0 nice19 ng22253\n'
++        printf 'sockdiag_observer cpu0 nice19 ng22253\nsockdiag_rtp_sample %s\n' "$sockdiag_recut"
+         sha256sum -- "$here"/{run-native-sockdiag-observer.py,sample-native-rtp-udp-queues.py,udp_sock_diag.py}
+     fi
+     if [[ $early_ingress == passive-c2000 ]]; then
+@@ -325,7 +331,8 @@ cleanup() {
+         kill -TERM "$sockdiag_pid" 2>/dev/null || true
+         wait "$sockdiag_pid" 2>/dev/null || true
+         if [[ ! -s $evidence/native-sockdiag-status.json ]]; then
+-            printf '%s\n' '{"status":"INVALID_DIAGNOSTIC","reason_type":"observer_interrupted_or_unavailable"}' \
++            printf '{"status":"INVALID_DIAGNOSTIC","reason_type":"observer_interrupted_or_unavailable","rtp_sample":%s}\n' \
++                "$sockdiag_recut" \
+                 > "$evidence/native-sockdiag-status.json"
+         fi
+     fi
+@@ -428,6 +435,7 @@ enter sbc "$sbc_cpus" \
+     env LUMINOR_LAB_MACHINE=ryzen-wsl2-native LUMINOR_DOCKER_WIRE=1 LUMINOR_DOCKER_WIRE_FORMAT=gzip \
+     LUMINOR_DOCKER_CLOCK_CONTROL=1 LUMINOR_DOCKER_CLOCK_EARLY_INGRESS="$early_ingress" \
+     LUMINOR_DOCKER_SCHED_PROFILE="$sched_profile" LUMINOR_NATIVE_SOCKDIAG="$sockdiag" \
++    LUMINOR_NATIVE_SOCKDIAG_RECUT="$sockdiag_recut" \
+     LUMINOR_DOCKER_P4_MANAGEMENT_API_NICE="$management_api_nice" \
+     LUMINOR_DOCKER_P4_FULL=1 LUMINOR_DOCKER_P4_SHARD_COUNT="$shard_count" \
+     LUMINOR_DOCKER_P4_RTP_QUIET=1 LUMINOR_DOCKER_P4_SAMPLE_GUARD=1 LUMINOR_DOCKER_WIRE_BUFFER_KIB=131072 \
+@@ -440,8 +448,10 @@ enter sbc "$sbc_cpus" \
+     /bin/bash /evidence/runner.sh "$@" > "$evidence/executor.log" 2>&1 &
+ trial_pid=$!
+ if [[ $sockdiag == 1 ]]; then
+-    timeout --kill-after=2 380 taskset -c 0 nice -n 19 python3 -B "$here/run-native-sockdiag-observer.py" \
+-        "$cgroup/sbc" "$evidence" > "$evidence/native-sockdiag-observer.log" 2>&1 &
++    observer_timeout=380
++    if [[ $sockdiag_recut == 2 ]]; then observer_timeout=550; fi
++    timeout --kill-after=2 "$observer_timeout" taskset -c 0 nice -n 19 python3 -B "$here/run-native-sockdiag-observer.py" \
++        "$cgroup/sbc" "$evidence" "$sockdiag_recut" > "$evidence/native-sockdiag-observer.log" 2>&1 &
+     sockdiag_pid=$!
+ fi
+ trial_status=0
+diff --git a/research/performance-lab-v3/candidate/run-native-sockdiag-observer.py b/research/performance-lab-v3/candidate/run-native-sockdiag-observer.py
+index db453543..380aee75 100644
+--- a/research/performance-lab-v3/candidate/run-native-sockdiag-observer.py
++++ b/research/performance-lab-v3/candidate/run-native-sockdiag-observer.py
+@@ -87,16 +87,23 @@ def run(cgroup, evidence, state):
+         if time.monotonic() >= deadline:
+             raise ValueError("executor não publicou a solicitação SOCK_DIAG")
+         time.sleep(0.1)
+-    request = json.loads(requested.read_bytes())
++    request_bytes = requested.read_bytes()
++    request = json.loads(request_bytes)
+     target = request["target_start_ns"]
+     state["target_start_ns"] = target
+-    if request["scope"] != "g729-c2000-api6" or not 0 < target - time.monotonic_ns() < 240_000_000_000:
+-        raise ValueError("solicitação fora do perfil ou prazo")
+-    state["request_sha256"] = sha256(requested.read_bytes()).hexdigest()
++    request_sha256 = sha256(request_bytes).hexdigest()
++    state["request_sha256"] = request_sha256
++    recut = state["rtp_sample"]
++    max_lead_ns = (400 if recut == 2 else 240) * 1_000_000_000
++    if (request["scope"] != "g729-c2000-api6" or type(request["rtp_sample"]) is not int
++            or request["rtp_sample"] != recut
++            or not 0 < target - time.monotonic_ns() < max_lead_ns):
++        raise ValueError("solicitação fora do perfil, recorte ou prazo")
+     while (remaining := target - HEADROOM_NS - time.monotonic_ns()) > 0:
+         time.sleep(remaining / 1e9)
+     manifest = evidence / "native-sockdiag-relays.json"
+-    emit(manifest, {"relays": host_relays(request, cgroup)})
++    emit(manifest, {"rtp_sample": recut, "request_sha256": request_sha256,
++                    "relays": host_relays(request, cgroup)})
+     manifest_sha256 = sha256(manifest.read_bytes()).hexdigest()
+     data = evidence / "native-sockdiag-queues.json"
+     with data.open("xb") as output:
+@@ -119,8 +126,10 @@ def main():
+     if sys.argv[1:] == ["--preflight"]:
+         print(json.dumps(preflight()))
+         return 0
+-    cgroup, evidence = map(Path, sys.argv[1:])
+-    state = {"status": "INVALID_DIAGNOSTIC", "ng_port": FOCUS_PORT}
++    if len(sys.argv) != 4 or sys.argv[3] not in ("1", "2"):
++        raise SystemExit("Informe o cgroup, o diretório de evidência e o recorte RTP 1 ou 2.")
++    cgroup, evidence = map(Path, sys.argv[1:3])
++    state = {"status": "INVALID_DIAGNOSTIC", "ng_port": FOCUS_PORT, "rtp_sample": int(sys.argv[3])}
+     try:
+         state.update(preflight())
+         run(cgroup, evidence, state)
+diff --git a/research/performance-lab-v3/candidate/test_docker_run.py b/research/performance-lab-v3/candidate/test_docker_run.py
+index a6b3c89d..362a2b13 100644
+--- a/research/performance-lab-v3/candidate/test_docker_run.py
++++ b/research/performance-lab-v3/candidate/test_docker_run.py
+@@ -122,6 +122,26 @@ class ClockLaunchTest(unittest.TestCase):
+                                            "P4_G729_API_PAIR": "cpu6", "SIPP_RECEIVE_STATS": True},
+             run_name="__main__",
+         )
++        central_args = replace_option(args, "--bridge-sched-rtp-sample", "2")
++        central_env = dict(env, LUMINOR_DOCKER_SCHED_RTP_SAMPLE="2", LUMINOR_NATIVE_SOCKDIAG="1",
++                           LUMINOR_NATIVE_SOCKDIAG_RECUT="2")
++        code, clock, wire, experiment = self.run_wrapper(central_args, central_env, sipp_digest=docker_run.SIPP_381_SHA256)
++        self.assertEqual(code, 0)
++        clock.assert_called_once_with(4, docker_run.MARKER_PORT, immediate=False, early_ingress=False)
++        wire.assert_called_once_with(2000, 300, True, True, 131072)
++        experiment.assert_called_once()
++        for wrong_args, wrong_env in (
++            (args, central_env),
++            (central_args, dict(central_env, LUMINOR_NATIVE_SOCKDIAG="0")),
++            (central_args, dict(central_env, LUMINOR_DOCKER_SCHED_RTP_SAMPLE="1")),
++            (central_args, dict(central_env, LUMINOR_NATIVE_SOCKDIAG_RECUT="3")),
++        ):
++            with self.subTest(args=wrong_args, env=wrong_env):
++                code, clock, wire, experiment = self.run_wrapper(wrong_args, wrong_env, sipp_digest=docker_run.SIPP_381_SHA256)
++                self.assertIsInstance(code, str)
++                clock.assert_not_called()
++                wire.assert_not_called()
++                experiment.assert_not_called()
+         for changed_args, changed_env in (
+             (replace_option(args, "--window", "600"), env),
+             (replace_option(args, "--bridge-sched-rtp-sample", "2"), env),
+diff --git a/research/performance-lab-v3/capacity/audit_bridge_engine_sched.py b/research/performance-lab-v3/capacity/audit_bridge_engine_sched.py
+index dbec53d6..fd2843e2 100644
+--- a/research/performance-lab-v3/capacity/audit_bridge_engine_sched.py
++++ b/research/performance-lab-v3/capacity/audit_bridge_engine_sched.py
+@@ -134,16 +134,21 @@ def verify_management_api_priority(declarations, result):
+ 
+ def g729_c2000_focus(run, result, meta, expected_ports, rtp_sample, ready_ng_port):
+     profile = result.get("sched_diagnostic_profile")
+-    if profile is None and ready_ng_port is None:
++    if profile is None and ready_ng_port is None and result.get("native_sockdiag_rtp_sample") is None:
+         return
+     api6 = profile == "g729-c2000-api6"
+     clock_profile = None if api6 else "passive-c2000"
++    recut = result.get("native_sockdiag_rtp_sample")
++    selected = recut if recut is not None else 1
++    if recut is not None and (not api6 or result.get("native_sockdiag_requested") is not True
++                              or type(recut) is not int or recut not in (1, 2)):
++        raise ValueError("Recorte SOCK_DIAG não corresponde ao diagnóstico G.729 API6.")
+     if (profile not in ("g729-c2000", "g729-c2000-api6")
+             or result.get("clock_control_profile") != clock_profile
+             or result.get("machine") != "ryzen-wsl2-native" or result.get("mode") != "passthrough_g729"
+-            or result.get("bridge_sched_rtp_sample") != 1 or rtp_sample != 1
++            or result.get("bridge_sched_rtp_sample") != selected or rtp_sample != selected
+             or ready_ng_port not in G729_SCHED_PORTS or ready_ng_port not in expected_ports):
+-        raise ValueError("A seleção da NG exige o diagnóstico G.729 c2000 no primeiro recorte.")
++        raise ValueError("A seleção da NG exige o diagnóstico G.729 c2000 no recorte selecionado.")
+     parameters = result["parameters"]
+     if (parameters["target_calls"], parameters["window_s"], parameters["caps"], parameters["shard_count"]) != (2000, 300, 10, 4):
+         raise ValueError("O diagnóstico de escalonamento diverge do perfil G.729 c2000 selado.")
+@@ -154,6 +159,9 @@ def g729_c2000_focus(run, result, meta, expected_ports, rtp_sample, ready_ng_por
+     parent = run.parent
+     declarations = (parent / "native-inputs.txt").read_text().splitlines()
+     clock_declarations = [row for row in declarations if row.startswith("clock_control_profile ")]
++    recut_declarations = [row for row in declarations if row.startswith("sockdiag_rtp_sample ")]
++    if recut_declarations != ([] if recut is None else [f"sockdiag_rtp_sample {selected}"]):
++        raise ValueError("Declaração nativa do recorte SOCK_DIAG divergente.")
+     if (declarations.count(f"sched_diagnostic_profile {profile}") != 1
+             or clock_declarations != ([] if api6 else ["clock_control_profile passive-c2000"])
+             or (parent / "invalidated-host-observation.txt").exists()):
+@@ -275,7 +283,7 @@ def audit(run, setup=None, first_rtp_only=False, pause=None, *, rtp_sample=None,
+     for name, (start, stop) in windows.items():
+         with trace_path.open(encoding="utf-8") as trace:
+             collect_ready = g729_ng is not None and (
+-                name == "first_rtp_sample" or (ready_ng_port is not None and name == "rtp_egress_pause")
++                name == window_name or (ready_ng_port is not None and name == "rtp_egress_pause")
+             )
+             kwargs = {"ready_intervals_ng_port": g729_ng} if collect_ready else {}
+             reports[name] = analyze(trace, window_metadata, {"host_window_start": start, "host_window_end": stop},
+@@ -290,10 +298,12 @@ def audit(run, setup=None, first_rtp_only=False, pause=None, *, rtp_sample=None,
+         raise ValueError("Falta atividade observada de um daemon RTPengine P4 na janela medida.")
+     for path in (result_path, metadata_path, trace_path):
+         input_sha256[path.name] = file_digest_path(path)
++    if result.get("native_sockdiag_rtp_sample") is not None:
++        input_sha256["native-inputs.txt"] = file_digest_path(run.parent / "native-inputs.txt")
+     occupants = {}
+     if lab_tids is not None:
+         occupants["longest_poller_wait_occupants"] = correlate_trial_services(
+-            run, lab_tids, reports["first_rtp_sample"], meta.get("diagnostic_service_tasks", []), ready_ng_port
++            run, lab_tids, reports[window_name], meta.get("diagnostic_service_tasks", []), ready_ng_port
+         )
+         input_sha256["native-service-tids.jsonl"] = file_digest_path(lab_tids)
+     return {**occupants, "run_id": result["run_id"], "bridge_classification": result["classification"],
+diff --git a/research/performance-lab-v3/capacity/test_audit_bridge_engine_sched.py b/research/performance-lab-v3/capacity/test_audit_bridge_engine_sched.py
+index 877404e7..099b8df9 100644
+--- a/research/performance-lab-v3/capacity/test_audit_bridge_engine_sched.py
++++ b/research/performance-lab-v3/capacity/test_audit_bridge_engine_sched.py
+@@ -226,6 +226,47 @@ class BridgeRTPSampleSelectionTest(unittest.TestCase):
+         with self.assertRaisesRegex(ValueError, "Hash de bridge-sched-trace.txt"):
+             audit(self.root, rtp_sample=1, ready_ng_port=22250)
+ 
++    def test_api6_binds_central_sample_to_sealed_observer_declaration(self):
++        ports = (22250, 22251, 22252, 22253)
++        self.roster.return_value = set(ports)
++        self.meta["occupancy_cpus"] = [16, 18, 20, 22]
++        self.result.update(
++            sched_diagnostic_profile="g729-c2000-api6", machine="ryzen-wsl2-native",
++            mode="passthrough_g729", bridge_sched_rtp_sample=2, native_sockdiag_requested=True,
++            native_sockdiag_rtp_sample=2, p4_capacity_pair_profile="api-affinity-v1",
++            p4_management_api_arm="cpu6", p4_management_api_cpu=6, sipp_receive_stats=True,
++            parameters={"target_calls": 2000, "window_s": 300, "caps": 10, "shard_count": 4,
++                        "sbc_cpus": [16, 18, 20, 22]},
++        )
++        self.analyze.return_value["tasks"] += [
++            {"role": "rtpengine", "ng_port": port, "running": {"total_ns": 1}} for port in ports[1:]
++        ]
++        native_inputs = self.root.parent / "native-inputs.txt"
++        declarations = ("sched_diagnostic_profile g729-c2000-api6\np4_management_api_arm cpu6\n"
++                        "sipp_receive_stats 1\nsockdiag_rtp_sample 2\n")
++        native_inputs.write_text(declarations)
++        timestamps = [datetime.fromtimestamp(epoch, timezone.utc).isoformat() for epoch in (99, 101, 103, 106)]
++        (self.root.parent / "native-host-observations.tsv").write_text(
++            "".join(f"{stamp}\tquiet\t\n" for stamp in timestamps))
++        (self.root.parent / "native-external-host-observations.tsv").write_text(
++            "".join(f"{stamp}\tquiet\t\twindows+other-wsl\n" for stamp in timestamps))
++        self.save()
++        names = ("result.json", "bridge-sched-meta.json", "bridge-sched-trace.txt")
++        (self.root / "manifest.sha256").write_text("".join(
++            f"{sha256((self.root / name).read_bytes()).hexdigest()}  {name}\n" for name in names
++        ))
++        report = audit(self.root, rtp_sample=2, ready_ng_port=22253)
++        self.assertEqual(list(report["windows"]), ["rtp_sample_2"])
++        self.assertEqual(report["rtp_sample"], 2)
++        self.assertEqual(report["inputs_sha256"]["native-inputs.txt"], sha256(native_inputs.read_bytes()).hexdigest())
++        self.assertFalse(report["capacity_eligible"])
++        self.assertEqual(self.analyze.call_args.kwargs["ready_intervals_ng_port"], 22253)
++        with self.assertRaisesRegex(ValueError, "seleção da NG exige"):
++            audit(self.root, rtp_sample=1, ready_ng_port=22253)
++        native_inputs.write_text(declarations.replace("sockdiag_rtp_sample 2", "sockdiag_rtp_sample 1"))
++        with self.assertRaisesRegex(ValueError, "recorte SOCK_DIAG divergente"):
++            audit(self.root, rtp_sample=2, ready_ng_port=22253)
++
+     def test_binds_service_generation_to_the_selected_ng_only(self):
+         lab_tids = self.root.parent / "native-service-tids.jsonl"
+         identity = {"pidns": 17, "namespace_tid": 8, "start_ticks": 123, "tid": 45,

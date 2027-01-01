@@ -16,7 +16,7 @@ def audit(run, peak_path):
     verdict, verdict_hash = read_sealed(run / "native-sockdiag-status.json")
     report, report_hash = read_sealed(run / "native-sockdiag-queues.json")
     request, request_hash = read_sealed(run / "native-sockdiag-request.json")
-    _, manifest_hash = read_sealed(run / "native-sockdiag-relays.json")
+    manifest, manifest_hash = read_sealed(run / "native-sockdiag-relays.json")
     result, result_hash = read_sealed(run / "bridge/result.json")
     if (
         peak["scope"] != "diagnostic_guest_scheduler_occupancy_around_matched_rtp_peak"
@@ -27,6 +27,10 @@ def audit(run, peak_path):
         or peak["rtp_sample"] != result.get("bridge_sched_rtp_sample")
         or peak["rtp_sample"] != request.get("rtp_sample", 1)
         or peak["rtp_sample"] != verdict.get("rtp_sample", 1)
+        or peak["rtp_sample"] != manifest.get("rtp_sample", 1)
+        or (peak["rtp_sample"] == 2 and (
+            manifest.get("request_sha256") != request_hash or result.get("native_sockdiag_rtp_sample") != 2
+        ))
         or verdict["status"] != "PASS_DIAGNOSTIC" or verdict["ng_port"] != 22253
         or verdict["cpu_affinity"] != [0] or verdict["smt"] != [0, 1] or verdict["nice"] != 19
         or verdict["sampler_exit_status"] != 0 or verdict["report_sha256"] != report_hash

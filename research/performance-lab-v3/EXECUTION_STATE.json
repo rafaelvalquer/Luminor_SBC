@@ -1,4 +1,14 @@
 {
+    "g729_sockdiag_central_live_started": {
+      "tag": "20270101-125512",
+      "session": 67679,
+      "rtp_recut": 2,
+      "runtime_revision": "a0a66a7026ab9da28c815fcbb8273143225f9772",
+      "central_patch_sha256": "86afd2face75382adeeca3ac7a84aff27096e560d4ec52fde2bd546f1c2922d2",
+      "offline_checks_passed": 136,
+      "preflight": "PASS",
+      "capacity_eligible": false
+    },
     "g729_sockdiag_retry_terminal_and_central_peak": {
       "tag": "20270101-123520",
       "session": 45011,

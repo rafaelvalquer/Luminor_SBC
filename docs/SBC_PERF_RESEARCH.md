@@ -1,5 +1,7 @@
 # SBC_PERF_RESEARCH.md
 
+O diagnóstico G.729 c2000/300 s com tracefs e SOCK_DIAG da NG 22253 no recorte central iniciou na sessão 67679, rodada 20270101-125512. O preflight confirmou bancada livre e observador isolado na CPU 0. Passaram 136 verificações offline na extensão do seletor. O objetivo é observar o acúmulo central, mantendo o perfil e os gates de mídia, captura e cobertura.
+
 A repetição de SOCK_DIAG 45011 corrigiu a abertura (0,106 ms sem amostra) e manteve 281/300 amostras e 1.940/2.004 sockets estáveis. A sonda reprovou por max_gap de 60,198 ms ante o limite de 60 ms. O SBC c2000 reprovou por simultaneidade, RTP e recepção SIPp. O principal pico mudou para o recorte central, em +150,837 s, com 11.282 pares em trânsito e p99 RTP de 72,401 ms. A sonda inicial não alcançou o episódio. Investigar o recorte central com tracefs e SOCK_DIAG, com a mesma topologia e os mesmos gates.
 
 A primeira sonda SOCK_DIAG sob carga c2000 terminou com 281/300 amostras e 1.940 de 2.000 sockets estáveis. O laudo foi recusado por inventário inicial concluído em +64,400 ms e pelos 69,161 ms sem amostra na abertura. A rodada do SBC completou 5.052 chamadas, com recepção SIPp exata e p99 RTP de até 63,348 ms no recorte final. A antecipação de 320 ms preserva os limites de cobertura e foi aplicada na repetição 45011, rodada 20270101-123520.

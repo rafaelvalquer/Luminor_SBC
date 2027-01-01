@@ -70,8 +70,13 @@ processo irmão com `LUMINOR_NATIVE_SOCKDIAG=1` junto ao trace API6.
 O [patch de antecedência](g729-c2000-sock-diag-inventory-headroom.patch)
 aplica-se sobre ela, com SHA-256
 `b492b9be4f279a90d11c5df5a5af03267494211e02cad61cc8fbb471aacda3f4`.
+O [patch do recorte central](g729-c2000-sock-diag-central-recut.patch)
+aplica-se sobre `00316007a3c02c5dfb301b8a741516ebd27886c8`, com SHA-256
+`86afd2face75382adeeca3ac7a84aff27096e560d4ec52fde2bd546f1c2922d2`.
 No wrapper Ryzen, combine `-SchedulerDiagnostic -UdpQueueDiagnostic`
-com `-Revision 00316007a3c02c5dfb301b8a741516ebd27886c8`.
+com `-Revision a0a66a7026ab9da28c815fcbb8273143225f9772`.
+Acrescente `-UdpQueueRecut 2` para posicionar a coleta na janela central.
+O laudo de escalonamento desse braço usa `--rtp-sample 2 --ready-ng-port 22253`.
 Use `-CheckInputsOnly` para verificar os insumos, afinidade efetiva
 e prioridade sem tráfego.
 
