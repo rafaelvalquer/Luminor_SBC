@@ -1,6 +1,6 @@
 # Estado do projeto
 
-O From por trunk de saída teve prova SIP em cinco cenários com OpenSIPS 3.6.11 recompilado, incluindo failover com restauração da identidade, HMR, proteção da lista Caller ID e Digest de ingresso. O empacotamento pareado e a validação instalada têm verificações próprias. [Contrato e evidências](docs/development/console-v2/sip-trunks.md#from-no-destino)
+O From por trunk de saída teve prova SIP em cinco cenários com os pacotes OpenSIPS 3.6.11 e W2 nap3, incluindo failover com restauração da identidade, HMR, proteção da lista Caller ID e Digest de ingresso. O instalador offline conferiu o bundle do Alpha `795bd53b`. A validação do nap3 em serviços instalados e a atualização da Hostinger seguem pendentes. [Contrato e evidências](docs/development/console-v2/sip-trunks.md#from-no-destino)
 
 O Keep Alive de trunks de Entrada passou em UDP e TCP no OpenSIPS 3.6.11 de laboratório. O Console mantém uma sonda por peer bidirecional e preserva o intervalo ao converter uma Entrada em Bidirecional. A atualização da Hostinger segue pendente. [Roteiro e evidências](docs/development/console-v2/sip-trunks.md#estado-operacional-do-keep-alive)
 

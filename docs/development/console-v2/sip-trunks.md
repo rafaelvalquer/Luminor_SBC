@@ -111,6 +111,10 @@ Na composição de laboratório, cinco cenários passaram com o OpenSIPS 3.6.11 
 
 O pacote Debian OpenSIPS `0.1.0~sipinventory2.rtporder1.sec2.nap3+w2pcma2+w2deferred5` tem SHA-256 `058db5d1ac103b8bb779e7cc51947e553dd0e49e35fa1cbef2e3570520df9209`. O manifesto interno conferiu e os executáveis extraídos repetiram os mesmos cinco casos, com o mesmo SHA-256 do resultado em `LuminorP7Recovery:/var/tmp/luminor-from-nap3-proof.pLJZuEY0/result.log`.
 
+O trio Debian nap3 tem manifesto pareado em `LuminorP7Recovery:/var/tmp/luminor-w2-from-package.sgypVKqa/qualification.X53q72oa/PAIR.sha256`. A configuração tem SHA-256 `de98956d983f7cd02088574894d0f9d12236ce883a65e28290f8ee6f243ecdbc` e o pacote W2, `6a504f0f2d5746ff13e2faca88a63e92b6d933af5f1b6fe766a94603441e59db`. O executável W2 conferiu byte a byte com o nap2. Os cinco casos de From passaram com o W2 extraído. Os seis casos de RTCP mux com reofertas diferidas também passaram e reproduziram o hash anterior.
+
+O Alpha `795bd53b` tem SHA-256 `ba413f24b33074a271c770505ce292c4bca9d327440eee2b48f893cd44814edc`. O instalador conferiu o bundle offline com From, RTCP mux, Keep Alive de Entrada e base inicial de REGISTER vazia. O manifesto do bundle tem SHA-256 `1a11db47b1c8b0b963312252c8d5d55c679d674daeae2fee7a4446677e04455e`. A evidência está em `LuminorP7Recovery:/var/tmp/luminor-w2-from-package.sgypVKqa/installer-preflight.5afE5Lkx`.
+
 ### Recuperação da ativação inicial
 
 O executor de ativação para um nó existente preserva os bytes do perfil da revisão aplicada, confere uma compilação idêntica pelo Node Agent e abre uma publicação auditada para o artefato com REGISTER. Execute a ativação em janela de manutenção depois de drenar o ingresso e confirmar a ausência de chamadas. O pacote valida os dois schemas SQL oficiais do OpenSIPS 3.6.11 que acompanham a distribuição unificada.
@@ -162,6 +166,8 @@ O ensaio `lab/verify-ingress-trunk-probes.py` passou para Entrada UDP e TCP no O
 O controle de Saída com `lab/verify-named-sip-listeners.py --probe-observations` passou na mesma composição. Confirmou estados independentes dos dois peers, timeout, recuperação e exposição restrita da observação. O log tem SHA-256 `8bafe8d776c5381d8737c20df1274e413b44d3456ea36771e5b5bbce328531c2`.
 
 O instalador offline validou o bundle do Alpha `fbcbbb6d` com uma sonda de Entrada, RTCP mux no egresso e base inicial vazia de REGISTER. O SHA-256 do Alpha é `5a8ddb47db97207c48bb0fa80bf463dcdf5d6c53da22d4c829b74d45ea97a877` e o do manifesto é `4f022df5efe24c9f6e2d452c9fabc6d4de22e73c9e675c4a4820085226e20b7a`. Os logs e o bundle estão em `LuminorP7Recovery:/var/tmp/luminor-w2-mux-package.KjtkKp3s/installer-preflight.CeINhhpu`. A validação de entrada deixou o inventário de pacotes Debian intacto.
+
+A VM Debian 13 sem interface de rede instalou o Alpha `fbcbbb6d`, executou as migrações e respondeu HTTP 200. A API, a sinalização e os dois relays estavam ativos. O roteiro inicial parou antes das chamadas ao exigir o broker Console de REGISTER, que requer a etapa de ativação descrita acima. Os registros dessa instalação estão em `LuminorP7Recovery:/var/tmp/luminor-nap-installed.2LEXsxwn`.
 
 O coletor consulta o relatório pelo socket de loopback de prontidão do OpenSIPS. Destino fixo, Call-ID da consulta, entradas limitadas às NAPs com sondagem e verificação da última publicação delimitam a leitura. O Console usa somente observações da revisão exibida e mostra **Sem observação** quando falta uma resposta válida. O listener SIP externo e o OPTIONS local de prontidão ordinário omitem os estados.
 
