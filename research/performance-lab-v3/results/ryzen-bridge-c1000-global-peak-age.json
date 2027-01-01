@@ -1,0 +1,125 @@
+{
+  "scope": "bridge_pcma_age_at_global_peak",
+  "new_load_started": false,
+  "capacity_eligible": false,
+  "profiles": [
+    {
+      "run_suffix": "9867f9c779",
+      "result_sha256": "44608c5cf683cf3cba7ea66f91d43ba6f9ba10e90388566b4b80bbd50ccbee35",
+      "capture": "rtp_sample.pcap",
+      "capture_sha256": "6d3a44d113cc6e31a2d9d70fb1528fe3c926d69a44d52002f4caeb5f548bb0e6",
+      "match_audit_sha256": "fc5eeda4ea49827b714dfe9fc04567bf0d135746bf3790d18f0a3c21f27d64d8",
+      "peak_after_sustained_ms": 2108.591,
+      "peak_frame": 169188,
+      "matched_ingress_last_5ms": 678.0,
+      "matched_egress_last_5ms": 505.0,
+      "pending_at_previous_5ms_boundary": 0.0,
+      "peak_pending": 173,
+      "peak_pending_older_than_5ms": 0.0,
+      "peak_by_ng_direction": {
+        "22250/forward": {
+          "pending": 5,
+          "pending_older_than_5ms": 0,
+          "max_pending_age_ms": 1.921,
+          "matched_ingress_last_5ms": 245,
+          "matched_egress_last_5ms": 240
+        },
+        "22250/reverse": {
+          "pending": 168,
+          "pending_older_than_5ms": 0,
+          "max_pending_age_ms": 1.915,
+          "matched_ingress_last_5ms": 433,
+          "matched_egress_last_5ms": 265
+        }
+      }
+    },
+    {
+      "run_suffix": "8af52ff93e",
+      "result_sha256": "ccd89492b01f2c9ab0480bc97af2a4fcbc6f591826fd07a3717870e0c4130a4b",
+      "capture": "rtp_sample_2.pcap",
+      "capture_sha256": "ed8972700effb5a56ad3603f3305ae74e6cbcbeb8adeb3b71f523f696fbe6c1c",
+      "match_audit_sha256": "c38ef1a61fb6093b4c7ef2ae1b51c3ba554b69470bb4b8a674760b58a61aa993",
+      "peak_after_sustained_ms": 60239.399999999994,
+      "peak_frame": 299204,
+      "matched_ingress_last_5ms": 1407.0,
+      "matched_egress_last_5ms": 692.0,
+      "pending_at_previous_5ms_boundary": 249.0,
+      "peak_pending": 964,
+      "peak_pending_older_than_5ms": 53.0,
+      "peak_by_ng_direction": {
+        "22250/forward": {
+          "pending": 140,
+          "pending_older_than_5ms": 0,
+          "max_pending_age_ms": 2.694,
+          "matched_ingress_last_5ms": 321,
+          "matched_egress_last_5ms": 183
+        },
+        "22250/reverse": {
+          "pending": 360,
+          "pending_older_than_5ms": 0,
+          "max_pending_age_ms": 3.113,
+          "matched_ingress_last_5ms": 527,
+          "matched_egress_last_5ms": 169
+        },
+        "22251/forward": {
+          "pending": 134,
+          "pending_older_than_5ms": 51,
+          "max_pending_age_ms": 5.526,
+          "matched_ingress_last_5ms": 169,
+          "matched_egress_last_5ms": 260
+        },
+        "22251/reverse": {
+          "pending": 330,
+          "pending_older_than_5ms": 2,
+          "max_pending_age_ms": 5.323,
+          "matched_ingress_last_5ms": 390,
+          "matched_egress_last_5ms": 80
+        }
+      }
+    },
+    {
+      "run_suffix": "86faf4dc8b",
+      "result_sha256": "e7f7740f393c2517d59248cd32ee16cafbd6a9881e96168dbed4247871143705",
+      "capture": "rtp_sample.pcap",
+      "capture_sha256": "23f25e2d18897e8d035584554f04f3a70d22547867fec804203654f993a7885c",
+      "match_audit_sha256": "30bd2134bd8d4621ecd4d73233078e2806781804fe36ee918b603a0401d13a3f",
+      "peak_after_sustained_ms": 2602.762,
+      "peak_frame": 257514,
+      "matched_ingress_last_5ms": 771.0,
+      "matched_egress_last_5ms": 520.0,
+      "pending_at_previous_5ms_boundary": 586.0,
+      "peak_pending": 837,
+      "peak_pending_older_than_5ms": 251.0,
+      "peak_by_ng_direction": {
+        "22250/forward": {
+          "pending": 308,
+          "pending_older_than_5ms": 98,
+          "max_pending_age_ms": 10.883,
+          "matched_ingress_last_5ms": 214,
+          "matched_egress_last_5ms": 114
+        },
+        "22250/reverse": {
+          "pending": 322,
+          "pending_older_than_5ms": 153,
+          "max_pending_age_ms": 12.09,
+          "matched_ingress_last_5ms": 169,
+          "matched_egress_last_5ms": 50
+        },
+        "22251/forward": {
+          "pending": 75,
+          "pending_older_than_5ms": 0,
+          "max_pending_age_ms": 2.267,
+          "matched_ingress_last_5ms": 205,
+          "matched_egress_last_5ms": 271
+        },
+        "22251/reverse": {
+          "pending": 132,
+          "pending_older_than_5ms": 0,
+          "max_pending_age_ms": 2.257,
+          "matched_ingress_last_5ms": 183,
+          "matched_egress_last_5ms": 85
+        }
+      }
+    }
+  ]
+}

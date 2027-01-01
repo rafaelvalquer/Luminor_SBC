@@ -1,5 +1,7 @@
 # Próxima ação
 
+Para o diagnóstico Bridge 2×2, mire o intervalo inicial em torno de +2,603 s e acompanhe as duas NGs. A repetição já tinha 586 pares em trânsito 5 ms antes do pico e a cauda mais antiga ficou na NG 22250 naquele instante. A primeira rodada acumulou os pares antigos na NG 22251. Compare o despacho efetivo e o serviço por instância, preservando a mesma oferta. [Evidência](results/ryzen-bridge-c1000-global-peak-age.json)
+
 A exclusão dos intervalos de mudança de relógio não recuperou o p99 dos recortes Bridge c1000. Priorizar a distribuição temporal dos pares atrasados e o diagnóstico de ingresso e serviço de poller, com âncoras próximas do recorte. [Evidência](results/ryzen-bridge-c1000-clock-sensitivity.json)
 
 No Bridge 2×2, usar os picos de pares RTP em trânsito como alvo do diagnóstico, em vez dos maiores hiatos de egresso. Na repetição, o pico de 837 pares ocorreu a aproximadamente +2,603 s da sustentação. O hiato mais longo selecionado teve quase todo o intervalo sem ingresso observado. Confrontar cadência do gerador, serviço do poller e CPU efetiva com os mesmos gates. [Evidência](results/ryzen-bridge-c1000-2x2-rtp-by-ng.json)

@@ -48,6 +48,28 @@ def match_summary(pairs, start, elapsed):
     }
 
 
+def peak_age_by_group(groups, peak_frame):
+    peak, = (entry for flow in groups.values() for entry, _ in flow if entry[1] == peak_frame)
+    recent_start = peak[0] - 0.005
+    result = {}
+    for group, flow in groups.items():
+        ages_ms = []
+        recent_ingress = recent_egress = 0
+        for entry, finish in flow:
+            recent_ingress += recent_start < entry[0] and entry <= peak
+            recent_egress += recent_start < finish[0] and finish <= peak
+            if entry <= peak < finish:
+                ages_ms.append(round((peak[0] - entry[0]) * 1000, 6))
+        result[group] = {
+            "pending": len(ages_ms),
+            "pending_older_than_5ms": sum(age > 5 for age in ages_ms),
+            "max_pending_age_ms": round(max(ages_ms, default=0), 3),
+            "matched_ingress_last_5ms": recent_ingress,
+            "matched_egress_last_5ms": recent_egress,
+        }
+    return result
+
+
 def collect(capture, window, peers, daemons, payload_type=18):
     ingress, egress = {}, {}
     repeated = set()
@@ -136,10 +158,17 @@ def audit(run):
             by_ng_direction = defaultdict(list)
             for (shard, direction), flow in pairs.items():
                 by_ng_direction[(ng_by_set[shard_sets[shard]], direction)].extend(flow)
-            survey["by_ng_direction"] = {
-                f"{ng}/{('forward', 'reverse')[direction]}": match_summary(flow, start, stop - start)
+            groups = {
+                f"{ng}/{('forward', 'reverse')[direction]}": flow
                 for (ng, direction), flow in sorted(by_ng_direction.items())
             }
+            survey["by_ng_direction"] = {
+                group: match_summary(flow, start, stop - start) for group, flow in groups.items()
+            }
+            peak_age = peak_age_by_group(groups, survey["all"]["peak_pending_frame"])
+            if sum(group["pending"] for group in peak_age.values()) != survey["all"]["peak_pending_matches"]:
+                raise ValueError("A contagem no pico diverge do pareamento RTP")
+            survey["global_peak_by_ng_direction"] = peak_age
         surveys.append(survey)
     return {"scope": "matched_rtp_in_flight_in_existing_recuts", "result_sha256": result_hash, "samples": surveys}
 

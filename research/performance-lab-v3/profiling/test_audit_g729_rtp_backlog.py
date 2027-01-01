@@ -3,7 +3,7 @@ from struct import pack
 import unittest
 from unittest.mock import patch
 
-from audit_g729_rtp_backlog import SBC_IP, collect, match_summary
+from audit_g729_rtp_backlog import SBC_IP, collect, match_summary, peak_age_by_group
 
 
 def frame(sequence, payload=b"voice", payload_type=18):
@@ -11,6 +11,19 @@ def frame(sequence, payload=b"voice", payload_type=18):
 
 
 class RtpBacklogTest(unittest.TestCase):
+    def test_peak_age_uses_frame_order_at_the_same_timestamp(self):
+        report = peak_age_by_group({
+            "old": [((1.001, 1), (1.010, 5))],
+            "recent": [((1.009, 2), (1.010, 3)), ((1.010, 4), (1.012, 6))],
+            "later_frame": [((1.010, 7), (1.012, 8))],
+        }, 4)
+        self.assertEqual(report["old"]["pending_older_than_5ms"], 1)
+        self.assertEqual(report["old"]["max_pending_age_ms"], 9)
+        self.assertEqual(report["recent"]["pending"], 1)
+        self.assertEqual(report["recent"]["matched_ingress_last_5ms"], 2)
+        self.assertEqual(report["recent"]["matched_egress_last_5ms"], 1)
+        self.assertEqual(report["later_frame"]["pending"], 0)
+
     def test_reports_peak_of_matched_pairs_before_their_egress(self):
         pairs = [((1.002, 1), (1.012, 5)), ((1.003, 2), (1.005, 3)), ((1.009, 4), (1.015, 6))]
         report = match_summary(pairs, 1, 0.020)

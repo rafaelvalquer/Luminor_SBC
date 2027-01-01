@@ -488,3 +488,5 @@ Repetição Bridge 2×2 c1000/120 s a 10 CAPS | INVALID_MEASUREMENT e RTP reprov
 Replay offline Bridge 2×2 c1000 por NG e direção | 3/4 grupos acima do p99 de 5 ms no recorte crítico de cada rodada. O grupo com maior atraso mudou entre rodadas. As pausas selecionadas tiveram longos intervalos sem ingresso observado. A aferição diagnostica os recortes preservados. [Evidência](results/ryzen-bridge-c1000-2x2-rtp-by-ng.json)
 
 Sensibilidade do p99 RTP do Bridge c1000 ao relógio do guest | A reprovação permanece fora dos intervalos detectados. O controle histórico teve zero pares acima de 5 ms no recorte analisado. O cruzamento respeita a cadência de aproximadamente 1 s do sampler. [Evidência](results/ryzen-bridge-c1000-clock-sensitivity.json)
+
+Idade dos pares RTP no pico do Bridge c1000 | Diagnóstico offline | Dos 837 pares em trânsito no pico da repetição, 251 aguardavam havia mais de 5 ms. O controle histórico teve zero acima de 5 ms em seu pico. [Evidência](results/ryzen-bridge-c1000-global-peak-age.json)

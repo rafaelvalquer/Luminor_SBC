@@ -1392,3 +1392,32 @@ apontando para benchmarks/capacity-cps10/generator. Execute o
 auditor com o diretório da rodada e o número do recorte.
 
 [Resultado](ryzen-bridge-c1000-clock-sensitivity.json) · [Auditor](../profiling/audit_bridge_clock_sensitivity.py)
+
+### Idade dos pacotes no pico de acúmulo do Bridge c1000
+
+O replay considera o quadro que elevou a contagem à máxima do
+recorte. Quadros com o mesmo timestamp seguem a ordem da captura.
+A idade é a diferença entre aquele instante e o ingresso
+capturado de cada par ainda sem egresso. A contagem anterior
+resulta da contagem no pico menos ingressos mais egressos nos
+5 ms imediatamente anteriores.
+
+| Recorte analisado | Em trânsito 5 ms antes | Ingressos nos 5 ms | Egressos nos 5 ms | Em trânsito no pico | Idade >5 ms |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Controle 1×4, primeiro | 0 | 678 | 505 | 173 | 0 |
+| Primeira 2×2, central | 249 | 1.407 | 692 | 964 | 53 |
+| Repetição 2×2, primeiro | 586 | 771 | 520 | 837 | 251 |
+
+Os 251 pares antigos da repetição estavam na NG 22250, sendo
+98 na ida e 153 na volta. A idade máxima foi de 12,090 ms.
+Na primeira rodada, os 53 antigos estavam na NG 22251.
+Os grupos com maior cauda em todo o recorte podem diferir do
+grupo que concentra a fila no instante do pico.
+
+Uma rajada nos últimos 5 ms não explica a parcela antiga nos
+dois ensaios. A observação registra a idade entre os pontos
+de captura, sem localizar o pacote numa fila do kernel ou do
+processo. O alvo seguinte é o serviço das duas instâncias a
+partir dos primeiros sinais de acúmulo, com relógios alinhados.
+
+[Resultado detalhado](ryzen-bridge-c1000-global-peak-age.json) · [Auditor](../profiling/audit_g729_rtp_backlog.py)
