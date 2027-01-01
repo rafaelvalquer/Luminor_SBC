@@ -15,6 +15,24 @@ relógio monotônico, 8.192 KiB por CPU e a ocupação das quatro CPUs
 de mídia. O laudo de escalonamento exige o primeiro recorte,
 observação local e externa e zero perda na janela de diagnóstico.
 
+O wrapper Ryzen `run-rc1-g729-sipp-rx.ps1` aceita
+`-SchedulerDiagnostic -Arm cpu6 -Calls 2000 -Window 300` com
+`-Revision 7ca8fee9880178e9884f1bc7c74f20b6938eb651`. Acrescente
+`-CheckInputsOnly` para verificar a revisão, os binários e o espaço
+reservado sem iniciar tráfego. A execução usa a trava da bancada e
+acrescenta `-tracefs` ao nome da evidência. Aguarde o término da
+qualificação direta do gerador antes de remover `-CheckInputsOnly`.
+
+Para investigar o shard 3, execute `audit_bridge_engine_sched.py
+DIR/bridge --rtp-sample 1 --ready-ng-port 22253`. Confirme que
+`rtp_capture_attempts`, `payload_window_epoch` e o relógio da coleta
+cobrem a ocorrência observada. A espera pronta do poller pode ser
+correlacionada com os ingressos e egressos RTP pareados. O trace
+desse perfil não registra a sequência de softirqs e uma espera
+ausente do trace não exclui preempção do host ou atraso UDP. Como a
+configuração diagnóstica usa 2.000 chamadas por 300 s, sua evidência
+avalia o mecanismo e não reproduz a confirmação c1720/600 s.
+
 O coletor `sample-native-rtp-udp-queues.py` aceita um manifesto
 `relays` com PID de host, `start_ticks`, porta NG e limites RTP dos
 quatro daemons. Permite alinhar a janela via `--start-monotonic-ns`
