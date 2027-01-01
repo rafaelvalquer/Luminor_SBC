@@ -48,3 +48,13 @@ sudo bash /opt/luminor/sbc/alpha/current/registrant-admin/install.sh
 ```
 
 O comando verifica os arquivos do release e valida o runtime antes de preparar o serviço. A API e a sinalização adotam a integração em uma reinicialização planejada dos serviços. Faça o retorno ou a atualização sem chamada ativa, preserve o banco de registros e o contrato de endpoints e mantenha a sinalização fora do nível de depuração. A tela informa a indisponibilidade quando o serviço ou o runtime ainda não está provisionado.
+
+## Qualificação do REGISTER em 90c5d79f
+
+Em Debian isolado, o executor local cadastrou uma conta com usuário SIP e usuário de autorização distintos. OpenSIPS 3.6.11 trocou SIP 401 e 200 com o registrador de teste, informou estado registrado e renovou em 40,69 segundos para uma expiração negociada de 45 segundos. A edição sem senha preservou a credencial. A tentativa de mudar o AOR foi recusada e a senha inválida produziu falha de registro na engine. O SHA-256 do log é `f76248849943938ba87df29cb3b852fa63c1c1c8c6a78c6a3f6dc81e2ff9cfba`.
+
+A suíte Go completa, os testes unitários do executor, TypeScript e o build de produção passaram. Os quatro cenários de REGISTER no Playwright incluem a reconsulta após resposta inconclusiva e verificam uma única gravação.
+
+O pacote `luminor-alpha-90c5d79f29b2fcbd1cd619b764846396ee9f4bf9.tar.gz` passou na conferência do manifesto. O SHA-256 é `9c9a71d430861a943923b879f8753c6364b3ab16889fa0d5f2628272f837fc67`.
+
+O instalador interrompeu a atualização da Hostinger porque a operação de publicação 2, para a revisão SIP 3, está em `pending`. O retorno registrou `HOSTINGER_ROLLBACK_OK` no ponto privado `/root/luminor-register-console-update.EOqhiCwf`. O Alpha `ad73f32d` voltou a servir o Console. A revisão SIP 2 confere com o hash ativo do OpenSIPS. O firewall está ativo, o HTTPS público retornou 200 e a API anônima retornou 401. A operação pendente foi preservada. O banco dedicado e o runtime de REGISTER da VPS aguardam provisionamento.

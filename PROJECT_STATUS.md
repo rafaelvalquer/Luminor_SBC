@@ -1,5 +1,7 @@
 # Estado do projeto
 
+A `develop` contém o REGISTER de saída no Alpha `90c5d79f`. OpenSIPS 3.6.11 confirmou autenticação Digest e renovação em laboratório. Na Hostinger, o instalador encontrou a operação SIP 2 pendente para a revisão 3 e retornou a `ad73f32d`. O HTTPS público, o firewall e a revisão SIP ativa 2 foram conferidos. [Evidências e pacote](docs/development/console-v2/sip-trunks.md#qualificação-do-register-em-90c5d79f)
+
 A Hostinger executa o Alpha `ad73f32d` com a página SIP Trunks e a direção Entrada, Saída ou Bidirecional para UDP/TCP. O HTTPS público apresentou os dois trunks da revisão ativa, com seis serviços saudáveis. O reteste de telefonia pelo WireGuard recebeu SIP 200 para INVITE e BYE e gerou um CDR encerrado. [Evidências e escopo](docs/development/console-v2/sip-trunks.md#implantação-na-hostinger)
 
 O acesso público da Hostinger voltou após a correção do ciclo de boot do socket HTTPS legado. O firewall permaneceu ativo e a VPS manteve o mesmo boot. A versão `d2327ab5` do pacote inclui um utilitário de reparo para instalações com esse socket local. A VM Debian 13 confirmou o HTTPS depois de reinicializar. [Procedimento](docs/installation/unified-debian13.md#reparo-da-inicialização-do-https-legado)

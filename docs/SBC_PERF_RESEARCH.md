@@ -996,3 +996,5 @@ A Visão Geral da develop usa coleta administrativa independente da telefonia. E
 A pesquisa de Chamadas e CDRs na develop mantém o recebimento local da telefonia. A hipótese, os baselines e o próximo passo da pesquisa permanecem nas referências anteriores.
 
 A prova funcional da leitura de trunks publicados usa o PostgreSQL da develop. As referências e a próxima hipótese de pesquisa de capacidade permanecem registradas acima.
+
+O REGISTER em `90c5d79f` passou em laboratório funcional com OpenSIPS 3.6.11. A hipótese, os baselines de CPS, latência, jitter, CPU e RAM e o próximo passo da pesquisa permanecem nas referências acima.
