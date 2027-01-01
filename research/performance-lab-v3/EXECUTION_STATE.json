@@ -1,4 +1,25 @@
 {
+    "sipp_worker_pacing_canary_and_exact_sustained_c1720": {
+      "pacing_qualification_revision": "1e18fe4382737d8090f297a9f75e99d33998794d",
+      "pacing_qualification_patch_sha256": "46b54dbcb237f749cf3b5d8cce6825b45d771ee7985659db86c7123cceec04d3",
+      "pacing_canary_status": "PASS",
+      "pacing_canary_report_sha256": "11aca62f03b0cf00d04ab20fe3401a2099d7108a8024e441d49e0b63d317559e",
+      "pacing_canary_calls": 24,
+      "pacing_canary_window_s": 10,
+      "pacing_canary_caps_observed": 9.8,
+      "pacing_canary_completed_calls": 176,
+      "pacing_canary_frames_per_leg": 120,
+      "pacing_canary_udp_receive_buffer_errors": 0,
+      "pacing_canary_capture_drops": 0,
+      "pacing_canary_first_attempt_invalidated": "SIP and Windows/WSL observer capture ended before terminal coverage",
+      "pacing_long_comparison_started": false,
+      "c1720_tag": "20270101-101000",
+      "c1720_session": 71634,
+      "c1720_window_s": 600,
+      "c1720_caps": 10,
+      "c1720_expected_frames_per_leg": 8600,
+      "c1720_status": "RUNNING"
+    },
     "g729_c1860_raw_result_and_replay_stop": {
       "run_tag": "20270101-094929",
       "classification": "INVALID_MEASUREMENT",

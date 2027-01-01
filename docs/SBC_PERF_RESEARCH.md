@@ -1,5 +1,9 @@
 # SBC_PERF_RESEARCH.md
 
+O canário direto do SIPp c24/10 s passou com 176 chamadas completas, 120 quadros G.729 em cada ponta de cada chamada, zero erros de buffer e três recortes íntegros. A primeira tentativa foi invalidada pelo fechamento prematuro da captura SIP e do TSV externo. A segunda resolveu os dois problemas. Liberada a bancada, iniciou a confirmação do SBC completo G.729 4×1 c1720/600 s a 10 CAPS com API CPU 6 e recepção exata, sessão 71634 e rodada `20270101-101000`.
+
+A confirmação G.729 c1720/600 s a 10 CAPS, API na CPU 6 e recepção SIPp exata, passou no preflight e em 13 regressões de admissão e laudo. Reutiliza o mesmo SIPp e a revisão c1720/300 s aprovada. A bancada aguarda o término do canário separado do gerador antes de iniciar essa carga.
+
 G.729 c1860/300 s a 10 CAPS concluiu 4.912 chamadas, com mínimo de 1.860 em cada perna, zero falhas SIP e zero resíduos. A prova SIPp passou com 9.300 quadros por ponta em todas as chamadas e zero RcvbufErrors. O recorte central cobriu o login e reprovou o p99 RTP reverso de 5,796 ms, com 344 direções acima de 5 ms no p95 concentradas no shard 0. O replay integral da sessão 42192 encerrou por vínculo causal SIP/NG incompleto. Próxima ação: auditar o primeiro ciclo divergente e qualificar o gerador sem alterar guarda ou critérios.
 
 No replay contínuo G.729 c2000, 262 das 318 direções com hiato superior a 250 ms passaram do limite apenas no egresso. Nas 56 restantes, ingresso e egresso excederam o limite. O c1720 aprovado teve zero casos. O terceiro déficit SIPp ficou fora do cálculo pré-BYE por ter encerrado na drenagem. A terceira direção reprovada por folga pré-BYE no fio foi outra sessão, no relay 22252. A execução c1860 segue ativa. A qualificação do gerador pode testar 50 e 25 tarefas RTP por worker com oferta, guarda e critérios iguais, em rodada separada.

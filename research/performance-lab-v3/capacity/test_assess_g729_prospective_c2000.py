@@ -71,3 +71,16 @@ class ProspectiveC2000Test(unittest.TestCase):
         report["sipp_application_receive"]["expected_packets_per_call"] = 10_000
         with self.assertRaisesRegex(ValueError, "9.300 quadros"):
             assess("run", b"replay", calls=1860)
+
+    @patch("assess_g729_prospective_c2000.arm_result")
+    def test_c1720_confirmation_keeps_exact_reception_and_window(self, audit):
+        report = {"requested_calls": 1720, "requested_caps": 10, "duration_s": 600,
+                  "criteria": {"sipp_application_receive": "PASS"},
+                  "sipp_application_receive": {"expected_packets_per_call": 8600}}
+        audit.return_value = ({"duration_s": 600}, {"revision": "verified-runtime"}, report)
+        verified = assess("run", b"replay", calls=1720, duration_s=600)
+        self.assertEqual(verified["scope"], "p4_rc1_prospective_c1720_exploratory")
+        self.assertFalse(verified["capacity_eligible"])
+        report["duration_s"] = 300
+        with self.assertRaisesRegex(ValueError, "600 s"):
+            assess("run", b"replay", calls=1720, duration_s=600)

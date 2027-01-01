@@ -1,0 +1,791 @@
+diff --git a/benchmarks/capacity-cps10/generator/qualify_sipp_worker_pacing.py b/benchmarks/capacity-cps10/generator/qualify_sipp_worker_pacing.py
+new file mode 100644
+index 00000000..24d39aba
+--- /dev/null
++++ b/benchmarks/capacity-cps10/generator/qualify_sipp_worker_pacing.py
+@@ -0,0 +1,528 @@
++#!/usr/bin/env python3
++"""Compara uma configuração de workers SIPp G.729 em loopback, sem SBC."""
++
++import argparse
++from contextlib import ExitStack
++from datetime import datetime
++from hashlib import file_digest, sha256
++import json
++import math
++import os
++from pathlib import Path
++import re
++import shutil
++import signal
++import socket
++import subprocess
++import sys
++import time
++
++from experiment import P4_RTP_QUIET_MS, parse_sipp_csv
++from rtp_analysis import _ipv4_udp, _iter_pcap, _percentiles
++from scenarios import RTP_20MS_BYTES, write_scenarios
++from sharding import distribute_calls, plan_shards, rate_parameters
++from sip_analysis import analyze_leg, read_messages
++from sipp_receive_stats import receive_evidence
++from smoke_sipp_receive import SIPP_SHA256, ready, receive_buffer_errors
++from system_sampler import _sipp_tasks, process_start_ticks
++
++
++HOST_CANDIDATE = Path(__file__).resolve().parents[3] / "research/performance-lab-v3/candidate"
++LOCAL_OBSERVATIONS = "native-host-observations.tsv"
++EXTERNAL_OBSERVATIONS = "native-external-host-observations.tsv"
++HOST_MONITOR_CPU = 2
++CAPS = 10
++CALLS = 2000
++WINDOW_S = 300
++SETTLE_S = 5
++SHARDS = 4
++GEN_CPUS = (24, 26, 28, 30)
++CAPTURE_CPU = 14
++RTP_SAMPLE_S = 1.2
++RTP_SAMPLE_OFFSETS_S = (1.7, 150, 297)
++CANARY_CALLS = 24
++CANARY_WINDOW_S = 10
++CANARY_RTP_SAMPLE_OFFSETS_S = (0.7, 4.4, 8.2)
++CANARY_SIP_PACKET_CAP = 3000
++CANARY_RTP_PACKET_CAP = 15000
++SIP_PACKET_CAP = 40_000
++RTP_PACKET_CAP = 350_000
++SIP_SNAPLEN = 1024
++RTP_SNAPLEN = 96
++LAB_LOCK = "/dev/shm/luminor-native-profile-f.lock"
++CAPTURE_FILTERS = {
++    "sip": "udp port 5060",
++    "rtp": "udp and udp[8] & 0xc0 = 0x80 and udp[9] & 0x7f = 18",
++}
++
++
++def build_plan(tasks, *, canary=False):
++    if tasks not in (25, 50):
++        raise ValueError("Use 25 ou 50 tarefas por worker RTP.")
++    calls, window_s = (CANARY_CALLS, CANARY_WINDOW_S) if canary else (CALLS, WINDOW_S)
++    duration_s = calls / CAPS
++    rate = rate_parameters(CAPS, SHARDS)
++    total = math.ceil(CAPS * (duration_s + SETTLE_S + window_s)) + 2
++    legs = []
++    for shard, count in zip(plan_shards(calls, SHARDS), distribute_calls(total, SHARDS), strict=True):
++        index = shard.index
++        legs.append({
++            "index": index, "called_number": shard.called_number, "calls": count,
++            "uac_ip": f"127.0.0.{2 + 2 * index}", "uas_ip": f"127.0.0.{3 + 2 * index}",
++            "offset_s": round(index * rate["offset_step_s"], 6),
++        })
++    return {
++        "scope": "direct_sipp_g729_worker_pacing_canary" if canary else "direct_sipp_g729_worker_pacing",
++        "sbc_capacity_eligible": False, "worker_comparison_eligible": not canary,
++        "sipp_sha256": SIPP_SHA256, "rtp_threadtasks": tasks,
++        "generator_cpus": GEN_CPUS, "capture_cpu": CAPTURE_CPU, "host_monitor_cpu": HOST_MONITOR_CPU,
++        "calls_nominal": calls, "window_s": window_s, "caps_nominal": CAPS, "rate": rate,
++        "call_duration_s": duration_s, "guard_ms": P4_RTP_QUIET_MS,
++        "pause_ms": int(duration_s * 1000) + P4_RTP_QUIET_MS,
++        "frames_per_leg": round(duration_s * 50), "payload_type": 18, "ptime_ms": 20,
++        "total_calls": total, "shards": legs,
++        "window_offset_s": duration_s + rate["stagger_last_s"] + SETTLE_S,
++        "sipp_timeout_s": 40 if canary else 800,
++        "capture": {
++            "sip_packet_cap": CANARY_SIP_PACKET_CAP if canary else SIP_PACKET_CAP, "sip_snaplen": SIP_SNAPLEN,
++            "rtp_packet_cap": CANARY_RTP_PACKET_CAP if canary else RTP_PACKET_CAP,
++            "rtp_sample_s": RTP_SAMPLE_S, "rtp_snaplen": RTP_SNAPLEN,
++            "rtp_sample_offsets_s": CANARY_RTP_SAMPLE_OFFSETS_S if canary else RTP_SAMPLE_OFFSETS_S,
++        },
++    }
++
++
++def digest(path):
++    with path.open("rb") as stream:
++        return file_digest(stream, "sha256").hexdigest()
++
++
++def validate_inputs(sipp, fixture, plan):
++    if not os.access(sipp, os.X_OK) or digest(sipp) != SIPP_SHA256:
++        raise ValueError("SIPp diferente do binário 3.8.1 selado.")
++    expected_size = plan["frames_per_leg"] * RTP_20MS_BYTES["G729"]
++    hashes = {}
++    for role in ("uac", "uas"):
++        source = fixture / f"{role}.g729"
++        if not source.is_file() or source.stat().st_size != expected_size:
++            raise ValueError(f"{source.name} deve conter exatamente {expected_size} bytes G.729.")
++        hashes[source.name] = digest(source)
++    return hashes
++
++
++def validate_namespace(previous_inode):
++    if os.stat("/proc/self/ns/net").st_ino == previous_inode or {n for _, n in socket.if_nameindex()} != {"lo"}:
++        raise RuntimeError("A rodada exige namespace novo com somente loopback.")
++    for family in ("-4", "-6"):
++        routes = subprocess.check_output(["ip", family, "route", "show", "table", "all", "default"])
++        if routes.strip():
++            raise RuntimeError("O namespace da rodada possui rota padrão.")
++
++
++def sipp_command(sipp, out, shard, role, plan):
++    label = f"{role}_{shard['index']}"
++    ip = shard[f"{role}_ip"]
++    rtp_port = 16000 + 4000 * shard["index"] + (1800 if role == "uas" else 0)
++    command = [
++        "taskset", "-c", ",".join(map(str, GEN_CPUS)), str(sipp),
++        *([f"{shard['uas_ip']}:5060"] if role == "uac" else []),
++        "-sf", str(out / f"{label}.xml"), "-i", ip, "-mi", ip, "-p", "5060",
++        "-min_rtp_port", str(rtp_port), "-max_rtp_port", str(rtp_port + 1599),
++        "-rtp_threadtasks", str(plan["rtp_threadtasks"]), "-m", str(shard["calls"]),
++        "-l", "675", "-timeout", f"{plan['sipp_timeout_s']}s", "-nostdin",
++        "-trace_stat", "-stf", str(out / f"{label}.csv"), "-fd", "1",
++        "-trace_logs", "-log_file", str(out / f"{label}_rtp_rx.log"),
++    ]
++    if role == "uac":
++        command += ["-r", "1", "-rp", str(plan["rate"]["rp_ms"]), "-d", str(plan["pause_ms"])]
++    return command
++
++
++def stop(proc, sig):
++    if proc.poll() is None:
++        proc.send_signal(sig)
++        try:
++            proc.wait(timeout=5)
++        except subprocess.TimeoutExpired:
++            proc.kill()
++            proc.wait()
++
++
++def start(stack, command, log, out, *, capture=False):
++    with log.open("xb") as stream:
++        proc = subprocess.Popen(command, stdout=stream, stderr=subprocess.STDOUT, cwd=out, env={**os.environ, "LC_ALL": "C"})
++    stack.callback(stop, proc, signal.SIGINT if capture else signal.SIGTERM)
++    return proc
++
++
++def start_capture(stack, out, label, cap, snaplen):
++    log = out / f"{label}.log"
++    command = [
++        "taskset", "-c", str(CAPTURE_CPU), "tcpdump", "-n", "-i", "lo", "-Q", "in", "--immediate-mode",
++        *(["-U"] if label == "sip" else []),
++        "-s", str(snaplen), "-B", "16384", "-c", str(cap), "-w", str(out / f"{label}.pcap"),
++        CAPTURE_FILTERS["sip" if label == "sip" else "rtp"],
++    ]
++    proc = start(stack, command, log, out, capture=True)
++    ready(proc, log)
++    return proc
++
++
++def capture_evidence(out, label, cap, proc):
++    log = out / f"{label}.log"
++    counts = {key: int(value) for value, key in re.findall(
++        r"^(\d+) packets? (captured|received by filter|dropped by kernel)$", log.read_text(), re.MULTILINE,
++    )}
++    seen = counts.get("captured")
++    return {
++        "status": "PASS" if (proc.returncode == 0 and seen is not None and 0 < seen < cap
++                              and counts.get("dropped by kernel") == 0) else "FAIL",
++        "packet_cap": cap, "cap_hit": seen is not None and seen >= cap,
++        "drops": counts.get("dropped by kernel"), "packets": seen,
++        "log_sha256": digest(log), "pcap_sha256": digest(out / f"{label}.pcap"),
++    }
++
++
++def sample_cadence(path, shards):
++    directions = {(shard["uac_ip"], shard["uas_ip"]): "uac_to_uas" for shard in shards}
++    directions.update({(b, a): "uas_to_uac" for a, b in tuple(directions)})
++    observed = {label: {"intervals": [], "frames": 0, "sequence_gaps": 0, "clock_inversions": 0,
++                        "rtp_timestamp_steps_invalid": 0} for label in directions.values()}
++    flows = {}
++    first_at = last_at = None
++    for at, frame, linktype in _iter_pcap(path, strict_records=True):
++        row = _ipv4_udp(frame, linktype)
++        if row is None:
++            raise ValueError("Registro RTP inválido no recorte de cadência.")
++        src, dst, sport, dport, payload, _ = row
++        if (src, dst) not in directions or len(payload) != 32 or payload[0] != 0x80 or payload[1] & 127 != 18:
++            raise ValueError("O recorte contém RTP fora do perfil G.729/20 ms.")
++        if first_at is None:
++            first_at = at
++        last_at = at
++        label = directions[src, dst]
++        key = (src, dst, sport, dport, payload[8:12])
++        sequence = int.from_bytes(payload[2:4], "big")
++        timestamp = int.from_bytes(payload[4:8], "big")
++        stats = observed[label]
++        stats["frames"] += 1
++        if key in flows:
++            previous_at, previous_sequence, previous_timestamp, _ = flows[key]
++            delta = (at - previous_at) * 1000
++            stats["intervals"].append(delta)
++            stats["clock_inversions"] += delta < 0
++            stats["sequence_gaps"] += (sequence - previous_sequence) % 65536 != 1
++            stats["rtp_timestamp_steps_invalid"] += (timestamp - previous_timestamp) % (2**32) != 160
++        flows[key] = (at, sequence, timestamp, label)
++    for label, stats in observed.items():
++        intervals = stats.pop("intervals")
++        stats["flows"] = sum(entry[3] == label for entry in flows.values())
++        stats["intervals_observed"] = len(intervals)
++        stats["interval_ms"] = _percentiles(intervals)
++        stats["intervals_above_guard"] = sum(delta > P4_RTP_QUIET_MS for delta in intervals)
++    return {"directions": observed, "first_packet_epoch": first_at, "last_packet_epoch": last_at}
++
++
++def host_env(external):
++    return {**os.environ, "LC_ALL": "C", "LUMINOR_NATIVE_EXTERNAL_OBSERVATIONS": str(external)}
++
++
++def check_external(external):
++    subprocess.run(["bash", str(HOST_CANDIDATE / "sample-native-lab.sh"), "--check-external"],
++                   env=host_env(external), check=True)
++
++
++def check_monitor(monitor):
++    if monitor.poll() is not None:
++        raise RuntimeError("O observador local perdeu a confirmação de bancada livre.")
++
++
++def start_host_monitor(stack, out, external):
++    local_path = out / LOCAL_OBSERVATIONS
++    with local_path.open("xb") as observations, (out / "native-host-monitor.log").open("xb") as log:
++        monitor = subprocess.Popen(
++            ["taskset", "-c", str(HOST_MONITOR_CPU), "bash", str(HOST_CANDIDATE / "sample-native-lab.sh")],
++            stdout=observations, stderr=log, env=host_env(external),
++        )
++    stack.callback(stop, monitor, signal.SIGTERM)
++    deadline = time.monotonic() + 5
++    while not local_path.stat().st_size:
++        check_monitor(monitor)
++        if time.monotonic() >= deadline:
++            raise RuntimeError("O observador local não publicou a primeira linha.")
++        time.sleep(0.1)
++    if local_path.read_bytes().splitlines()[0].split(b"\t")[1:] != [b"quiet", b""]:
++        raise RuntimeError("A primeira amostra local não confirmou bancada livre.")
++    check_monitor(monitor)
++    return monitor
++
++
++def sleep_until(deadline, monitor):
++    while (remaining := deadline - time.monotonic()) > 0:
++        check_monitor(monitor)
++        time.sleep(min(remaining, 0.5))
++    check_monitor(monitor)
++
++
++def wait_external_after(external, epoch, monitor):
++    deadline = time.monotonic() + 15
++    while True:
++        check_monitor(monitor)
++        content = external.read_bytes()
++        if content.endswith(b"\n"):
++            timestamp, status, pids, source = content.decode("utf-8-sig").splitlines()[-1].split("\t")
++            stamp = datetime.fromisoformat(timestamp)
++            if status != "quiet" or pids or source != "windows+other-wsl" or stamp.utcoffset() is None:
++                raise ValueError("O observador externo perdeu a confirmação ao encerrar.")
++            if stamp.timestamp() >= epoch:
++                return
++        if time.monotonic() >= deadline:
++            raise RuntimeError("O observador externo não publicou uma amostra após a drenagem.")
++        sleep_until(min(deadline, time.monotonic() + 0.2), monitor)
++
++
++def first_invite_epoch(messages, uac_ips):
++    return next((msg.at for msg in messages if msg.src in uac_ips and msg.kind == "request"
++                 and msg.method == "INVITE" and not msg.to_tag), None)
++
++
++def wait_first_invite(path, uac_ips, uas_ips, monitor):
++    deadline = time.monotonic() + 5
++    while time.monotonic() < deadline:
++        if path.stat().st_size >= 24:
++            first = first_invite_epoch(read_messages(path, uac_ips, uas_ips), uac_ips)
++            if first is not None:
++                return first
++        sleep_until(time.monotonic() + 0.05, monitor)
++    raise RuntimeError("O primeiro INVITE da rodada não apareceu na captura SIP.")
++
++
++def snapshot_external(external, out):
++    target = out / EXTERNAL_OBSERVATIONS
++    for attempt in range(3):
++        content = external.read_bytes()
++        if content.endswith(b"\n"):
++            with target.open("xb") as stream:
++                stream.write(content)
++            expected = sha256(content).hexdigest()
++            if digest(target) != expected:
++                raise RuntimeError("A cópia do TSV externo divergiu dos bytes observados.")
++            return expected
++        if attempt < 2:
++            time.sleep(0.05)
++    raise ValueError("O TSV externo está vazio ou termina em uma linha incompleta.")
++
++
++def audit_host(out, window, external_hash):
++    sys.path.insert(0, str(HOST_CANDIDATE))
++    try:
++        from audit_docker_pair import reject_observed_host_contention
++    finally:
++        sys.path.pop(0)
++    paths = [(out / LOCAL_OBSERVATIONS, False), (out / EXTERNAL_OBSERVATIONS, True)]
++    hashes = {path.name: digest(path) for path, _ in paths}
++    if hashes[EXTERNAL_OBSERVATIONS] != external_hash:
++        raise ValueError("O TSV externo diverge do snapshot manifestado.")
++    for path, external in paths:
++        reject_observed_host_contention(path, window, require_coverage=True, native=True, external=external)
++        if digest(path) != hashes[path.name]:
++            raise ValueError(f"{path.name} mudou durante a auditoria.")
++    return {"status": "PASS", "sha256": hashes, "window": window}
++
++
++def direct_trial(sipp, out, plan, external):
++    shards = plan["shards"]
++    capture_plan = plan["capture"]
++    window_s, nominal_calls = plan["window_s"], plan["calls_nominal"]
++    uac_ips = [shard["uac_ip"] for shard in shards]
++    uas_ips = [shard["uas_ip"] for shard in shards]
++    expected = {f"{role}_{s['index']}": s["calls"] for role in ("uac", "uas") for s in shards}
++    argv = {f"{role}_{s['index']}": sipp_command(sipp, out, s, role, plan)
++            for role in ("uas", "uac") for s in shards}
++    plan["commands"] = argv
++    (out / "plan.json").write_text(json.dumps(plan, indent=2) + "\n")
++    before = receive_buffer_errors()
++    with ExitStack() as stack:
++        monitor = start_host_monitor(stack, out, external)
++        sip = start_capture(stack, out, "sip", capture_plan["sip_packet_cap"], capture_plan["sip_snaplen"])
++        processes = {name: start(stack, cmd, out / f"{name}.log", out)
++                     for name, cmd in argv.items() if name.startswith("uas_")}
++        sleep_until(time.monotonic() + 0.6, monitor)
++        if any(proc.poll() is not None for proc in processes.values()):
++            raise RuntimeError("Um UAS encerrou antes da partida dos UACs.")
++        origin = time.monotonic()
++        launches = {}
++        for shard in shards:
++            name = f"uac_{shard['index']}"
++            sleep_until(origin + shard["offset_s"], monitor)
++            processes[name] = start(stack, argv[name], out / f"{name}.log", out)
++            launches[name] = time.monotonic() - origin
++        first_invite = wait_first_invite(out / "sip.pcap", uac_ips, uas_ips, monitor)
++        ws = first_invite + plan["window_offset_s"]
++        window_start = time.monotonic() + (ws - time.time())
++        sleep_until(window_start, monitor)
++        tasks_start = generator_tasks(processes)
++        rtp_captures = []
++        for index, offset in enumerate(capture_plan["rtp_sample_offsets_s"], 1):
++            label = f"rtp-{index}"
++            sleep_until(window_start + offset, monitor)
++            rtp = start_capture(stack, out, label, capture_plan["rtp_packet_cap"], capture_plan["rtp_snaplen"])
++            sample_start = time.monotonic()
++            sleep_until(sample_start + capture_plan["rtp_sample_s"], monitor)
++            stop(rtp, signal.SIGINT)
++            rtp_captures.append((label, rtp, offset, sample_start - window_start))
++        sleep_until(window_start + window_s, monitor)
++        tasks_end = generator_tasks(processes)
++        deadline = origin + plan["sipp_timeout_s"] + 5
++        while any(proc.poll() is None for proc in processes.values()):
++            if time.monotonic() >= deadline:
++                raise RuntimeError("O SIPp excedeu a janela de drenagem.")
++            sleep_until(min(deadline, time.monotonic() + 0.5), monitor)
++        exit_codes = {name: proc.returncode for name, proc in processes.items()}
++        # Aguarde a entrega dos registros finais e uma amostra externa posterior.
++        wait_external_after(external, max(ws + window_s, time.time() + 1.2), monitor)
++        stop(sip, signal.SIGINT)
++        check_monitor(monitor)
++        check_external(external)
++    external_hash = snapshot_external(external, out)
++    drops = receive_buffer_errors() - before
++    captures = {"sip": capture_evidence(out, "sip", capture_plan["sip_packet_cap"], sip)}
++    captures.update({label: capture_evidence(out, label, capture_plan["rtp_packet_cap"], proc)
++                     for label, proc, _, _ in rtp_captures})
++    (out / "capture.json").write_text(json.dumps(captures, indent=2) + "\n")
++    sip_messages = read_messages(out / "sip.pcap", uac_ips, uas_ips)
++    if first_invite_epoch(sip_messages, uac_ips) != first_invite:
++        raise ValueError("O primeiro INVITE divergiu entre a captura inicial e a fechada.")
++    we = ws + window_s
++    offer = analyze_leg(sip_messages, uac_ips, uas_ips, (ws, we))
++    cadence = {}
++    for label, _, planned, ready_offset in rtp_captures:
++        sample = sample_cadence(out / f"{label}.pcap", shards)
++        first_at, last_at = sample.pop("first_packet_epoch"), sample.pop("last_packet_epoch")
++        cadence[label] = {
++            "planned_offset_s": planned, "ready_offset_s_since_planned_window": ready_offset,
++            "first_packet_offset_s": None if first_at is None else first_at - ws,
++            "last_packet_offset_s": None if last_at is None else last_at - ws,
++            "directions": sample["directions"],
++        }
++    plan["capture"]["rtp_effective_offsets_s"] = {
++        label: {key: value for key, value in sample.items() if key != "directions"} for label, sample in cadence.items()
++    }
++    (out / "rtp-samples.json").write_text(json.dumps(cadence, indent=2) + "\n")
++    try:
++        host = audit_host(out, {"start_epoch": ws, "end_epoch": we}, external_hash)
++        plan["host_observation_sha256"] = host["sha256"]
++    finally:
++        (out / "plan.json").write_text(json.dumps(plan, indent=2) + "\n")
++    reception = receive_evidence(out, expected, payload_type=18, expected_packets=plan["frames_per_leg"])
++    csvs = {name: parse_sipp_csv(out / f"{name}.csv") for name in expected}
++    valid = (
++        all(record["status"] == "PASS" for record in captures.values())
++        and all(count == 0 for count in exit_codes.values()) and drops == 0
++        and reception["status"] == "PASS" and offer["completed_total"] == plan["total_calls"]
++        and offer["failed_total"] == 0 and abs(offer["caps_observed"] - CAPS) <= 0.5
++        and abs(offer["cps_established_observed"] - CAPS) <= 0.5 and offer["active_calls"]["min"] >= nominal_calls
++        and all(record.get("successful_cumulative") == expected[name] and record.get("failed_cumulative") == 0
++                for name, record in csvs.items())
++        and all(sample["first_packet_offset_s"] is not None
++                and 0 <= sample["first_packet_offset_s"] < sample["last_packet_offset_s"] <= window_s
++                for sample in cadence.values())
++        and all(stats["flows"] >= nominal_calls and stats["intervals_observed"] and not (
++            stats["sequence_gaps"] or stats["clock_inversions"] or stats["rtp_timestamp_steps_invalid"]
++        ) for sample in cadence.values() for stats in sample["directions"].values())
++    )
++    return {
++        "status": ("INVALID_MEASUREMENT" if any(r["status"] != "PASS" for r in captures.values())
++                   else "PASS" if valid else "FAIL"),
++        "scope": plan["scope"], "sbc_capacity_eligible": False,
++        "worker_comparison_eligible": valid and plan["worker_comparison_eligible"],
++        "plan_sha256": digest(out / "plan.json"), "uac_launch_offsets_s": launches,
++        "capture": captures, "sip": offer, "sipp": csvs, "exit_codes": exit_codes,
++        "host_observations": host,
++        "rtp_cadence": cadence, "receive_evidence": reception, "udp_receive_buffer_errors": drops,
++        "generator_task_snapshots": {"start": tasks_start, "end": tasks_end},
++    }
++
++
++def generator_tasks(processes):
++    return _sipp_tasks([{
++        "pid": proc.pid, "start_ticks": process_start_ticks(proc.pid),
++        "comm": "sipp", "scope_root_pid": proc.pid,
++    } for proc in processes.values() if proc.poll() is None])
++
++
++def run(sipp, fixture, out, plan, external):
++    import fcntl
++
++    plan["fixture_sha256"] = validate_inputs(sipp, fixture, plan)
++    if out.exists():
++        raise FileExistsError(f"Diretório de evidência já existe: {out}")
++    if not {*GEN_CPUS, CAPTURE_CPU, HOST_MONITOR_CPU}.issubset(os.sched_getaffinity(0)):
++        raise RuntimeError("A afinidade efetiva precisa incluir as CPUs do gerador, da captura e do observador.")
++    if not external.is_file():
++        raise ValueError("O TSV do observador Windows e WSL precisa ser um arquivo.")
++    with open(LAB_LOCK, "a", encoding="utf-8") as lock:
++        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
++        check_external(external)
++        previous_inode = os.stat("/proc/self/ns/net").st_ino
++        os.unshare(os.CLONE_NEWNET)
++        validate_namespace(previous_inode)
++        subprocess.run(["ip", "link", "set", "lo", "up"], check=True)
++        out.mkdir(mode=0o700)
++        scenarios = write_scenarios(out, "passthrough_g729", plan["call_duration_s"],
++                                    [shard["called_number"] for shard in plan["shards"]], receive_stats=True)
++        plan["scenario_sha256"] = {path.name: digest(path) for path in scenarios.values()}
++        for name, expected in plan["fixture_sha256"].items():
++            target = out / name
++            shutil.copyfile(fixture / name, target)
++            if digest(target) != expected:
++                raise ValueError(f"Fixture mudou durante o preparo de {name}.")
++        try:
++            report = direct_trial(sipp, out, plan, external)
++        except (OSError, RuntimeError, ValueError, subprocess.SubprocessError) as error:
++            report = {"scope": plan["scope"], "sbc_capacity_eligible": False,
++                      "status": "INVALID_MEASUREMENT", "error": str(error)}
++            if not (out / EXTERNAL_OBSERVATIONS).exists():
++                try:
++                    snapshot_external(external, out)
++                except (OSError, RuntimeError, ValueError) as snapshot_error:
++                    report["external_observation_error"] = str(snapshot_error)
++            report["host_observation_sha256"] = {
++                name: digest(out / name) for name in (LOCAL_OBSERVATIONS, EXTERNAL_OBSERVATIONS)
++                if (out / name).is_file()
++            }
++        (out / "report.json").write_text(json.dumps(report, indent=2) + "\n")
++    return report
++
++
++def main():
++    parser = argparse.ArgumentParser(description=__doc__)
++    parser.add_argument("--rtp-threadtasks", required=True, choices=(25, 50), type=int)
++    parser.add_argument("--canary", action="store_true", help="Canário funcional de 24 chamadas por 10 s.")
++    mode = parser.add_mutually_exclusive_group()
++    mode.add_argument("--dry-run", action="store_true", help="Exibe o plano sem criar arquivos ou processos.")
++    mode.add_argument("--run", action="store_true", help="Executa uma rodada no namespace de laboratório.")
++    parser.add_argument("--sipp", type=Path)
++    parser.add_argument("--fixture", type=Path, help="Diretório das fixtures uac.g729 e uas.g729.")
++    parser.add_argument("--out", type=Path, help="Novo diretório para as evidências.")
++    parser.add_argument(
++        "--external-observations", type=Path, default=os.environ.get("LUMINOR_NATIVE_EXTERNAL_OBSERVATIONS"),
++        help="TSV ativo de sample-native-other-wsl.ps1, com a bancada excluída de sua própria amostragem.",
++    )
++    args = parser.parse_args()
++    plan = build_plan(args.rtp_threadtasks, canary=args.canary)
++    if not args.run:
++        print(json.dumps(plan, indent=2))
++        return 0
++    if not (args.sipp and args.fixture and args.out and args.external_observations):
++        parser.error("--run exige --sipp, --fixture, --out e o TSV externo (opção ou variável nativa).")
++    try:
++        report = run(args.sipp.resolve(strict=True), args.fixture.resolve(strict=True), args.out.resolve(), plan,
++                     args.external_observations.resolve(strict=True))
++    except (OSError, RuntimeError, ValueError, subprocess.SubprocessError) as error:
++        parser.exit(2, f"{error}\n")
++    return int(report["status"] != "PASS")
++
++
++if __name__ == "__main__":
++    raise SystemExit(main())
+diff --git a/research/performance-lab-v3/regression-tests/test_qualify_sipp_worker_pacing.py b/research/performance-lab-v3/regression-tests/test_qualify_sipp_worker_pacing.py
+new file mode 100644
+index 00000000..3f7b5caa
+--- /dev/null
++++ b/research/performance-lab-v3/regression-tests/test_qualify_sipp_worker_pacing.py
+@@ -0,0 +1,251 @@
++"""Contratos offline do diagnóstico de workers SIPp em G.729."""
++
++from contextlib import redirect_stdout
++from datetime import datetime, timezone
++from io import StringIO
++from pathlib import Path
++import json
++import socket
++import struct
++import sys
++from tempfile import TemporaryDirectory
++import unittest
++from unittest.mock import Mock, patch
++
++
++GENERATOR = Path(__file__).resolve().parents[3] / "benchmarks/capacity-cps10/generator"
++sys.path.insert(0, str(GENERATOR))
++
++import qualify_sipp_worker_pacing as worker  # noqa: E402
++
++
++class WorkerPacingTest(unittest.TestCase):
++    def test_worker_count_is_the_only_difference_in_both_plans(self):
++        first, second = worker.build_plan(50), worker.build_plan(25)
++        self.assertEqual(first.pop("rtp_threadtasks"), 50)
++        self.assertEqual(second.pop("rtp_threadtasks"), 25)
++        self.assertEqual(first, second)
++        self.assertEqual(first["total_calls"], 5052)
++        self.assertEqual(first["frames_per_leg"], 10000)
++        self.assertEqual(first["pause_ms"], 200160)
++        self.assertEqual(first["window_s"], 300)
++        self.assertEqual(first["window_offset_s"], 205.3)
++        self.assertEqual(first["capture"]["rtp_sample_offsets_s"], (1.7, 150, 297))
++        self.assertEqual(first["capture"]["rtp_packet_cap"], 350_000)
++        self.assertEqual(first["capture"]["rtp_sample_s"], 1.2)
++        self.assertFalse(first["sbc_capacity_eligible"])
++        self.assertEqual(first["generator_cpus"], (24, 26, 28, 30))
++        self.assertNotIn(first["capture_cpu"], first["generator_cpus"])
++        self.assertEqual([s["calls"] for s in first["shards"]], [1263] * 4)
++        self.assertEqual([s["offset_s"] for s in first["shards"]], [0, 0.1, 0.2, 0.3])
++
++    def test_commands_share_footprint_and_pin_the_worker_option_on_both_roles(self):
++        plans = [worker.build_plan(tasks) for tasks in (25, 50)]
++        for shard in plans[0]["shards"]:
++            for role in ("uac", "uas"):
++                with self.subTest(shard=shard["index"], role=role):
++                    commands = [worker.sipp_command(Path("/trusted/sipp"), Path("/tmp/diagnostic"), shard, role, plan)
++                                for plan in plans]
++                    for cmd, tasks in zip(commands, ("25", "50"), strict=True):
++                        self.assertEqual(cmd[:3], ["taskset", "-c", "24,26,28,30"])
++                        self.assertEqual(cmd[cmd.index("-i") + 1], shard[f"{role}_ip"])
++                        self.assertEqual(cmd[cmd.index("-m") + 1], "1263")
++                        self.assertEqual(cmd.pop(cmd.index("-rtp_threadtasks") + 1), tasks)
++                        if role == "uac":
++                            self.assertIn(f"{shard['uas_ip']}:5060", cmd)
++                            self.assertEqual(cmd[cmd.index("-rp") + 1], "400")
++                            self.assertEqual(cmd[cmd.index("-d") + 1], "200160")
++                    self.assertEqual(*commands)
++
++    def test_canary_uses_three_short_samples_and_does_not_qualify_worker_comparison(self):
++        plan = worker.build_plan(50, canary=True)
++        self.assertEqual(plan["calls_nominal"], 24)
++        self.assertEqual(plan["window_s"], 10)
++        self.assertEqual(plan["frames_per_leg"], 120)
++        self.assertEqual(plan["pause_ms"], 2560)
++        self.assertEqual(plan["capture"]["rtp_sample_offsets_s"], (0.7, 4.4, 8.2))
++        self.assertEqual(plan["capture"]["rtp_packet_cap"], 15000)
++        self.assertFalse(plan["worker_comparison_eligible"])
++
++    def test_dry_run_never_invokes_network_or_creates_output(self):
++        with TemporaryDirectory() as temp:
++            out = Path(temp) / "new"
++            stream = StringIO()
++            with (
++                patch.object(sys, "argv", ["qualify", "--rtp-threadtasks", "25", "--dry-run", "--out", str(out)]),
++                patch.object(worker, "run") as run,
++                patch.object(worker.subprocess, "Popen") as popen,
++                redirect_stdout(stream),
++            ):
++                self.assertEqual(worker.main(), 0)
++            run.assert_not_called()
++            popen.assert_not_called()
++            self.assertFalse(out.exists())
++            self.assertEqual(json.loads(stream.getvalue())["rtp_threadtasks"], 25)
++
++    def test_fixture_sizes_and_binary_fingerprint_are_checked_before_use(self):
++        with TemporaryDirectory() as temp:
++            path = Path(temp)
++            sipp = path / "sipp"
++            sipp.write_bytes(b"offline binary fixture")
++            frames = worker.build_plan(50)["frames_per_leg"]
++            for name in ("uac", "uas"):
++                (path / f"{name}.g729").write_bytes(bytes(frames * 20))
++            with patch.object(worker.os, "access", return_value=True), patch.object(worker, "SIPP_SHA256", worker.digest(sipp)):
++                self.assertEqual(set(worker.validate_inputs(sipp, path, worker.build_plan(50))), {"uac.g729", "uas.g729"})
++                (path / "uac.g729").write_bytes(bytes(20))
++                with self.assertRaisesRegex(ValueError, "exatamente"):
++                    worker.validate_inputs(sipp, path, worker.build_plan(50))
++            with patch.object(worker.os, "access", return_value=True):
++                with self.assertRaisesRegex(ValueError, "binário"):
++                    worker.validate_inputs(sipp, path, worker.build_plan(50))
++
++    def test_reuse_or_default_route_prevents_admission(self):
++        with patch.object(worker.os, "stat", return_value=Mock(st_ino=123)):
++            with self.assertRaisesRegex(RuntimeError, "namespace novo"):
++                worker.validate_namespace(123)
++            with (
++                patch.object(worker.socket, "if_nameindex", return_value=[(1, "lo")]),
++                patch.object(worker.subprocess, "check_output", side_effect=[b"", b"default dev lo"]),
++            ):
++                with self.assertRaisesRegex(RuntimeError, "rota padrão"):
++                    worker.validate_namespace(456)
++
++    def test_capture_reports_kernel_drops_and_packet_cap(self):
++        with TemporaryDirectory() as temp:
++            path = Path(temp)
++            (path / "rtp.pcap").touch()
++            for captured, lost, expected in ((20, 0, "PASS"), (100, 0, "FAIL"), (20, 1, "FAIL")):
++                with self.subTest(captured=captured, lost=lost):
++                    dropped_label = "packet" if lost == 1 else "packets"
++                    (path / "rtp.log").write_text(f"{captured} packets captured\n{lost} {dropped_label} dropped by kernel\n")
++                    stats = worker.capture_evidence(path, "rtp", 100, Mock(returncode=0))
++                    self.assertEqual(stats["status"], expected)
++                    self.assertEqual(stats["drops"], lost)
++                    self.assertEqual(stats["cap_hit"], captured == 100)
++
++    def test_official_host_gate_accepts_only_bound_sustained_coverage(self):
++        def rows(offsets, *, external=False, busy=None):
++            result = []
++            for at in offsets:
++                clock = datetime.fromtimestamp(at, timezone.utc).isoformat()
++                flag = "busy\t821" if at == busy else "quiet\t"
++                result.append(f"{clock}\t{flag}" + ("\twindows+other-wsl" if external else "") + "\n")
++            return "".join(result).encode()
++
++        window = {"start_epoch": 10, "end_epoch": 40}
++        good = (6, 13, 22, 31, 42)
++        with TemporaryDirectory() as temp:
++            base = Path(temp)
++            source = base / "observer.tsv"
++            source.write_bytes(rows(good, external=True))
++            local = base / worker.LOCAL_OBSERVATIONS
++            local.write_bytes(rows(good))
++            expected_hash = worker.snapshot_external(source, base)
++            source.write_bytes(rows((*good, 49), external=True))
++            accepted = worker.audit_host(base, window, expected_hash)
++            self.assertEqual(accepted["status"], "PASS")
++            self.assertEqual(accepted["sha256"][worker.EXTERNAL_OBSERVATIONS], expected_hash)
++            local.write_bytes(rows(good, busy=31))
++            with self.assertRaisesRegex(ValueError, "concorrência"):
++                worker.audit_host(base, window, expected_hash)
++            local.write_bytes(rows((6, 13, 31, 42)))
++            with self.assertRaisesRegex(ValueError, "cobrir"):
++                worker.audit_host(base, window, expected_hash)
++            local.write_bytes(rows(good))
++            archived = base / worker.EXTERNAL_OBSERVATIONS
++            archived.write_bytes(source.read_bytes())
++            with self.assertRaisesRegex(ValueError, "snapshot manifestado"):
++                worker.audit_host(base, window, expected_hash)
++            archived.write_bytes(rows(good, external=True, busy=31))
++            with self.assertRaisesRegex(ValueError, "concorrência"):
++                worker.audit_host(base, window, worker.digest(archived))
++
++    def test_monitor_failure_is_detected_during_waits(self):
++        with self.assertRaisesRegex(RuntimeError, "observador local"):
++            worker.sleep_until(worker.time.monotonic() + 1, Mock(poll=Mock(return_value=2)))
++
++    def test_trial_captures_three_offsets_and_records_observed_packet_boundaries(self):
++        now = 0.0
++        capture_args = []
++        plan = worker.build_plan(50)
++        first_invite = 1000.7
++        ws = first_invite + plan["window_offset_s"]
++        offers = {"completed_total": 5052, "failed_total": 0, "caps_observed": 10,
++                  "cps_established_observed": 10, "active_calls": {"min": 2000}}
++        directions = {"uac_to_uas": {"flows": 2000, "intervals_observed": 10, "sequence_gaps": 0,
++                                     "clock_inversions": 0, "rtp_timestamp_steps_invalid": 0}}
++
++        def sleep(deadline, monitor):
++            nonlocal now
++            now = deadline
++
++        def capture(stack, out, label, cap, snaplen):
++            capture_args.append((label, cap, snaplen))
++            return Mock()
++
++        def sample(path, shards):
++            index = int(path.stem.split("-")[-1]) - 1
++            start = ws + worker.RTP_SAMPLE_OFFSETS_S[index] + 0.06
++            return {"directions": directions, "first_packet_epoch": start, "last_packet_epoch": start + 1.2}
++
++        with TemporaryDirectory() as temp:
++            out = Path(temp)
++            proc = Mock(returncode=0, poll=Mock(side_effect=lambda: 0 if now > 300 else None))
++            msg = Mock(at=first_invite, src="127.0.0.2", kind="request", method="INVITE", to_tag=None)
++            with (
++                patch.object(worker.time, "time", side_effect=lambda: 1000 + now),
++                patch.object(worker.time, "monotonic", side_effect=lambda: now),
++                patch.object(worker, "sleep_until", side_effect=sleep),
++                patch.multiple(worker, start_host_monitor=Mock(), check_monitor=Mock(), check_external=Mock(),
++                               snapshot_external=Mock(return_value="hash"),
++                               wait_first_invite=Mock(return_value=first_invite)),
++                patch.object(worker, "wait_external_after") as drain_observer,
++                patch.object(worker, "audit_host", return_value={"status": "PASS", "sha256": {"host": "hash"}}) as audit,
++                patch.object(worker, "start_capture", side_effect=capture),
++                patch.object(worker, "start", return_value=proc),
++                patch.object(worker, "stop"),
++                patch.object(worker, "generator_tasks", return_value={}),
++                patch.object(worker, "receive_buffer_errors", return_value=0),
++                patch.object(worker, "capture_evidence", return_value={"status": "PASS"}),
++                patch.object(worker, "read_messages", return_value=[msg]),
++                patch.object(worker, "analyze_leg", return_value=offers),
++                patch.object(worker, "sample_cadence", side_effect=sample),
++                patch.object(worker, "receive_evidence", return_value={"status": "PASS"}),
++                patch.object(worker, "parse_sipp_csv", return_value={"successful_cumulative": 1263, "failed_cumulative": 0}),
++            ):
++                report = worker.direct_trial(Path("/trusted/sipp"), out, plan, out / "input.tsv")
++            audit.assert_called_once_with(out, {"start_epoch": ws, "end_epoch": ws + 300}, "hash")
++            self.assertGreaterEqual(drain_observer.call_args.args[1], ws + 300)
++            manifest = json.loads((out / "plan.json").read_text())
++        self.assertEqual(report["status"], "PASS")
++        self.assertEqual(capture_args, [("sip", 40000, 1024), *[(f"rtp-{i}", 350000, 96) for i in (1, 2, 3)]])
++        observed = [sample["first_packet_offset_s"] for sample in report["rtp_cadence"].values()]
++        for value, planned in zip(observed, worker.RTP_SAMPLE_OFFSETS_S, strict=True):
++            self.assertAlmostEqual(value, planned + 0.06)
++        self.assertEqual(list(manifest["capture"]["rtp_effective_offsets_s"]), ["rtp-1", "rtp-2", "rtp-3"])
++
++    def test_cadence_records_flow_hiatus_and_distinguishes_sequence_gap(self):
++        with TemporaryDirectory() as temp:
++            pcap = Path(temp) / "rtp.pcap"
++            with pcap.open("wb") as stream:
++                stream.write(struct.pack("<IHHIIII", 0xA1B2C3D4, 2, 4, 0, 0, 96, 1))
++                for seq, tick, us in ((65535, 0, 0), (0, 160, 20_000), (1, 320, 205_000), (3, 640, 225_000)):
++                    payload = struct.pack("!BBHII", 0x80, 18, seq, tick, 127) + bytes(20)
++                    ip = bytes.fromhex("4500003c0000000040110000")
++                    ip += socket.inet_aton("127.0.0.2") + socket.inet_aton("127.0.0.3")
++                    packet = bytes(12) + b"\x08\x00" + ip + struct.pack("!HHHH", 16000, 17800, 40, 0) + payload
++                    stream.write(struct.pack("<IIII", 1, us, len(packet), len(packet)) + packet)
++            sample = worker.sample_cadence(pcap, worker.build_plan(50)["shards"])
++        self.assertAlmostEqual(sample["first_packet_epoch"], 1.0)
++        self.assertAlmostEqual(sample["last_packet_epoch"], 1.225)
++        result = sample["directions"]["uac_to_uas"]
++        self.assertEqual(result["frames"], 4)
++        self.assertEqual(result["interval_ms"]["max"], 185)
++        self.assertEqual(result["intervals_above_guard"], 1)
++        self.assertEqual(result["sequence_gaps"], 1)
++        self.assertEqual(result["rtp_timestamp_steps_invalid"], 1)
++
++
++if __name__ == "__main__":
++    unittest.main()

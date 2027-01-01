@@ -1,5 +1,29 @@
 # Engine experimental do laboratório
 
+## Qualificação direta do gerador G.729
+
+O [patch de pacing do SIPp](sipp-worker-pacing-qualification.patch)
+aplica-se sobre `0732bf9b0b5d956a361fcfdd22428099e6c737de`. Seu
+SHA-256 é `46b54dbcb237f749cf3b5d8cce6825b45d771ee7985659db86c7123cceec04d3`
+e a revisão do executor validado é `1e18fe4382737d8090f297a9f75e99d33998794d`.
+
+Compare os planos com `--rtp-threadtasks 50 --dry-run` e
+`--rtp-threadtasks 25 --dry-run` em
+`benchmarks/capacity-cps10/generator/qualify_sipp_worker_pacing.py`.
+Cada braço usa quatro shards, as CPUs 24/26/28/30, G.729 a 20 ms,
+2.000 chamadas a 10 CAPS e janela de 300 s, em loopback de namespace
+exclusivo, com 10.000 quadros por direção e guarda de 160 ms. O modo
+`--run` exige o SIPp selado, a fixture, o diretório de evidência novo
+e o TSV externo do observador Windows/WSL. `--canary` seleciona o
+perfil funcional c24/10 s com fixture de 120 quadros por ponta.
+
+No canário aprovado, 176 chamadas completaram o ciclo SIP e todos
+os receptores registraram a contagem exata. A primeira tentativa
+ficou inválida pelo fechamento prematuro da captura SIP e do TSV.
+Registre os mesmos insumos e cobertura nos braços longos de 50 e
+25. A qualificação direta serve para decidir a configuração do
+gerador. A capacidade continua sendo medida no SBC completo.
+
 ## Refinamento G.729 c1860
 
 Aplique [o patch de c1860](g729-rc1-c1860-exact-refinement.patch) sobre

@@ -9,7 +9,7 @@ from compare_g729_capacity_pair import PROFILE, arm_result
 
 
 def assess(run, replay_bytes, *, calls=2000, duration_s=300):
-    if calls not in (1860, 2000, 2400) or duration_s not in (300, 600):
+    if calls not in (1720, 1860, 2000, 2400) or duration_s not in (300, 600):
         raise ValueError("Patamar ou janela fora do perfil prospectivo")
     window, identity, report = arm_result(run, replay_bytes, "cpu6")
     if (
@@ -38,7 +38,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("run", type=Path)
     parser.add_argument("replay", type=Path)
-    parser.add_argument("--calls", type=int, choices=(1860, 2000, 2400), default=2000)
+    parser.add_argument("--calls", type=int, choices=(1720, 1860, 2000, 2400), default=2000)
     parser.add_argument("--window", type=int, choices=(300, 600), default=300)
     args = parser.parse_args()
     report = assess(args.run, args.replay.read_bytes(), calls=args.calls, duration_s=args.window)

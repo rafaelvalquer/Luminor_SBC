@@ -1,5 +1,9 @@
 # Próxima ação
 
+Acompanhar o SBC completo G.729 c1720/600 s a 10 CAPS na sessão 71634. Depois da drenagem, recolher os 8.600 quadros esperados por ponta e o replay integral. O gerador direto passou no canário de 50 tarefas por worker. A comparação de 50 e 25 em carga fica separada das rodadas do SBC.
+
+Ao terminar o canário do gerador e liberar a trava, confirmar G.729 c1720/600 s com API na CPU 6. O perfil exato de 8.600 quadros por ponta e a revisão do braço aprovado de cinco minutos foram preservados. Seguir com replay integral e prova de recepção pré-BYE.
+
 Diagnosticar o primeiro ciclo SIP/NG que interrompeu o replay c1860. Preservar o gate RTP reprovado no centro e a prova SIPp exata. Confirmar a instrumentação do gerador 50/25 em canário isolado antes dos braços longos. C1720/300 s com API na CPU 6 segue como a maior aprovação experimental com recepção por aplicação.
 
 Acompanhar G.729 c1860/300 s a 10 CAPS na sessão 42192. Verificar a simultaneidade em ambas as pernas, recepção exata de 9.300 quadros e replay integral. A correlação c2000 mostra RTP após o primeiro BYE em duas pernas com déficit. Investigar o hiato no ingresso e a folga pré-BYE sem mudar os critérios de qualidade.
