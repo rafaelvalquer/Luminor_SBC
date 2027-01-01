@@ -18,7 +18,14 @@ func PostgresSink(pool *pgxpool.Pool, schema string) Sink {
 	sessions := pgx.Identifier{schema, "commercial_session"}.Sanitize()
 	milestones := pgx.Identifier{schema, "cdr_milestone"}.Sanitize()
 	return func(ctx context.Context, event Event) error {
-		id, encoded, err := encode(event)
+		if !validObservedNumbers(event) {
+			return ErrInvalid
+		}
+		// The raw event stays byte-compatible with older receivers. The
+		// numbers live in the restricted, indexed call-start projection.
+		legacy := event
+		legacy.OriginNumber, legacy.DestinationNumber = "", ""
+		id, encoded, err := encode(legacy)
 		if err != nil {
 			return err
 		}
@@ -61,6 +68,21 @@ func PostgresSink(pool *pgxpool.Pool, schema string) Sink {
 		if fact != nil {
 			if err := storeMilestone(ctx, tx, milestones, event, *fact); err != nil {
 				return err
+			}
+		}
+		if event.OriginNumber != "" || event.DestinationNumber != "" {
+			tag, err := tx.Exec(ctx, "UPDATE "+milestones+" SET "+
+				"origin_number=COALESCE(origin_number,NULLIF($4,'')), "+
+				"destination_number=COALESCE(destination_number,NULLIF($5,'')) "+
+				"WHERE node=$1 AND boot=$2 AND logical_call=$3 AND leg='' AND attempt=0 AND phase='cdr.started' "+
+				"AND (origin_number IS NULL OR $4='' OR origin_number=$4) "+
+				"AND (destination_number IS NULL OR $5='' OR destination_number=$5)",
+				event.Identity.Node, event.Identity.Boot, event.Identity.Call, event.OriginNumber, event.DestinationNumber)
+			if err != nil {
+				return err
+			}
+			if tag.RowsAffected() != 1 {
+				return ErrConflict
 			}
 		}
 		return tx.Commit(ctx)

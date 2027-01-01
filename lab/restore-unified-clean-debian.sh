@@ -153,10 +153,10 @@ BEGIN
                 FROM public.goose_db_version ORDER BY version_id, id DESC
             ) AS latest WHERE is_applied
         );
-        IF (SELECT destination_version > 24 FROM pg_temp.luminor_restore_capture_gap) THEN
+        IF (SELECT destination_version > 25 FROM pg_temp.luminor_restore_capture_gap) THEN
             RAISE EXCEPTION 'destination PostgreSQL schema is newer than this restore';
         END IF;
-        IF (SELECT destination_version = 24 FROM pg_temp.luminor_restore_capture_gap) THEN
+        IF (SELECT destination_version >= 24 FROM pg_temp.luminor_restore_capture_gap) THEN
             DROP FUNCTION IF EXISTS luminor.complete_initial_password(bytea, text, bytea);
         END IF;
     END IF;
@@ -193,11 +193,12 @@ restore_migration_up() {
 }
 
 restore_capture_gap_sql() {
-    local capture_gap tls_diagnostic packet_capture initial_password
+    local capture_gap tls_diagnostic packet_capture initial_password cdr_numbers
     capture_gap=$(restore_migration_up "${1:-/usr/share/luminor/sbc/migrations/00021_sip_trace_capture_gap.sql}") || return
     tls_diagnostic=$(restore_migration_up "${2:-/usr/share/luminor/sbc/migrations/00022_sip_trace_tls_diagnostic.sql}") || return
     packet_capture=$(restore_migration_up "${3:-/opt/luminor/sbc/alpha/current/migrations/00023_packet_capture_permissions.sql}") || return
     initial_password=$(restore_migration_up "${4:-/opt/luminor/sbc/alpha/current/migrations/00024_initial_password.sql}") || return
+    cdr_numbers=$(restore_migration_up "${5:-/opt/luminor/sbc/alpha/current/migrations/00025_cdr_numbers.sql}") || return
     cat <<SQL
 DO \$upgrade\$
 DECLARE
@@ -213,6 +214,9 @@ $packet_capture
     activation_migration constant text := \$activation_migration\$
 $initial_password
 \$activation_migration\$;
+    cdr_numbers_migration constant text := \$cdr_numbers_migration\$
+$cdr_numbers
+\$cdr_numbers_migration\$;
     restored_version bigint;
     destination_version constant bigint := (SELECT c.destination_version FROM pg_temp.luminor_restore_capture_gap c);
 BEGIN
@@ -234,9 +238,9 @@ BEGIN
           AND attname = 'capture_gap' AND NOT attisdropped
     ) THEN
         IF restored_version IS DISTINCT FROM 20 OR
-           destination_version IS NULL OR destination_version NOT IN (21, 22, 23, 24) OR
+           destination_version IS NULL OR destination_version NOT BETWEEN 21 AND 25 OR
            migration !~ '[^[:space:]]' THEN
-            RAISE EXCEPTION 'SIP capture gap restore requires schema 20, destination 21 to 24 and the installed migration 21';
+            RAISE EXCEPTION 'SIP capture gap restore requires schema 20, destination 21 to 25 and the installed migration 21';
         END IF;
         EXECUTE migration;
         IF NOT EXISTS (
@@ -252,7 +256,7 @@ BEGIN
         restored_version := 21;
     END IF;
 
-    IF destination_version BETWEEN 22 AND 24 THEN
+    IF destination_version BETWEEN 22 AND 25 THEN
         IF restored_version = 21 THEN
             IF tls_migration !~ '[^[:space:]]' THEN
                 RAISE EXCEPTION 'SIP TLS diagnostic restore requires the installed migration 22';
@@ -271,7 +275,7 @@ BEGIN
         END IF;
     END IF;
 
-    IF destination_version BETWEEN 23 AND 24 THEN
+    IF destination_version BETWEEN 23 AND 25 THEN
         IF restored_version = 22 THEN
             IF pcap_migration !~ '[^[:space:]]' THEN
                 RAISE EXCEPTION 'Packet Capture restore requires the installed migration 23';
@@ -294,14 +298,15 @@ BEGIN
         END IF;
     END IF;
 
-    IF destination_version = 24 THEN
+    IF destination_version >= 24 THEN
         IF restored_version = 23 THEN
             IF activation_migration !~ '[^[:space:]]' THEN
                 RAISE EXCEPTION 'initial password restore requires the installed migration 24';
             END IF;
             EXECUTE activation_migration;
             INSERT INTO public.goose_db_version (version_id, is_applied) VALUES (24, true);
-        ELSIF restored_version IS DISTINCT FROM 24 THEN
+            restored_version := 24;
+        ELSIF restored_version IS NULL OR restored_version NOT BETWEEN 24 AND destination_version THEN
             RAISE EXCEPTION 'initial password restore requires a reconciled source schema';
         END IF;
         IF NOT EXISTS (
@@ -319,6 +324,22 @@ BEGIN
         REVOKE ALL ON FUNCTION luminor.complete_initial_password(bytea, text, bytea) FROM PUBLIC;
         IF EXISTS (SELECT FROM pg_roles WHERE rolname = 'luminor_alpha_api') THEN
             GRANT EXECUTE ON FUNCTION luminor.complete_initial_password(bytea, text, bytea) TO luminor_alpha_api;
+        END IF;
+    END IF;
+    IF destination_version = 25 THEN
+        IF restored_version = 24 THEN
+            IF cdr_numbers_migration !~ '[^[:space:]]' THEN
+                RAISE EXCEPTION 'CDR number restore requires the installed migration 25';
+            END IF;
+            EXECUTE cdr_numbers_migration;
+            INSERT INTO public.goose_db_version (version_id, is_applied) VALUES (25, true);
+        ELSIF restored_version IS DISTINCT FROM 25 THEN
+            RAISE EXCEPTION 'CDR number restore requires a reconciled source schema';
+        END IF;
+        IF (SELECT count(*) FROM pg_attribute WHERE attrelid = to_regclass('luminor.cdr_milestone')
+            AND attname IN ('origin_number','destination_number') AND NOT attisdropped
+            AND atttypid = 'text'::regtype AND NOT attnotnull) <> 2 THEN
+            RAISE EXCEPTION 'CDR number projection is missing after PostgreSQL restore';
         END IF;
     END IF;
 END
@@ -360,7 +381,7 @@ SQL
             CREATE TABLE IF NOT EXISTS luminor_lab_recovery.observability_commit (token uuid PRIMARY KEY);
             INSERT INTO luminor_lab_recovery.observability_commit VALUES ('$3');")
     fi
-    capture_gap=$(restore_capture_gap_sql "${4:-}" "${5:-}" "${6:-}" "${7:-}") || return
+    capture_gap=$(restore_capture_gap_sql "${4:-}" "${5:-}" "${6:-}" "${7:-}" "${8:-}") || return
     pg --single-transaction "${witness[@]}" "${capture_acl[@]}" --command="$prepare_restore_capture_gap" \
         --file=- --command="$capture_gap" --command="$check" "${apply_acl[@]}" "${receipt[@]}" <"$1"
 }

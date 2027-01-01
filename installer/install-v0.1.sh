@@ -655,6 +655,12 @@ else
         --cdr-socket /run/luminor-sbc-evi/events.sock "${trunks[@]}"
 fi
 
+if grep -Fxq '# luminor-cdr-search-numbers-v1' "$work/config/opensips.cfg"; then
+    [[ $(dpkg-deb -f "${packages[luminor-sbc-cdr-spool]}" X-Luminor-CDR-Numbers) == v1 ]] &&
+        compgen -G "$work/alpha/migrations/00025_*.sql" >/dev/null ||
+        die 'a pesquisa de números do CDR requer o coletor v1 e a migração 25 no mesmo pacote de instalação'
+fi
+
 if grep -Eq '^loadmodule "(proto_tls|tls_mgm|tls_openssl)\.so"$' "$work/config/opensips.cfg"; then
     ((tls_count)) || die 'TLS profile requires the OpenSIPS TLS package set in the release'
 fi

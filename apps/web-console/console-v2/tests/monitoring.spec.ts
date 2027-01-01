@@ -51,7 +51,7 @@ test("chamadas usam cursor opaco e detalhe com tentativas de cada rota", async (
   await page.getByRole("link", { name: "Chamadas e CDRs" }).click();
   await page.getByLabel("Início do período").fill("2026-12-14T18:00");
   await page.getByLabel("Fim do período").fill("2026-12-14T19:00");
-  await page.getByLabel("Código SIP final").fill("486");
+  await page.getByLabel("Código SIP final", { exact: true }).selectOption("486");
   await page.getByRole("button", { name: "Pesquisar período" }).click();
   await expect(page.getByText("Página 1 · 1 registro exibido · Há outra página")).toBeVisible();
   await page.getByRole("button", { name: "Próxima", exact: true }).click();
@@ -60,6 +60,8 @@ test("chamadas usam cursor opaco e detalhe com tentativas de cada rota", async (
   await openDetails.press("Enter");
   await expect(page.getByRole("heading", { name: "Investigação da chamada" })).toBeFocused();
   await expect(openDetails).toHaveAttribute("aria-current", "true");
+  await page.getByRole("tab", { name: "Resumo" }).press("ArrowRight");
+  await expect(page.getByRole("tab", { name: "Tentativas e roteamento" })).toBeFocused();
   await expect(page.getByRole("table", { name: "Marcos da tentativa 1" })).toContainText("486");
   expect(paged).toBe(true);
 
@@ -67,8 +69,6 @@ test("chamadas usam cursor opaco e detalhe com tentativas de cada rota", async (
   const hideRouting = page.getByRole("button", { name: "Ocultar Routing Trace" });
   const decisions = page.getByRole("table", { name: "Decisões de roteamento por tentativa" });
   const evaluationSummary = page.getByText("Avaliação de roteamento da tentativa 1", { exact: true });
-  await page.getByRole("button", { name: "Routing Trace e eventos" }).press("Enter");
-  await expect(page.getByRole("heading", { name: "Eventos observados" })).toBeFocused();
   await showRouting.press("Enter");
   await expect(decisions).toContainText("192.0.2.30");
   await expect(decisions).toContainText("192.0.2.40");
@@ -104,7 +104,7 @@ test("chamadas usam cursor opaco e detalhe com tentativas de cada rota", async (
     await route.fulfill({ status: 403, json: {} });
   });
   await showRouting.press("Enter");
-  const events = page.getByRole("region", { name: "Eventos observados" });
+  const events = page.getByRole("region", { name: "Routing Trace", exact: true });
   await expect(events.getByRole("status")).toHaveText("Carregando…");
   denial.resolve();
   await expect(events.getByRole("alert")).toHaveText("Seu papel não tem permissão para esta operação.");
@@ -143,22 +143,23 @@ test("investigação em viewport estreita informa captura parcial e consulta Lad
     truncated: true,
   } }));
   await page.evaluate(() => { window.location.hash = "#/calls"; });
-  await page.getByLabel("Nó", { exact: true }).fill(identity.node);
+  await page.getByText("Busca avançada por identidade", { exact: true }).click();
+  await page.getByLabel("Nó da chamada", { exact: true }).fill(identity.node);
   await page.getByLabel("Geração do OpenSIPS").fill(identity.boot);
   await page.getByLabel("Luminor Call ID").fill(identity.logical_call);
   await page.getByRole("button", { name: "Consultar chamada" }).press("Enter");
   const overview = page.getByRole("region", { name: "Resumo da chamada" });
   await expect(overview.getByText("Em estabelecimento")).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
-  await page.getByRole("button", { name: "Sinalização SIP" }).press("Enter");
-  await expect(page.getByRole("heading", { name: "SIP Ladder" })).toBeFocused();
+  await page.getByRole("tab", { name: "SIP Ladder" }).click();
+  await expect(page.getByRole("heading", { name: "SIP Ladder" })).toBeVisible();
   await expect(page.getByText("Captura SIP parcial.")).toBeVisible();
   expect(ladderReads).toBe(0);
   await page.getByRole("button", { name: "Abrir SIP Ladder" }).press("Enter");
   await expect(page.getByRole("region", { name: "Captura SIP associada" }).getByRole("alert"))
     .toHaveText("Seu papel não tem permissão para esta operação.");
   expect(ladderReads).toBe(1);
-  await page.getByRole("button", { name: "Mídia e RTCP", exact: true }).press("Enter");
+  await page.getByRole("tab", { name: "Mídia e RTCP", exact: true }).click();
   await page.getByRole("button", { name: "Consultar mídia por tentativa" }).press("Enter");
   await expect(page.getByText("Exibindo apenas as primeiras tentativas com observações de mídia registradas.")).toBeVisible();
   await expect(page.getByText("Codec de áudio recebido predominante · Entrada: PCMA · Saída: Sem medição")).toBeVisible();
@@ -311,4 +312,83 @@ test("inventário SIP é consultado sob demanda, com cursor opaco, expiração e
   await page.getByRole("button", { name: "Atualizar", exact: true }).click();
   await expect(page.getByRole("alert")).toContainText("não tem permissão");
   await expect(table).toHaveCount(0);
+});
+
+test("pesquisa por números aplica escopo no cursor e nas duas exportações", async ({ page }) => {
+  await login(page);
+  const node = "sbc-historico";
+  const source = "+551140000102";
+  const destination = "002140000201";
+  const overview = { state: "failed", started_us: started, progressed_us: null, answered_us: null,
+    ended_us: started + 2_000_000, observation_lost_us: null, setup_us: null, total_us: 2_000_000,
+    billable_us: null, pdd_us: null, answer_sip_code: null, final_sip_code: 699 };
+  const expectedFilters = { node, origin_number: source, destination_number: destination, final_sip_code: "699" };
+  const identity = { node, boot: "boot-antigo", logical_call: "fixture-call-numbers" };
+  let pagesRead = 0;
+  await page.route(/\/call-intelligence\/calls\/nodes\?/, (route) => {
+    expect([...new URL(route.request().url()).searchParams.keys()]).toEqual(["from", "to"]);
+    return route.fulfill({ json: { nodes: ["sbc-atual", node] } });
+  });
+  await page.route(/\/call-intelligence\/calls\?/, (route) => {
+    const params = Object.fromEntries(new URL(route.request().url()).searchParams);
+    expect(params).toMatchObject(expectedFilters);
+    pagesRead++;
+    return route.fulfill({ json: { calls: [{
+      identity, overview, origin_number: source, destination_number: destination, search_started_us: started,
+    }], next: params.after ? "" : "cursor-opaco" } });
+  });
+  await page.route(/\/call-intelligence\/calls\/detail\?/, (route) => route.fulfill({ json: {
+    identity, overview, origin_number: source, destination_number: destination, milestones: [], legs: [], attempts: [], sip_trace: null, next: "",
+  } }));
+  await page.route(/\/call-intelligence\/calls\/export\?/, (route) => {
+    const params = Object.fromEntries(new URL(route.request().url()).searchParams);
+    expect(params).toMatchObject(expectedFilters);
+    expect(params.after).toBeUndefined();
+    return route.fulfill({ contentType: "text/csv", body: "origin_number,destination_number\n" + source + "," + destination + "\n" });
+  });
+  await page.getByRole("link", { name: "Chamadas e CDRs" }).click();
+  await page.getByLabel("Início do período").fill("2026-12-14T18:00");
+  await page.getByLabel("Fim do período").fill("2026-12-14T19:00");
+  await page.getByLabel("Número de origem").fill("+55 (11) 4000-0102");
+  await page.getByLabel("Número de destino").fill("00 (21) 4000-0201");
+  await page.getByLabel("Nó", { exact: true }).selectOption(node);
+  const code = page.getByLabel("Código SIP final", { exact: true });
+  await expect(code.locator("option")).toHaveCount(502);
+  await code.selectOption("manual");
+  await page.getByLabel("Código SIP final manual").fill("699");
+  await page.getByRole("button", { name: "Pesquisar período" }).press("Enter");
+  await expect(page.getByRole("table", { name: "Chamadas no período" })).toContainText(source);
+  await page.getByRole("button", { name: "Próxima", exact: true }).click();
+  await expect(page.getByText("Página 2 · 1 registro exibido · Fim dos resultados")).toBeVisible();
+  await page.getByRole("button", { name: "Detalhes de fixture-call" }).click();
+  await expect(page.getByRole("region", { name: "Resumo da chamada" })).toContainText(destination);
+  await page.getByRole("button", { name: "Fechar investigação" }).click();
+  await expect(page.getByRole("button", { name: "Detalhes de fixture-call" })).toBeFocused();
+  expect(pagesRead).toBe(2);
+  const currentFile = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Exportar página CSV" }).click();
+  expect((await currentFile).suggestedFilename()).toBe("luminor-chamadas-pagina.csv");
+  await page.getByLabel("Escopo do CSV").selectOption("period");
+  const fullFile = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Exportar período CSV" }).click();
+  expect((await fullFile).suggestedFilename()).toBe("luminor-cdr-periodo.csv");
+});
+
+test("lista de nós indisponível permite consulta manual sem alterar históricos", async ({ page }) => {
+  await login(page);
+  await page.route(/\/call-intelligence\/calls\/nodes\?/, (route) => route.fulfill({ status: 503, json: {} }));
+  await page.route(/\/call-intelligence\/calls\?/, (route) => {
+    expect(new URL(route.request().url()).searchParams.get("node")).toBe("sbc-legado");
+    return route.fulfill({ json: { calls: [], next: "" } });
+  });
+  await page.getByRole("link", { name: "Chamadas e CDRs" }).click();
+  await page.getByLabel("Início do período").fill("2026-12-14T18:00");
+  await page.getByLabel("Fim do período").fill("2026-12-14T19:00");
+  await expect(page.getByText(/Lista de nós indisponível/)).toBeVisible();
+  await page.getByLabel("Nó exato").fill("sbc-legado");
+  await page.getByRole("button", { name: "Pesquisar período" }).click();
+  await expect(page.getByText("Sem chamadas com início observado no período.")).toBeVisible();
+  await page.getByRole("button", { name: "Limpar filtros" }).click();
+  await expect(page.getByLabel("Início do período")).toHaveValue("");
+  await expect(page.getByRole("region", { name: "Resultados da pesquisa" })).toHaveCount(0);
 });

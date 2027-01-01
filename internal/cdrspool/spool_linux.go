@@ -17,6 +17,8 @@ import (
 	"sync"
 	"syscall"
 	"unicode/utf8"
+
+	"github.com/rafaelvalquer/Luminor_SBC/internal/callnumbers"
 )
 
 const maxEventBytes = 64 * 1024
@@ -41,10 +43,12 @@ type Event struct {
 	Identity Identity
 	// Leg and Attempt stay stable for the same logical leg or egress attempt.
 	// Attempt is zero for session and ingress events.
-	Leg     string
-	Attempt uint32
-	Kind    string
-	CDR     json.RawMessage
+	Leg               string
+	Attempt           uint32
+	Kind              string
+	CDR               json.RawMessage
+	OriginNumber      string `json:"origin_number,omitempty"`
+	DestinationNumber string `json:"destination_number,omitempty"`
 }
 
 type Limits struct {
@@ -328,7 +332,7 @@ func encode(event Event) (string, []byte, error) {
 	id := event.Identity
 	if !validID(id.Node) || !validID(id.Boot) || !validID(id.Call) || id.Sequence == 0 ||
 		!validID(event.Kind) || (event.Leg != "" && !validID(event.Leg)) || (event.Attempt > 0 && event.Leg == "") ||
-		len(event.CDR) > maxEventBytes || !json.Valid(event.CDR) {
+		len(event.CDR) > maxEventBytes || !json.Valid(event.CDR) || !validObservedNumbers(event) {
 		return "", nil, ErrInvalid
 	}
 	payload, err := json.Marshal(event)
@@ -340,6 +344,24 @@ func encode(event Event) (string, []byte, error) {
 	}
 	hash := sha256.Sum256(payload)
 	return eventName(id), append(hash[:], payload...), nil
+}
+
+func validObservedNumbers(event Event) bool {
+	if event.OriginNumber == "" && event.DestinationNumber == "" {
+		return true
+	}
+	if event.Leg != "" || event.Attempt != 0 || event.Kind != cdrStarted || event.Identity.Sequence != 1 {
+		return false
+	}
+	for _, number := range [...]string{event.OriginNumber, event.DestinationNumber} {
+		if number == "" {
+			continue
+		}
+		if canonical, ok := callnumbers.Normalize(number); !ok || number != canonical {
+			return false
+		}
+	}
+	return true
 }
 
 func validID(id string) bool {

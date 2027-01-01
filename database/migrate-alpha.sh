@@ -56,7 +56,7 @@ WITH applied AS (
     FROM footprint
 )
 SELECT CASE
-    WHEN latest > 24 OR (pcap_column AND NOT pcap17)
+    WHEN latest > 25 OR (pcap_column AND NOT pcap17)
         OR ((attempt IS NOT NULL) <> applied16)
         OR EXISTS (
             SELECT FROM generate_series(1, latest) AS expected(version_id)

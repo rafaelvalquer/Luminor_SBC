@@ -1556,3 +1556,11 @@ Os 46 itens reproduzem a seção 50 do plano mestre. ISOLADO indica evidência f
 | Layout responsivo | Playwright em Chromium verifica seis indicadores e as duas tabelas em 1440 px no tema escuro e 390 px no tema claro. |
 | Bancada Debian 13 | CPU, memória, montagem do disco, RX e TX reais e seis sondas confirmados. Uma chamada SIP estabelecida apareceu uma vez. O tempo de espera de BYE da fixture expirou antes do encerramento, sem prova de drenagem neste ensaio. |
 | Hostinger no IPv4 público | Alpha 0487c150, HTTPS conferido, JavaScript igual ao pacote, 401 sem sessão, API autenticada, seis componentes e histórico preservado após novo login. |
+
+## Console 2.0 · Chamadas e CDRs
+
+| Verificação | Evidência |
+| --- | --- |
+| Busca real no PostgreSQL 17 | Filtros de origem, destino, nó, SIP e período combinados, com registros na segunda página. Catálogo de nós, RBAC, detalhes, ausências históricas e CSV conferidos. Os testes Go passaram com detector de concorrência. |
+| Coletor | Testes de EVI e replay do journal confirmam o mesmo início lógico. O PostgreSQL confirmou a preservação do evento legado e a atualização idempotente dos números recebidos. |
+| Console 2.0 e Alpha | TypeScript e builds passaram. Playwright verificou desktop, celular e teclado em fixtures. Os testes cobrem filtros preservados, cursor, edição manual, exportação e acesso negado. |

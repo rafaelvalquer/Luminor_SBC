@@ -976,3 +976,5 @@ A integração do Console 2.0 na branch de desenvolvimento não modifica as engi
 A composição de homologação com Console 2.0 foi instalada em Debian 13 limpo no Ryzen e ativada na Hostinger após a verificação de retorno. A chamada PCMA final passou pelo WireGuard com drenagem. Os baselines de CPS, latência, jitter, CPU e RAM mantêm seus manifestos e topologias históricos.
 
 A Visão Geral da develop usa coleta administrativa independente da telefonia. Esta etapa preserva a hipótese, os baselines e o próximo passo de pesquisa registrados acima.
+
+A pesquisa de Chamadas e CDRs na develop mantém o recebimento local da telefonia. A hipótese, os baselines e o próximo passo da pesquisa permanecem nas referências anteriores.

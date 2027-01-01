@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState, type FormEvent } from "react";
+import { useLayoutEffect, useRef, useState, type ComponentType, type FormEvent, type ReactNode, type Ref } from "react";
 import { APIError, requestCSVFile } from "./api";
 import { Data, errorMessage, useResource, type Access } from "./resources";
 import { SIPTraceDetail } from "./sip-ladder";
@@ -40,7 +40,8 @@ type IncidentReport = {
     phases: string[]; component_basis: string; observed_points_us?: number[];
   }[];
 };
-type CallReport = {
+type CallNumbers = { origin_number?: string; destination_number?: string };
+type CallReport = CallNumbers & {
   identity: CallIdentity;
   overview: {
     state: string;
@@ -64,6 +65,16 @@ type CallReport = {
 };
 
 const unavailable = "Indisponível";
+const dash = "—";
+const shortClock = new Intl.DateTimeFormat("pt-BR", { dateStyle: "short", timeStyle: "medium" });
+const secondsFormat = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 1 });
+
+function shortDuration(us: number | null) {
+  if (us == null) return dash;
+  const seconds = Math.floor(us / 1_000_000);
+  if (seconds < 60) return `${secondsFormat.format(us / 1_000_000)} s`;
+  return `${Math.floor(seconds / 60)} min ${seconds % 60} s`;
+}
 const states: Record<string, string> = {
   establishing: "Em estabelecimento", progressing: "Em progresso", answered: "Atendida",
   ended: "Encerrada", failed: "Falhou", canceled: "Cancelada", unknown: "Desconhecido",
@@ -360,9 +371,16 @@ function CallMediaTrace({ access, query, refresh, resource, operational }: {
   </>}</Data>;
 }
 
-function CallDetail({ access, query, refresh, operational }: {
-  access: Access; query: string; refresh: number; operational: boolean;
+type InvestigationSection = "summary" | "routing" | "ladder" | "media" | "events";
+type InvestigationTabs = ComponentType<{
+  label: string; selected: InvestigationSection; onSelect: (section: InvestigationSection) => void;
+  items: readonly { id: InvestigationSection; label: string; content: ReactNode }[];
+}>;
+
+function CallDetail({ access, query, refresh, operational, tabs: DetailTabs }: {
+  access: Access; query: string; refresh: number; operational: boolean; tabs?: InvestigationTabs;
 }) {
+  const [section, setSection] = useState<InvestigationSection>("summary");
   const [pages, setPages] = useState([""]);
   const [showLadder, setShowLadder] = useState(false);
   const [showIncidents, setShowIncidents] = useState(false);
@@ -379,11 +397,6 @@ function CallDetail({ access, query, refresh, operational }: {
   const cursor = pages[pages.length - 1];
   const path = `/call-intelligence/calls/detail?${query}${cursor ? `&after=${encodeURIComponent(cursor)}` : ""}`;
   const resource = useResource<CallReport>(access, path, refresh);
-  const attemptsHeading = useRef<HTMLHeadingElement>(null);
-  const eventsHeading = useRef<HTMLHeadingElement>(null);
-  const mediaHeading = useRef<HTMLHeadingElement>(null);
-  const ladderHeading = useRef<HTMLHeadingElement>(null);
-  const incidentsHeading = useRef<HTMLHeadingElement>(null);
   const eventActions = <>
     <button type="button" aria-expanded={showTimeline} onClick={() => setShowTimeline(!showTimeline)}>
       {showTimeline ? "Ocultar linha do tempo" : "Consultar linha do tempo"}
@@ -392,10 +405,14 @@ function CallDetail({ access, query, refresh, operational }: {
       {showRouting ? "Ocultar Routing Trace" : "Consultar Routing Trace"}
     </button>
   </>;
-  return <Data resource={resource}>{({ identity, overview, milestones, legs, attempts, sip_trace, next }) => <>
-    <section className={operational ? "panel v2-call-summary" : "panel"} aria-label="Resumo da chamada">
+  return <Data resource={resource}>{({ identity, origin_number, destination_number, overview, milestones, legs, attempts, sip_trace, next }) => {
+    const summary = <section className={operational ? "panel v2-call-summary" : "panel"} aria-label="Resumo da chamada">
       <h2>Resumo da chamada</h2>
       <dl className="details">
+        {operational && <>
+          <div><dt>Origem recebida</dt><dd>{origin_number || dash}</dd></div>
+          <div><dt>Destino recebido</dt><dd>{destination_number || dash}</dd></div>
+        </>}
         <div><dt>Luminor Call ID</dt><dd><code>{identity.logical_call}</code></dd></div>
         <div><dt>Nó</dt><dd>{identity.node}</dd></div>
         {operational && <div><dt>Geração do OpenSIPS</dt><dd><code>{identity.boot}</code></dd></div>}
@@ -413,22 +430,16 @@ function CallDetail({ access, query, refresh, operational }: {
         <div><dt>PDD</dt><dd>{duration(overview.pdd_us)}</dd></div>
       </dl>
       {operational && <>
-        <p className="muted">Fonte dos marcos e do resultado SIP · CDR. Os números de origem e destino não fazem parte deste registro.</p>
+        {(!origin_number || !destination_number) && <p className="muted">Um ou ambos os números recebidos não foram registrados no CDR.</p>}
         {overview.observation_lost_us != null && <p className="notice" role="status">
           Observação interrompida em {instant(overview.observation_lost_us)}.
         </p>}
-        <nav className="panel-actions" aria-label="Evidências da chamada">
-          <button type="button" onClick={() => attemptsHeading.current?.focus()}>Tentativas e pernas</button>
-          <button type="button" onClick={() => eventsHeading.current?.focus()}>Routing Trace e eventos</button>
-          <button type="button" onClick={() => mediaHeading.current?.focus()}>Mídia e RTCP</button>
-          {sip_trace && <button type="button" onClick={() => ladderHeading.current?.focus()}>Sinalização SIP</button>}
-          <button type="button" onClick={() => incidentsHeading.current?.focus()}>Incidentes do nó</button>
-        </nav>
+        {sip_trace?.partial && <p className="notice">Captura SIP parcial.</p>}
       </>}
       <Milestones events={milestones} label="Marcos da chamada" />
-    </section>
-    <section className="panel" aria-label="Tentativas de roteamento">
-      <h2 ref={attemptsHeading} tabIndex={operational ? -1 : undefined}>Tentativas de roteamento</h2>
+    </section>;
+    const attemptList = <section className="panel" aria-label="Tentativas de roteamento">
+      <h2>Tentativas de roteamento</h2>
       {!attempts.length && <p role="status">Sem tentativas registradas nesta página.</p>}
       {attempts.map((attempt) => <section key={`${attempt.leg}:${attempt.attempt}`}>
         <h3>Tentativa {attempt.attempt}</h3>
@@ -443,28 +454,32 @@ function CallDetail({ access, query, refresh, operational }: {
         {operational && <span>Página {pages.length} de pernas e tentativas do CDR</span>}
         <button type="button" disabled={!next} onClick={() => setPages([...pages, next])}>Próxima</button>
       </div>}
-    </section>
-    <section className="panel" aria-label="Mídia por tentativa">
-      <h2 ref={mediaHeading} tabIndex={operational ? -1 : undefined}>Mídia por tentativa</h2>
+    </section>;
+    const mediaPanel = <section className="panel" aria-label="Mídia por tentativa">
+      <h2>Mídia por tentativa</h2>
       {operational && <p className="muted">Observações finais do RTPengine por perna. A qualidade, quando informada, vem dos relatórios RTCP recebidos.</p>}
       <button type="button" aria-expanded={showMedia} onClick={() => setShowMedia(!showMedia)}>
         {showMedia ? "Ocultar mídia por tentativa" : "Consultar mídia por tentativa"}
       </button>
       {showMedia && <CallMediaTrace resource={media} access={access} query={query} refresh={refresh} operational={operational} />}
-    </section>
-    <section className="panel" aria-label="Eventos observados">
-      <h2 ref={eventsHeading} tabIndex={operational ? -1 : undefined}>Eventos observados</h2>
+    </section>;
+    const events = <section className="panel" aria-label="Eventos observados">
+      <h2>Eventos observados</h2>
       {operational && <p className="muted">O Routing Trace mostra a rota, o trunk selecionado e a resposta SIP anterior que motivou uma nova tentativa, quando registrada.</p>}
-      {operational ? <div className="panel-actions">{eventActions}</div> : eventActions}
+      {operational ? <div className="panel-actions">
+        <button type="button" aria-expanded={showTimeline} onClick={() => setShowTimeline(!showTimeline)}>
+          {showTimeline ? "Ocultar linha do tempo" : "Consultar linha do tempo"}
+        </button>
+      </div> : eventActions}
       {showTimeline && <CallTimeline report={{ milestones, legs, attempts }} routing={routing} media={media} mediaRequested={showMedia}
         incidents={incidents} incidentsRequested={showIncidents}
         partial={pages.length > 1 || Boolean(next)} category={category} severity={severity}
         setCategory={setCategory} setSeverity={setSeverity} />}
-      {showRouting && (!showTimeline || (routing && "data" in routing)) &&
+      {!operational && showRouting && (!showTimeline || (routing && "data" in routing)) &&
         <Data resource={routing}>{(data) => <CallRoutingTrace {...data} />}</Data>}
-    </section>
-    <section className="panel" aria-label="Incidentes no período da chamada">
-      <h2 ref={incidentsHeading} tabIndex={operational ? -1 : undefined}>Incidentes no período da chamada</h2>
+    </section>;
+    const incidentPanel = <section className="panel" aria-label="Incidentes no período da chamada">
+      <h2>Incidentes no período da chamada</h2>
       <button type="button" aria-expanded={showIncidents} onClick={() => setShowIncidents(!showIncidents)}>
         {showIncidents ? "Ocultar incidentes" : "Consultar possíveis relações"}
       </button>
@@ -472,9 +487,9 @@ function CallDetail({ access, query, refresh, operational }: {
         <p>As coincidências de horário indicam possíveis relações. Atribuir uma falha exige evidência direta.</p>
         <CallIncidents resource={incidents} />
       </>}
-    </section>
-    <section className="panel" aria-label="Captura SIP associada">
-      <h2 ref={ladderHeading} tabIndex={operational ? -1 : undefined}>SIP Ladder</h2>
+    </section>;
+    const ladder = <section className="panel" aria-label="Captura SIP associada">
+      <h2>SIP Ladder</h2>
       {sip_trace ? <>
         {operational && sip_trace.partial && !showLadder && <p className="notice">Captura SIP parcial.</p>}
         <button type="button" aria-expanded={showLadder} onClick={() => setShowLadder(!showLadder)}>
@@ -482,11 +497,26 @@ function CallDetail({ access, query, refresh, operational }: {
         </button>
         {showLadder && <SIPTraceDetail key={sip_trace.id} access={access} id={sip_trace.id} refresh={refresh} />}
       </> : <p role="status">Captura SIP indisponível para esta chamada.</p>}
-    </section>
-  </>}</Data>;
+    </section>;
+    if (!DetailTabs) return <>{summary}{attemptList}{mediaPanel}{events}{incidentPanel}{ladder}</>;
+    const routePanel = <section className="panel" aria-label="Routing Trace">
+      <h2>Routing Trace</h2>
+      <button type="button" aria-expanded={showRouting} onClick={() => setShowRouting(!showRouting)}>
+        {showRouting ? "Ocultar Routing Trace" : "Consultar Routing Trace"}
+      </button>
+      {showRouting && <Data resource={routing}>{(data) => <CallRoutingTrace {...data} />}</Data>}
+    </section>;
+    return <DetailTabs label="Detalhes da chamada" selected={section} onSelect={setSection} items={[
+      { id: "summary", label: "Resumo", content: summary },
+      { id: "routing", label: "Tentativas e roteamento", content: <div className="stack">{attemptList}{routePanel}</div> },
+      { id: "ladder", label: "SIP Ladder", content: ladder },
+      { id: "media", label: "Mídia e RTCP", content: mediaPanel },
+      { id: "events", label: "Eventos e linha do tempo", content: <div className="stack">{events}{incidentPanel}</div> },
+    ]} />;
+  }}</Data>;
 }
 
-type SearchPage = { calls: (Pick<CallReport, "identity" | "overview"> & { search_started_us: number })[]; next: string };
+type SearchPage = { calls: (Pick<CallReport, "identity" | "overview"> & CallNumbers & { search_started_us: number })[]; next: string };
 
 function requireCsvSafeInteger(value: number) {
   if (!Number.isSafeInteger(value)) throw new RangeError("CSV integer precision");
@@ -511,17 +541,19 @@ function csvInstant(us: number | null) {
   return new Date(ms).toISOString().replace("Z", `${fraction}Z`);
 }
 
-function downloadCallPage(calls: SearchPage["calls"]) {
+function downloadCallPage(calls: SearchPage["calls"], operational: boolean) {
   const columns = [
     "node", "boot", "logical_call", "search_started_utc", "state", "started_utc", "progressed_utc",
     "answered_utc", "ended_utc", "observation_lost_utc", "setup_us", "total_us", "billable_us", "pdd_us",
     "answer_sip_code", "final_sip_code",
+    ...(operational ? ["origin_number", "destination_number"] : []),
   ];
-  const rows = calls.map(({ identity, overview, search_started_us }) => [
+  const rows = calls.map(({ identity, overview, search_started_us, origin_number, destination_number }) => [
     identity.node, identity.boot, identity.logical_call, csvInstant(search_started_us), overview.state,
     csvInstant(overview.started_us), csvInstant(overview.progressed_us), csvInstant(overview.answered_us),
     csvInstant(overview.ended_us), csvInstant(overview.observation_lost_us), overview.setup_us,
     overview.total_us, overview.billable_us, overview.pdd_us, overview.answer_sip_code, overview.final_sip_code,
+    ...(operational ? [origin_number ?? null, destination_number ?? null] : []),
   ]);
   const csv = [columns, ...rows].map((row) => row.map(csvCell).join(",")).join("\r\n") + "\r\n";
   const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
@@ -537,11 +569,11 @@ function downloadCallPage(calls: SearchPage["calls"]) {
   }
 }
 
-function CallPageExport({ calls, page }: { calls: SearchPage["calls"]; page: number }) {
+function CallPageExport({ calls, page, operational = false }: { calls: SearchPage["calls"]; page: number; operational?: boolean }) {
   const [error, setError] = useState("");
   function exportPage() {
     try {
-      downloadCallPage(calls);
+      downloadCallPage(calls, operational);
       setError("");
     } catch (cause) {
       setError(cause instanceof RangeError
@@ -551,14 +583,14 @@ function CallPageExport({ calls, page }: { calls: SearchPage["calls"]; page: num
   }
   return <>
     <div className="panel-actions">
-      <span>Página {page} · {calls.length} {calls.length === 1 ? "chamada" : "chamadas"}</span>
+      {!operational && <span>Página {page} · {calls.length} {calls.length === 1 ? "chamada" : "chamadas"}</span>}
       <button type="button" onClick={exportPage}>Exportar página CSV</button>
     </div>
     {error && <p className="error" role="alert">{error}</p>}
   </>;
 }
 
-function CallPeriodExport({ access, query }: { access: Access; query: string }) {
+function CallPeriodExport({ access, query, operational = false }: { access: Access; query: string; operational?: boolean }) {
   const pending = useRef<AbortController | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -612,7 +644,7 @@ function CallPeriodExport({ access, query }: { access: Access; query: string }) 
       <button type="button" disabled={loading} onClick={exportPeriod}>Exportar período CSV</button>
       {loading && <span role="status">Preparando exportação…</span>}
     </div>
-    <p className="muted">Exporta o resumo comercial observado das chamadas do período pesquisado, com os filtros aplicados e limite de 1.000 sessões. Inclui tentativas, roteamento e mídia quando registrados; campos indisponíveis ficam vazios.</p>
+    {!operational && <p className="muted">Exporta o resumo comercial observado das chamadas do período pesquisado, com os filtros aplicados e limite de 1.000 sessões. Inclui tentativas, roteamento e mídia quando registrados; campos indisponíveis ficam vazios.</p>}
     {error && <p className="error" role="alert">{error}</p>}
   </>;
 }
@@ -656,7 +688,7 @@ function AdmissionResults({ access, query, refresh }: { access: Access; query: s
   </>}</Data>;
 }
 
-function RoutingAdmissionPanel({ access, query, refresh }: { access: Access; query: string; refresh: number }) {
+function RoutingAdmissionPanel({ access, query, refresh, operational = false }: { access: Access; query: string; refresh: number; operational?: boolean }) {
   const [expanded, setExpanded] = useState(false);
   return <section className="panel" aria-label="Recusas de admissão">
     <h2>Recusas de admissão</h2>
@@ -664,7 +696,7 @@ function RoutingAdmissionPanel({ access, query, refresh }: { access: Access; que
       {expanded ? "Ocultar recusas" : "Consultar recusas do período"}
     </button>
     {expanded && <>
-      <p>Decisões antes do encaminhamento SIP. O filtro Código SIP final vale para a lista de chamadas.</p>
+      <p>Decisões antes do encaminhamento SIP. {operational ? "Os filtros de origem, destino e código SIP final valem para a lista de chamadas." : "O filtro Código SIP final vale para a lista de chamadas."}</p>
       <AdmissionResults access={access} query={query} refresh={refresh} />
     </>}
   </section>;
@@ -682,36 +714,73 @@ function SearchResults({ access, query, refresh, open, operational, selected }: 
   const cursor = pages[pages.length - 1];
   const resource = useResource<SearchPage>(access,
     `/call-intelligence/calls?${query}${cursor ? `&after=${encodeURIComponent(cursor)}` : ""}`, refresh);
+  const [exportScope, setExportScope] = useState("page");
   const filters = new URLSearchParams(query);
   const from = filters.get("from");
   const to = filters.get("to");
-  const node = filters.get("node");
-  const code = filters.get("final_sip_code");
+  const filterLabels = [
+    filters.get("origin_number") && `Origem ${filters.get("origin_number")}`,
+    filters.get("destination_number") && `Destino ${filters.get("destination_number")}`,
+    filters.get("node") && `Nó ${filters.get("node")}`,
+    filters.get("final_sip_code") && `SIP final ${filters.get("final_sip_code")}`,
+  ].filter(Boolean);
   return <Data resource={resource}>{({ calls, next }) => <>
-    {operational && <div className="v2-call-page-summary">
-      {from && to && <p>Período consultado no horário local · {clock.format(new Date(from))} até {clock.format(new Date(to))} (exclusivo)</p>}
-      {(node || code) && <p>{[node && `Nó ${node}`, code && `SIP final ${code}`].filter(Boolean).join(" · ")}</p>}
-      <p role="status">Página {pages.length} · {calls.length} {calls.length === 1 ? "registro exibido" : "registros exibidos"}
-        {next ? " · Há outra página" : " · Fim dos resultados"}</p>
-    </div>}
-    <CallPeriodExport access={access} query={query} />
-    {!calls.length ? <p role="status">Sem chamadas com início observado no período.</p> : <>
-      <CallPageExport calls={calls} page={pages.length} />
-      <div className="table-scroll"><table aria-label="Chamadas no período">
-        <thead><tr><th>Início usado na busca</th><th>Nó</th><th>Último estado observado</th><th>Resposta SIP no encerramento</th><th>Chamada</th></tr></thead>
-        <tbody>{calls.map(({ identity, overview, search_started_us }) => {
+    {operational ? <>
+      <div className="v2-call-results-heading">
+        <div className="v2-call-page-summary">
+          <h2>Chamadas</h2>
+          {from && to && <p className="muted">{clock.format(new Date(from))} a {clock.format(new Date(to))} (fim exclusivo)</p>}
+          {filterLabels.length > 0 && <p className="muted">{filterLabels.join(" · ")}</p>}
+          <p role="status">Página {pages.length} · {calls.length} {calls.length === 1 ? "registro exibido" : "registros exibidos"}
+            {next ? " · Há outra página" : " · Fim dos resultados"}</p>
+        </div>
+        <div className="v2-call-exports">
+          <label>Escopo do CSV<select aria-label="Escopo do CSV" value={exportScope} onChange={(event) => setExportScope(event.target.value)}>
+            <option value="page">Página atual</option><option value="period">Período filtrado</option>
+          </select></label>
+          {exportScope === "period" ? <CallPeriodExport access={access} query={query} operational /> :
+            calls.length > 0 && <CallPageExport calls={calls} page={pages.length} operational />}
+          {exportScope === "period" && <p className="muted">Limite de 1.000 chamadas por consulta.</p>}
+        </div>
+      </div>
+      {calls.length > 0 && <div className="table-scroll"><table className="v2-call-results-table" aria-label="Chamadas no período" role="table">
+        <thead role="rowgroup"><tr role="row">{["Início", "Origem", "Destino", "Nó", "Estado", "SIP final", "Duração", "Identidade", "Ação"]
+          .map((label) => <th key={label} scope="col" role="columnheader">{label}</th>)}</tr></thead>
+        <tbody role="rowgroup">{calls.map(({ identity, overview, search_started_us, origin_number, destination_number }) => {
           const key = identityQuery(identity);
-          return <tr key={key}>
-            <td>{instant(search_started_us)}</td>
-            <td>{identity.node}</td>
-            <td>{states[overview.state] ?? states.unknown}</td>
-            <td>{overview.final_sip_code ?? unavailable}</td>
-            <td><button type="button" aria-current={operational && selected === key ? true : undefined}
-              onClick={(event) => open(identity, event.currentTarget)}>Detalhes de {identity.logical_call.substring(0, 12)}</button></td>
+          const current = selected === key;
+          const detailsLabel = `Detalhes de ${identity.logical_call.substring(0, 12)}`;
+          const items = [
+            ["Início", shortClock.format(new Date(search_started_us / 1000))],
+            ["Origem", origin_number || dash], ["Destino", destination_number || dash], ["Nó", identity.node],
+            ["Estado", <span className="v2-call-state" data-state={overview.state}>{states[overview.state] ?? states.unknown}</span>],
+            ["SIP final", overview.final_sip_code ?? dash], ["Duração", shortDuration(overview.total_us)],
+            ["Identidade", <code>{identity.logical_call}</code>],
+          ] as const;
+          return <tr key={key} role="row" data-current={current || undefined}>
+            {items.map(([label, value]) => <td key={label} role="cell"><span aria-hidden="true" className="v2-call-cell-label">{label}</span>{value}</td>)}
+            <td role="cell"><button type="button" aria-label={detailsLabel} aria-current={current || undefined}
+              onClick={(event) => open(identity, event.currentTarget)}>Detalhes</button></td>
           </tr>;
         })}</tbody>
-      </table></div>
+      </table></div>}
+    </> : <>
+      <CallPeriodExport access={access} query={query} />
+      {calls.length > 0 && <>
+        <CallPageExport calls={calls} page={pages.length} />
+        <div className="table-scroll"><table aria-label="Chamadas no período">
+          <thead><tr><th>Início usado na busca</th><th>Nó</th><th>Último estado observado</th><th>Resposta SIP no encerramento</th><th>Chamada</th></tr></thead>
+          <tbody>{calls.map(({ identity, overview, search_started_us }) => <tr key={identityQuery(identity)}>
+            <td>{instant(search_started_us)}</td><td>{identity.node}</td>
+            <td>{states[overview.state] ?? states.unknown}</td><td>{overview.final_sip_code ?? unavailable}</td>
+            <td><button type="button" onClick={(event) => open(identity, event.currentTarget)}>
+              Detalhes de {identity.logical_call.substring(0, 12)}
+            </button></td>
+          </tr>)}</tbody>
+        </table></div>
+      </>}
     </>}
+    {!calls.length && <p role="status">Sem chamadas com início observado no período.</p>}
     {(pages.length > 1 || next) && <div className="panel-actions">
       <button type="button" disabled={pages.length === 1} onClick={() => setPages(pages.slice(0, -1))}>Anterior</button>
       <button type="button" disabled={!next} onClick={() => setPages([...pages, next])}>Próxima</button>
@@ -719,9 +788,83 @@ function SearchResults({ access, query, refresh, open, operational, selected }: 
   </>}</Data>;
 }
 
+function callPeriod(fromValue: string, toValue: string) {
+  const from = new Date(fromValue);
+  const to = new Date(toValue);
+  const interval = to.getTime() - from.getTime();
+  if (!(interval > 0 && interval <= 31 * 86400000)) return null;
+  return new URLSearchParams({ from: from.toISOString(), to: to.toISOString() });
+}
 
-export function CallIntelligence({ access, refresh, operational = false }: {
-  access: Access; refresh: number; operational?: boolean;
+const sipLabels: Record<number, string> = {
+  200: "OK", 202: "Aceito", 302: "Movido temporariamente", 400: "Requisição inválida", 403: "Proibido",
+  404: "Não encontrado", 408: "Tempo esgotado", 480: "Temporariamente indisponível", 481: "Diálogo inexistente",
+  486: "Ocupado", 487: "Solicitação encerrada", 488: "Sessão não aceitável", 500: "Erro interno",
+  502: "Gateway inválido", 503: "Serviço indisponível", 504: "Tempo esgotado no servidor",
+  600: "Ocupado em todos os destinos", 603: "Recusado",
+};
+
+function CallPeriodFields({ access, refresh, onClear, submitRef }: {
+  access: Access; refresh: number; onClear: () => void; submitRef: Ref<HTMLButtonElement>;
+}) {
+  const [from, setFrom] = useState("");
+  const [to, setTo] = useState("");
+  const [node, setNode] = useState("");
+  const [code, setCode] = useState("");
+  const bounds = callPeriod(from, to);
+  const resource = useResource<{ nodes: string[] }>(access,
+    bounds ? `/call-intelligence/calls/nodes?${bounds}` : null, refresh);
+  const nodes = resource && "data" in resource && Array.isArray(resource.data?.nodes) ? resource.data.nodes : undefined;
+  return <>
+    <div className="v2-call-date-fields">
+      <label>Início do período<input name="from" type="datetime-local" required value={from}
+        onChange={(event) => setFrom(event.target.value)} /></label>
+      <label>Fim do período<input name="to" type="datetime-local" required value={to}
+        onChange={(event) => setTo(event.target.value)} /></label>
+    </div>
+    <div className="v2-call-filter-fields">
+      <label>Número de origem<input name="origin-number" type="tel" maxLength={128} autoComplete="off" placeholder="Ex. +55 11 4000-0102" /></label>
+      <label>Número de destino<input name="destination-number" type="tel" maxLength={128} autoComplete="off" placeholder="Ex. +55 21 4000-0201" /></label>
+      <label>Código SIP final<select name="final-sip-code" aria-label="Código SIP final" aria-describedby="call-period-help" value={code}
+        onChange={(event) => setCode(event.target.value)}>
+        <option value="">Todos</option>
+        <option value="manual">Digitar código…</option>
+        {[2, 3, 4, 5, 6].map((group) => <optgroup key={group} label={`${group}xx`}>
+          {Array.from({ length: 100 }, (_, index) => group * 100 + index).map((code) => <option key={code} value={code}>
+            {sipLabels[code] ? `${code} · ${sipLabels[code]}` : code}
+          </option>)}
+        </optgroup>)}
+      </select></label>
+      <div className="v2-call-node-field">
+        {bounds && resource && !nodes ? <label>Nó exato<input name="period-node" maxLength={128}
+          value={node} onChange={(event) => setNode(event.target.value)} /></label> :
+          <label>Nó<select name="period-node" aria-label="Nó" value={node} onChange={(event) => setNode(event.target.value)}>
+            <option value="">Todos</option>
+            {node && !nodes?.includes(node) && <option value={node}>{node}</option>}
+            {nodes?.map((item) => <option key={item} value={item}>{item}</option>)}
+          </select></label>}
+        {bounds && !resource && <p role="status" className="muted">Consultando nós…</p>}
+        {bounds && resource && !nodes && <p role="status" className="muted">
+          Lista de nós indisponível. Informe o nome exato ou deixe em branco para consultar todos.
+        </p>}
+      </div>
+      {code === "manual" && <label>Código SIP final manual<input name="manual-sip-code" inputMode="numeric"
+        type="text" maxLength={3} pattern="[2-6][0-9]{2}" required /></label>}
+    </div>
+    <p className="muted" id="call-period-help">Horário local. Informe o número completo com o prefixo recebido. SIP final registrado no encerramento.</p>
+    <div className="panel-actions v2-call-search-actions">
+      <button type="reset" onClick={() => { setFrom(""); setTo(""); setNode(""); setCode(""); onClear(); }}>Limpar filtros</button>
+      <button type="submit" className="primary" ref={submitRef}>Pesquisar período</button>
+    </div>
+  </>;
+}
+
+function normalizedCallNumber(value: FormDataEntryValue | null) {
+  return String(value ?? "").replace(/[\s().-]/g, "");
+}
+
+export function CallIntelligence({ access, refresh, operational = false, investigationTabs }: {
+  access: Access; refresh: number; operational?: boolean; investigationTabs?: InvestigationTabs;
 }) {
   const [query, setQuery] = useState("");
   const [period, setPeriod] = useState<{ calls: string; admissions: string } | null>(null);
@@ -750,19 +893,25 @@ export function CallIntelligence({ access, refresh, operational = false }: {
   function searchPeriod(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const data = new FormData(event.currentTarget);
-    const from = new Date(String(data.get("from") ?? ""));
-    const to = new Date(String(data.get("to") ?? ""));
-    const interval = to.getTime() - from.getTime();
-    if (!(interval > 0 && interval <= 31 * 86400000)) {
+    const params = callPeriod(String(data.get("from") ?? ""), String(data.get("to") ?? ""));
+    if (!params) {
       setPeriodError("Informe um período válido de até 31 dias.");
       return;
     }
-    const params = new URLSearchParams({ from: from.toISOString(), to: to.toISOString() });
-    const node = String(data.get("period-node") ?? "");
-    const status = String(data.get("final-sip-code") ?? "");
+    const node = String(data.get("period-node") ?? "").trim();
+    const selectedCode = String(data.get("final-sip-code") ?? "");
+    const status = selectedCode === "manual" ? String(data.get("manual-sip-code") ?? "") : selectedCode;
+    const origin = normalizedCallNumber(data.get("origin-number"));
+    const destination = normalizedCallNumber(data.get("destination-number"));
+    if ([origin, destination].some((value) => value && !/^\+?[0-9]+$/.test(value))) {
+      setPeriodError("Informe números de origem e destino válidos.");
+      return;
+    }
     if (node) params.set("node", node);
     const admissions = params.toString();
     if (status) params.set("final_sip_code", status);
+    if (origin) params.set("origin_number", origin);
+    if (destination) params.set("destination_number", destination);
     setPeriodError("");
     setQuery("");
     setPeriod({ calls: params.toString(), admissions });
@@ -774,39 +923,48 @@ export function CallIntelligence({ access, refresh, operational = false }: {
     const fields = ["node", "boot", "logical_call"].map((name) => [name, String(data.get(name) ?? "")]);
     if (fields.every(([, value]) => value)) openCall(new URLSearchParams(fields).toString(), exactSubmit.current);
   }
+  const exactForm = <form onSubmit={search}>
+    <label>{operational ? "Nó da chamada" : "Nó"}<input name="node" maxLength={128} required /></label>
+    <label>Geração do OpenSIPS<input name="boot" maxLength={128} required /></label>
+    <label>Luminor Call ID<input name="logical_call" maxLength={128} required /></label>
+    <div className="panel-actions"><button type="submit" className="primary" ref={exactSubmit}>Consultar chamada</button></div>
+  </form>;
+  const results = period && <SearchResults key={period.calls} access={access} query={period.calls} refresh={refresh}
+    operational={operational} selected={query} open={(identity, button) => openCall(identityQuery(identity), button)} />;
+  const admissions = period && <RoutingAdmissionPanel key={period.admissions} access={access} query={period.admissions} refresh={refresh} operational={operational} />;
+  function clearSearch() {
+    setPeriod(null);
+    setQuery("");
+    setPeriodError("");
+  }
   return <>
     <section className="panel" aria-label="Chamadas por período">
-      <h2>Chamadas por período</h2>
-      {operational && <p className="muted">Filtre pelo início registrado no CDR. A consulta aceita até 31 dias e exibe os resultados por página.</p>}
-      <form onSubmit={searchPeriod}>
-        <label>Início do período<input name="from" type="datetime-local" required /></label>
-        <label>Fim do período<input name="to" type="datetime-local" required /></label>
-        <label>Nó do período<input name="period-node" maxLength={128} /></label>
-        <label>Código SIP final<input name="final-sip-code" type="number" min={200} max={699} /></label>
-        <div className="panel-actions"><button type="submit" ref={periodSubmit}>Pesquisar período</button></div>
+      <h2>{operational ? "Pesquisar chamadas" : "Chamadas por período"}</h2>
+      <form onSubmit={searchPeriod} className={operational ? "v2-call-period-form" : undefined}>
+        {operational ? <CallPeriodFields access={access} refresh={refresh} onClear={clearSearch} submitRef={periodSubmit} /> : <>
+          <label>Início do período<input name="from" type="datetime-local" required /></label>
+          <label>Fim do período<input name="to" type="datetime-local" required /></label>
+          <label>Nó do período<input name="period-node" maxLength={128} /></label>
+          <label>Código SIP final<input name="final-sip-code" type="number" min={200} max={699} /></label>
+          <div className="panel-actions"><button type="submit" ref={periodSubmit}>Pesquisar período</button></div>
+        </>}
       </form>
       {periodError && <p role="alert" className="error">{periodError}</p>}
-      {period && <SearchResults key={period.calls} access={access} query={period.calls} refresh={refresh} operational={operational}
-        selected={query} open={(identity, button) => openCall(identityQuery(identity), button)} />}
+      {operational ? <details className="v2-call-exact"><summary>Busca avançada por identidade</summary>{exactForm}</details> : results}
     </section>
-    {period && <RoutingAdmissionPanel key={period.admissions} access={access} query={period.admissions} refresh={refresh} />}
-
-    <section className="panel" aria-label="Pesquisar chamada">
-      <h2>Pesquisar chamada</h2>
-      {operational && <p className="muted">Use a identidade completa do CDR para consultar uma chamada específica.</p>}
-      <form onSubmit={search}>
-        <label>Nó<input name="node" maxLength={128} required /></label>
-        <label>Geração do OpenSIPS<input name="boot" maxLength={128} required /></label>
-        <label>Luminor Call ID<input name="logical_call" maxLength={128} required /></label>
-        <div className="panel-actions"><button type="submit" className="primary" ref={exactSubmit}>Consultar chamada</button></div>
-      </form>
-    </section>
+    {operational ? <>
+      {results && <section className="panel v2-call-results" aria-label="Resultados da pesquisa">{results}</section>}
+    </> : <>
+      {admissions}
+      <section className="panel" aria-label="Pesquisar chamada"><h2>Pesquisar chamada</h2>{exactForm}</section>
+    </>}
     {query && (operational ? <section className="v2-call-investigation stack" aria-label="Investigação da chamada">
       <div className="v2-call-investigation-heading">
         <h2 tabIndex={-1} ref={investigationHeading}>Investigação da chamada</h2>
         <button type="button" onClick={closeCall}>Fechar investigação</button>
       </div>
-      <CallDetail key={query} access={access} query={query} refresh={refresh} operational />
+      <CallDetail key={query} access={access} query={query} refresh={refresh} operational tabs={investigationTabs} />
     </section> : <CallDetail key={query} access={access} query={query} refresh={refresh} operational={false} />)}
+    {operational && admissions}
   </>;
 }

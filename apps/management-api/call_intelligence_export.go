@@ -30,6 +30,7 @@ var callExportColumns = []string{
 	"routing_strategy", "next_hop_host", "next_hop_port", "media_profile", "requested_media_engine", "routing_retry_sip_code",
 	"media_attempt", "ingress_mos_tenths", "ingress_loss_percent", "ingress_jitter_ms", "egress_mos_tenths", "egress_loss_percent", "egress_jitter_ms",
 	"selected_egress_trunk", "configuration_profile_sha256", "media_relay_mode",
+	"origin_number", "destination_number",
 }
 
 type callExportFacts struct {
@@ -243,7 +244,14 @@ func callExportRecord(call callSearchSummary, facts callExportFacts) []string {
 	} else {
 		row = append(row, "", "", "")
 	}
-	return row
+	return append(row, callExportOptionalText(call.OriginNumber), callExportOptionalText(call.DestinationNumber))
+}
+
+func callExportOptionalText(value *string) string {
+	if value == nil {
+		return ""
+	}
+	return callExportText(*value)
 }
 
 func callExportOptionalUint(value uint16) string {

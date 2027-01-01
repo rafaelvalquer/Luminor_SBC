@@ -21,6 +21,10 @@ import (
 )
 
 func main() {
+	if len(os.Args) == 2 && os.Args[1] == "cdr-number-format" {
+		fmt.Println("v1")
+		return
+	}
 	if len(os.Args) > 1 && os.Args[1] == "routing-journal-formats" {
 		if len(os.Args) != 2 {
 			slog.Error("routing journal formats does not accept arguments")

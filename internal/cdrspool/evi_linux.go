@@ -13,6 +13,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"strings"
 	"syscall"
 	"time"
 	"unicode/utf8"
@@ -272,10 +273,27 @@ func parseEVINotification(raw []byte, node string) (Event, error) {
 	if err != nil {
 		return Event{}, err
 	}
-	return Event{
+	event := Event{
 		Identity: Identity{Node: node, Boot: value.Generation, Call: value.Call, Sequence: value.Sequence},
 		Leg:      value.Leg, Attempt: value.Attempt, Kind: value.Kind, CDR: payload,
-	}, nil
+	}
+	// Reserve the diagnostic value on the logical start. Legacy readers
+	// already ignore it, and the flatstore row keeps its original shape.
+	if pair, ok := strings.CutPrefix(value.ReceiveSocket, "numbers-v1:"); ok {
+		origin, destination, valid := strings.Cut(pair, ":")
+		if valid && origin != "" && destination != "" {
+			if origin != "-" {
+				event.OriginNumber = origin
+			}
+			if destination != "-" {
+				event.DestinationNumber = destination
+			}
+			if !validObservedNumbers(event) {
+				event.OriginNumber, event.DestinationNumber = "", ""
+			}
+		}
+	}
+	return event, nil
 }
 
 // Session events retain sequences 1â€“3. Each numbered egress attempt has

@@ -37,6 +37,9 @@ fi
 if refusal=$(timeout 3s "$binary" media-offer-refusal-format 2>/dev/null) && [[ $refusal == mf1 ]]; then
     sed -i '/^Description:/i X-Luminor-Media-Offer-Refusal: mf1' "$stage/DEBIAN/control"
 fi
+if numbers=$(timeout 3s "$binary" cdr-number-format 2>/dev/null) && [[ $numbers == v1 ]]; then
+    sed -i '/^Description:/i X-Luminor-CDR-Numbers: v1' "$stage/DEBIAN/control"
+fi
 install -Dm0755 "$binary" "$stage/opt/luminor/sbc/bin/luminor-cdr-spool"
 install -Dm0644 "$repo/infrastructure/systemd/luminor-sbc-cdr-spool.service" \
     "$stage/usr/lib/systemd/system/luminor-sbc-cdr-spool.service"

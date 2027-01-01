@@ -3065,6 +3065,55 @@ route[luminor_rc2_set] {
     return config
 
 
+def enable_cdr_number_capture(config):
+    marker = "# luminor-cdr-search-numbers-v1"
+    if marker in config.splitlines():
+        return config
+    anchors = (
+        "    # END ingress policy\n",
+        "    $b2b_logic.ctx(cdr_origin) = $(ci{s.sha256});\n",
+        "            $var(cdr_status) = 0;\n            route(luminor_cdr_event);\n",
+    )
+    if any(config.count(anchor) != 1 for anchor in anchors):
+        raise ValueError("the generated CDR profile has no unique number capture points")
+    capture = '''    if (is_method("INVITE") && !has_totag()) {
+        $var(cdr_number_origin) = "-";
+        $var(cdr_number_destination) = "-";
+        $var(cdr_number_strip) = "/[ ()-]//g";
+        if ($hdrcnt(From) == 1 && $fU != NULL && $(fU{s.len}) <= 80 &&
+                (!is_present_hf("Privacy") || ($hdrcnt(Privacy) == 1 &&
+                    $(hdr(Privacy){s.trim}{s.tolower}) == "none"))) {
+            $var(cdr_number_clean) = $(fU{re.subst,$var(cdr_number_strip)});
+            if ($var(cdr_number_clean) =~ "^[+]?[0-9]{1,20}$") {
+                $var(cdr_number_origin) = $var(cdr_number_clean);
+            }
+        }
+        if ($rU != NULL && $(rU{s.len}) <= 80) {
+            $var(cdr_number_clean) = $(rU{re.subst,$var(cdr_number_strip)});
+            if ($var(cdr_number_clean) =~ "^[+]?[0-9]{1,20}$") {
+                $var(cdr_number_destination) = $var(cdr_number_clean);
+            }
+        }
+    }
+'''
+    bind = '''    if ($var(cdr_number_origin) != "-" || $var(cdr_number_destination) != "-") {
+        pv_printf($var(cdr_number_pair), "numbers-v1:$var(cdr_number_origin):$var(cdr_number_destination)");
+        $b2b_logic.ctx(cdr_numbers) = $var(cdr_number_pair);
+    }
+'''
+    emit = '''            $var(cdr_status) = 0;
+            if ($b2b_logic.ctx(cdr_numbers) != NULL) {
+                $var(cdr_rx) = $b2b_logic.ctx(cdr_numbers);
+            }
+            route(luminor_cdr_event);
+            $var(cdr_rx) = "-";
+'''
+    config = config.replace(anchors[0], anchors[0] + capture, 1)
+    config = config.replace(anchors[1], anchors[1] + bind, 1)
+    config = config.replace(anchors[2], emit, 1)
+    return marker + "\n" + config
+
+
 def enable_cdr_events(config, socket, node, generation, journal=None, ladder_trunks=(), *, journal_format="v1",
                       media_attempt_binding=False, named_sip_listeners=False):
     if (not re.fullmatch(r"/(?:[A-Za-z0-9_.-]+/)*[A-Za-z0-9_.-]+", socket)
@@ -3178,7 +3227,7 @@ modparam("tracer", "trace_id", "[luminor_ladder]uri=hep:luminor_ladder")
             '        }\n'
         )
     routes = routes.replace("@MEDIA_ATTEMPT_BIND@", media_attempt)
-    return config + routes.replace("@SOCKET@", socket).replace("@NODE@", node).replace("@SEED@", generation)
+    return enable_cdr_number_capture(config + routes.replace("@SOCKET@", socket).replace("@NODE@", node).replace("@SEED@", generation))
 
 
 def enable_routing_attempts(config, node, journal, trace_journal, *, admission=False, unmatched=False, availability=False,

@@ -17,8 +17,8 @@ type Context = { access: Access; refresh: number };
 export function Calls({ access, refresh }: Context) {
   const [tab, setTab] = useState<"cdr" | "sip">("cdr");
   return <Tabs label="Investigação" selected={tab} onSelect={setTab} items={[
-    { id: "cdr", label: "Call Intelligence", keepMounted: true, content:
-      <div className="v2-shared v2-calls stack"><CallIntelligence access={access} refresh={refresh} operational /></div> },
+    { id: "cdr", label: "Histórico de chamadas", keepMounted: true, content:
+      <div className="v2-shared v2-calls stack"><CallIntelligence access={access} refresh={refresh} operational investigationTabs={Tabs} /></div> },
     { id: "sip", label: "Pernas SIP", content: <SIPInventory key={refresh} access={access} /> },
   ]} />;
 }

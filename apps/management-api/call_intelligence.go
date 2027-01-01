@@ -63,13 +63,15 @@ type callIntelligenceTrace struct {
 }
 
 type callIntelligenceDetail struct {
-	Identity   callIntelligenceIdentity    `json:"identity"`
-	Overview   callIntelligenceOverview    `json:"overview"`
-	Milestones []callIntelligenceMilestone `json:"milestones"`
-	Legs       []callIntelligenceScope     `json:"legs"`
-	Attempts   []callIntelligenceScope     `json:"attempts"`
-	SIPTrace   *callIntelligenceTrace      `json:"sip_trace"`
-	Next       string                      `json:"next"`
+	Identity          callIntelligenceIdentity    `json:"identity"`
+	Overview          callIntelligenceOverview    `json:"overview"`
+	Milestones        []callIntelligenceMilestone `json:"milestones"`
+	Legs              []callIntelligenceScope     `json:"legs"`
+	Attempts          []callIntelligenceScope     `json:"attempts"`
+	SIPTrace          *callIntelligenceTrace      `json:"sip_trace"`
+	Next              string                      `json:"next"`
+	OriginNumber      *string                     `json:"origin_number,omitempty"`
+	DestinationNumber *string                     `json:"destination_number,omitempty"`
 }
 
 // The durable CDR uses non-empty UTF-8 identifiers of up to 128 bytes.
@@ -155,12 +157,15 @@ func getCallIntelligence(ctx context.Context, pool *pgxpool.Pool, id callIntelli
 
 	var traceID *string
 	var partial *bool
-	err = tx.QueryRow(ctx, `SELECT trace.id, trace.partial
+	err = tx.QueryRow(ctx, `SELECT trace.id, trace.partial, start.origin_number, start.destination_number
 		FROM luminor.commercial_session AS c
 		LEFT JOIN luminor.sip_trace AS trace ON
 		    trace.id=c.logical_call AND trace.node=c.node AND trace.boot=c.boot
+		LEFT JOIN luminor.cdr_milestone AS start ON
+		    (start.node,start.boot,start.logical_call)=(c.node,c.boot,c.logical_call)
+		    AND start.leg='' AND start.attempt=0 AND start.phase='cdr.started'
 		WHERE c.node=$1 AND c.boot=$2 AND c.logical_call=$3`, id.Node, id.Boot, id.Call).
-		Scan(&traceID, &partial)
+		Scan(&traceID, &partial, &result.OriginNumber, &result.DestinationNumber)
 	if err != nil {
 		return result, err
 	}

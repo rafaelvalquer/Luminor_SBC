@@ -14,16 +14,19 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/rafaelvalquer/Luminor_SBC/internal/callnumbers"
 )
 
 const callSearchWindow = 31 * 24 * time.Hour
 const callSearchAnchorSQL = "COALESCE(start.search_started_us,start.observed_us)"
 
 type callSearchScope struct {
-	FromUS int64  `json:"from_us"`
-	ToUS   int64  `json:"to_us"`
-	Node   string `json:"node,omitempty"`
-	Final  int16  `json:"final_sip_code,omitempty"`
+	FromUS      int64  `json:"from_us"`
+	ToUS        int64  `json:"to_us"`
+	Node        string `json:"node,omitempty"`
+	Final       int16  `json:"final_sip_code,omitempty"`
+	Origin      string `json:"origin_number,omitempty"`
+	Destination string `json:"destination_number,omitempty"`
 }
 
 type callSearchPosition struct {
@@ -37,9 +40,11 @@ type callSearchCursor struct {
 }
 
 type callSearchSummary struct {
-	SearchStartedUS int64                    `json:"search_started_us"`
-	Identity        callIntelligenceIdentity `json:"identity"`
-	Overview        callIntelligenceOverview `json:"overview"`
+	SearchStartedUS   int64                    `json:"search_started_us"`
+	Identity          callIntelligenceIdentity `json:"identity"`
+	Overview          callIntelligenceOverview `json:"overview"`
+	OriginNumber      *string                  `json:"origin_number,omitempty"`
+	DestinationNumber *string                  `json:"destination_number,omitempty"`
 }
 
 type callSearchPage struct {
@@ -48,7 +53,13 @@ type callSearchPage struct {
 }
 
 func parseCallSearchQuery(raw string) (callSearchScope, *callSearchPosition, bool) {
-	return parseCallSearchQueryWithCursor(raw, true)
+	scope, position, valid := parseCallSearchQueryWithCursor(raw, true)
+	// The routing admissions endpoint shares the period parser but does not
+	// query logical CDR numbers.
+	if !valid || scope.Origin != "" || scope.Destination != "" {
+		return callSearchScope{}, nil, false
+	}
+	return scope, position, true
 }
 
 func parseCallSearchQueryWithCursor(raw string, allowCursor bool) (callSearchScope, *callSearchPosition, bool) {
@@ -60,17 +71,24 @@ func parseCallSearchQueryWithCursor(raw string, allowCursor bool) (callSearchSco
 		return callSearchScope{}, nil, false
 	}
 	for key, values := range params {
-		if len(values) != 1 || (key != "from" && key != "to" && key != "node" && key != "final_sip_code" && (!allowCursor || key != "after")) {
+		if len(values) != 1 {
+			return callSearchScope{}, nil, false
+		}
+		switch key {
+		case "from", "to", "node", "final_sip_code", "origin_number", "destination_number":
+		case "after":
+			if !allowCursor {
+				return callSearchScope{}, nil, false
+			}
+		default:
 			return callSearchScope{}, nil, false
 		}
 	}
-	from, firstErr := time.Parse(time.RFC3339, params.Get("from"))
-	to, lastErr := time.Parse(time.RFC3339, params.Get("to"))
-	if firstErr != nil || lastErr != nil || !from.Before(to) || to.Sub(from) > callSearchWindow ||
-		from.Nanosecond()%1000 != 0 || to.Nanosecond()%1000 != 0 {
+	scope, valid := parseCallSearchPeriod(params)
+	if !valid {
 		return callSearchScope{}, nil, false
 	}
-	scope := callSearchScope{FromUS: from.UnixMicro(), ToUS: to.UnixMicro(), Node: params.Get("node")}
+	scope.Node = params.Get("node")
 	if params.Has("node") && !validCallIntelligenceKey(scope.Node) {
 		return callSearchScope{}, nil, false
 	}
@@ -81,6 +99,18 @@ func parseCallSearchQueryWithCursor(raw string, allowCursor bool) (callSearchSco
 			return callSearchScope{}, nil, false
 		}
 		scope.Final = int16(code)
+	}
+	for _, filter := range []struct {
+		key    string
+		number *string
+	}{{"origin_number", &scope.Origin}, {"destination_number", &scope.Destination}} {
+		if params.Has(filter.key) {
+			number, valid := callnumbers.Normalize(params.Get(filter.key))
+			if !valid {
+				return callSearchScope{}, nil, false
+			}
+			*filter.number = number
+		}
 	}
 
 	value := params.Get("after")
@@ -101,11 +131,22 @@ func parseCallSearchQueryWithCursor(raw string, allowCursor bool) (callSearchSco
 	return scope, &position, true
 }
 
+func parseCallSearchPeriod(params url.Values) (callSearchScope, bool) {
+	from, firstErr := time.Parse(time.RFC3339, params.Get("from"))
+	to, lastErr := time.Parse(time.RFC3339, params.Get("to"))
+	if firstErr != nil || lastErr != nil || !from.Before(to) || to.Sub(from) > callSearchWindow ||
+		from.Nanosecond()%1000 != 0 || to.Nanosecond()%1000 != 0 {
+		return callSearchScope{}, false
+	}
+	return callSearchScope{FromUS: from.UnixMicro(), ToUS: to.UnixMicro()}, true
+}
+
 func registerCallIntelligenceSearch(router chi.Router, pool *pgxpool.Pool) {
 	router.Get("/api/v1/call-intelligence/calls/export", callIntelligenceExport(pool))
+	router.Get("/api/v1/call-intelligence/calls/nodes", callIntelligenceNodes(pool))
 	router.Get("/api/v1/call-intelligence/calls", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
-		scope, position, valid := parseCallSearchQuery(r.URL.RawQuery)
+		scope, position, valid := parseCallSearchQueryWithCursor(r.URL.RawQuery, true)
 		if !valid {
 			jsonResponse(w, http.StatusBadRequest, map[string]string{"error": "invalid call search interval, filters or cursor"})
 			return
@@ -119,6 +160,51 @@ func registerCallIntelligenceSearch(router chi.Router, pool *pgxpool.Pool) {
 		}
 		jsonResponse(w, http.StatusOK, result)
 	})
+}
+
+func callIntelligenceNodes(pool *pgxpool.Pool) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-store")
+		if len(r.URL.RawQuery) > 8192 {
+			jsonResponse(w, http.StatusBadRequest, map[string]string{"error": "invalid call search interval"})
+			return
+		}
+		params, err := url.ParseQuery(r.URL.RawQuery)
+		period, valid := parseCallSearchPeriod(params)
+		if err != nil || !valid || len(params) != 2 ||
+			len(params["from"]) != 1 || len(params["to"]) != 1 {
+			jsonResponse(w, http.StatusBadRequest, map[string]string{"error": "invalid call search interval"})
+			return
+		}
+		ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
+		defer cancel()
+		nodes, err := readCallIntelligenceNodes(ctx, pool, period)
+		if err != nil {
+			jsonResponse(w, http.StatusServiceUnavailable, map[string]string{"error": "call intelligence unavailable"})
+			return
+		}
+		jsonResponse(w, http.StatusOK, struct {
+			Nodes []string `json:"nodes"`
+		}{Nodes: nodes})
+	}
+}
+
+func readCallIntelligenceNodes(ctx context.Context, pool *pgxpool.Pool, period callSearchScope) ([]string, error) {
+	if pool == nil {
+		return nil, errors.New("database unavailable")
+	}
+	rows, err := pool.Query(ctx, `SELECT DISTINCT start.node FROM luminor.cdr_milestone AS start
+		WHERE start.leg='' AND start.attempt=0 AND start.phase='cdr.started'
+		  AND `+callSearchAnchorSQL+` >= $1 AND `+callSearchAnchorSQL+` < $2
+		ORDER BY start.node`, period.FromUS, period.ToUS)
+	if err != nil {
+		return nil, err
+	}
+	nodes, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if nodes == nil && err == nil {
+		nodes = []string{}
+	}
+	return nodes, err
 }
 
 // Page on the first observed session start, even if its milestone is corrected.
@@ -148,8 +234,17 @@ func callSearchPageSQL(scope callSearchScope, position *callSearchPosition, limi
 			WHERE ending.node=start.node AND ending.boot=start.boot AND ending.logical_call=start.logical_call
 			  AND ending.leg='' AND ending.attempt=0 AND ending.phase='cdr.ended')=$` + strconv.Itoa(len(args))
 	}
+	if scope.Origin != "" {
+		args = append(args, scope.Origin)
+		probe += " AND start.origin_number=$" + strconv.Itoa(len(args))
+	}
+	if scope.Destination != "" {
+		args = append(args, scope.Destination)
+		probe += " AND start.destination_number=$" + strconv.Itoa(len(args))
+	}
 	return `WITH page AS MATERIALIZED (
-		SELECT start.node,start.boot,start.logical_call,` + callSearchAnchorSQL + ` AS anchor_us
+		SELECT start.node,start.boot,start.logical_call,` + callSearchAnchorSQL + ` AS anchor_us,
+		       start.origin_number,start.destination_number
 		FROM luminor.cdr_milestone AS start
 		WHERE start.leg='' AND start.attempt=0 AND start.phase='cdr.started'
 		  AND ` + callSearchAnchorSQL + ` >= $1 AND ` + callSearchAnchorSQL + ` < $2` + probe + `
@@ -161,7 +256,7 @@ func callSearchPageSQL(scope callSearchScope, position *callSearchPosition, limi
 func callSearchSQL(scope callSearchScope, position *callSearchPosition, limit int) (string, []any) {
 	page, args := callSearchPageSQL(scope, position, limit)
 	return page + `
-	SELECT page.node,page.boot,page.logical_call,page.anchor_us, m.phase,m.observed_us,m.sip_response
+	SELECT page.node,page.boot,page.logical_call,page.anchor_us,page.origin_number,page.destination_number,m.phase,m.observed_us,m.sip_response
 	FROM page JOIN luminor.cdr_milestone AS m
 	  ON m.node=page.node AND m.boot=page.boot AND m.logical_call=page.logical_call
 	WHERE m.leg='' AND m.attempt=0 AND m.phase IN ` + callIntelligencePhasesSQL + `
@@ -206,21 +301,28 @@ func readCallSearchSummaries(ctx context.Context, querier callSearchQuerier, sco
 	defer rows.Close()
 
 	var current callSearchPosition
+	var origin, destination *string
 	var milestones []callIntelligenceMilestone
 	flush := func() {
-		result = append(result, callSearchSummary{SearchStartedUS: current.StartedUS, Identity: current.Identity, Overview: summarizeCallIntelligence(milestones)})
+		result = append(result, callSearchSummary{
+			SearchStartedUS: current.StartedUS, Identity: current.Identity, Overview: summarizeCallIntelligence(milestones),
+			OriginNumber: origin, DestinationNumber: destination,
+		})
 		milestones = milestones[:0]
 	}
 	for rows.Next() {
 		var row callSearchPosition
+		var rowOrigin, rowDestination *string
 		var m callIntelligenceMilestone
-		if err := rows.Scan(&row.Identity.Node, &row.Identity.Boot, &row.Identity.Call, &row.StartedUS, &m.Phase, &m.ObservedUS, &m.SIPResponse); err != nil {
+		if err := rows.Scan(&row.Identity.Node, &row.Identity.Boot, &row.Identity.Call, &row.StartedUS,
+			&rowOrigin, &rowDestination, &m.Phase, &m.ObservedUS, &m.SIPResponse); err != nil {
 			return result, err
 		}
 		if len(milestones) != 0 && current != row {
 			flush()
 		}
 		current = row
+		origin, destination = rowOrigin, rowDestination
 		milestones = append(milestones, m)
 	}
 	if err := rows.Err(); err != nil {

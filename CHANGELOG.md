@@ -2,6 +2,8 @@
 
 ## Em desenvolvimento · acesso administrativo e suporte
 
+- Redesenha Chamadas e CDRs e adiciona busca por origem e destino recebidos, filtros no servidor e catálogo de nós históricos. [Operação](docs/development/console-v2/operacao.md#chamadas-e-cdrs)
+
 - Redesenha a Visão Geral do Console 2.0 com seis indicadores, saúde por componente, SIP Trunks e histórico de uma hora coletado no servidor. [Operação](docs/development/console-v2/operacao.md#visão-geral-operacional)
 
 - Remove o código de ativação web. O Console 2.0 aceita o primeiro login por HTTPS com usuário e senha inicial e exige a troca antes de liberar os recursos administrativos.

@@ -194,7 +194,7 @@ pg -c 'DELETE FROM luminor.sip_trace'
 restore_postgres "$root/gap.sql" '1|1|1|1|1|1|1' '' "$migration"
 [[ $(pg -c "$gap_sql") == 't|t|1|1' && $(pg -c "$version_sql") == 21 ]]
 
-pg -c 'INSERT INTO public.goose_db_version (version_id, is_applied) VALUES (25, true)'
+pg -c 'INSERT INTO public.goose_db_version (version_id, is_applied) VALUES (26, true)'
 if restore_postgres "$root/pre-gap.sql" '1|1|1|1|1|1|1' '' "$migration" >"$root/gap-future.log" 2>&1; then
     echo 'accepted the v20 bridge on a newer destination' >&2
     exit 1
@@ -281,13 +281,13 @@ pg -c "UPDATE luminor.users SET password_hash = '\$argon2id\$changed' WHERE user
 restore_postgres "$root/activated.sql" '1|1|1|1|1|1|1' '' "$migration" "$migration_tls" "$migration_pcap" "$migration_initial"
 [[ $(pg -c "SELECT password_hash, password_change_required FROM luminor.users WHERE username = 'admin'") == '$argon2id$activated|f' ]]
 
-pg -c 'INSERT INTO public.goose_db_version (version_id, is_applied) VALUES (25, true)'
+pg -c 'INSERT INTO public.goose_db_version (version_id, is_applied) VALUES (26, true)'
 if restore_postgres "$root/pcap.sql" '1|1|1|1|1|1|1' '' "$migration" "$migration_tls" "$migration_pcap" >"$root/pcap-future.log" 2>&1; then
     echo 'accepted a known Packet Capture backup on a newer destination' >&2
     exit 1
 fi
 grep -Fq 'destination PostgreSQL schema is newer than this restore' "$root/pcap-future.log"
-[[ $(pg -c "$version_sql") == 25 && $(pg -c "$pcap_audit_sql") == "$audit_record" ]]
+[[ $(pg -c "$version_sql") == 26 && $(pg -c "$pcap_audit_sql") == "$audit_record" ]]
 runuser -u postgres -- dropdb --host="$socket" luminor_alpha
 runuser -u postgres -- createdb --host="$socket" luminor_alpha
 runuser -u postgres -- "$goose" -dir "$migration_dir" postgres "$dsn" up-to 20

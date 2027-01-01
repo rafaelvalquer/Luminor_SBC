@@ -1918,3 +1918,7 @@ A branch de integração reúne o catálogo de diagnóstico Debian e a captura w
 O Console 2.0 usa seis indicadores, saúde por componente e SIP Trunks. A Management API coleta a cada 15 s e conserva até uma hora de amostras em memória. O painel usa uma consulta por ciclo, com lacunas explícitas para fontes indisponíveis. A lista de trunks depende de revisão aplicada no banco. A atribuição a um trunk de sessões em andamento e o estado OPTIONS/REGISTER por trunk continuam dependentes de fontes que o contrato atual não fornece. [Operação e regras de cálculo](docs/development/console-v2/operacao.md#visão-geral-operacional)
 
 A prova em Debian 13 com a API atual confirmou CPU, RAM, disco, a interface monitorada e as seis sondas com os serviços reais. A regressão do Console passou 39 casos da aplicação e quatro da galeria visual em Chromium.
+
+## Pesquisa em Chamadas e CDRs na develop
+
+O Console reúne filtros por período, números recebidos, código SIP de encerramento e nó. A pesquisa e a exportação do período são executadas na API sobre a chamada lógica. A migração 25 preserva registros anteriores e permite projeção dos novos números pelo coletor CDR v1. [Comportamento, configuração e limites](docs/development/console-v2/operacao.md#chamadas-e-cdrs)
