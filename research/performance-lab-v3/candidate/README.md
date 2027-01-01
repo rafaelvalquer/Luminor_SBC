@@ -629,8 +629,19 @@ Com as duas capturas encerradas, execute de um diretório fora dos checkouts. Us
 da revisão ensaiada, seguida pelo diretório do comparador na branch de pesquisa.
 
 ```bash
-PYTHONPATH="$CHECKOUT_ENSAIO/research/performance-lab-v3/candidate:$CHECKOUT_PESQUISA/research/performance-lab-v3/candidate"     python3 -B -m compare_g729_c1720_rotation "$DIRETORIO_CONTROLE" "$DIRETORIO_ROTACAO"
+PYTHONPATH="$CHECKOUT_ENSAIO/research/performance-lab-v3/candidate:$CHECKOUT_PESQUISA/research/performance-lab-v3/candidate" \
+    python3 -B -m compare_g729_c1720_rotation "$DIRETORIO_CONTROLE" "$DIRETORIO_ROTACAO"
 ```
 
 O relatório compara o p99 direcional e a proporção de fluxos acima de 5 ms por shard e CPU.
 Uma única rotação pode indicar se a cauda acompanha os shards ou as CPUs. A atribuição causal exige confirmação.
+
+### Contraprova da fase do Console G.729 c1720
+
+Após aplicar o patch da rotação, aplique [o deslocamento do Console](g729-c1720-console-delay.patch),
+SHA-256 `813e21099909c057581837f4b6bac84cfb2caf4a389b3a3f5d48b7d3bd3354fb`. Execute o mesmo perfil c1720 numa pasta nova com
+`LUMINOR_NATIVE_G729_C1720_CONSOLE_DELAY=1`. Deixe a rotação de CPUs desligada e mantenha os observadores
+da bancada. O canário do Console inicia a +148 s, mantendo todos os serviços ativos, as consultas de CDR
+e os três recortes RTP. Com os manifestos fechados, use o comando do comparador anterior e acrescente
+`--console-delay`, informando o diretório deste diagnóstico como segundo argumento.
+A rodada permanece inelegível para capacidade.

@@ -10,7 +10,7 @@ def keyed(record, keys):
     return {key: record[key] for key in keys.split()}
 
 
-def inspect_run(root, cpus, *, rotated):
+def inspect_run(root, cpus, *, rotated=False, console_delay_s=None):
     for marker in ("docker-control-interrupted.json", "invalidated-host-observation.txt"):
         if (root / marker).exists():
             raise ValueError(f"{root.name}: execução invalidada ({marker})")
@@ -18,6 +18,9 @@ def inspect_run(root, cpus, *, rotated):
     expected_rotation = "2" if rotated else None
     if inputs.get("p4_relay_cpu_rotation") != expected_rotation:
         raise ValueError("Declaração de afinidade divergente")
+    expected_delay = str(console_delay_s) if console_delay_s is not None else None
+    if inputs.get("p4_console_delay_s") != expected_delay:
+        raise ValueError("Declaração de fase do Console divergente")
     raw = (root / "bridge/result.json").read_bytes()
     digest = sha256(raw).hexdigest()
     if f"{digest}  result.json" not in (root / "bridge/manifest.sha256").read_text().splitlines():
@@ -30,8 +33,10 @@ def inspect_run(root, cpus, *, rotated):
         raise ValueError("Perfil divergente")
     if result.get("p4_relay_cpu_rotation") != (2 if rotated else None):
         raise ValueError("Rotação ausente ou inesperada no resultado")
-    if rotated and result.get("capacity_eligible") is not False:
-        raise ValueError("Resultado rotacionado exige exclusão explícita da capacidade")
+    if result.get("p4_console_delay_s") != console_delay_s:
+        raise ValueError("Fase do Console ausente ou inesperada no resultado")
+    if (rotated or console_delay_s is not None) and result.get("capacity_eligible") is not False:
+        raise ValueError("Resultado diagnóstico exige exclusão explícita da capacidade")
 
     for external, prefix in ((False, "native"), (True, "native-external")):
         reject_observed_host_contention(root / f"{prefix}-host-observations.tsv", result["window"],
@@ -59,6 +64,8 @@ def inspect_run(root, cpus, *, rotated):
         "services": keyed(services, "component_sha256 web_sha256 cdr_nice"),
     }
     window_start = result["window"]["start_epoch"]
+    console_start = services["console_start_epoch"] - window_start
+    console_end = services["console_seen_by_epoch"] - window_start
     samples = []
     for capture, audit in zip(result["rtp_samples"], p4["media_audits"], strict=True):
         if (not capture["available"] or capture["packet_cap_hit"] or capture["capture_log_dropped"] != "0 packets dropped by kernel"
@@ -91,28 +98,42 @@ def inspect_run(root, cpus, *, rotated):
     if len(samples) != 3:
         raise ValueError("O perfil requer três recortes RTP")
 
+    if console_delay_s is not None:
+        second_start = result["rtp_samples"][1]["start_epoch"] - window_start
+        second_end = result["rtp_samples"][1]["end_epoch"] - window_start
+        if not (console_delay_s <= console_start < second_start < console_end <= params["window_s"]
+                and second_end > second_start):
+            raise ValueError("Canário deslocado não cruzou o início do segundo recorte")
     return identity, {
         "run": root.name,
         "revision": inputs["revision"],
         "result_sha256": digest,
         "classification": result["classification"],
-        "console_start_offset_s": round(services["console_start_epoch"] - window_start, 3),
+        "console_start_offset_s": round(console_start, 3),
+        "console_seen_offset_s": round(console_end, 3),
         "cpu_order": cpus,
         "samples": samples,
     }
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Contraprova diagnóstica G.729 c1720 de distribuição RTP por CPU")
+    parser = argparse.ArgumentParser(description="Contraprovas diagnósticas G.729 c1720 de afinidade ou fase do Console")
     parser.add_argument("control", type=Path)
-    parser.add_argument("rotation", type=Path)
+    parser.add_argument("diagnostic", type=Path)
+    parser.add_argument("--console-delay", action="store_true", help="compara o canário deslocado para +148 s")
     args = parser.parse_args()
-    control_identity, control = inspect_run(args.control, [16, 18, 20, 22], rotated=False)
-    rotation_identity, rotation = inspect_run(args.rotation, [20, 22, 16, 18], rotated=True)
-    if control_identity != rotation_identity:
-        differences = [key for key, value in control_identity.items() if rotation_identity[key] != value]
+    original_cpus = [16, 18, 20, 22]
+    control_identity, control = inspect_run(args.control, original_cpus)
+    if args.console_delay:
+        diagnostic_identity, diagnostic = inspect_run(args.diagnostic, original_cpus, console_delay_s=148)
+        label = "console_delay"
+    else:
+        diagnostic_identity, diagnostic = inspect_run(args.diagnostic, [20, 22, 16, 18], rotated=True)
+        label = "rotation"
+    if control_identity != diagnostic_identity:
+        differences = [key for key, value in control_identity.items() if diagnostic_identity[key] != value]
         raise ValueError(f"Identidades incompatíveis: {', '.join(differences)}")
-    print(json.dumps({"capacity_eligible": False, "control": control, "rotation": rotation}, indent=2))
+    print(json.dumps({"capacity_eligible": False, "control": control, label: diagnostic}, indent=2))
 
 
 if __name__ == "__main__":

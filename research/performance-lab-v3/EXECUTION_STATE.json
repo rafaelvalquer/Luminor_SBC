@@ -1,4 +1,22 @@
 {
+  "g729_c1720_console_phase": {
+    "classification": "RUNNING_DIAGNOSTIC",
+    "capacity_eligible": false,
+    "tested_revision": "cd5cad94352d1a7d43b2596e6ba0e2c628813c6d",
+    "parent_revision": "046b307e602945731b9212d097317698c9138f60",
+    "patch_sha256": "813e21099909c057581837f4b6bac84cfb2caf4a389b3a3f5d48b7d3bd3354fb",
+    "process_session": 45002,
+    "calls": 1720,
+    "caps": 10,
+    "window_s": 300,
+    "p4_console_delay_s": 148,
+    "relay_cpus": [
+      16,
+      18,
+      20,
+      22
+    ]
+  },
   "g729_c1720_relay_cpu_rotation": {
     "classification": "INVALID_MEASUREMENT",
     "capacity_eligible": false,
