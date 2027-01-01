@@ -1,4 +1,19 @@
 {
+    "g729_diagnostic_queue_preflight": {
+      "scheduler_diagnostic_revision": "7ca8fee9880178e9884f1bc7c74f20b6938eb651",
+      "scheduler_diagnostic_tag_suffix": "tracefs",
+      "scheduler_diagnostic_target_ng_port": 22253,
+      "scheduler_diagnostic_profile": "G.729 c2000/300 s, 4x1, API CPU 6",
+      "scheduler_diagnostic_inputs_preflight": "PASS",
+      "scheduler_diagnostic_load_started": false,
+      "standard_c1720_w600_inputs_preflight": "PASS",
+      "optional_generator_terminal_runner_sha256": "d0936579764d3abe17ee3db41e1480314a5386d61d330ff861b58a04905bd3ef",
+      "optional_generator_terminal_test_sha256": "ee5f5b3394d4f76fa882c41ab5b10ee2f0591b3aa1f92ce2443c942d2175743a",
+      "optional_generator_terminal_offline_tests_passed": 9,
+      "optional_generator_terminal_seal_written": false,
+      "generator_queue_session": 99431,
+      "c1720_replay_session": 71634
+    },
     "g729_c1720_w600_raw_and_replay": {
       "classification": "INVALID_MEASUREMENT",
       "raw_result_sha256": "4caefbb9ce984faa460d42fb180debb6221ac86acda9211c018827b1c8bf39d3",
