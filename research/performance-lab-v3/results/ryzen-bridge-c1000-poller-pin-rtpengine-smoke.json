@@ -1,0 +1,94 @@
+{
+  "scope": "RTPengine 12.5.1.31, 2×2, dois fluxos PCMA, loopback do contêiner Ryzen",
+  "status": "PASS_COMPONENT",
+  "capacity_eligible": false,
+  "fixture": "research/performance-lab-v3/candidate/smoke-rtpengine-poller-pin.py",
+  "fixture_sha256": "2d954148f4d564dfa784c56cd80d1eb1ef829f3e81df18f278361b8ef80b8a59",
+  "patch_revision": "1385090f",
+  "configuration": "Imagem local luminor-p4-console-gate:isolated, rede none, raiz somente leitura, sem capabilities, CPUs 16,18,20,22, ELF e lib montados somente leitura.",
+  "reproduction": "Disponibilize o ng.py histórico no PYTHONPATH. Monte a árvore com experiment.py já modificado pelo patch em /fixture e o runtime da campanha em /runtime. Execute python3 -B smoke-rtpengine-poller-pin.py /fixture SHA256_DO_ELF_NA_REFERENCIA.",
+  "rtpengine_sha256": "702e6f7fd98f1827bcea8fa7256316cd95bd05b7c9be1dbebc9282506a0356f8",
+  "instances": [
+    {
+      "ng": 22250,
+      "pid": 7,
+      "poller_masks_before": [
+        {
+          "tid": 16,
+          "cpus": [
+            16,
+            18
+          ]
+        },
+        {
+          "tid": 17,
+          "cpus": [
+            16,
+            18
+          ]
+        }
+      ],
+      "poller_masks_after": [
+        {
+          "tid": 16,
+          "cpus": [
+            16
+          ]
+        },
+        {
+          "tid": 17,
+          "cpus": [
+            18
+          ]
+        }
+      ],
+      "auxiliary_masks_preserved": true,
+      "media_min": 12000,
+      "packets_forward_exact": 10,
+      "packets_reverse_exact": 10,
+      "remaining_sessions": 0
+    },
+    {
+      "ng": 22251,
+      "pid": 24,
+      "poller_masks_before": [
+        {
+          "tid": 33,
+          "cpus": [
+            20,
+            22
+          ]
+        },
+        {
+          "tid": 34,
+          "cpus": [
+            20,
+            22
+          ]
+        }
+      ],
+      "poller_masks_after": [
+        {
+          "tid": 33,
+          "cpus": [
+            20
+          ]
+        },
+        {
+          "tid": 34,
+          "cpus": [
+            22
+          ]
+        }
+      ],
+      "auxiliary_masks_preserved": true,
+      "media_min": 12100,
+      "packets_forward_exact": 10,
+      "packets_reverse_exact": 10,
+      "remaining_sessions": 0
+    }
+  ],
+  "observed_cross_instance_rtp": false,
+  "full_sbc_sip_cdr_and_capacity": "pending",
+  "khomp_paused": false
+}

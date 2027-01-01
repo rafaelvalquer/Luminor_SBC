@@ -1,5 +1,7 @@
 # Matriz de verificação 3.0
 
+Bridge Docker Ryzen 2×2, candidata de afinidade por poller | PASS de componente com duas instâncias reais, 40 pacotes PCMA íntegros, zero sessões residuais e sem mídia cruzada observada. Gates do SBC completo pendentes. [Evidência](results/ryzen-bridge-c1000-poller-pin-rtpengine-smoke.json)
+
 Bridge Docker Ryzen 2×2 c1000, afinidade individual opt-in | PASS de aplicação, sintaxe, máscaras de TIDs reais e negativos. SBC completo e comparação de qualidade pendentes. [Admissão](results/ryzen-bridge-c1000-poller-pin-admission.json)
 
 Bridge Docker Ryzen 2×2 c1000, replay central de escalonamento | PASS de integridade e reprodução de contadores. Quatro esperas prontas de pelo menos 5 ms com 99,85% a 100% de sobreposição ao outro poller na CPU de despacho. Efeito na capacidade INCONCLUSIVE. [Evidência](results/ryzen-bridge-c1000-central-poller-overlap.json)

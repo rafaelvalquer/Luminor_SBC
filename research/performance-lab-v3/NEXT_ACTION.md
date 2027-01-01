@@ -1,5 +1,7 @@
 # Próxima ação
 
+O smoke de componente da candidata fixada passou com a build histórica e duas sessões PCMA. Preserve o controle de dois recortes como primeira execução após a próxima autorização de pausa. A comparação da candidata deve incluir OpenSIPS, SIP, CDR, mídia e o mesmo orçamento de quatro vCPUs. [Evidência](results/ryzen-bridge-c1000-poller-pin-rtpengine-smoke.json)
+
 O braço de afinidade por poller tem patch isolado e passou no teste sintético Linux. Use o controle com dois recortes na próxima janela autorizada. Se o recorte reprovado sustentar a hipótese de despacho, execute a validação SIP/RTP e compare o patch no mesmo orçamento de quatro vCPUs. [Admissão](results/ryzen-bridge-c1000-poller-pin-admission.json)
 
 No próximo diagnóstico Bridge 2×2 c1000 com dois recortes, verifique se o padrão de espera pronta com o outro poller escalonado na CPU de despacho também aparece no recorte que exceder 5 ms de RTP p99. Se aparecer, qualifique uma candidata pareada com um poller por vCPU e verificação de afinidade por TID sob o mesmo orçamento. A captura filtrada do recorte central anterior não cobre a ocupação integral das vCPUs. [Evidência](results/ryzen-bridge-c1000-central-poller-overlap.json)
