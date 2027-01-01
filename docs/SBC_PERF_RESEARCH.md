@@ -1,5 +1,7 @@
 # SBC_PERF_RESEARCH.md
 
+A fila c2000 reconhece agora os dois nomes publicados para o replay pareado, incluindo `prospective-pair-startup-replay.json`, e exige o SHA-256 usado no laudo. Oito testes offline passaram, incluindo um caso com os dois arquivos presentes e alteração do replay vinculado.
+
 O replay integral G.729 4×1 c1720/300 s a 10 CAPS, API na CPU 6, passou em SIP/NG, CDR, drenagem, contadores e mídia. Foram comprovados 4.772 ciclos de chamada, 82.078.400 pacotes de entrada e de saída via DELETE, zero erros e 164.156.802 registros RTP auditados. O p99 RTP por recorte chegou a 4,234 ms. A prova de recepção contou 8.600 quadros por ponta de cada chamada. O replay do braço compartilhado está ativo na sessão 55557 e a exploração c2000 permanece na fila 87813. O replay de c2000 usará o auditor `e630484a`, com a prova de arranque ativada apenas se o laudo primário de controle estiver ausente.
 
 O controle experimental 1×4 G.729 c1720/300 s a 10 CAPS aceita ativação explícita na revisão `a6c224b4`. Preserva quatro CPUs, quatro shards, API na CPU 6, admissão selada e as 8.608 portas do 4×1. As suítes offline passaram em 132 testes. O preflight dos dois perfis confirmou insumos selados sem iniciar tráfego. O comparador verifica os replays, a recepção por chamada e o orçamento comum. A carga 1×4 segue pendente e o par histórico c624 fica preservado. A prioridade continua sendo o replay integral na sessão 55557 e a exploração c2000 condicionada ao laudo exato na sessão 87813.

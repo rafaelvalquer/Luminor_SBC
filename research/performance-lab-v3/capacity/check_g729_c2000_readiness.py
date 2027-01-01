@@ -11,6 +11,7 @@ from qualify_g729_monotonic import RECONCILIATION_GATES
 
 
 PROFILE = "api-affinity-v1"
+REPLAY_NAMES = ("prospective-pair-startup-replay.json", "prospective-pair-replay.json")
 EXPECTED_MEDIA_FRAMES = 1720 * 50 // 10
 RECEIVERS = {f"{role}_{index}" for index in range(4) for role in ("uac", "uas")}
 REQUIRED = RECONCILIATION_GATES | {
@@ -28,7 +29,10 @@ def check_artifacts(run, arm, report, revision):
     inputs = dict(line.split(maxsplit=1) for line in (run / "native-inputs.txt").read_text().splitlines())
     raw_hash = digest(run / "bridge/result.json")
     manifest = (run / "bridge/manifest.sha256").read_text().splitlines()
-    replay_hash = digest(run / "prospective-pair-replay.json")
+    replay_matches = any(
+        path.is_file() and not path.is_symlink() and digest(path) == report["replay_sha256"]
+        for path in (run / name for name in REPLAY_NAMES)
+    )
     criteria = report["criteria"]
     reception = report.get("sipp_application_receive", {})
     receivers = reception.get("processes", {})
@@ -44,7 +48,7 @@ def check_artifacts(run, arm, report, revision):
         and (report["requested_calls"], report["duration_s"], report["requested_caps"]) == (1720, 300, 10)
         and report["result_sha256"] == raw_hash
         and f"{raw_hash}  result.json" in manifest
-        and report["replay_sha256"] == replay_hash
+        and replay_matches
         and criteria.keys() == REQUIRED
         and all(value in ("PASS", "FAIL") for value in criteria.values())
         and report["status"] == expected_status

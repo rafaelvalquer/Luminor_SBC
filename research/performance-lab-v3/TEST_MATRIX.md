@@ -1,5 +1,7 @@
 # Matriz de verificação 3.0
 
+Gate c2000: PASS em oito testes do gate e do laudo exploratório. Rejeita replay alterado mesmo na presença de outro arquivo conhecido. Aceita o nome do replay produzido pela sessão 55557 quando o SHA-256 confere.
+
 G.729 4×1 c1720/300 s, API CPU 6, 10 CAPS: PASS no replay SIP/NG e RTP integral. CDR, drenagem, contadores DELETE, cabeçalhos contínuos e recortes passaram. Veredito pareado pendente do segundo replay. [Vínculo e SHA-256](EXECUTION_STATE.json)
 
 Controle G.729 1×4 c1720: PASS offline em 132 testes e no preflight de insumos do launcher. Selo, recepção por chamada e paridade do orçamento são exigidos no laudo. Capacidade do 1×4 nesse patamar ainda pendente. [Escopo e reprodução](results/CONSOLIDACAO-FINAL.md#controle-1×4-para-uma-comparação-equivalente)

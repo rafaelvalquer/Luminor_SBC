@@ -62,6 +62,16 @@ class C2000ReadinessTest(unittest.TestCase):
     def test_accepts_a_bound_and_fully_sampled_pair(self):
         self.assertTrue(check(self.isolated, REVISION))
 
+    def test_accepts_bound_startup_replay_and_rejects_the_wrong_artifact(self):
+        for arm in (self.isolated, self.control):
+            legacy = arm / "prospective-pair-replay.json"
+            startup = legacy.with_name("prospective-pair-startup-replay.json")
+            legacy.rename(startup)
+            legacy.write_text("different replay", encoding="utf-8")
+        self.assertTrue(check(self.isolated, REVISION))
+        (self.isolated / "prospective-pair-startup-replay.json").write_text("altered", encoding="utf-8")
+        self.assertFalse(check(self.isolated, REVISION))
+
     def test_rejects_missing_incomplete_and_failed_gates(self):
         for arm, missing in (("isolated", False), ("control", False), ("control", True)):
             with self.subTest(arm=arm, missing=missing):
