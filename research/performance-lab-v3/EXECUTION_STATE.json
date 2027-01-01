@@ -1,6 +1,7 @@
 {
     "g729_c2000_after_console_recut_gate": {
-      "classification": "OFFLINE_READY_AWAITING_EXACT_CORRECTED_PAIR",
+      "classification": "C2000_QUEUED_AWAITING_EXACT_CORRECTED_PAIR",
+    "c2000_conditional_queue_session": 18981,
       "script": "capacity/check_g729_c2000_readiness.py",
       "required_runtime_revision": "5e33f1c747915d581e1a2a6975cd806c1e50a034",
       "linux_tests_passed": 3,
