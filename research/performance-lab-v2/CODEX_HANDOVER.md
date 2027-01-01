@@ -48,4 +48,6 @@ As quatro revisões 3.0 preservam todos os 710 caminhos e modos. As diferenças 
 
 Reproduza a contagem com `git ls-tree -r --name-only 55daf2c`. Para listar modo, objeto e caminho alterados em cada revisão, execute `git diff --raw --no-abbrev --no-renames --diff-filter=DMT 55daf2c REVISAO --`. A opção exclui as adições da comparação e mantém remoções, trocas de tipo e alterações dos caminhos originais.
 
+A revalidação em 1º de janeiro de 2027 confirmou a árvore congelada e os 710 caminhos. Na revisão de pesquisa e7a70130, todos os caminhos originais permanecem presentes com o mesmo modo e tipo. A branch experimental tem 19 blobs diferentes da baseline. O checkout congelado conserva os 710 originais.
+
 Para retomar, consulte a [próxima ação atual](../performance-lab-v3/NEXT_ACTION.md), o [estado de execução](../performance-lab-v3/EXECUTION_STATE.json) e o [registro de experimentos](../performance-lab-v3/EXPERIMENT_REGISTRY.md).

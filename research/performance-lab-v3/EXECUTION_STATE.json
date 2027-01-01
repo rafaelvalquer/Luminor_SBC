@@ -8359,6 +8359,7 @@
     "caps": 10,
     "executor_session": 29236,
     "audit_session": 65982,
+    "binding_diagnosis": {"synthetic_validation": "PASS", "archive_session": 8347, "status": "QUEUED_AFTER_G729_AUDIT"},
     "previous_interrupted_run": "bridge-c1000-w120-4x1-native-udp-20261229-230009-972",
     "capacity_eligible": false
   },

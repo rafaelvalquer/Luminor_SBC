@@ -1,5 +1,7 @@
 # SBC_PERF_RESEARCH.md
 
+A triagem offline da divergência UDP do Bridge c1000 passou com fixtures sintéticas. O diagnóstico usa o mesmo auditor arquivado da rodada e contabiliza identidade, multiplicidade, guardas, compatibilidade temporal e ordem, sem afrouxar o gate. A sessão 8347 aguarda o manifesto terminal da auditoria G.729 nice 5 e a trava exclusiva.
+
 A repetição Bridge 4×1 c1000/120 s a 10 CAPS concluiu 2.252 chamadas sem falha ou resíduo. O primeiro p99 RTP de ida de 5,824 ms excedeu o gate. O replay tracefs passou e a sonda UDP reprovou por divergência com o PCAP dentro da janela útil. A rodada é inválida para capacidade. O diagnóstico G.729 c2000 com nice 5 na Management API iniciou no mesmo orçamento de quatro vCPUs. Sessão 10184, com auditoria 12896 aguardando os artefatos.
 
 O perfil da Management API com nice explícito 0 ou 5 passou o preflight e 87 testes WSL. A opção fica restrita ao diagnóstico G.729 c2000 selado. O auditor exige correspondência entre o manifesto e o nice observado nas threads na partida e na janela sustentada. A afinidade e os gates dos serviços e da mídia seguem ativos. Nos 430 eventos de troca de contexto das três threads da API que ocuparam a CPU durante as pausas, a prioridade registrada foi 120. Compare a contraprova nice 5 com o controle explícito no mesmo orçamento antes de atribuir ganho. A execução aguarda o Bridge.

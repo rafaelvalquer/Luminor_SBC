@@ -12,6 +12,10 @@
 | P5 · Tecnologias próprias | Em avaliação | O lote ficou acima do controle em CPU no Bridge c128 nas duas ordens. Testes de rajadas mensuráveis e gates de ciclo de vida precedem nova candidatura. [Protótipo](results/P6-PROTOTIPO.md) |
 | P6 · Transcoding | Standard de referência. Luminor sem ganho relevante nos pares. | Em 1×4 no Ryzen, c200/60 s e c600/120 s passaram nos gates exploratórios. Luminor reduziu 0,67% e 1,63% de CPU por pacote do SBC e registrou cauda RTP maior em c600. A avaliação com voz real, os sentidos PCMU ↔ G.729, a qualificação do dataplane otimizado e a estabilidade sustentada seguem pendentes. [Campanha](results/CAMPANHA-LEGADO.md#controle-standard-e-comparação-em-c600) |
 
+Na prova funcional P3, Debian 13 em QEMU conciliou 520 pacotes PCMA e quatro RTCP e comprovou as tabelas kernel vazias após BYE. O ABBA histórico da Lightsail em c36/8 CAPS teve dois braços acima de 5 ms de p99. A oferta roteada menor, com gerador na Hostinger, aprova o caminho no escopo exploratório. A comparação de capacidade exige bancada e gerador qualificados. [Histórico bruto](https://github.com/rafaelvalquer/Luminor_SBC/blob/24aae187/lab/performance/PERFORMANCE_RESULTS.md)
+
+A série P4 usa tetos sustentados do mesmo perfil e bancada, com identificação de núcleo físico e SMT demonstrada. O modelo versionado permanece disponível para essa série. [Modelo](mathematical-models/MODEL.md)
+
 ## Gates para uma candidata final
 
 Nas novas rodadas com o executor atualizado, um p99 direcional acima de 5 ms com os três recortes íntegros recebe `FAIL` de latência. Evidência incompleta de captura, NG, topologia ou drenagem continua em `INVALID_MEASUREMENT`. Ambos os vereditos excluem o braço da comparação. Os arquivos históricos preservam a classificação emitida pela revisão que executou a rodada.
