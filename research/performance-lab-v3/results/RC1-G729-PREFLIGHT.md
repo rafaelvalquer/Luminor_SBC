@@ -255,6 +255,28 @@ listeners e hashes do serviço genérico e da RC.1 parada antes de a fila
 aceitar o recibo. Aplique o patch sobre a revisão da fixture Debian.
 [Patch do diário](../candidate/rc1-generic-return-runtime-journal.patch) · [Evidência](rc1-generic-return-runtime-journal.json)
 
+O backend systemd experimental liga o diário aos comandos `return-runtime`
+e `recover-return-runtime`. Ambos exigem o marcador da VM e os locks dos
+dois executores. A origem RC.1 é drenada e a parada deve liberar os jobs,
+cgroups e listeners. O genérico usa as unidades ordinárias desabilitadas
+no boot, com drop-ins selados e `Restart=no` durante a prova. A condição de
+partida lê a intenção durável e verifica a origem parada.
+
+O manifesto da fixture vincula os binários, os scripts de ativação, os
+módulos, as unidades, o ambiente, a configuração de mídia e o hash SIP
+efetivo. O backend só escreve o artefato ordinário se o arquivo de destino
+estiver ausente. Se já existir, exige os mesmos bytes e propriedades. Após
+a partida, confere as invocações, os listeners SIP e NG, o arquivo SIP
+efetivo e o ping NG. A recuperação lê a identidade observada antes de
+confirmar o recibo. O teste em VM precisa exercitar a chamada SIP/RTP, o CDR,
+a conclusão no PostgreSQL e um novo deploy pelo executor ordinário.
+
+Passaram 55 testes Python e quatro casos do `prerm`. O systemd foi simulado
+nessa verificação. A fixture precisa fornecer as unidades e seu manifesto
+`return-runtime.json` na entrada imutável da VM. Aplique o patch sobre
+o commit do diário.
+[Patch do backend](../candidate/rc1-generic-return-systemd-backend.patch) · [Evidência](rc1-generic-return-systemd-backend.json)
+
 A alternativa em revisão usa uma operação explícita na fila compartilhada,
 reivindicada pelo executor RC.1. O pedido fixa o ID ativo esperado e uma
 revisão genérica aprovada e aplicada anteriormente, com seu vínculo de

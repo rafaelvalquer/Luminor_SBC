@@ -1,0 +1,25 @@
+{
+  "status": "PASS_SYSTEMD_BACKEND_COMPONENT_TESTS",
+  "base_journal_commit": "c25a72ac9805aca24b1fbf0405ba168602a6cf48",
+  "local_commit": "fc7820afd0dec681c2fb33fc1f8f9fedcc304920",
+  "patch_sha256": "fdfb2e02709ad6f95b3ec63126f60a5be212f0aa1b89e107020161d053d4a91a",
+  "commands": [
+    "return-runtime",
+    "recover-return-runtime",
+    "verify-generic-start"
+  ],
+  "rc1_tests": 55,
+  "prerm_cases": 4,
+  "safeguards": [
+    "dois locks herdados do worker",
+    "prova de ausência RC.1 por units, jobs, cgroups e listeners antes de iniciar",
+    "manifesto selado do runtime, unidades, módulos, ambiente e hash SIP efetivo",
+    "configuração genérica anterior preservada se divergente",
+    "escuta SIP e NG vinculada às invocações e portas sem listeners concorrentes",
+    "guarda de sistema desabilitado no boot e Restart=no no ensaio",
+    "ping NG com rechecagem de identidade"
+  ],
+  "vm_runtime_handoff": "PENDING",
+  "production_changed": false,
+  "capacity_eligible": false
+}

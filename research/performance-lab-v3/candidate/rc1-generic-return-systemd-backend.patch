@@ -1,0 +1,554 @@
+diff --git a/research/performance-lab-v3/multi-instance/capacity_config.py b/research/performance-lab-v3/multi-instance/capacity_config.py
+index 2c99b8a6..f346c6d1 100644
+--- a/research/performance-lab-v3/multi-instance/capacity_config.py
++++ b/research/performance-lab-v3/multi-instance/capacity_config.py
+@@ -55,12 +55,18 @@ def capacity_layout(cpus: list[int], instances: int, calls: int, *, native: bool
+     )
+
+
+-def socket_inode(pid: int, port: int, *, host: str = "127.0.0.1", role: str = "NG") -> str:
++def socket_inode(pid: int, port: int, *, host: str = "127.0.0.1", role: str = "NG",
++                 strict_port: bool = False) -> str:
+     proc = Path("/proc") / str(pid)
+     ipv4 = IPv4Address(host).packed[::-1].hex().upper()
+     address = f"{ipv4}:{port:04X}"
+-    inodes = {row.split()[9] for row in (proc / "net/udp").read_text().splitlines()[1:]
+-              if row.split()[1] == address}
++    rows = [row.split() for row in (proc / "net/udp").read_text().splitlines()[1:]]
++    inodes = {row[9] for row in rows if row[1] == address}
++    if strict_port:
++        ipv6 = [row.split() for row in (proc / "net/udp6").read_text().splitlines()[1:]]
++        if any(row[1].endswith(f":{port:04X}") and (row[1] != address or row[9] not in inodes)
++               for row in rows + ipv6):
++            raise RuntimeError(f"socket {role} {port} possui outro listener IPv4 ou IPv6")
+     owned = set()
+     for fd in (proc / "fd").iterdir():
+         try:
+diff --git a/research/performance-lab-v3/multi-instance/rc1_systemd.py b/research/performance-lab-v3/multi-instance/rc1_systemd.py
+index 020de331..ce21ae9e 100644
+--- a/research/performance-lab-v3/multi-instance/rc1_systemd.py
++++ b/research/performance-lab-v3/multi-instance/rc1_systemd.py
+@@ -9,6 +9,7 @@ from pathlib import Path
+ import stat
+ import subprocess
+ import sys
++from tempfile import TemporaryDirectory
+ import time
+ import uuid
+
+@@ -20,7 +21,8 @@ import ng
+ from rc1_admission import CFGUTILS, VARIABLE, change_switch, read_switch
+ from rc1_drain import ActiveDialogs, drain_snapshot, require_drained
+ from rc1_revision import verify_effective_config
+-from rc1_transition import REVISION, Transition, generic_return_fenced, sync_directory
++from rc1_transition import (GENERIC_RETURN, REVISION, GenericReturnBinding, GenericReturnTransition,
++                            Transition, atomic_bytes, generic_return_fenced, sync_directory)
+ from system_sampler import process_start_ticks
+
+
+@@ -42,6 +44,21 @@ CDR_UNIT = "luminor-rc1-lab-cdr.service"
+ CDR_EVI = Path("/run/luminor-rc1-cdr-evi/events.sock")
+ CDR_JOURNAL = Path("/proof/cdr/calls.log")
+ CDR_NODE = "rc1-systemd-lab"
++ORDINARY_LOCK = Path("/etc/luminor/sbc/opensips.cfg.deployment-lock")
++ORDINARY_SIP = "luminor-sbc-signaling.service"
++ORDINARY_MEDIA = "luminor-sbc-media.service"
++ORDINARY_CONFIG = Path("/etc/luminor/sbc/opensips.cfg")
++ORDINARY_MEDIA_CONFIG = Path("/etc/luminor/sbc/rtpengine.conf")
++ORDINARY_EFFECTIVE = Path("/run/luminor-sbc-signaling/opensips.cfg")
++ORDINARY_RENDER = Path("/usr/lib/luminor/sbc/opensips-runtime.sh")
++ORDINARY_SIP_BIN = Path("/usr/lib/luminor/sbc/opensips/opensips")
++ORDINARY_MEDIA_BIN = Path("/usr/lib/luminor/sbc/rtpengine/rtpengine")
++ORDINARY_MANIFEST = Path("/opt/luminor-rc1/return-runtime.json")
++ORDINARY_UNITS = Path("/etc/systemd/system")
++ORDINARY_DROPIN = "rc1-return.conf"
++ORDINARY_RENDER_ENV = {"PATH": "/usr/sbin:/usr/bin:/sbin:/bin", "LC_ALL": "C",
++                       "LD_LIBRARY_PATH": f"{RUNTIME}/lib:{RUNTIME}/modules",
++                       "LUMINOR_MODULES_MANIFEST": str(ORDINARY_SIP_BIN.parent / "modules/module-sha256.txt")}
+ CDR_ARGS = [str(CDR_SPOOL), "--node", CDR_NODE, "--state-dir", "/var/lib/luminor-rc1-lab-cdr",
+             "--admission-socket", "/run/luminor-rc1-cdr-admission/spool.sock",
+             "--evi-socket", str(CDR_EVI), "--evi-journal", str(CDR_JOURNAL),
+@@ -53,12 +70,12 @@ def digest(path):
+         return hashlib.file_digest(file, "sha256").hexdigest()
+
+
+-def command(*args, timeout=30):
+-    return subprocess.check_output(args, text=True, timeout=timeout).strip()
++def command(*args, timeout=30, env=None):
++    return subprocess.check_output(args, text=True, timeout=timeout, env=env).strip()
+
+
+-def systemctl(*args):
+-    return command("systemctl", *args)
++def systemctl(*args, timeout=30):
++    return command("systemctl", *args, timeout=timeout)
+
+
+ def wait_runtime(probe, timeout=12):
+@@ -72,12 +89,14 @@ def wait_runtime(probe, timeout=12):
+             time.sleep(0.15)
+
+
+-def require_worker_lock():
+-    held = os.fstat(WORKER_FD)
+-    expected = WORKER_LOCK.stat()
++def require_worker_lock(fd=WORKER_FD, path=WORKER_LOCK):
++    held = os.fstat(fd)
++    expected = path.lstat()
+     if (held.st_dev, held.st_ino) != (expected.st_dev, expected.st_ino) or expected.st_uid != 0:
+         raise RuntimeError("o controlador RC.1 exige a trava do executor PostgreSQL")
+-    fcntl.flock(WORKER_FD, fcntl.LOCK_EX | fcntl.LOCK_NB)
++    if not stat.S_ISREG(expected.st_mode):
++        raise RuntimeError("a trava do executor deve ser um arquivo regular")
++    fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+
+
+ def guest_guard():
+@@ -509,6 +528,198 @@ class SystemdLab:
+             raise RuntimeError("as invocações ativas ou a admissão divergem do recibo")
+
+
++def assert_rc1_units_stopped():
++    state, pid, _, job = unit_status(SIP_UNIT)
++    if state not in ("inactive", "failed") or pid or job:
++        raise RuntimeError("a sinalização RC.1 ainda possui processo ou job")
++    for set_id, unit in MEDIA_UNITS.items():
++        SystemdLab.assert_unit_stopped(unit, set_id + 22200)
++    for unit in (SIP_UNIT, *MEDIA_UNITS.values()):
++        group = systemctl("show", "--property=ControlGroup", "--value", unit).strip()
++        if not group:
++            continue
++        relative = Path(group.removeprefix("/"))
++        if not group.startswith("/") or relative == Path(".") or ".." in relative.parts:
++            raise RuntimeError(f"cgroup inválido para {unit}")
++        events = Path("/sys/fs/cgroup") / relative / "cgroup.events"
++        try:
++            idle = "populated 0" in events.read_text().splitlines()
++        except FileNotFoundError:
++            continue
++        if not idle:
++            raise RuntimeError(f"cgroup RC.1 ainda ocupado: {unit}")
++
++
++def generic_unit_path(unit):
++    return ORDINARY_UNITS / unit
++
++
++def generic_dropin_path(unit):
++    return ORDINARY_UNITS / f"{unit}.d" / ORDINARY_DROPIN
++
++
++def validate_generic_manifest():
++    paths = {
++        "sip_binary": ORDINARY_SIP_BIN, "media_binary": ORDINARY_MEDIA_BIN, "media_config": ORDINARY_MEDIA_CONFIG,
++        "render": ORDINARY_RENDER, "sip_unit": generic_unit_path(ORDINARY_SIP),
++        "media_unit": generic_unit_path(ORDINARY_MEDIA), "sip_dropin": generic_dropin_path(ORDINARY_SIP),
++        "media_dropin": generic_dropin_path(ORDINARY_MEDIA), "sip_environment": ORDINARY_CONFIG.with_name("signaling.env"),
++        "sip_modules": ORDINARY_RENDER.with_name("opensips-runtime-v1.sha256"),
++        "sip_engine_manifest": ORDINARY_SIP_BIN.with_name("runtime-sha256.txt"),
++        "sip_module_manifest": Path(ORDINARY_RENDER_ENV["LUMINOR_MODULES_MANIFEST"]),
++        "media_launcher": ORDINARY_RENDER.with_name("rtpengine-runtime.py"),
++        "media_probe": ORDINARY_RENDER.with_name("rtpengine_ng.py"),
++        "media_binary_manifest": ORDINARY_MEDIA_BIN.with_name("SHA256SUMS"),
++    }
++    if ORDINARY_MANIFEST.is_symlink():
++        raise RuntimeError("manifesto do runtime genérico deve estar na fixture selada")
++    expected = json.loads(ORDINARY_MANIFEST.read_bytes())
++    if (not isinstance(expected, dict) or expected.keys() != {"files", "effective_sha256"}
++            or not isinstance(expected["effective_sha256"], str) or not REVISION.fullmatch(expected["effective_sha256"])
++            or not isinstance(expected["files"], dict) or expected["files"].keys() != paths.keys()
++            or any(digest(path) != expected["files"][name] for name, path in paths.items())):
++        raise RuntimeError("artefatos do runtime genérico divergem do manifesto")
++    for unit in (ORDINARY_SIP, ORDINARY_MEDIA):
++        fields = dict(line.split("=", 1) for line in systemctl(
++            "show", "--property=FragmentPath,DropInPaths,UnitFileState,NeedDaemonReload,Restart", unit).splitlines())
++        if fields != {"FragmentPath": str(generic_unit_path(unit)), "DropInPaths": str(generic_dropin_path(unit)),
++                      "UnitFileState": "disabled", "NeedDaemonReload": "no", "Restart": "no"}:
++            raise RuntimeError(f"unidade genérica fora da fixture selada: {unit}")
++    return expected["effective_sha256"]
++
++
++def generic_config_present(binding):
++    try:
++        metadata = ORDINARY_CONFIG.lstat()
++    except FileNotFoundError:
++        return False
++    if (not stat.S_ISREG(metadata.st_mode) or metadata.st_uid != 0 or metadata.st_mode & 0o022
++            or digest(ORDINARY_CONFIG) != binding.target_artifact_sha256):
++        raise RuntimeError("configuração genérica existente fora da autorização")
++    return True
++
++
++def verify_generic_start():
++    # ExecCondition is root-owned. Ordinary units may only start on the
++    # explicit handback path inside this disposable, NIC-free fixture.
++    if os.geteuid() != 0 or not MANAGED.exists():
++        raise RuntimeError("partida genérica exige o controlador PostgreSQL da VM")
++    journal = json.loads((STATE / GENERIC_RETURN).read_bytes())
++    binding = GenericReturnBinding(**journal["binding"])
++    binding.validate()
++    if (journal.get("phase") != "generic_start_intent"
++            or journal.get("stopped_source", {}).get("listeners_released") is not True
++            or not generic_config_present(binding)):
++        raise RuntimeError("partida genérica sem intenção e artefato autorizados")
++    validate_generic_manifest()
++    assert_rc1_units_stopped()
++
++
++class SystemdGenericReturn:
++    def __init__(self, source, artifact):
++        self.source = source
++        self.artifact = artifact
++
++    def prepare_effective(self, binding, expected):
++        if hashlib.sha256(self.artifact).hexdigest() != binding.target_artifact_sha256:
++            raise RuntimeError("bytes ordinários divergem da autorização")
++        with TemporaryDirectory(prefix="luminor-return-config-") as directory:
++            base = Path(directory) / "base.cfg"
++            rendered = base.with_name("effective.cfg")
++            base.write_bytes(self.artifact)
++            command(str(ORDINARY_RENDER), "--prepare", str(base), str(rendered), timeout=15, env=ORDINARY_RENDER_ENV)
++            if digest(rendered) != expected:
++                raise RuntimeError("renderização SIP genérica diverge do hash efetivo selado")
++
++    @staticmethod
++    def assert_generic_idle():
++        for unit in (ORDINARY_SIP, ORDINARY_MEDIA):
++            state, pid, _, job = unit_status(unit)
++            if state != "inactive" or pid or job:
++                raise RuntimeError(f"unidade genérica já está ativa ou em transição: {unit}")
++        if command("ss", "-H", "-lun", "sport = :2223"):
++            raise RuntimeError("socket NG genérico já está em uso")
++
++    def verify_source(self, binding):
++        expected = validate_generic_manifest()
++        self.assert_generic_idle()
++        self.prepare_effective(binding, expected)
++        generic_config_present(binding)
++        return self.source.verify_return_source(binding.deployment_id, binding.source_generation_sha256)
++
++    def stop_source(self, binding, previous):
++        if self.verify_source(binding) != previous:
++            raise RuntimeError("invocação RC.1 mudou antes da drenagem")
++        drained = self.source.quiesce(binding.source_generation_sha256)
++        stopped = self.source.stop(binding.source_generation_sha256)
++        return {**stopped, "drain": drained}
++
++    def assert_source_stopped(self, binding):
++        assert_rc1_units_stopped()
++
++    def start_generic(self, binding):
++        # Before start, SIP 5060 must be completely free. After start, its
++        # owner is proved to be the ordinary invocation, not an empty port.
++        self.source.assert_stopped()
++        assert_rc1_units_stopped()
++        expected = validate_generic_manifest()
++        self.assert_generic_idle()
++        self.prepare_effective(binding, expected)
++        if not generic_config_present(binding):
++            atomic_bytes(ORDINARY_CONFIG, self.artifact, mode=0o644)
++        systemctl("start", ORDINARY_SIP, timeout=80)
++
++    def verify_generic(self, binding):
++        expected_effective = validate_generic_manifest()
++        self.prepare_effective(binding, expected_effective)
++        return wait_runtime(lambda: self.live_identity(binding, expected_effective))
++
++    @staticmethod
++    def live_identity(binding, expected_effective):
++        def snapshot():
++            if (not generic_config_present(binding) or ORDINARY_EFFECTIVE.is_symlink()
++                    or digest(ORDINARY_EFFECTIVE) != expected_effective):
++                raise RuntimeError("os arquivos SIP efetivos divergem do artefato autorizado")
++            sip = process_identity(ORDINARY_SIP, [str(ORDINARY_SIP_BIN), "-F", "-f", str(ORDINARY_EFFECTIVE)])
++            sip["socket_inode"] = socket_inode(sip["pid"], 5060, host="192.168.56.20", role="SIP", strict_port=True)
++            media = process_identity(ORDINARY_MEDIA, [
++                str(ORDINARY_MEDIA_BIN), f"--config-file={ORDINARY_MEDIA_CONFIG}", "--foreground", "--log-stderr",
++                "--nftables-chain=", "--table=-1",
++            ])
++            media["socket_inode"] = socket_inode(media["pid"], 2223, strict_port=True)
++            return {"boot_id": Path("/proc/sys/kernel/random/boot_id").read_text().strip(),
++                    "sip": sip, "media": media, "artifact_sha256": binding.target_artifact_sha256,
++                    "effective_sha256": expected_effective}
++
++        identity = snapshot()
++        if not ng.ping(port=2223, timeout=0.4) or snapshot() != identity:
++            raise RuntimeError("NG genérico indisponível ou identidade mudou durante a verificação")
++        return identity
++
++
++def run_generic_return(recovery):
++    if os.geteuid() != 0 or not MANAGED.exists():
++        raise RuntimeError("retorno genérico exige o controlador PostgreSQL da VM")
++    require_worker_lock()
++    require_worker_lock(4, ORDINARY_LOCK)
++    payload = sys.stdin.buffer.read(1024 * 1024 + 1)
++    if len(payload) > 1024 * 1024:
++        raise ValueError("autorização de retorno excede o limite da fixture")
++    request = json.loads(payload)
++    if (not isinstance(request, dict) or request.keys() != {"binding", "target_artifact"}
++            or not isinstance(request["binding"], dict) or not isinstance(request["target_artifact"], str)):
++        raise ValueError("estrutura de autorização de retorno inválida")
++    binding = GenericReturnBinding(**request["binding"])
++    binding.validate()
++    artifact = request["target_artifact"].encode()
++    if not 0 < len(artifact) <= 512 * 1024 or b"\0" in artifact:
++        raise ValueError("artefato de retorno inválido")
++    source = SystemdLab({binding.source_generation_sha256: binding.source_sealed_sha256}, WORKER_FD)
++    transaction = GenericReturnTransition(STATE, SystemdGenericReturn(source, artifact))
++    result = transaction.recover(binding) if recovery else transaction.apply(binding)
++    return {"deployment_id": binding.deployment_id, "status": "generic_ready", "receipt_sha256": result}
++
++
+ def launch(backend, role, set_id):
+     require_no_generic_return()
+     base, rows = backend.validate(backend.selected())
+@@ -551,6 +762,8 @@ def main():
+     source_check.add_argument("deployment_id", type=int)
+     source_check.add_argument("previous")
+     source_check.add_argument("previous_sealed")
++    for name in ("return-runtime", "recover-return-runtime", "verify-generic-start"):
++        sub.add_parser(name)
+     launcher = sub.add_parser("launch")
+     launcher.add_argument("role", choices=("sip", "media"))
+     launcher.add_argument("set_id", nargs="?", type=int, choices=MEDIA_UNITS)
+@@ -559,6 +772,12 @@ def main():
+     mi.add_argument("ports", nargs="*", type=int)
+     args = parser.parse_args()
+     guest_guard()
++    if args.command == "verify-generic-start":
++        verify_generic_start()
++        return
++    if args.command in ("return-runtime", "recover-return-runtime"):
++        print(json.dumps(run_generic_return(args.command == "recover-return-runtime")))
++        return
+     if args.command == "mi":
+         if args.action == "drain":
+             print(json.dumps(drain_snapshot(MI, args.ports)))
+diff --git a/research/performance-lab-v3/multi-instance/rc1_transition.py b/research/performance-lab-v3/multi-instance/rc1_transition.py
+index d4ab5506..b14a23f0 100644
+--- a/research/performance-lab-v3/multi-instance/rc1_transition.py
++++ b/research/performance-lab-v3/multi-instance/rc1_transition.py
+@@ -34,12 +34,13 @@ def sync_directory(path):
+         os.close(fd)
+
+
+-def atomic_json(path, data):
++def atomic_bytes(path, data, *, mode=0o600):
+     with tempfile.NamedTemporaryFile(dir=path.parent, prefix=".intent-", delete=False) as handle:
+         temp = Path(handle.name)
+         try:
+-            handle.write((json.dumps(data, sort_keys=True) + "\n").encode())
++            handle.write(data)
+             handle.flush()
++            os.fchmod(handle.fileno(), mode)
+             os.fsync(handle.fileno())
+             os.replace(temp, path)
+             sync_directory(path.parent)
+@@ -47,6 +48,10 @@ def atomic_json(path, data):
+             temp.unlink(missing_ok=True)
+
+
++def atomic_json(path, data):
++    atomic_bytes(path, (json.dumps(data, sort_keys=True) + "\n").encode())
++
++
+ class Transition:
+     """Use one lock and keep one durable record per operation.
+
+diff --git a/research/performance-lab-v3/multi-instance/test_rc1_generic_systemd.py b/research/performance-lab-v3/multi-instance/test_rc1_generic_systemd.py
+new file mode 100644
+index 00000000..2a551b53
+--- /dev/null
++++ b/research/performance-lab-v3/multi-instance/test_rc1_generic_systemd.py
+@@ -0,0 +1,173 @@
++from dataclasses import asdict, replace
++from hashlib import sha256
++import json
++import os
++from pathlib import Path
++import stat
++import sys
++from tempfile import TemporaryDirectory
++import unittest
++from unittest.mock import Mock, patch
++
++if sys.platform == "win32":
++    raise unittest.SkipTest("o backend systemd usa o ambiente Linux")
++
++from rc1_systemd import (ORDINARY_LOCK, SystemdGenericReturn, SystemdLab, generic_dropin_path, generic_unit_path,
++                         run_generic_return, validate_generic_manifest, verify_generic_start)
++from rc1_transition import GENERIC_RETURN, GenericReturnBinding
++
++
++ARTIFACT = b"generic SIP configuration"
++BINDING = GenericReturnBinding(7, 6, 1, 4, "a" * 64, "b" * 64, "c" * 64, sha256(ARTIFACT).hexdigest())
++
++
++class SystemdGenericReturnTest(unittest.TestCase):
++    def setUp(self):
++        self.root = Path(self.enterContext(TemporaryDirectory()))
++        self.active = self.root / "opensips.cfg"
++        self.active.write_bytes(ARTIFACT)
++        self.enterContext(patch("rc1_systemd.ORDINARY_CONFIG", self.active))
++        lstat = Path.lstat
++
++        def fixture_lstat(path):
++            metadata = lstat(path)
++            if path != self.active:
++                return metadata
++            data = list(metadata)
++            data[stat.ST_UID] = 0
++            return os.stat_result(data)
++
++        self.enterContext(patch.object(Path, "lstat", fixture_lstat))
++
++    def test_condition_requires_durable_start_intent_and_confirmed_source_stop(self):
++        journal = self.root / GENERIC_RETURN
++        journal_data = {"binding": asdict(BINDING), "phase": "rc1_stop_intent",
++                        "stopped_source": {"listeners_released": True}}
++        with (patch("rc1_systemd.STATE", self.root), patch("rc1_systemd.MANAGED", self.active),
++              patch("rc1_systemd.os.geteuid", return_value=0),
++              patch("rc1_systemd.validate_generic_manifest"),
++              patch("rc1_systemd.assert_rc1_units_stopped") as verify_source):
++            journal.write_text(json.dumps(journal_data))
++            with self.assertRaisesRegex(RuntimeError, "sem intenção"):
++                verify_generic_start()
++            verify_source.assert_not_called()
++            journal_data["phase"] = "generic_ready"
++            journal.write_text(json.dumps(journal_data))
++            with self.assertRaisesRegex(RuntimeError, "sem intenção"):
++                verify_generic_start()
++            journal_data["phase"] = "generic_start_intent"
++            journal.write_text(json.dumps(journal_data))
++            verify_generic_start()
++            verify_source.assert_called_once()
++            verify_source.side_effect = RuntimeError("job RC.1 ativo")
++            with self.assertRaisesRegex(RuntimeError, "job RC.1 ativo"):
++                verify_generic_start()
++            self.active.write_bytes(b"changed target")
++            with self.assertRaisesRegex(RuntimeError, "existente fora da autorização"):
++                verify_generic_start()
++
++    def test_generic_start_does_not_restart_and_requires_shared_ports_free(self):
++        source = Mock(spec=SystemdLab)
++        backend = SystemdGenericReturn(source, ARTIFACT)
++        with (patch("rc1_systemd.validate_generic_manifest"),
++              patch("rc1_systemd.assert_rc1_units_stopped"),
++              patch.object(backend, "assert_generic_idle"),
++              patch.object(backend, "prepare_effective"),
++              patch("rc1_systemd.systemctl") as systemctl):
++            source.assert_stopped.side_effect = RuntimeError("porta compartilhada ocupada")
++            with self.assertRaisesRegex(RuntimeError, "porta compartilhada"):
++                backend.start_generic(BINDING)
++            systemctl.assert_not_called()
++            source.assert_stopped.side_effect = None
++            self.active.write_bytes(b"unrelated configuration")
++            with self.assertRaisesRegex(RuntimeError, "existente fora da autorização"):
++                backend.start_generic(BINDING)
++            systemctl.assert_not_called()
++            self.assertEqual(self.active.read_bytes(), b"unrelated configuration")
++            self.active.unlink()
++            backend.start_generic(BINDING)
++            source.assert_stopped.assert_called()
++            systemctl.assert_called_once_with("start", "luminor-sbc-signaling.service", timeout=80)
++            self.assertEqual(self.active.read_bytes(), ARTIFACT)
++
++    def test_live_identity_rejects_socket_or_process_change_and_wrong_render(self):
++        effective = self.root / "effective"
++        effective.write_bytes(b"rendered")
++        effective_sha256 = sha256(effective.read_bytes()).hexdigest()
++        identity = {"pid": 16, "invocation": "stable", "start_ticks": 100}
++
++        with (patch("rc1_systemd.ORDINARY_EFFECTIVE", effective),
++              patch("rc1_systemd.process_identity", side_effect=lambda *args, **kwargs: identity.copy()) as inspect,
++              patch("rc1_systemd.socket_inode", return_value="42") as listener,
++              patch("rc1_systemd.ng.ping", return_value=True) as ping):
++            proof = SystemdGenericReturn.live_identity(BINDING, effective_sha256)
++            self.assertEqual(proof["sip"]["socket_inode"], "42")
++            self.assertEqual(proof["effective_sha256"], effective_sha256)
++            self.assertEqual(inspect.call_count, 4)
++            listener.assert_any_call(16, 5060, host="192.168.56.20", role="SIP", strict_port=True)
++            listener.assert_called_with(16, 2223, strict_port=True)
++            ping.assert_called_once_with(port=2223, timeout=0.4)
++            listener.side_effect = ["42", "44", "43", "44"]
++            with self.assertRaisesRegex(RuntimeError, "identidade mudou"):
++                SystemdGenericReturn.live_identity(BINDING, effective_sha256)
++            with self.assertRaisesRegex(RuntimeError, "arquivos SIP efetivos"):
++                SystemdGenericReturn.live_identity(BINDING, "e" * 64)
++
++    def test_wrong_artifact_never_reaches_the_renderer(self):
++        backend = SystemdGenericReturn(Mock(), ARTIFACT)
++        with (patch("rc1_systemd.command") as command,
++              self.assertRaisesRegex(RuntimeError, "bytes ordinários")):
++            backend.prepare_effective(replace(BINDING, target_artifact_sha256="e" * 64), "e" * 64)
++        command.assert_not_called()
++
++    def test_renderer_must_match_sealed_effective_hash(self):
++        backend = SystemdGenericReturn(Mock(), ARTIFACT)
++
++        def render(*args, **kwargs):
++            Path(args[-1]).write_bytes(b"different effective configuration")
++
++        with (patch("rc1_systemd.command", side_effect=render),
++              self.assertRaisesRegex(RuntimeError, "hash efetivo selado")):
++            backend.prepare_effective(BINDING, "e" * 64)
++
++    def test_manifest_rejects_automatic_restart_and_runtime_file_drift(self):
++        manifest = self.root / "manifest.json"
++        hashes = {name: "f" * 64 for name in (
++            "sip_binary", "media_binary", "media_config", "render", "sip_unit", "media_unit",
++            "sip_dropin", "media_dropin", "sip_environment", "sip_modules", "sip_engine_manifest",
++            "sip_module_manifest", "media_launcher", "media_probe", "media_binary_manifest",
++        )}
++        effective = "a" * 64
++        manifest.write_text(json.dumps({"files": hashes, "effective_sha256": effective}))
++        restart = "no"
++
++        def show(*args):
++            unit = args[-1]
++            return "\n".join((f"FragmentPath={generic_unit_path(unit)}", f"DropInPaths={generic_dropin_path(unit)}",
++                              f"Restart={restart}", "UnitFileState=disabled", "NeedDaemonReload=no"))
++
++        with (patch("rc1_systemd.ORDINARY_MANIFEST", manifest),
++              patch("rc1_systemd.systemctl", side_effect=show),
++              patch("rc1_systemd.digest", return_value="f" * 64) as file_hash):
++            self.assertEqual(validate_generic_manifest(), effective)
++            restart = "on-failure"
++            with self.assertRaisesRegex(RuntimeError, "fora da fixture selada"):
++                validate_generic_manifest()
++            file_hash.return_value = "e" * 64
++            with self.assertRaisesRegex(RuntimeError, "artefatos do runtime"):
++                validate_generic_manifest()
++
++    def test_controller_requires_both_locks_before_reading_authorization(self):
++        with (patch("rc1_systemd.MANAGED", self.active),
++              patch("rc1_systemd.os.geteuid", return_value=0),
++              patch("rc1_systemd.sys.stdin") as source,
++              patch("rc1_systemd.require_worker_lock", side_effect=[None, RuntimeError("trava ordinária")]) as lock):
++            with self.assertRaisesRegex(RuntimeError, "trava ordinária"):
++                run_generic_return(False)
++            self.assertEqual(lock.call_count, 2)
++            lock.assert_called_with(4, ORDINARY_LOCK)
++            source.buffer.read.assert_not_called()
++
++
++if __name__ == "__main__":
++    unittest.main()
+diff --git a/research/performance-lab-v3/multi-instance/test_rc1_systemd_receipt.py b/research/performance-lab-v3/multi-instance/test_rc1_systemd_receipt.py
+index 893f4206..9780e072 100644
+--- a/research/performance-lab-v3/multi-instance/test_rc1_systemd_receipt.py
++++ b/research/performance-lab-v3/multi-instance/test_rc1_systemd_receipt.py
+@@ -26,6 +26,12 @@ class SystemdReceiptTest(unittest.TestCase):
+                              str(os.fstat(listener.fileno()).st_ino))
+             with self.assertRaisesRegex(RuntimeError, "socket SIP"):
+                 socket_inode(os.getpid(), port, role="SIP")
++            self.assertEqual(socket_inode(os.getpid(), port, host="127.0.0.2", role="SIP", strict_port=True),
++                             str(os.fstat(listener.fileno()).st_ino))
++            with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as competing:
++                competing.bind(("127.0.0.1", port))
++                with self.assertRaisesRegex(RuntimeError, "outro listener"):
++                    socket_inode(os.getpid(), port, host="127.0.0.2", role="SIP", strict_port=True)
+
+     def test_return_preflight_checks_source_without_mutating_runtime(self):
+         old = "a" * 64
