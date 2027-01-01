@@ -1,5 +1,7 @@
 # Próxima ação
 
+No Bridge 2×2, usar os picos de pares RTP em trânsito como alvo do diagnóstico, em vez dos maiores hiatos de egresso. Na repetição, o pico de 837 pares ocorreu a aproximadamente +2,603 s da sustentação. O hiato mais longo selecionado teve quase todo o intervalo sem ingresso observado. Confrontar cadência do gerador, serviço do poller e CPU efetiva com os mesmos gates. [Evidência](results/ryzen-bridge-c1000-2x2-rtp-by-ng.json)
+
 O Bridge 2×2 repetiu c1000/120 s e excedeu o p99 RTP com observação externa aprovada. Priorizar o diagnóstico offline do primeiro recorte e a distribuição do atraso entre as duas NGs. Não promover c1000 como ponto de capacidade. [Evidência](results/ryzen-bridge-c1000-i2-docker-86faf4dc8b.json)
 
 Preservar o Bridge 2×2 c1000 com p99 RTP de retorno de 6,808 ms e observação externa interrompida como medição inválida. A rodada cumpriu a oferta e drenou, sem aprovação de qualidade. Antes de outra carga, identificar ou excluir a atividade concorrente do WSL e manter o mesmo limite RTP. O Khomp foi retomado e o volume destacado foi reconciliado. [Evidência](results/ryzen-bridge-c1000-i2-docker-8af52ff93e.json)

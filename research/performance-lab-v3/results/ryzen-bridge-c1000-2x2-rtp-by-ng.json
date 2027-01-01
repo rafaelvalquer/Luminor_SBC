@@ -1,0 +1,451 @@
+{
+  "scope": "offline_bridge_pcma_ng_direction_and_egress_gap_analysis",
+  "new_load_started": false,
+  "capacity_eligible": false,
+  "profiles": [
+    {
+      "run_suffix": "86faf4dc8b",
+      "raw_result_sha256": "e7f7740f393c2517d59248cd32ee16cafbd6a9881e96168dbed4247871143705",
+      "external_observer": "PASS",
+      "backlog_audit_sha256": "8b676e6fb738668e1803d874450dd57f20e704dee2df7a55bf52dcacfbb95ddb",
+      "recuts": [
+        {
+          "capture": "rtp_sample.pcap",
+          "pcap_sha256": "23f25e2d18897e8d035584554f04f3a70d22547867fec804203654f993a7885c",
+          "ambiguous_keys_excluded": 0,
+          "inversions_excluded": 0,
+          "all": {
+            "matched": 120162,
+            "delay_p99_ms": 8.896,
+            "delay_above_5ms": 2558,
+            "ingress_p99_per_ms": 296,
+            "ingress_peak_per_ms": 317,
+            "peak_pending_matches": 837,
+            "peak_pending_after_window_ms": 834.157,
+            "peak_pending_frame": 257514
+          },
+          "by_ng_direction": {
+            "22250/forward": {
+              "matched": 30113,
+              "delay_p99_ms": 9.106,
+              "delay_above_5ms": 785,
+              "ingress_p99_per_ms": 125,
+              "ingress_peak_per_ms": 162,
+              "peak_pending_matches": 325,
+              "peak_pending_after_window_ms": 835.075,
+              "peak_pending_frame": 257667
+            },
+            "22250/reverse": {
+              "matched": 30021,
+              "delay_p99_ms": 9.11,
+              "delay_above_5ms": 819,
+              "ingress_p99_per_ms": 128,
+              "ingress_peak_per_ms": 138,
+              "peak_pending_matches": 322,
+              "peak_pending_after_window_ms": 834.157,
+              "peak_pending_frame": 257514
+            },
+            "22251/forward": {
+              "matched": 30077,
+              "delay_p99_ms": 9.814,
+              "delay_above_5ms": 752,
+              "ingress_p99_per_ms": 137,
+              "ingress_peak_per_ms": 212,
+              "peak_pending_matches": 369,
+              "peak_pending_after_window_ms": 708.67,
+              "peak_pending_frame": 232538
+            },
+            "22251/reverse": {
+              "matched": 29951,
+              "delay_p99_ms": 4.245,
+              "delay_above_5ms": 202,
+              "ingress_p99_per_ms": 122,
+              "ingress_peak_per_ms": 154,
+              "peak_pending_matches": 202,
+              "peak_pending_after_window_ms": 708.01,
+              "peak_pending_frame": 232241
+            }
+          }
+        },
+        {
+          "capture": "rtp_sample_2.pcap",
+          "pcap_sha256": "5f2e4edd504d0ab3620ef85ad50a6c51120d3f23acad7531366fb6f023761ae9",
+          "ambiguous_keys_excluded": 0,
+          "inversions_excluded": 0,
+          "all": {
+            "matched": 120400,
+            "delay_p99_ms": 2.712,
+            "delay_above_5ms": 71,
+            "ingress_p99_per_ms": 331,
+            "ingress_peak_per_ms": 354,
+            "peak_pending_matches": 588,
+            "peak_pending_after_window_ms": 814.113,
+            "peak_pending_frame": 253919
+          },
+          "by_ng_direction": {
+            "22250/forward": {
+              "matched": 30067,
+              "delay_p99_ms": 2.529,
+              "delay_above_5ms": 9,
+              "ingress_p99_per_ms": 136,
+              "ingress_peak_per_ms": 160,
+              "peak_pending_matches": 182,
+              "peak_pending_after_window_ms": 833.557,
+              "peak_pending_frame": 257833
+            },
+            "22250/reverse": {
+              "matched": 30084,
+              "delay_p99_ms": 2.417,
+              "delay_above_5ms": 4,
+              "ingress_p99_per_ms": 133,
+              "ingress_peak_per_ms": 151,
+              "peak_pending_matches": 141,
+              "peak_pending_after_window_ms": 835.892,
+              "peak_pending_frame": 258311
+            },
+            "22251/forward": {
+              "matched": 30104,
+              "delay_p99_ms": 3.125,
+              "delay_above_5ms": 37,
+              "ingress_p99_per_ms": 167,
+              "ingress_peak_per_ms": 187,
+              "peak_pending_matches": 221,
+              "peak_pending_after_window_ms": 473.738,
+              "peak_pending_frame": 186229
+            },
+            "22251/reverse": {
+              "matched": 30145,
+              "delay_p99_ms": 3.064,
+              "delay_above_5ms": 21,
+              "ingress_p99_per_ms": 142,
+              "ingress_peak_per_ms": 167,
+              "peak_pending_matches": 192,
+              "peak_pending_after_window_ms": 812.967,
+              "peak_pending_frame": 253457
+            }
+          }
+        },
+        {
+          "capture": "rtp_sample_3.pcap",
+          "pcap_sha256": "c0fcc4df4dd60e7784b29c84faa76d7d35321c8c4f09a904a1f66265f1b91cdd",
+          "ambiguous_keys_excluded": 0,
+          "inversions_excluded": 0,
+          "all": {
+            "matched": 119797,
+            "delay_p99_ms": 3.003,
+            "delay_above_5ms": 455,
+            "ingress_p99_per_ms": 312,
+            "ingress_peak_per_ms": 321,
+            "peak_pending_matches": 596,
+            "peak_pending_after_window_ms": 119.244,
+            "peak_pending_frame": 119482
+          },
+          "by_ng_direction": {
+            "22250/forward": {
+              "matched": 29958,
+              "delay_p99_ms": 2.255,
+              "delay_above_5ms": 0,
+              "ingress_p99_per_ms": 134,
+              "ingress_peak_per_ms": 155,
+              "peak_pending_matches": 186,
+              "peak_pending_after_window_ms": 1099.942,
+              "peak_pending_frame": 316139
+            },
+            "22250/reverse": {
+              "matched": 29970,
+              "delay_p99_ms": 1.476,
+              "delay_above_5ms": 0,
+              "ingress_p99_per_ms": 130,
+              "ingress_peak_per_ms": 146,
+              "peak_pending_matches": 121,
+              "peak_pending_after_window_ms": 99.85,
+              "peak_pending_frame": 115682
+            },
+            "22251/forward": {
+              "matched": 29907,
+              "delay_p99_ms": 4.733,
+              "delay_above_5ms": 261,
+              "ingress_p99_per_ms": 154,
+              "ingress_peak_per_ms": 192,
+              "peak_pending_matches": 330,
+              "peak_pending_after_window_ms": 118.722,
+              "peak_pending_frame": 119221
+            },
+            "22251/reverse": {
+              "matched": 29962,
+              "delay_p99_ms": 3.929,
+              "delay_above_5ms": 194,
+              "ingress_p99_per_ms": 131,
+              "ingress_peak_per_ms": 151,
+              "peak_pending_matches": 185,
+              "peak_pending_after_window_ms": 1139.011,
+              "peak_pending_frame": 323306
+            }
+          }
+        }
+      ],
+      "worst_rtp_recut": 1,
+      "overlap_without_observed_ingress_us": 10661,
+      "selected_egress_gaps": [
+        {
+          "ng_port": 22250,
+          "egress_frames": [
+            284377,
+            284462
+          ],
+          "egress_gap_us": 11282,
+          "first_ingress_after_last_egress_us": 11158,
+          "matched_arrivals": 7,
+          "neighboring_egress_during_pause": {
+            "22251": 55
+          },
+          "drain_after_first_egress_us": {
+            "p50": 63,
+            "p95": 101,
+            "p100": 101
+          }
+        },
+        {
+          "ng_port": 22251,
+          "egress_frames": [
+            284453,
+            284481
+          ],
+          "egress_gap_us": 10871,
+          "first_ingress_after_last_egress_us": 10754,
+          "matched_arrivals": 5,
+          "neighboring_egress_during_pause": {
+            "22250": 6
+          },
+          "drain_after_first_egress_us": {
+            "p50": 40,
+            "p95": 88,
+            "p100": 88
+          }
+        }
+      ]
+    },
+    {
+      "run_suffix": "8af52ff93e",
+      "raw_result_sha256": "ccd89492b01f2c9ab0480bc97af2a4fcbc6f591826fd07a3717870e0c4130a4b",
+      "external_observer": "INVALID_MEASUREMENT",
+      "backlog_audit_sha256": "1d94f95d69d0f8407b8335c1e3d8ea8ddec9954d611e3af0f7081894d29cf526",
+      "recuts": [
+        {
+          "capture": "rtp_sample.pcap",
+          "pcap_sha256": "8cff6a540661f2570e4f798bde7033b619894f8e890a3740bad27a425a9408a7",
+          "ambiguous_keys_excluded": 0,
+          "inversions_excluded": 0,
+          "all": {
+            "matched": 119983,
+            "delay_p99_ms": 2.245,
+            "delay_above_5ms": 0,
+            "ingress_p99_per_ms": 309,
+            "ingress_peak_per_ms": 328,
+            "peak_pending_matches": 352,
+            "peak_pending_after_window_ms": 1045.938,
+            "peak_pending_frame": 293724
+          },
+          "by_ng_direction": {
+            "22250/forward": {
+              "matched": 30036,
+              "delay_p99_ms": 2.208,
+              "delay_above_5ms": 0,
+              "ingress_p99_per_ms": 122,
+              "ingress_peak_per_ms": 144,
+              "peak_pending_matches": 140,
+              "peak_pending_after_window_ms": 586.099,
+              "peak_pending_frame": 201568
+            },
+            "22250/reverse": {
+              "matched": 29986,
+              "delay_p99_ms": 2.502,
+              "delay_above_5ms": 0,
+              "ingress_p99_per_ms": 159,
+              "ingress_peak_per_ms": 193,
+              "peak_pending_matches": 229,
+              "peak_pending_after_window_ms": 1045.891,
+              "peak_pending_frame": 293697
+            },
+            "22251/forward": {
+              "matched": 30004,
+              "delay_p99_ms": 2.043,
+              "delay_above_5ms": 0,
+              "ingress_p99_per_ms": 198,
+              "ingress_peak_per_ms": 243,
+              "peak_pending_matches": 178,
+              "peak_pending_after_window_ms": 142.34,
+              "peak_pending_frame": 111927
+            },
+            "22251/reverse": {
+              "matched": 29957,
+              "delay_p99_ms": 2.203,
+              "delay_above_5ms": 0,
+              "ingress_p99_per_ms": 134,
+              "ingress_peak_per_ms": 184,
+              "peak_pending_matches": 232,
+              "peak_pending_after_window_ms": 144.311,
+              "peak_pending_frame": 113044
+            }
+          }
+        },
+        {
+          "capture": "rtp_sample_2.pcap",
+          "pcap_sha256": "ed8972700effb5a56ad3603f3305ae74e6cbcbeb8adeb3b71f523f696fbe6c1c",
+          "ambiguous_keys_excluded": 0,
+          "inversions_excluded": 0,
+          "all": {
+            "matched": 119796,
+            "delay_p99_ms": 5.838,
+            "delay_above_5ms": 2029,
+            "ingress_p99_per_ms": 327,
+            "ingress_peak_per_ms": 345,
+            "peak_pending_matches": 964,
+            "peak_pending_after_window_ms": 1062.363,
+            "peak_pending_frame": 299204
+          },
+          "by_ng_direction": {
+            "22250/forward": {
+              "matched": 30026,
+              "delay_p99_ms": 3.461,
+              "delay_above_5ms": 189,
+              "ingress_p99_per_ms": 119,
+              "ingress_peak_per_ms": 137,
+              "peak_pending_matches": 224,
+              "peak_pending_after_window_ms": 42.042,
+              "peak_pending_frame": 95190
+            },
+            "22250/reverse": {
+              "matched": 29868,
+              "delay_p99_ms": 5.436,
+              "delay_above_5ms": 357,
+              "ingress_p99_per_ms": 161,
+              "ingress_peak_per_ms": 224,
+              "peak_pending_matches": 362,
+              "peak_pending_after_window_ms": 1062.417,
+              "peak_pending_frame": 299218
+            },
+            "22251/forward": {
+              "matched": 30009,
+              "delay_p99_ms": 5.017,
+              "delay_above_5ms": 306,
+              "ingress_p99_per_ms": 214,
+              "ingress_peak_per_ms": 266,
+              "peak_pending_matches": 271,
+              "peak_pending_after_window_ms": 1058.651,
+              "peak_pending_frame": 297691
+            },
+            "22251/reverse": {
+              "matched": 29893,
+              "delay_p99_ms": 7.325,
+              "delay_above_5ms": 1177,
+              "ingress_p99_per_ms": 137,
+              "ingress_peak_per_ms": 238,
+              "peak_pending_matches": 564,
+              "peak_pending_after_window_ms": 24.103,
+              "peak_pending_frame": 91717
+            }
+          }
+        },
+        {
+          "capture": "rtp_sample_3.pcap",
+          "pcap_sha256": "2e10e7513c6aff18e2cd31ef1eb17c0024c5d83254cfaa6508fdb2fba3b1ab5d",
+          "ambiguous_keys_excluded": 0,
+          "inversions_excluded": 0,
+          "all": {
+            "matched": 119647,
+            "delay_p99_ms": 2.439,
+            "delay_above_5ms": 173,
+            "ingress_p99_per_ms": 337,
+            "ingress_peak_per_ms": 346,
+            "peak_pending_matches": 406,
+            "peak_pending_after_window_ms": 440.687,
+            "peak_pending_frame": 172205
+          },
+          "by_ng_direction": {
+            "22250/forward": {
+              "matched": 29895,
+              "delay_p99_ms": 2.424,
+              "delay_above_5ms": 45,
+              "ingress_p99_per_ms": 120,
+              "ingress_peak_per_ms": 151,
+              "peak_pending_matches": 154,
+              "peak_pending_after_window_ms": 282.182,
+              "peak_pending_frame": 141209
+            },
+            "22250/reverse": {
+              "matched": 29903,
+              "delay_p99_ms": 3.519,
+              "delay_above_5ms": 128,
+              "ingress_p99_per_ms": 166,
+              "ingress_peak_per_ms": 188,
+              "peak_pending_matches": 310,
+              "peak_pending_after_window_ms": 440.821,
+              "peak_pending_frame": 172261
+            },
+            "22251/forward": {
+              "matched": 29909,
+              "delay_p99_ms": 1.759,
+              "delay_above_5ms": 0,
+              "ingress_p99_per_ms": 216,
+              "ingress_peak_per_ms": 252,
+              "peak_pending_matches": 160,
+              "peak_pending_after_window_ms": 1017.223,
+              "peak_pending_frame": 286521
+            },
+            "22251/reverse": {
+              "matched": 29940,
+              "delay_p99_ms": 1.925,
+              "delay_above_5ms": 0,
+              "ingress_p99_per_ms": 143,
+              "ingress_peak_per_ms": 189,
+              "peak_pending_matches": 232,
+              "peak_pending_after_window_ms": 280.338,
+              "peak_pending_frame": 140210
+            }
+          }
+        }
+      ],
+      "worst_rtp_recut": 2,
+      "overlap_without_observed_ingress_us": 0,
+      "selected_egress_gaps": [
+        {
+          "ng_port": 22250,
+          "egress_frames": [
+            175421,
+            175660
+          ],
+          "egress_gap_us": 13346,
+          "first_ingress_after_last_egress_us": 13291,
+          "matched_arrivals": 1,
+          "neighboring_egress_during_pause": {
+            "22251": 119
+          },
+          "drain_after_first_egress_us": {
+            "p50": 0,
+            "p95": 0,
+            "p100": 0
+          }
+        },
+        {
+          "ng_port": 22251,
+          "egress_frames": [
+            140020,
+            140071
+          ],
+          "egress_gap_us": 12303,
+          "first_ingress_after_last_egress_us": 12240,
+          "matched_arrivals": 2,
+          "neighboring_egress_during_pause": {
+            "22250": 24
+          },
+          "drain_after_first_egress_us": {
+            "p50": 0,
+            "p95": 21,
+            "p100": 21
+          }
+        }
+      ]
+    }
+  ]
+}

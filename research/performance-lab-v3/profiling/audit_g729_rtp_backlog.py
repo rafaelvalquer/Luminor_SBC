@@ -48,7 +48,7 @@ def match_summary(pairs, start, elapsed):
     }
 
 
-def collect(capture, window, peers, daemons):
+def collect(capture, window, peers, daemons, payload_type=18):
     ingress, egress = {}, {}
     repeated = set()
     for frame, (stamp, packet, framing) in enumerate(_iter_pcap(capture, strict_records=True), 1):
@@ -58,7 +58,7 @@ def collect(capture, window, peers, daemons):
         if segment is None:
             continue
         source, dest, sport, dport, rtp, _ = segment
-        if len(rtp) < 12 or rtp[0] >> 6 != 2 or rtp[1] & 127 != 18:
+        if len(rtp) < 12 or rtp[0] >> 6 != 2 or rtp[1] & 127 != payload_type:
             continue
         if dest == SBC_IP and source in peers:
             index, direction = peers[source]
@@ -97,13 +97,17 @@ def audit(run):
     if manifest["result.json"] != result_hash:
         raise ValueError("Resultado fora do manifesto")
     result = json.loads(result_path.read_bytes())
-    if result["mode"] != "passthrough_g729":
-        raise ValueError("A coleta atual espera G.729 PT 18")
+    mode = result["mode"]
+    payload_type = {"passthrough_g729": 18, "bridge": 8}.get(mode)
+    if payload_type is None:
+        raise ValueError("A coleta espera G.729 PT 18 ou Bridge PCMA PT 8")
     peers = {shard[role]: (shard["index"], direction) for shard in result["parameters"]["shards"]
              for direction, role in enumerate(("uac_ip", "uas_ip"))}
     p4 = result["p4"]
     by_set = {row["set_id"]: (row["port_min"], row["port_max"]) for row in p4["daemons"]}
-    daemons = {index: by_set[p4["ingress_trunk_sets"][f"pbx_{index}"]] for index, _ in peers.values()}
+    shard_sets = {index: p4["ingress_trunk_sets"][f"pbx_{index}"] for index, _ in peers.values()}
+    daemons = {index: by_set[set_id] for index, set_id in shard_sets.items()}
+    ng_by_set = {row["set_id"]: row["ng_port"] for row in p4["daemons"]} if mode == "bridge" else {}
     surveys = []
     for sample in result["rtp_samples"]:
         item = sample["capture_file"]
@@ -116,10 +120,10 @@ def audit(run):
                 or sample["packet_cap_hit"] or sample["capture_log_dropped"] != "0 packets dropped by kernel"):
             raise ValueError("Recorte fora do manifesto ou sem integridade de captura")
         window = sample["payload_window_epoch"]
-        pairs, invalid, inversions = collect(capture, window, peers, daemons)
+        pairs, invalid, inversions = collect(capture, window, peers, daemons, payload_type)
         start, stop = window
         combined = [pair for flow in pairs.values() for pair in flow]
-        surveys.append({
+        survey = {
             "capture": name, "pcap_sha256": fingerprint,
             "start_after_sustained_ms": round((start - result["window"]["start_epoch"]) * 1000, 3),
             "ambiguous_keys_excluded": len(invalid), "inversions_excluded": inversions,
@@ -127,7 +131,16 @@ def audit(run):
             "by_shard_direction": {f"{shard}/{('forward', 'reverse')[direction]}":
                                    match_summary(flow, start, stop - start)
                                    for (shard, direction), flow in sorted(pairs.items())},
-        })
+        }
+        if mode == "bridge":
+            by_ng_direction = defaultdict(list)
+            for (shard, direction), flow in pairs.items():
+                by_ng_direction[(ng_by_set[shard_sets[shard]], direction)].extend(flow)
+            survey["by_ng_direction"] = {
+                f"{ng}/{('forward', 'reverse')[direction]}": match_summary(flow, start, stop - start)
+                for (ng, direction), flow in sorted(by_ng_direction.items())
+            }
+        surveys.append(survey)
     return {"scope": "matched_rtp_in_flight_in_existing_recuts", "result_sha256": result_hash, "samples": surveys}
 
 

@@ -6,8 +6,8 @@ from unittest.mock import patch
 from audit_g729_rtp_backlog import SBC_IP, collect, match_summary
 
 
-def frame(sequence, payload=b"voice"):
-    return pack("!BBHII", 0x80, 18, sequence, 8000, 9000) + payload
+def frame(sequence, payload=b"voice", payload_type=18):
+    return pack("!BBHII", 0x80, payload_type, sequence, 8000, 9000) + payload
 
 
 class RtpBacklogTest(unittest.TestCase):
@@ -41,6 +41,25 @@ class RtpBacklogTest(unittest.TestCase):
         self.assertEqual(dict(pairs), {(0, 0): [((1.001, 1), (1.010, 2))]})
         self.assertEqual(len(duplicates), 1)
         self.assertEqual(inversions, 1)
+
+
+    @patch("audit_g729_rtp_backlog._ipv4_udp", side_effect=lambda packet, _: packet)
+    @patch("audit_g729_rtp_backlog._iter_pcap")
+    def test_bridge_matches_pcma_without_counting_g729(self, packets, _parse):
+        pcma = frame(1, payload_type=8)
+        g729 = frame(1)
+        packets.return_value = [
+            (1.001, ("left", SBC_IP, 10000, 22400, pcma, 64), 1),
+            (1.002, ("left", SBC_IP, 10000, 22400, g729, 64), 1),
+            (1.003, (SBC_IP, "right", 22402, 10002, g729, 64), 1),
+            (1.010, (SBC_IP, "right", 22402, 10002, pcma, 64), 1),
+        ]
+        pairs, duplicates, inversions = collect(
+            Path("not-opened"), (1, 2), {"left": (0, 0), "right": (0, 1)}, {0: (22400, 22500)}, 8,
+        )
+        self.assertEqual(dict(pairs), {(0, 0): [((1.001, 1), (1.010, 4))]})
+        self.assertFalse(duplicates)
+        self.assertEqual(inversions, 0)
 
 
 if __name__ == "__main__":

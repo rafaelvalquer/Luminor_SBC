@@ -1326,3 +1326,39 @@ O replay separado de SIP/NG e CDR passou. A classificação RTP
 acima decorre dos recortes íntegros do executor. A captura
 contínua da repetição permanece preservada sem um novo replay
 integral da mídia.
+
+### Distribuição da cauda RTP por instância no Bridge 2×2
+
+O replay pareou os ingressos e egressos PCMA por shard, direção,
+SSRC, sequência, timestamp RTP e payload. A métrica usa apenas
+pares únicos no recorte íntegro. Nas duas rodadas, três das quatro
+combinações NG e direção excederam o p99 de 5 ms no recorte crítico.
+
+| Recorte crítico | NG 22250 ida/volta | NG 22251 ida/volta | Pares com atraso >5 ms |
+| --- | ---: | ---: | ---: |
+| Primeira rodada, centro | 3,461 / 5,436 ms | 5,017 / 7,325 ms | 2.029 / 119.796 |
+| Repetição com observador aprovado, início | 9,106 / 9,110 ms | 9,814 / 4,245 ms | 2.558 / 120.162 |
+
+O pico de pares em trânsito da repetição foi 837 a aproximadamente
+2,603 s do início da janela sustentada. As maiores pausas de
+egresso selecionadas nesse recorte foram de 11,282 ms na NG 22250
+e 10,871 ms na NG 22251. Houve sobreposição de 10,661 ms sem
+ingresso observado nas duas instâncias. Os sete e cinco ingressos
+do fim das pausas foram pareados e drenaram nos primeiros 101 µs
+e 88 µs após o primeiro egresso de cada instância. Na primeira
+rodada, os maiores hiatos das duas NGs no recorte crítico
+também receberam apenas um e dois ingressos perto do fim.
+
+A seleção por hiato de egresso pode apontar uma interrupção de
+ingresso observado. Para explicar o p99, o próximo diagnóstico
+precisa olhar as janelas dos pares efetivamente atrasados e
+comparar cadência de ingresso e serviço enquanto os pollers
+estão escalonados. O replay não localiza o atraso em uma fila
+específica nem comprova a origem dos hiatos de ingresso.
+
+Reproduza com o auditor de acúmulo existente, agora também com
+Bridge PCMA PT 8, e com o localizador de pausas. Use o diretório
+da rodada no primeiro e passe o resultado, recorte e quadros
+publicados ao segundo, como na ajuda das ferramentas.
+
+[Resultados por NG](ryzen-bridge-c1000-2x2-rtp-by-ng.json) · [Auditor de pares](../profiling/audit_g729_rtp_backlog.py) · [Auditor de pausas](../capacity/audit_bridge_pause_drain.py)
