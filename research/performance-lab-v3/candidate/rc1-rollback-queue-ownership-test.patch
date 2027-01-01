@@ -1,0 +1,122 @@
+diff --git a/internal/configuration/deployment_rc1_handoff_integration_test.go b/internal/configuration/deployment_rc1_handoff_integration_test.go
+new file mode 100644
+index 00000000..68ec51ec
+--- /dev/null
++++ b/internal/configuration/deployment_rc1_handoff_integration_test.go
+@@ -0,0 +1,116 @@
++package configuration
++
++import (
++	"context"
++	"errors"
++	"os"
++	"strings"
++	"testing"
++	"time"
++
++	"github.com/jackc/pgx/v5/pgxpool"
++)
++
++func TestRC1RollbackRetainsQueueOwnership(t *testing.T) {
++	dsn := os.Getenv("LUMINOR_LAB_RC1_HANDOFF_DSN")
++	if dsn == "" {
++		t.Skip("requires an empty, disposable PostgreSQL database with RC.1 migrations")
++	}
++	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
++	defer cancel()
++	pool, err := pgxpool.New(ctx, dsn)
++	if err != nil {
++		t.Fatal(err)
++	}
++	defer pool.Close()
++	store := Store{Pool: pool}
++	state, err := store.GetDeploymentState(ctx)
++	if err != nil || state.Active != nil || state.Latest != nil {
++		t.Fatalf("expected isolated database with no deployments: %+v, %v", state, err)
++	}
++	var actor, revision, approval int64
++	err = pool.QueryRow(ctx, `
++		WITH actor AS (
++			INSERT INTO luminor.users (username, password_hash, role_name)
++			VALUES ('rc1-handoff-fixture', '$argon2id$disabled-fixture', 'admin') RETURNING id
++		), revision AS (
++			INSERT INTO luminor.configuration_revisions
++				(description, profile, profile_sha256, opensips_config, opensips_sha256)
++			VALUES ('RC.1 handback fixture', convert_to('{}', 'UTF8'),
++				encode(sha256(convert_to('{}', 'UTF8')), 'hex'), '# ordinary fixture',
++				encode(sha256(convert_to('# ordinary fixture', 'UTF8')), 'hex'))
++			RETURNING id
++		), approval AS (
++			INSERT INTO luminor.configuration_validations (revision_id, result)
++			SELECT id, 'approved' FROM revision RETURNING id, revision_id
++		)
++		SELECT actor.id, approval.revision_id, approval.id FROM approval CROSS JOIN actor`).Scan(&actor, &revision, &approval)
++	if err != nil {
++		t.Fatal(err)
++	}
++	var emptyActive int64
++	baseline, err := store.RequestDeployment(ctx, revision, actor, "publish", true, &emptyActive)
++	if err != nil {
++		t.Fatal(err)
++	}
++	ordinary, err := store.ClaimDeployment(ctx)
++	if err != nil || ordinary.ID != baseline.ID {
++		t.Fatalf("ordinary baseline claim: %+v, %v", ordinary, err)
++	}
++	if err := store.CompleteDeployment(ctx, baseline.ID, "applied"); err != nil {
++		t.Fatal(err)
++	}
++
++	oneInstance, fourInstances := strings.Repeat("1", 64), strings.Repeat("4", 64)
++	_, err = pool.Exec(ctx, `
++		WITH generations AS (
++			INSERT INTO luminor.configuration_rc1_generations
++				(generation_sha256, revision_id, validation_id, base_opensips_sha256, sealed_opensips_sha256)
++			SELECT generation.sha, revisions.id, $2, revisions.opensips_sha256, generation.sha
++			FROM luminor.configuration_revisions revisions
++			CROSS JOIN unnest(ARRAY[$4::text, $5::text]) generation(sha)
++			WHERE revisions.id = $1
++			RETURNING generation_sha256
++		)
++		INSERT INTO luminor.configuration_rc1_baselines (deployment_id, generation_sha256)
++		SELECT $3, generation_sha256 FROM generations WHERE generation_sha256 = $4`,
++		revision, approval, baseline.ID, oneInstance, fourInstances)
++	if err != nil {
++		t.Fatal(err)
++	}
++
++	applyRC1 := func(operation, generation string, activeID int64) RC1Deployment {
++		t.Helper()
++		item, err := store.RequestRC1Deployment(ctx, actor, operation, RC1Request{
++			TargetGeneration: generation, ExpectedActiveID: activeID, RestartAuthorized: true,
++		})
++		if err != nil {
++			t.Fatal(err)
++		}
++		claimed, err := store.ClaimRC1Deployment(ctx)
++		if err != nil || claimed.ID != item.ID || claimed.Operation != "rc1_"+operation {
++			t.Fatalf("RC.1 claim: %+v, %v", claimed, err)
++		}
++		// Close the database action without suggesting the runtime has been exercised.
++		if err := store.CompleteRC1Deployment(ctx, claimed.ID, "applied"); err != nil {
++			t.Fatal(err)
++		}
++		return claimed
++	}
++	candidate := applyRC1("publish", fourInstances, baseline.ID)
++	rollback := applyRC1("rollback", oneInstance, candidate.ID)
++
++	for _, operation := range []string{"publish", "rollback"} {
++		if _, err := store.RequestDeployment(ctx, revision, actor, operation, true, &rollback.ID); !errors.Is(err, ErrDeploymentUnavailable) {
++			t.Fatalf("ordinary %s after RC.1 rollback: got %v, want %v", operation, err, ErrDeploymentUnavailable)
++		}
++	}
++	if _, err := store.ClaimDeployment(ctx); !errors.Is(err, ErrNotFound) {
++		t.Fatalf("ordinary executor can claim work after refused request: %v", err)
++	}
++	state, err = store.GetDeploymentState(ctx)
++	if err != nil || state.Active == nil || state.Latest == nil || state.Active.ID != rollback.ID ||
++		state.Active.Operation != "rc1_rollback" || state.Latest.ID != rollback.ID {
++		t.Fatalf("refused requests changed the queue state: %+v, %v", state, err)
++	}
++}

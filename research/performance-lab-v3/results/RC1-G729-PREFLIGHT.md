@@ -178,6 +178,18 @@ RC.1 é o deployment 6, com execução em systemd e evidência de CDR, drenagem
 e teardown. A revisão do código da fixture identificou o pedido genérico
 recusado antes do rollback e a ausência do handback depois dele.
 
+A regressão `TestRC1RollbackRetainsQueueOwnership` executou as operações
+reais do Store em PostgreSQL 17.12 descartável e sem rede. Depois de aplicar
+uma baseline genérica, uma publicação RC.1 e um rollback RC.1, o teste
+confirmou que as duas ações ordinárias foram recusadas, que o worker
+genérico não recebeu um novo trabalho e que o registro ativo permaneceu
+`rc1_rollback`. A conclusão de runtime é simulada nessa regressão do banco.
+Para repetir, aplique o patch da fixture a `2c57e292`, prepare um banco vazio
+com as seções Up de 00001–00006 e 00024 e aponte
+`LUMINOR_LAB_RC1_HANDOFF_DSN` ao banco. Execute
+`go test -count=1 -run '^TestRC1RollbackRetainsQueueOwnership$' ./internal/configuration`.
+[Patch](../candidate/rc1-rollback-queue-ownership-test.patch) · [Evidência](rc1-rollback-queue-ownership.json)
+
 A alternativa em revisão usa uma operação explícita na fila compartilhada,
 reivindicada pelo executor RC.1. O pedido fixa o ID ativo esperado e uma
 revisão genérica aprovada e aplicada anteriormente, com seu vínculo de

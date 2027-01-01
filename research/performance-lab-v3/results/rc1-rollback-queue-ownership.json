@@ -1,0 +1,30 @@
+{
+  "status": "PASS_RC1_ROLLBACK_RETAINS_QUEUE_OWNERSHIP",
+  "scope": "PostgreSQL descartável 17.12 sem rede, conclusão de runtime simulada no nível Store",
+  "source_revision": "2c57e292cae0a75cfe34d4eeca802625835ac7f2",
+  "local_test_commit": "f2c4b95da3a494ddcf013556568ee39324480e9a",
+  "go": "go1.26.12 linux/amd64",
+  "test": "TestRC1RollbackRetainsQueueOwnership",
+  "go_package": "internal/configuration",
+  "image": "postgres:17 (97fb53376be3)",
+  "migration_prefixes": [
+    "00001",
+    "00002",
+    "00003",
+    "00004",
+    "00005",
+    "00006",
+    "00024"
+  ],
+  "fixture_patch": "candidate/rc1-rollback-queue-ownership-test.patch",
+  "fixture_patch_sha256": "48f61a6d08ae3028dceaf91faa9b93504b58d3f9dbc73953fa05412dc91fd388",
+  "test_binary_sha256": "970dc38aaedb99bb801acfe5b5bc04901861bb39fa415233d6148c1e6c5772c5",
+  "ordinary_baseline_claim": "PASS",
+  "rc1_publish_and_rollback": "PASS",
+  "ordinary_publish_after_rc1_rollback": "ErrDeploymentUnavailable",
+  "ordinary_rollback_after_rc1_rollback": "ErrDeploymentUnavailable",
+  "ordinary_worker_after_refused_requests": "ErrNotFound",
+  "active_and_latest_unchanged": "rc1_rollback",
+  "actual_handoff": "PENDING",
+  "capacity_eligible": false
+}
