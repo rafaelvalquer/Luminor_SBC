@@ -1,5 +1,7 @@
 # Estado do projeto
 
+A Hostinger executa o Alpha `ad73f32d` com a página SIP Trunks e a direção Entrada, Saída ou Bidirecional para UDP/TCP. O HTTPS público apresentou os dois trunks da revisão ativa, com seis serviços saudáveis. O reteste de telefonia pelo WireGuard recebeu SIP 200 para INVITE e BYE e gerou um CDR encerrado. [Evidências e escopo](docs/development/console-v2/sip-trunks.md#implantação-na-hostinger)
+
 O acesso público da Hostinger voltou após a correção do ciclo de boot do socket HTTPS legado. O firewall permaneceu ativo e a VPS manteve o mesmo boot. A versão `d2327ab5` do pacote inclui um utilitário de reparo para instalações com esse socket local. A VM Debian 13 confirmou o HTTPS depois de reinicializar. [Procedimento](docs/installation/unified-debian13.md#reparo-da-inicialização-do-https-legado)
 
 A Hostinger executa o Alpha `bc16261b` com o editor de interfaces em Ações, a seção DNS da máquina e as ações de edição e exclusão de rotas estáticas gerenciadas. O Chrome confirmou desktop e celular, o formulário de rota e três servidores DNS observados. O `systemd-resolved` em uso permanece disponível para consulta. Os seis serviços monitorados responderam e a topologia permaneceu igual. [Matriz de testes](TEST_MATRIX.md#edição-de-interfaces-dns-e-rotas-em-bc16261b)

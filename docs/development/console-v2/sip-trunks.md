@@ -27,3 +27,11 @@ Em Debian 13, o OpenSIPS 3.6.11 aceitou as configurações de teste e encaminhou
 Os negativos cobrem incompatibilidade de transporte, endpoints distintos no par, sobreposição sem pareamento e retorno pela saída do mesmo trunk, inclusive por grupos. O ensaio de direção exercitou sinalização, com RTPengine 12.5.1.31 no laboratório. A prova de áudio permanece separada.
 
 O REGISTER local usa o [UAC Registrant](https://docs.opensips.org/manual/3-6/modules/uac_registrant/). A interface de controle NG do RTPengine e o transporte da mídia são interfaces distintas. [RTPengine 12.3 NG Control Protocol](https://rtpengine.readthedocs.io/en/mr12.3/ng_control_protocol.html).
+
+## Implantação na Hostinger
+
+O Alpha `ad73f32d` foi instalado a partir do pacote com SHA-256 `ac2c36fde0abc6d6698ea1359eeb210affae3d537f0eda5ea10efc32b56bfbad`. O checkpoint `/root/luminor-sip-trunks-update.WsUorExK` referencia o Alpha anterior `bc16261b`. Pelo HTTPS público, os dois trunks e a revisão ativa conferiram em desktop e celular. As engines e as configurações de rede, firewall e DNS foram preservadas.
+
+O reteste de controle com a rota existente do laboratório recebeu 200 no INVITE e no BYE pelo WireGuard. A busca autenticada confirmou um CDR encerrado. O teste não aplicou alterações aos trunks. A prova de qualidade do áudio do cenário bidirecional permanece pendente.
+
+O pacote unificado `luminor-sbc-ad73f32d-debian13.tar.gz` inclui o SIP Trunks e o utilitário de inicialização do HTTPS legado. O SHA-256 do arquivo é `e2cec190ea0cf6b71cd74f08382b564547b31010af48886cfd165d55afdc2cc4`. O SHA-256 do manifesto raiz é `343e3427a3bd23ff231eaec25d1ebe16a9739bfab542f7b69848a1a6706117bb`.

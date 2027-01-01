@@ -1628,3 +1628,12 @@ Os 46 itens reproduzem a seção 50 do plano mestre. ISOLADO indica evidência f
 | Debian 13 em VM | O primeiro boot reproduziu o ciclo de dependências. O utilitário corrigiu a unidade e respondeu HTTPS imediatamente. O segundo boot respondeu novamente e a segunda execução do utilitário confirmou idempotência. |
 | Hostinger | O socket existente foi religado e passou a iniciar em `multi-user.target` após rede e firewall. O ID de boot permaneceu igual e o HTTPS externo retornou 200. A API sem autenticação retornou 401. |
 | Distribuição | `luminor-sbc-d2327ab5-debian13.tar.gz` passou a verificação dos manifestos Alpha e Debian. SHA-256 `30f2832b48f9e8944f60f5c0a89eb0ac7efea02765f3d18f6f06d38784d0e194`. |
+
+### SIP Trunks com direção explícita
+
+| Verificação | Evidência |
+| --- | --- |
+| Cadastro e publicação | TypeScript, Vite e 23 Playwright passaram. A regressão de publicação do editor SIP no build padrão verificou validação, comparação, autorização de reinício e geração ativa. Um teste de Roteamento V2 exclusivo da flag ficou fora desse build. |
+| Compilador e compatibilidade | 10 testes de SIP Trunks e 33 de CDR passaram. 90 de 91 testes de roteamento passaram. O teste de hash restante mostrou a mesma divergência na revisão anterior. A saída do perfil legado de OPTIONS permaneceu idêntica. |
+| OpenSIPS real | OpenSIPS 3.6.11 aceitou o artefato e sinalizou nos dois sentidos do par em UDP/TCP. A prova verificou rejeição de origem inválida e cadências OPTIONS de 1 e 4 s, indisponibilidade e recuperação. Respostas 486 de controle nessa prova. |
+| Hostinger | `ad73f32d` pelo HTTPS em desktop e celular. A revisão ativa e os dois trunks conferiram, com seis serviços saudáveis. Trunks, rotas, rede e PIDs SIP/RTP foram preservados. Após timeout na primeira tentativa de controle, o reteste PCMA pelo WireGuard recebeu 200 no INVITE e BYE e o CDR encerrou com 200. |
