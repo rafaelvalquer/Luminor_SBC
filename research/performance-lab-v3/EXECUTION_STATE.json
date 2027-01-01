@@ -8331,5 +8331,17 @@
     "cause": "undetermined",
     "sampler_sha256": "ac1f0482918ed438ebc5b08bf9168546ba41524ec582b43dab5fc9beb29e0ea1",
     "wire_capture_log_sha256": "fff6ada45cd10a45b8811f81c6f3f665875d82a01e61be2bab7cd1b11a676806"
+  },
+  "bridge_native_udp_c1000_retry": {
+    "classification": "LIVE_DIAGNOSTIC_STARTED",
+    "revision": "98ad64113cc8d353703668f3e9059e1529d88eb2",
+    "run_id": "bridge-c1000-w120-4x1-native-udp-20270101-032017-852",
+    "target_calls": 1000,
+    "window_seconds": 120,
+    "caps": 10,
+    "executor_session": 29236,
+    "audit_session": 65982,
+    "previous_interrupted_run": "bridge-c1000-w120-4x1-native-udp-20261229-230009-972",
+    "capacity_eligible": false
   }
 }

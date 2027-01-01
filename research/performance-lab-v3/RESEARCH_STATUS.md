@@ -1,5 +1,7 @@
 # Estado da pesquisa 3.0
 
+O diagnóstico Bridge 4×1 c1000/120 s a 10 CAPS foi relançado com a revisão 98ad6411, em diretório novo, após passar no preflight e com a bancada do Ryzen livre. Sessão do executor 29236 e replays 65982. A tentativa histórica interrompida permanece preservada. Em paralelo, a comparação experimental da prioridade da API está em implementação, sem carga concorrente.
+
 A coleta revisada G.729 4×1 c2000/300 s a 10 CAPS terminou sem eventos tracefs perdidos. A NG 22253 ficou 11,666 ms sem egresso. O poller aguardou CPU por 11,611 ms nesse intervalo. A NG 22251 teve pausa de 6,336 ms e espera de 2,617 ms. As duas esperas tiveram a CPU atribuída pelo escalonador a threads da Management API, confirmadas pela mesma geração de TID nas duas bordas. Os 539 e 119 ingressos foram encaminhados com payload íntegro. Softirq fica sem atribuição nesta coleta. A rodada passou no replay de escalonamento e permaneceu inválida para capacidade. O p99 RTP chegou a 34,322 ms. A próxima hipótese é reduzir a prioridade da API no laboratório e medir SIP, RTP, CDR e Console sob o mesmo orçamento.
 
 A contraprova de escalonamento G.729 c2000/300 s começou na sessão 85197. O checkout local 5fcab5e9 aplica o patch do commit de pesquisa 25025471 à base arquivada cddaec02. A sessão 33203 aguarda os artefatos terminais para cruzar as NG 22250 e 22252. A sonda preserva sched_switch e sched_wakeup. Softirq não será medida. Os gates de mídia permanecem ativos.
