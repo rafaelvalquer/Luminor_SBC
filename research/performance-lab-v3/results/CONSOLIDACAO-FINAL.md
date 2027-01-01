@@ -1447,3 +1447,30 @@ localizar o maior acúmulo desta rodada. Esta medição é
 diagnóstica e permanece fora da atribuição de capacidade.
 
 [Resultado agregado](ryzen-bridge-c1000-trace-5bdae0d1da.json)
+
+### Trace central Bridge 2×2 c1000 com buffer ampliado
+
+A coleta de seis segundos registrou buffer de 8.195 KiB por CPU.
+A auditoria vinculou 329.644 eventos à captura, sem perdas, com
+incerteza máxima de cerca de 0,603 ms nas bordas. A ocupação
+registrada é a do escalonador do guest. Na janela nominal de
+5 ms antes do pico central, um poller da NG 22250 ficou pronto
+sem despacho por todo o intervalo. Na NG 22251, um poller ficou
+pronto por 4,639 ms e os outros dois seguiram escalonados por
+aproximadamente 5 ms cada, um por instância.
+
+O pico central ocorreu a +59,396 s da sustentação, com 738 pares
+em trânsito e nenhum acima de 5 ms de idade. O p99 RTP do recorte
+central foi 3,269/1,661 ms. O pior p99 ficou no primeiro recorte,
+5,197/3,619 ms, fora desse trace. A espera pronta observada no
+recorte central saudável não explica, por si só, a cauda da
+tentativa anterior. Ela demonstra o que a sonda consegue medir.
+
+A rodada concluiu 2.252 chamadas a 10 CAPS e drenou a zero. A
+observação externa da rodada completa reprovou por dois PIDs no
+Docker Desktop na drenagem, cerca de 100 s após a janela sustentada.
+Os PIDs terminaram antes da consulta de nomes. Essa ocorrência
+foi posterior à janela analisada pelo trace. O Khomp foi retomado
+e os recursos da rodada foram removidos.
+
+[Resultado e hashes](ryzen-bridge-c1000-central-trace-2d20dd9366.json)

@@ -1,5 +1,7 @@
 # Próxima ação
 
+A coleta central aprovou o gate de zero perdas do trace, mas seu recorte RTP passou e o único recorte reprovado foi o primeiro. Para separar atraso pronto de processamento ou ingresso, o próximo diagnóstico precisa vincular trace e recorte que efetivamente viole 5 ms. Preservar o resultado inválido de capacidade e a marca de atividade no Docker Desktop após a sustentação. [Evidência](results/ryzen-bridge-c1000-central-trace-2d20dd9366.json)
+
 Em janela autorizada, aplicar os dois patches de tracefs em sequência em checkout separado e executar Bridge 2×2 c1000/120 s a 10 CAPS com -SchedDiagnostic -SchedRtpSample 2. O recorte central recebe 8 MiB por CPU. Validar perdas, âncoras, TIDs e cobertura no mesmo recorte antes de interpretar a cauda RTP. [Admissão](results/ryzen-bridge-c1000-central-trace-admission.json)
 
 Revisar a sonda antes de repetir. O trace de 4.099 KiB por CPU sobrescreveu até 32.351 eventos por CPU. Dimensionar pelo menos 8 MiB por CPU como próximo ponto de qualificação, manter o gate de zero perdas e selecionar o recorte central, que concentrou a maior cauda nessa rodada. [Evidência](results/ryzen-bridge-c1000-trace-5bdae0d1da.json)

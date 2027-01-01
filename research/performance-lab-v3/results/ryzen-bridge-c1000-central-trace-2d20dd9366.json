@@ -1,0 +1,263 @@
+{
+  "scope": "diagnostic_bridge_c1000_2x2_central_rtp_trace",
+  "capacity_eligible": false,
+  "trace_status": "PASS",
+  "trace_events": 329644,
+  "trace_overwritten_events": 0.0,
+  "trace_buffer_kib_per_cpu": 8195,
+  "collector_cpu_pct_one_guest_cpu": 0.0257,
+  "anchor_uncertainty_ns": [
+    602316,
+    602387
+  ],
+  "recorded_classification": "INVALID_MEASUREMENT",
+  "external_observer_verified": false,
+  "first_busy_sample_s_after_sustained": 100.311,
+  "late_busy_origin": "docker-desktop",
+  "late_busy_process_count": 2,
+  "process_names_recovered": 0,
+  "completed_calls": 2252,
+  "active_min": 1001,
+  "active_avg": 1001.017,
+  "caps_observed": 10.0,
+  "residual_sessions": 0,
+  "cdr_status": "PASS",
+  "sbc_cpu_pct_of_four_vcpus": 42.769,
+  "generator_cpu_pct_of_four_vcpus": 45.536,
+  "sbc_rss_mib": 404.0,
+  "rtp_p99_by_recut": [
+    {
+      "forward_ms": 5.197,
+      "reverse_ms": 3.619,
+      "capture_drop_report": "0 packets dropped by kernel"
+    },
+    {
+      "forward_ms": 3.269,
+      "reverse_ms": 1.661,
+      "capture_drop_report": "0 packets dropped by kernel"
+    },
+    {
+      "forward_ms": 3.317,
+      "reverse_ms": 2.286,
+      "capture_drop_report": "0 packets dropped by kernel"
+    }
+  ],
+  "central_peak": {
+    "peak_after_sustained_ms": 59396.1548,
+    "peak_pending": 738,
+    "peak_age_by_ng_direction": {
+      "22250/forward": {
+        "pending": 277,
+        "pending_older_than_5ms": 0,
+        "max_pending_age_ms": 2.761,
+        "matched_ingress_last_5ms": 462,
+        "matched_egress_last_5ms": 185
+      },
+      "22250/reverse": {
+        "pending": 0,
+        "pending_older_than_5ms": 0,
+        "max_pending_age_ms": 0,
+        "matched_ingress_last_5ms": 116,
+        "matched_egress_last_5ms": 148
+      },
+      "22251/forward": {
+        "pending": 333,
+        "pending_older_than_5ms": 0,
+        "max_pending_age_ms": 2.287,
+        "matched_ingress_last_5ms": 521,
+        "matched_egress_last_5ms": 189
+      },
+      "22251/reverse": {
+        "pending": 128,
+        "pending_older_than_5ms": 0,
+        "max_pending_age_ms": 1.373,
+        "matched_ingress_last_5ms": 305,
+        "matched_egress_last_5ms": 179
+      }
+    },
+    "windows": [
+      {
+        "before_peak_ms": 5,
+        "status": "PASS",
+        "max_boundary_uncertainty_ms": 0.602316,
+        "pollers": [
+          {
+            "ng": 22250,
+            "host_tid": 1838,
+            "cpus": [
+              18
+            ],
+            "running_ms": 5.000001,
+            "runnable_wait_ms": 0.0,
+            "runnable_wait_max_ms": 0.0,
+            "blocked_ms": 0.0,
+            "indeterminate_ms": 0.0
+          },
+          {
+            "ng": 22250,
+            "host_tid": 1839,
+            "cpus": [],
+            "running_ms": 0.0,
+            "runnable_wait_ms": 5.000001,
+            "runnable_wait_max_ms": 5.000001,
+            "blocked_ms": 0.0,
+            "indeterminate_ms": 0.0
+          },
+          {
+            "ng": 22251,
+            "host_tid": 1860,
+            "cpus": [
+              20
+            ],
+            "running_ms": 0.361082,
+            "runnable_wait_ms": 4.638919,
+            "runnable_wait_max_ms": 4.638919,
+            "blocked_ms": 0.0,
+            "indeterminate_ms": 0.0
+          },
+          {
+            "ng": 22251,
+            "host_tid": 1861,
+            "cpus": [
+              22
+            ],
+            "running_ms": 5.000001,
+            "runnable_wait_ms": 0.0,
+            "runnable_wait_max_ms": 0.0,
+            "blocked_ms": 0.0,
+            "indeterminate_ms": 0.0
+          }
+        ]
+      },
+      {
+        "before_peak_ms": 20,
+        "status": "PASS",
+        "max_boundary_uncertainty_ms": 0.602316,
+        "pollers": [
+          {
+            "ng": 22250,
+            "host_tid": 1838,
+            "cpus": [
+              16,
+              18
+            ],
+            "running_ms": 9.823082,
+            "runnable_wait_ms": 0.761,
+            "runnable_wait_max_ms": 0.153,
+            "blocked_ms": 9.415922,
+            "indeterminate_ms": 0.0
+          },
+          {
+            "ng": 22250,
+            "host_tid": 1839,
+            "cpus": [
+              16,
+              18
+            ],
+            "running_ms": 3.604922,
+            "runnable_wait_ms": 6.585082,
+            "runnable_wait_max_ms": 5.426082,
+            "blocked_ms": 9.81,
+            "indeterminate_ms": 0.0
+          },
+          {
+            "ng": 22251,
+            "host_tid": 1860,
+            "cpus": [
+              20,
+              22
+            ],
+            "running_ms": 4.268004,
+            "runnable_wait_ms": 5.471,
+            "runnable_wait_max_ms": 4.842,
+            "blocked_ms": 10.261,
+            "indeterminate_ms": 0.0
+          },
+          {
+            "ng": 22251,
+            "host_tid": 1861,
+            "cpus": [
+              20,
+              22
+            ],
+            "running_ms": 10.016004,
+            "runnable_wait_ms": 0.822,
+            "runnable_wait_max_ms": 0.231,
+            "blocked_ms": 9.162,
+            "indeterminate_ms": 0.0
+          }
+        ]
+      },
+      {
+        "before_peak_ms": 50,
+        "status": "PASS",
+        "max_boundary_uncertainty_ms": 0.602316,
+        "pollers": [
+          {
+            "ng": 22250,
+            "host_tid": 1838,
+            "cpus": [
+              16,
+              18
+            ],
+            "running_ms": 21.415082,
+            "runnable_wait_ms": 8.649927,
+            "runnable_wait_max_ms": 5.992,
+            "blocked_ms": 19.935,
+            "indeterminate_ms": 0.0
+          },
+          {
+            "ng": 22250,
+            "host_tid": 1839,
+            "cpus": [
+              16,
+              18
+            ],
+            "running_ms": 21.237927,
+            "runnable_wait_ms": 10.384082,
+            "runnable_wait_max_ms": 5.426082,
+            "blocked_ms": 18.378,
+            "indeterminate_ms": 0.0
+          },
+          {
+            "ng": 22251,
+            "host_tid": 1860,
+            "cpus": [
+              20,
+              22
+            ],
+            "running_ms": 17.821082,
+            "runnable_wait_ms": 12.917,
+            "runnable_wait_max_ms": 5.696,
+            "blocked_ms": 19.261927,
+            "indeterminate_ms": 0.0
+          },
+          {
+            "ng": 22251,
+            "host_tid": 1861,
+            "cpus": [
+              20,
+              22
+            ],
+            "running_ms": 25.879009,
+            "runnable_wait_ms": 6.379,
+            "runnable_wait_max_ms": 3.631,
+            "blocked_ms": 17.742,
+            "indeterminate_ms": 0.0
+          }
+        ]
+      }
+    ]
+  },
+  "khomp_resumed_utc": "2027-01-01T18:59:57.3445197Z",
+  "raw_inputs_sha256": {
+    "rtp_sample_2.pcap": "7dcb051a519239872aea43d9d8c44fe45469eacf2e4d4a13b91d1df8dc4b6401",
+    "result.json": "6a524c0945dba3cff9d8d109ef9b3c95ab74567be00daef89525f813a421ea7e",
+    "bridge-sched-meta.json": "b2032ce2964cb48a15abbaebaf72fe67a40280386958452eb5ae88bb0ec42fc2",
+    "bridge-sched-trace.txt": "9a580a96f54472230364689ddc3f8694338f5dcde6f11806ba5bfefa8eda6797"
+  },
+  "trace_audit_sha256": "87a29715ee3801c352991b4ed1232732eeba35d1fa7aa9536587f590736440e4",
+  "peak_correlation_sha256": "c9a5f3659118d00cbda8b99587d82970af34fc06b1a1d9270d179a6f12bbdbda",
+  "launch_profile_sha256": "abf4804447a1bd1daf162056fd95a15327c08e64a1c9d15d7111cf5f75dedcf9",
+  "external_observation_sha256": "3f61c7ad306c3b6f768b463cf8fede86bee91985d4a073d702866224b044ed3d"
+}

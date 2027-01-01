@@ -496,3 +496,5 @@ Tracefs Bridge 2×2 c1000/120 s a 10 CAPS | Admissão offline PASS em 33 verific
 Diagnóstico tracefs Bridge 2×2 c1000/120 s | Trace inválido por perda de eventos | 78.828 sobrescritos em quatro CPUs, 116 amostras de observação externa aprovadas e 2.252 chamadas concluídas. A maior cauda RTP estava fora do recorte rastreado. Khomp retomado. [Evidência](results/ryzen-bridge-c1000-trace-5bdae0d1da.json)
 
 Tracefs central Bridge 2×2 c1000/120 s a 10 CAPS | 39 verificações offline passaram | Recorte 2, seis segundos, 8 MiB por CPU. Buffer inferior rejeitado no gerador para esse recorte. Qualificação de perdas em carga pendente. [Evidência](results/ryzen-bridge-c1000-central-trace-admission.json)
+
+Diagnóstico central Bridge 2×2 c1000/120 s | trace PASS. Capacidade inválida. | 329.644 eventos, zero perdas, relógios ligados. Pico de 738 pares, sem idade acima de 5 ms naquele instante. Primeiro recorte excedeu RTP p99. Khomp retomado. [Evidência](results/ryzen-bridge-c1000-central-trace-2d20dd9366.json)
