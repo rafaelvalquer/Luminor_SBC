@@ -655,7 +655,7 @@ de eventos Playwright e seus status HTTP. Os deltas monotônicos em microssegund
 processo do canário. A resolução do relógio civil é um milissegundo.
 
 Depois de conferir os manifestos e gerar os laudos de pausa com `audit_bridge_pause_drain.py`, use
-o mesmo `PYTHONPATH` do comparador anterior. Execute `python3 -B -m audit_g729_console_timing CONTROLE MEDIDO LAUDOS...`
+o mesmo `PYTHONPATH` do comparador anterior. Execute `python3 -B -m audit_g729_console_timing CONTROLE MEDIDO LAUDOS... --sip-ng-replay REPLAY.json`
 de um diretório fora dos checkouts. O controle é a rodada +148 s sem o patch de horários. O auditor exige
 mesmos runtime, serviços, afinidades e perfis, com hash distinto somente para a sonda entre os componentes
-executados. O veredito de capacidade permanece excluído.
+executados. O replay deve vincular SIP/NG e CDR ao resultado e à captura original. O auditor preserva a classificação bruta e recusa usar esta comparação para capacidade.

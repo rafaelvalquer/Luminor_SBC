@@ -10,7 +10,28 @@ def keyed(record, keys):
     return {key: record[key] for key in keys.split()}
 
 
-def inspect_run(root, cpus, *, rotated=False, console_delay_s=None):
+def verify_console_timing_replay(replay, result, result_sha256):
+    """Qualifica somente a comparação de horários quando o replay tradicional diverge."""
+    calls = result["metrics_row"]["successful_calls"]
+    capture = replay.get("original_capture_binding", {})
+    lifecycle = replay.get("lifecycle", {})
+    cdr = replay.get("cdr_origins", {})
+    drain = result["drain"]
+    if (not result["p4_full_services"]["console"].get("phase_timing")
+            or result.get("capacity_eligible") is not False
+            or replay.get("status") != "PASS" or replay.get("scope") != "p4_sip_ng_lifecycle_monotonic_only"
+            or replay.get("mode") != result["mode"] or replay.get("recorded_classification") != result["classification"]
+            or replay.get("result_sha256") != result_sha256 or capture.get("status") != "PASS"
+            or capture.get("capture_sha256") != result["capture_file"]["sha256"]
+            or lifecycle.get("complete") is not True or lifecycle.get("confirmed_operations") != calls * 3
+            or lifecycle.get("sip_legs_with_bye_200") != calls * 2
+            or lifecycle.get("calls_by_shard") != result["schedule"]["calls_per_shard"]
+            or cdr.get("status") != "PASS" or cdr.get("calls") != calls
+            or drain.get("ng_calls_after_bye_list_complete") is not True or drain.get("ng_calls_after_bye") != 0):
+        raise ValueError("O replay SIP/NG e CDR não está vinculado à rodada diagnóstica.")
+
+
+def inspect_run(root, cpus, *, rotated=False, console_delay_s=None, sip_ng_replay=None):
     for marker in ("docker-control-interrupted.json", "invalidated-host-observation.txt"):
         if (root / marker).exists():
             raise ValueError(f"{root.name}: execução invalidada ({marker})")
@@ -42,8 +63,12 @@ def inspect_run(root, cpus, *, rotated=False, console_delay_s=None):
         reject_observed_host_contention(root / f"{prefix}-host-observations.tsv", result["window"],
                                         require_coverage=True, native=True, external=external)
     p4 = result["p4"]
-    if not p4["topology_verified"] or not p4["counters_verified"]:
-        raise ValueError("Topologia ou contadores não verificados")
+    if not p4["topology_verified"]:
+        raise ValueError("Topologia não verificada")
+    if sip_ng_replay is not None:
+        verify_console_timing_replay(sip_ng_replay, result, digest)
+    elif not p4["counters_verified"]:
+        raise ValueError("Contadores não verificados")
     layout = []
     for shard, (daemon, cpu) in enumerate(zip(p4["daemons"], cpus, strict=True)):
         port = str(22250 + shard)
@@ -109,6 +134,8 @@ def inspect_run(root, cpus, *, rotated=False, console_delay_s=None):
         "revision": inputs["revision"],
         "result_sha256": digest,
         "classification": result["classification"],
+        "raw_counters_verified": p4["counters_verified"],
+        "diagnostic_sip_ng_replay": sip_ng_replay is not None,
         "console_start_offset_s": round(console_start, 3),
         "console_seen_offset_s": round(console_end, 3),
         "cpu_order": cpus,

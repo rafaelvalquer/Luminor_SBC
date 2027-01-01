@@ -1,6 +1,7 @@
 """Alinha os eventos do canário instrumentado aos laudos de pausa RTP do c1720."""
 
 import argparse
+from hashlib import sha256
 import json
 from pathlib import Path
 
@@ -28,9 +29,9 @@ def phase_offsets(timing, start_epoch):
     return {name: anchor_ms + elapsed_us / 1_000 for name, elapsed_us in boundaries.items()}
 
 
-def inspect_pair(control, measured):
+def inspect_pair(control, measured, sip_ng_replay):
     control_id, baseline = inspect_run(control, RELAY_CPUS, console_delay_s=148)
-    measured_id, diagnostic = inspect_run(measured, RELAY_CPUS, console_delay_s=148)
+    measured_id, diagnostic = inspect_run(measured, RELAY_CPUS, console_delay_s=148, sip_ng_replay=sip_ng_replay)
     expected = control_id["services"]["component_sha256"].pop(PROBE)
     instrumented = measured_id["services"]["component_sha256"].pop(PROBE)
     if expected == instrumented or control_id != measured_id:
@@ -79,13 +80,16 @@ def main():
     parser.add_argument("control", type=Path)
     parser.add_argument("measured", type=Path)
     parser.add_argument("pause_reports", type=Path, nargs="*")
+    parser.add_argument("--sip-ng-replay", type=Path, required=True)
     args = parser.parse_args()
-    baseline, diagnostic, result, phases, probe_hash = inspect_pair(args.control, args.measured)
+    replay = args.sip_ng_replay.read_bytes()
+    baseline, diagnostic, result, phases, probe_hash = inspect_pair(args.control, args.measured, json.loads(replay))
     print(json.dumps({
         "capacity_eligible": False,
         "clock_scope": "playwright_callback_delivery_wall_anchored_from_monotonic_deltas",
         "browser_epoch_bracket_us": result["p4_full_services"]["console"]["phase_timing"]["epoch_bracket_us"],
         "probe_sha256": probe_hash,
+        "diagnostic_sip_ng_replay_sha256": sha256(replay).hexdigest(),
         "controls": baseline,
         "diagnostic": diagnostic,
         "browser_events_offset_ms": {name: round(ms, 3) for name, ms in phases.items()},

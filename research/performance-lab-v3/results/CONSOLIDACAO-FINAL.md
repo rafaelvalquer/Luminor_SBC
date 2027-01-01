@@ -587,3 +587,42 @@ fase do canário nessa comparação. O resultado ainda não separa o login, a at
 API e Node Agent, o início da telemetria e a execução concorrente da bancada. O próximo
 diagnóstico deve registrar os horários dessas fases e a espera dos pollers sem alterar o
 contrato de autenticação ou a taxa de telemetria. C1640/600 s segue como maior aprovação.
+
+## Horários do login e pausas RTP G.729 c1720
+
+SBC completo no Ryzen, RC.1 4×1, 1.720 chamadas solicitadas, 10 CAPS e 300 s. A instrumentação
+da sonda preservou a afinidade, os binários dos serviços e os horários dos recortes. Os horários
+abaixo são relativos ao início da sustentação. São eventos entregues ao Playwright, ancorados
+ao relógio civil com resolução de 1 ms. O bracket da leitura da âncora foi de 5 µs.
+
+| Marco | Tempo (s) |
+| --- | --- |
+| Requisição de login | 150,063397 |
+| Resposta de login 200 | 150,334315 |
+| Requisição da telemetria SSE | 150,370341 |
+| Headers da telemetria SSE | 150,390883 |
+| Telemetria observada no painel | 150,440496 |
+| Requisição de logout | 150,470808 |
+
+| Instância | Pausa de egresso (ms) | Ingressos drenados íntegros | Início após requisição de login (ms) | Fim antes da resposta (ms) |
+| --- | --- | --- | --- | --- |
+| 22250 | 7,043 | 367 | 129,226 | 134,649 |
+| 22251 | 6,588 | 232 | 49,651 | 214,679 |
+| 22252 | 6,929 | 250 | 105,319 | 158,670 |
+| 22253 | 6,950 | 250 | 245,304 | 18,664 |
+
+Foram verificadas as maiores lacunas por instância no segundo recorte. Todas ocorreram entre
+a requisição e a resposta do login. A última terminou 54,690 ms antes da requisição SSE. O
+alinhamento delimita a fase observada, mas não identifica qual thread executava na CPU dos pollers
+durante cada pausa. [Hashes, laudos e replay](../EXECUTION_STATE.json)
+
+Os p99 direcionais dos três recortes foram 0,834/0,718 ms, 6,058/5,695 ms e 0,799/0,823 ms.
+O segundo recorte teve 216 fluxos com p95 acima de 5 ms. Os 206.412 pares conciliados nesse
+recorte não tiveram perda, reordenação temporal, duplicação ou alteração de payload no interior
+auditado. A captura contínua observou 164.156.802 registros com zero descartes do kernel.
+
+Concluíram 4.772 chamadas sem falha SIP e zero resíduos. CPU média do SBC e do SIPp foi
+62,897% e 41,283% de seus respectivos orçamentos de quatro vCPUs. Pico de RSS do SBC de
+524,09 MiB e p99 SIP de 36,739 ms. O executor marcou `INVALID_MEASUREMENT` por divergência no
+vínculo convencional SIP/NG. O replay monotônico vinculado à captura original conferiu 86.534
+registros e conciliou os 4.772 CDRs. Essa prova sustenta o diagnóstico e mantém a recusa de capacidade.

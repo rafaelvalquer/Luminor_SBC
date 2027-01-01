@@ -1,6 +1,6 @@
 {
   "g729_c1720_console_timing": {
-    "classification": "RUNNING_DIAGNOSTIC",
+    "classification": "INVALID_MEASUREMENT",
     "capacity_eligible": false,
     "parent_revision": "cd5cad94352d1a7d43b2596e6ba0e2c628813c6d",
     "tested_revision": "706528ffd08a915957f8d9757ee8b1acb34fb78d",
@@ -10,7 +10,84 @@
     "caps": 10,
     "window_s": 300,
     "p4_console_delay_s": 148,
-    "control_result_sha256": "b475e0f7013b1a5bc555047ee9c03ee81a1c3abc139d7ba4664048da391d3b35"
+    "control_result_sha256": "b475e0f7013b1a5bc555047ee9c03ee81a1c3abc139d7ba4664048da391d3b35",
+    "run": "g729-c1720-w300-4x1-rc1-console-timing-20270101-051055",
+    "raw_sip_ng_counters_verified": false,
+    "replay_sip_ng_cdr_status": "PASS",
+    "replay_sip_ng_packets": 86534,
+    "replay_cdr_calls": 4772,
+    "replay_sha256": "41a99e58fc03f97f69e6b26c869da5b0f51048a95180c980960d8787777382a4",
+    "result_sha256": "6322464ccbbe3975510690f3f3fe177591dc4413b8203e36acc226425e984f93",
+    "bridge_manifest_sha256": "2cb78d5d2b72a6b3fc8f0734b88eb505729134ed5ef3530cec59c9e7cabae50f",
+    "wire_manifest_sha256": "7724582d2518189842f312db5a0b74c2d3905ff61ed643433ea85c91aff3ab1d",
+    "native_inputs_sha256": "308e8a830512fb0671f14383008a9ea8bddb3e169e2d7e242b149f9a7cf609aa",
+    "phase_alignment_sha256": "6d46267a50268f5c6f8b8dc3a5b1c22ba03dbaa04e068fa767273770695b44c9",
+    "locator_sha256": "84f5961c1f52c4b0656495152bafcc54145e0549dd6a5588fa8a0f6f91f8cd80",
+    "browser_epoch_bracket_us": 5,
+    "browser_events_offset_ms": {
+      "navigation_start": 149414.543,
+      "navigation_end": 149727.347,
+      "login_request": 150063.397,
+      "login_response": 150334.315,
+      "sse_request": 150370.341,
+      "sse_headers": 150390.883,
+      "telemetry_seen": 150440.496,
+      "logout_request": 150470.808,
+      "logout_response": 150481.668
+    },
+    "verified_pause_by_port": {
+      "22250": {
+        "gap_ms": 7.043,
+        "drained": 367,
+        "sha256": "74bc6238f2d78e841a237761d92db27edc060547aa9ea52eed640cbb15b87d42"
+      },
+      "22251": {
+        "gap_ms": 6.588,
+        "drained": 232,
+        "sha256": "25b8c6f85437203ad591bc13abd9ad88d763cf3117f82cd63d395d2300092884"
+      },
+      "22252": {
+        "gap_ms": 6.929,
+        "drained": 250,
+        "sha256": "239bfd9f87759e64a3601b09c9729bba84694add9ded6e62ef647b7633e1aa96"
+      },
+      "22253": {
+        "gap_ms": 6.95,
+        "drained": 250,
+        "sha256": "b2eefc5d006ff0509577e77d70c8dd800fa8aea4f22b896d54361ace2ce9e17e"
+      }
+    },
+    "p99_rtp_ms_by_capture_and_direction": [
+      [
+        0.834,
+        0.718
+      ],
+      [
+        6.058,
+        5.695
+      ],
+      [
+        0.799,
+        0.823
+      ]
+    ],
+    "ssrc_p95_above_5ms_by_capture": [
+      0,
+      216,
+      0
+    ],
+    "completed_calls": 4772,
+    "failed_calls": 0,
+    "residual_groups": 0,
+    "caps_observed": 10.0033,
+    "active_avg": 1721.559,
+    "sbc_cpu_avg_pct_of_4_vcpus": 62.897,
+    "generator_cpu_avg_pct_of_4_vcpus": 41.283,
+    "host_busy_avg_pct": 50.643,
+    "sbc_rss_peak_mib": 524.09,
+    "sip_setup_p99_ms": 36.739,
+    "wire_records": 164156802,
+    "wire_kernel_drops": 0
   },
   "g729_c1720_console_phase": {
     "classification": "INVALID_MEASUREMENT",
