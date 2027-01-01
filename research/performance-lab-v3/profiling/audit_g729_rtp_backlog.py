@@ -1,0 +1,138 @@
+#!/usr/bin/env python3
+"""Measure matched RTP in flight inside existing lab recuts."""
+import argparse
+from collections import Counter, defaultdict
+from hashlib import file_digest
+import json
+from math import ceil
+from pathlib import Path
+from struct import unpack_from
+
+from rtp_analysis import _ipv4_udp, _iter_pcap
+from scenarios import SBC_IP
+
+
+def digest(path):
+    with path.open("rb") as stream:
+        return file_digest(stream, "sha256").hexdigest()
+
+
+def p99(values):
+    return sorted(values)[ceil(len(values) * 0.99) - 1]
+
+
+def match_summary(pairs, start, elapsed):
+    if not pairs:
+        raise ValueError("Nenhum RTP vinculado por shard, direção, identidade e payload")
+    delays = [(finish[0] - entry[0]) * 1000 for entry, finish in pairs]
+    arrivals = Counter(int((entry[0] - start) * 1000) for entry, _ in pairs)
+    events = sorted((stamp, frame, step) for pair in pairs
+                    for (stamp, frame), step in zip(pair, (1, -1), strict=True))
+    pending = maximum = peak_frame = 0
+    peak_time = start
+    for stamp, frame, step in events:
+        pending += step
+        if pending > maximum:
+            maximum, peak_time, peak_frame = pending, stamp, frame
+    if pending:
+        raise ValueError("Contagem de pares não fecha")
+    full_bins = [arrivals[ms] for ms in range(1, int(elapsed * 1000))]
+    if not full_bins:
+        raise ValueError("Janela insuficiente para contagem por milissegundo")
+    return {
+        "matched": len(pairs), "delay_p99_ms": round(p99(delays), 3),
+        "delay_above_5ms": sum(value > 5 for value in delays),
+        "ingress_p99_per_ms": p99(full_bins), "ingress_peak_per_ms": max(full_bins),
+        "peak_pending_matches": maximum, "peak_pending_after_window_ms": round((peak_time - start) * 1000, 3),
+        "peak_pending_frame": peak_frame,
+    }
+
+
+def collect(capture, window, peers, daemons):
+    ingress, egress = {}, {}
+    repeated = set()
+    for frame, (stamp, packet, framing) in enumerate(_iter_pcap(capture, strict_records=True), 1):
+        if not window[0] <= stamp <= window[1]:
+            continue
+        segment = _ipv4_udp(packet, framing)
+        if segment is None:
+            continue
+        source, dest, sport, dport, rtp, _ = segment
+        if len(rtp) < 12 or rtp[0] >> 6 != 2 or rtp[1] & 127 != 18:
+            continue
+        if dest == SBC_IP and source in peers:
+            index, direction = peers[source]
+            relay_port, records = dport, ingress
+        elif source == SBC_IP and dest in peers:
+            index, inverse = peers[dest]
+            direction, relay_port, records = 1 - inverse, sport, egress
+        else:
+            continue
+        low, high = daemons[index]
+        if not low <= relay_port <= high:
+            raise ValueError("RTP fora do pool do shard")
+        seq, timestamp, ssrc = unpack_from("!HII", rtp, 2)
+        key = (index, direction, ssrc, seq, timestamp, rtp[12:])
+        if key in records:
+            repeated.add(key)
+        else:
+            records[key] = (stamp, frame)
+    pairs = defaultdict(list)
+    inversions = 0
+    for key in (ingress.keys() & egress.keys()) - repeated:
+        entry, finish = ingress[key], egress[key]
+        if finish < entry:
+            inversions += 1
+        else:
+            pairs[key[:2]].append((entry, finish))
+    return pairs, repeated, inversions
+
+
+def audit(run):
+    bridge = run / "bridge"
+    manifest = dict(reversed(line.split("  ", 1)) for line in
+                    (bridge / "manifest.sha256").read_text().splitlines())
+    result_path = bridge / "result.json"
+    result_hash = digest(result_path)
+    if manifest["result.json"] != result_hash:
+        raise ValueError("Resultado fora do manifesto")
+    result = json.loads(result_path.read_bytes())
+    if result["mode"] != "passthrough_g729":
+        raise ValueError("A coleta atual espera G.729 PT 18")
+    peers = {shard[role]: (shard["index"], direction) for shard in result["parameters"]["shards"]
+             for direction, role in enumerate(("uac_ip", "uas_ip"))}
+    p4 = result["p4"]
+    by_set = {row["set_id"]: (row["port_min"], row["port_max"]) for row in p4["daemons"]}
+    daemons = {index: by_set[p4["ingress_trunk_sets"][f"pbx_{index}"]] for index, _ in peers.values()}
+    surveys = []
+    for sample in result["rtp_samples"]:
+        item = sample["capture_file"]
+        name = item["path"]
+        if Path(name).name != name:
+            raise ValueError("Nome de recorte fora do diretório da rodada")
+        capture = bridge / name
+        fingerprint = digest(capture)
+        if (fingerprint != item["sha256"] or fingerprint != manifest[name]
+                or sample["packet_cap_hit"] or sample["capture_log_dropped"] != "0 packets dropped by kernel"):
+            raise ValueError("Recorte fora do manifesto ou sem integridade de captura")
+        window = sample["payload_window_epoch"]
+        pairs, invalid, inversions = collect(capture, window, peers, daemons)
+        start, stop = window
+        combined = [pair for flow in pairs.values() for pair in flow]
+        surveys.append({
+            "capture": name, "pcap_sha256": fingerprint,
+            "start_after_sustained_ms": round((start - result["window"]["start_epoch"]) * 1000, 3),
+            "ambiguous_keys_excluded": len(invalid), "inversions_excluded": inversions,
+            "all": match_summary(combined, start, stop - start),
+            "by_shard_direction": {f"{shard}/{('forward', 'reverse')[direction]}":
+                                   match_summary(flow, start, stop - start)
+                                   for (shard, direction), flow in sorted(pairs.items())},
+        })
+    return {"scope": "matched_rtp_in_flight_in_existing_recuts", "result_sha256": result_hash, "samples": surveys}
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("run", type=Path)
+    args = parser.parse_args()
+    print(json.dumps(audit(args.run), indent=2, ensure_ascii=False))

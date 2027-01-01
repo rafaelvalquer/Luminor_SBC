@@ -1,5 +1,9 @@
 # Matriz de verificação 3.0
 
+G.729 c1860 a 10 CAPS, API CPU 6 e recepção SIPp: PASS em 132 regressões e no preflight de 300 e 600 s. O ensaio de 300 s está condicionado ao replay c2000 e à bancada exclusiva. [Perfil](candidate/README.md#refinamento-g729-c1860)
+
+Diagnóstico c2000: PASS no pareamento por cabeçalho RTP e payload em três recortes. Primeiro recorte teve 7.469 pares observados ainda sem saída no pico. O diagnóstico mantém a reprovação bruta. [Dados](results/ryzen-g729-c2000-rtp-backlog.json)
+
 G.729 4×1 c2000/300 s a 10 CAPS com API CPU 6: INVALID_MEASUREMENT bruto. Carga e drenagem completas. Recortes 1 e 3 excederam o limite RTP e três pernas SIPp registraram sete quadros ausentes. Replay integral ativo na sessão 9422. [Vínculo](EXECUTION_STATE.json)
 
 Bridge 1×4 c1000/120 s a 10 CAPS: PASS nos 12 critérios da adjudicação histórica. p99 RTP direcional máximo de 0,810 ms e zero fluxos com p95 acima do limite. Resultado convencional inválido preservado, com comparação automática de capacidade inelegível. [Laudo](results/ryzen-bridge-c1000-historical-control.json)

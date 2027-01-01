@@ -1,5 +1,22 @@
 # Engine experimental do laboratório
 
+## Refinamento G.729 c1860
+
+Aplique [o patch de c1860](g729-rc1-c1860-exact-refinement.patch) sobre
+`e6cf674d244a294c314d3a4ecb7265b27aaac851`. O SHA-256 do patch é
+`27272f066ee1e3ad1254051c410c354e437eac13be728fa1c6dd7bef10d7c012`.
+A revisão validada é `2fd4106b8638f370344e3490eefd6ba49806580e`.
+
+Preserve os insumos do perfil RC.1 com API na CPU 6 e passe
+`passthrough_g729 1860 300 4 10` ao launcher. A janela de confirmação
+de 600 s também passou no preflight. O perfil usa quatro shards, CDR em
+`nice 5`, admissão fechada na partida e 9.300 quadros G.729 esperados
+por ponta e chamada. As 9.312 portas do pool RTP/RTCP ocupam
+22400–31711. O laudo usa `assess_g729_prospective_c2000.py --calls 1860
+--window 300` ou `--window 600`, conforme a janela. A fila de 300 s
+exige a reprovação de mídia vinculada ao replay c2000 e a trava
+exclusiva livre. Nenhuma carga c1860 foi executada no preflight.
+
 ## Adjudicação do controle Bridge c1000
 
 O [patch da adjudicação](bridge-c1000-historical-adjudication.patch)

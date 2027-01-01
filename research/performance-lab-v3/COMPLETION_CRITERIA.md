@@ -16,6 +16,8 @@ Na prova funcional P3, Debian 13 em QEMU conciliou 520 pacotes PCMA e quatro RTC
 
 A série P4 usa tetos sustentados do mesmo perfil e bancada, com identificação de núcleo físico e SMT demonstrada. O modelo versionado permanece disponível para essa série. [Modelo](mathematical-models/MODEL.md)
 
+Na P2, G.729 4×1 c1720/300 s com API na CPU 6 passou no laudo pareado com recepção por aplicação, p99 RTP direcional de até 4,234 ms e zero `RcvbufErrors`. O c2000/300 s atingiu a carga de sinalização e reprovou a qualidade de mídia. Permanecem pendentes a confirmação de estabilidade no perfil com recepção exata, a comparação de capacidade com 1×4 em condições equivalentes e a reprodução nas demais máquinas autorizadas. [Resultados atuais](results/CONSOLIDACAO-FINAL.md#par-g729-com-recepção-sipp-no-ryzen)
+
 A revalidação P0 de três execuções G.729 confirmou que a métrica publicada de CPU do RTPengine usa a janela sustentada. No c1640/600 s aprovado, foram 210,321% de um núcleo na sustentação e 170,455% no ciclo completo. No c2000 com a sonda reduzida, foram 271,532% e 193,496%, e no c2000 nice 5 foram 302,794% e 213,885%. Os dois c2000 permanecem inválidos para comparação de capacidade. O recorte nice 5 com descartes usou os mesmos 131.072 KiB de buffer que os outros dois recortes. `metrics_row.rtpengine_core_avg_pct` usa `system.cpu.rtpengine_process_core_avg_pct`. `system_full` inclui rampa e drenagem. Use a fração do orçamento de CPUs do SBC para avaliar saturação global.
 
 ## Gates para uma candidata final

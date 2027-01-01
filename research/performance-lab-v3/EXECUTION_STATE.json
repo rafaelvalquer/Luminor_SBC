@@ -1,4 +1,22 @@
 {
+    "g729_c2000_rtp_backlog_and_c1860_refinement": {
+      "diagnostic": "results/ryzen-g729-c2000-rtp-backlog.json",
+      "diagnostic_sha256": "7a235d2cb628c23d2aa915a437ac2a0251e5c917569841feb547c4c92668e891",
+      "recut_peak_pending_matches": [7469, 767, 1279],
+      "recut_peak_ingress_per_ms": [370, 347, 343],
+      "first_recut_max_single_relay_egress_gap_ms": 2.248,
+      "first_recut_gap_frames": [453920, 454970],
+      "refinement_calls": 1860,
+      "refinement_cpu6": true,
+      "refinement_revision": "2fd4106b8638f370344e3490eefd6ba49806580e",
+      "refinement_patch_sha256": "27272f066ee1e3ad1254051c410c354e437eac13be728fa1c6dd7bef10d7c012",
+      "offline_tests_passed": 132,
+      "preflight_windows_s": [300, 600],
+      "refinement_rtp_frames_per_application_leg": 9300,
+      "refinement_queue_session": 42192,
+      "reference_c2000_replay_session": 9422,
+      "refinement_load_started": false
+    },
     "g729_c2000_exact_receiver_raw_result": {
       "classification": "INVALID_MEASUREMENT",
       "result_sha256": "a920b6bedd6f7a899e955ae204b7fcffbfac1a1d3ec79bdea42a7dd44c626499",

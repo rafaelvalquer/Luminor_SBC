@@ -58,3 +58,16 @@ class ProspectiveC2000Test(unittest.TestCase):
                 report["sipp_application_receive"]["expected_packets_per_call"] = 10_000
                 with self.assertRaisesRegex(ValueError, "12.000 quadros"):
                     assess("run", b"replay", calls=2400, duration_s=window)
+
+    @patch("assess_g729_prospective_c2000.arm_result")
+    def test_refinement_checks_the_9300_frames_per_leg(self, audit):
+        report = {"requested_calls": 1860, "requested_caps": 10, "duration_s": 300,
+                  "criteria": {"sipp_application_receive": "PASS"},
+                  "sipp_application_receive": {"expected_packets_per_call": 9300}}
+        audit.return_value = ({"duration_s": 300}, {"revision": "verified-runtime"}, report)
+        verified = assess("run", b"replay", calls=1860)
+        self.assertEqual(verified["scope"], "p4_rc1_prospective_c1860_exploratory")
+        self.assertFalse(verified["capacity_eligible"])
+        report["sipp_application_receive"]["expected_packets_per_call"] = 10_000
+        with self.assertRaisesRegex(ValueError, "9.300 quadros"):
+            assess("run", b"replay", calls=1860)

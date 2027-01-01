@@ -872,6 +872,38 @@ inicial de 5%. A fase do Console teve a maior diferença de latência RTP.
 
 [Gráfico de p99 RTP por direção e recorte](ryzen-g729-rtp-p99-recepcao-sipp.svg)
 
+### G.729 c2000 com API na CPU 6
+
+A janela de 300 s a 10 CAPS concluiu 5.052 chamadas, com mínimo de
+2.000 em ambas as pernas SIP, zero falhas SIP e zero sessões residuais.
+O p99 RTP direcional atingiu 50,733 ms no primeiro recorte e 8,013 ms
+no terceiro. No recorte que cobriu o login do Console, o maior p99 foi
+4,005 ms. Os três recortes permaneceram abaixo do teto e registraram
+zero descartes de captura.
+
+O [pareamento de pacotes](ryzen-g729-c2000-rtp-backlog.json) vinculou
+entrada e saída por shard, direção, SSRC, sequência, timestamp e
+payload. Foram 241.589 pares no primeiro recorte, com p99 agregado de
+50,080 ms e até 7.469 pacotes observados na entrada antes da respectiva
+saída. No segundo e terceiro recortes, os máximos foram 767 e 1.279.
+O pico de entradas por milissegundo foi de 370, 347 e 343. No primeiro
+recorte, o maior intervalo individual sem egresso enquanto entravam
+pacotes foi de 2,248 ms no shard 0, entre os quadros 453920 e 454970.
+Os outros relays emitiram 453 pacotes nesse intervalo. A contagem de
+7.469 descreve o acúmulo de pares entre as fronteiras capturadas,
+sem atribuir o ponto de espera ao RTPengine, ao socket ou ao scheduler.
+
+O SIPp ficou sete quadros abaixo do esperado em três pernas. Nos
+relays afetados, os registros finais indicaram 10.000 pacotes por
+direção em cada sessão e zero erros. A localização dos quadros
+faltantes depende do vínculo entre o fio e o receptor. O replay
+integral já foi iniciado e os 2.400 permanecem vedados pelo gate.
+
+Para reproduzir o pareamento com os brutos privados, use
+`PYTHONPATH` apontando para `benchmarks/capacity-cps10/generator` da
+revisão `e630484a` e passe o diretório c2000 para
+[audit_g729_rtp_backlog.py](../profiling/audit_g729_rtp_backlog.py).
+
 ### Controle 1×4 para uma comparação equivalente
 
 Os dois resultados manifestados do G.729 c624/300 s a 10 CAPS, SIPp

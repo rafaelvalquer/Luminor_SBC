@@ -1,5 +1,7 @@
 # Próxima ação
 
+Aguardar o replay c2000 na sessão 9422. A fila 42192 admite uma rodada c1860/300 s a 10 CAPS após confirmar a reprovação de recepção e p95 por fluxo, com hashes iguais aos da referência e bancada exclusiva. C1860 é o ponto médio entre c1720 aprovado e c2000 reprovado. A conformidade do novo patamar exige 9.300 quadros por ponta, qualidade RTP e o ciclo SIP/NG, CDR e drenagem completos.
+
 Recolher o replay c2000 na sessão 9422. Determinar onde os sete quadros deixaram de chegar ao SIPp e investigar as caudas RTP do primeiro e do terceiro recortes. O recorte central, que cobriu o login do Console, aprovou o p99. Manter a subida c2400 condicionada a um resultado c2000 com qualidade.
 
 Usar o [laudo histórico Bridge c1000](results/ryzen-bridge-c1000-historical-control.json) para a decisão de qualidade do controle. C2000 excedeu 5 ms em recortes íntegros nas três topologias já testadas. Retomar a comparação em carga com uma alteração que possa afetar a latência, mantendo os critérios. A ampliação de scratch permanece disponível para proteger os recortes.

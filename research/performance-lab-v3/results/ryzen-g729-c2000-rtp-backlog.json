@@ -1,0 +1,303 @@
+{
+  "scope": "matched_rtp_in_flight_in_existing_recuts",
+  "result_sha256": "a920b6bedd6f7a899e955ae204b7fcffbfac1a1d3ec79bdea42a7dd44c626499",
+  "samples": [
+    {
+      "capture": "rtp_sample.pcap",
+      "pcap_sha256": "a7e4e6164fcf872b49752ef2d907115f5c0f3c1a77267c16a7ddd53618c61865",
+      "start_after_sustained_ms": 1736.178,
+      "ambiguous_keys_excluded": 0,
+      "inversions_excluded": 0,
+      "all": {
+        "matched": 241589,
+        "delay_p99_ms": 50.083,
+        "delay_above_5ms": 29641,
+        "ingress_p99_per_ms": 314,
+        "ingress_peak_per_ms": 370,
+        "peak_pending_matches": 7469,
+        "peak_pending_after_window_ms": 52.088,
+        "peak_pending_frame": 198443
+      },
+      "by_shard_direction": {
+        "0/forward": {
+          "matched": 30445,
+          "delay_p99_ms": 51.462,
+          "delay_above_5ms": 3807,
+          "ingress_p99_per_ms": 58,
+          "ingress_peak_per_ms": 126,
+          "peak_pending_matches": 1333,
+          "peak_pending_after_window_ms": 43.509,
+          "peak_pending_frame": 193932
+        },
+        "0/reverse": {
+          "matched": 29997,
+          "delay_p99_ms": 50.29,
+          "delay_above_5ms": 3672,
+          "ingress_p99_per_ms": 66,
+          "ingress_peak_per_ms": 96,
+          "peak_pending_matches": 1065,
+          "peak_pending_after_window_ms": 71.397,
+          "peak_pending_frame": 208031
+        },
+        "1/forward": {
+          "matched": 30675,
+          "delay_p99_ms": 54.365,
+          "delay_above_5ms": 3086,
+          "ingress_p99_per_ms": 76,
+          "ingress_peak_per_ms": 122,
+          "peak_pending_matches": 1340,
+          "peak_pending_after_window_ms": 39.871,
+          "peak_pending_frame": 192212
+        },
+        "1/reverse": {
+          "matched": 29997,
+          "delay_p99_ms": 38.179,
+          "delay_above_5ms": 2808,
+          "ingress_p99_per_ms": 56,
+          "ingress_peak_per_ms": 88,
+          "peak_pending_matches": 880,
+          "peak_pending_after_window_ms": 52.499,
+          "peak_pending_frame": 198650
+        },
+        "2/forward": {
+          "matched": 29979,
+          "delay_p99_ms": 47.036,
+          "delay_above_5ms": 4164,
+          "ingress_p99_per_ms": 88,
+          "ingress_peak_per_ms": 97,
+          "peak_pending_matches": 1061,
+          "peak_pending_after_window_ms": 60.945,
+          "peak_pending_frame": 203023
+        },
+        "2/reverse": {
+          "matched": 29993,
+          "delay_p99_ms": 45.754,
+          "delay_above_5ms": 4252,
+          "ingress_p99_per_ms": 73,
+          "ingress_peak_per_ms": 95,
+          "peak_pending_matches": 955,
+          "peak_pending_after_window_ms": 52.953,
+          "peak_pending_frame": 198889
+        },
+        "3/forward": {
+          "matched": 29996,
+          "delay_p99_ms": 41.909,
+          "delay_above_5ms": 3768,
+          "ingress_p99_per_ms": 85,
+          "ingress_peak_per_ms": 111,
+          "peak_pending_matches": 956,
+          "peak_pending_after_window_ms": 57.031,
+          "peak_pending_frame": 201031
+        },
+        "3/reverse": {
+          "matched": 30507,
+          "delay_p99_ms": 54.023,
+          "delay_above_5ms": 4084,
+          "ingress_p99_per_ms": 67,
+          "ingress_peak_per_ms": 171,
+          "peak_pending_matches": 1284,
+          "peak_pending_after_window_ms": 48.583,
+          "peak_pending_frame": 196560
+        }
+      }
+    },
+    {
+      "capture": "rtp_sample_2.pcap",
+      "pcap_sha256": "8d48a09f969ef0bf71372254cf764c8dc7e4ec3bbf3cb3e2bb5b4495dc50b548",
+      "start_after_sustained_ms": 149953.992,
+      "ambiguous_keys_excluded": 0,
+      "inversions_excluded": 0,
+      "all": {
+        "matched": 239899,
+        "delay_p99_ms": 4.004,
+        "delay_above_5ms": 994,
+        "ingress_p99_per_ms": 328,
+        "ingress_peak_per_ms": 347,
+        "peak_pending_matches": 767,
+        "peak_pending_after_window_ms": 829.77,
+        "peak_pending_frame": 494620
+      },
+      "by_shard_direction": {
+        "0/forward": {
+          "matched": 29962,
+          "delay_p99_ms": 3.883,
+          "delay_above_5ms": 27,
+          "ingress_p99_per_ms": 75,
+          "ingress_peak_per_ms": 100,
+          "peak_pending_matches": 181,
+          "peak_pending_after_window_ms": 818.872,
+          "peak_pending_frame": 490340
+        },
+        "0/reverse": {
+          "matched": 29950,
+          "delay_p99_ms": 4.291,
+          "delay_above_5ms": 52,
+          "ingress_p99_per_ms": 68,
+          "ingress_peak_per_ms": 85,
+          "peak_pending_matches": 225,
+          "peak_pending_after_window_ms": 825.684,
+          "peak_pending_frame": 492699
+        },
+        "1/forward": {
+          "matched": 29999,
+          "delay_p99_ms": 6.009,
+          "delay_above_5ms": 595,
+          "ingress_p99_per_ms": 83,
+          "ingress_peak_per_ms": 100,
+          "peak_pending_matches": 299,
+          "peak_pending_after_window_ms": 854.904,
+          "peak_pending_frame": 504670
+        },
+        "1/reverse": {
+          "matched": 30000,
+          "delay_p99_ms": 5.061,
+          "delay_above_5ms": 320,
+          "ingress_p99_per_ms": 67,
+          "ingress_peak_per_ms": 90,
+          "peak_pending_matches": 281,
+          "peak_pending_after_window_ms": 845.637,
+          "peak_pending_frame": 500682
+        },
+        "2/forward": {
+          "matched": 30000,
+          "delay_p99_ms": 3.735,
+          "delay_above_5ms": 0,
+          "ingress_p99_per_ms": 76,
+          "ingress_peak_per_ms": 112,
+          "peak_pending_matches": 207,
+          "peak_pending_after_window_ms": 496.236,
+          "peak_pending_frame": 361388
+        },
+        "2/reverse": {
+          "matched": 29988,
+          "delay_p99_ms": 2.686,
+          "delay_above_5ms": 0,
+          "ingress_p99_per_ms": 78,
+          "ingress_peak_per_ms": 85,
+          "peak_pending_matches": 150,
+          "peak_pending_after_window_ms": 509.266,
+          "peak_pending_frame": 366515
+        },
+        "3/forward": {
+          "matched": 30000,
+          "delay_p99_ms": 3.198,
+          "delay_above_5ms": 0,
+          "ingress_p99_per_ms": 78,
+          "ingress_peak_per_ms": 110,
+          "peak_pending_matches": 200,
+          "peak_pending_after_window_ms": 514.254,
+          "peak_pending_frame": 368448
+        },
+        "3/reverse": {
+          "matched": 30000,
+          "delay_p99_ms": 2.79,
+          "delay_above_5ms": 0,
+          "ingress_p99_per_ms": 84,
+          "ingress_peak_per_ms": 100,
+          "peak_pending_matches": 141,
+          "peak_pending_after_window_ms": 823.582,
+          "peak_pending_frame": 491861
+        }
+      }
+    },
+    {
+      "capture": "rtp_sample_3.pcap",
+      "pcap_sha256": "40c423f34ccbee1dbfbaa4b0f91ad97f6412b230654ff46661777957a6703fe4",
+      "start_after_sustained_ms": 296871.297,
+      "ambiguous_keys_excluded": 0,
+      "inversions_excluded": 0,
+      "all": {
+        "matched": 239905,
+        "delay_p99_ms": 7.679,
+        "delay_above_5ms": 8094,
+        "ingress_p99_per_ms": 326,
+        "ingress_peak_per_ms": 343,
+        "peak_pending_matches": 1279,
+        "peak_pending_after_window_ms": 649.889,
+        "peak_pending_frame": 439305
+      },
+      "by_shard_direction": {
+        "0/forward": {
+          "matched": 30000,
+          "delay_p99_ms": 7.864,
+          "delay_above_5ms": 2556,
+          "ingress_p99_per_ms": 71,
+          "ingress_peak_per_ms": 98,
+          "peak_pending_matches": 350,
+          "peak_pending_after_window_ms": 652.872,
+          "peak_pending_frame": 440444
+        },
+        "0/reverse": {
+          "matched": 29938,
+          "delay_p99_ms": 9.532,
+          "delay_above_5ms": 2995,
+          "ingress_p99_per_ms": 75,
+          "ingress_peak_per_ms": 80,
+          "peak_pending_matches": 412,
+          "peak_pending_after_window_ms": 724.491,
+          "peak_pending_frame": 469334
+        },
+        "1/forward": {
+          "matched": 30000,
+          "delay_p99_ms": 2.562,
+          "delay_above_5ms": 0,
+          "ingress_p99_per_ms": 69,
+          "ingress_peak_per_ms": 111,
+          "peak_pending_matches": 198,
+          "peak_pending_after_window_ms": 648.535,
+          "peak_pending_frame": 438799
+        },
+        "1/reverse": {
+          "matched": 29984,
+          "delay_p99_ms": 1.862,
+          "delay_above_5ms": 0,
+          "ingress_p99_per_ms": 69,
+          "ingress_peak_per_ms": 88,
+          "peak_pending_matches": 94,
+          "peak_pending_after_window_ms": 325.183,
+          "peak_pending_frame": 310209
+        },
+        "2/forward": {
+          "matched": 30000,
+          "delay_p99_ms": 4.617,
+          "delay_above_5ms": 108,
+          "ingress_p99_per_ms": 85,
+          "ingress_peak_per_ms": 100,
+          "peak_pending_matches": 243,
+          "peak_pending_after_window_ms": 652.845,
+          "peak_pending_frame": 440434
+        },
+        "2/reverse": {
+          "matched": 29995,
+          "delay_p99_ms": 2.905,
+          "delay_above_5ms": 0,
+          "ingress_p99_per_ms": 77,
+          "ingress_peak_per_ms": 100,
+          "peak_pending_matches": 172,
+          "peak_pending_after_window_ms": 658.763,
+          "peak_pending_frame": 442905
+        },
+        "3/forward": {
+          "matched": 30000,
+          "delay_p99_ms": 8.161,
+          "delay_above_5ms": 1475,
+          "ingress_p99_per_ms": 85,
+          "ingress_peak_per_ms": 100,
+          "peak_pending_matches": 374,
+          "peak_pending_after_window_ms": 653.744,
+          "peak_pending_frame": 440760
+        },
+        "3/reverse": {
+          "matched": 29988,
+          "delay_p99_ms": 6.42,
+          "delay_above_5ms": 960,
+          "ingress_p99_per_ms": 79,
+          "ingress_peak_per_ms": 88,
+          "peak_pending_matches": 309,
+          "peak_pending_after_window_ms": 662.127,
+          "peak_pending_frame": 444190
+        }
+      }
+    }
+  ]
+}
