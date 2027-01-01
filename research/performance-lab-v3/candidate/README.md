@@ -1273,3 +1273,22 @@ esses gates durante uma rodada. Mantenha o checkout histórico
 de capacidade e seus hashes preservados.
 
 [Admissão offline](../results/ryzen-bridge-c1000-trace-admission.json)
+
+#### Segundo recorte e buffer de trace ampliado
+
+Após o patch do primeiro recorte, aplique
+[bridge-c1000-2x2-sched-central-recut.patch](bridge-c1000-2x2-sched-central-recut.patch)
+no mesmo checkout diagnóstico. Use -SchedDiagnostic -SchedRtpSample 2
+com Bridge 2×2 c1000/120 s a 10 CAPS. O shell solicita 8 MiB por
+CPU para o recorte central. O gerador rejeita esse mesmo recorte
+se o valor solicitado for diferente. O primeiro recorte permanece
+com a configuração anterior. A duração do trace segue em seis segundos.
+
+Na tentativa anterior, a CPU 16 reteve 70.841 eventos e
+sobrescreveu 32.351. O dobro do buffer é o próximo ponto
+de qualificação, sem pressupor distribuição constante de
+tamanho ou taxa dos eventos. Execute audit_bridge_engine_sched.py
+com --rtp-sample 2 e o diretório bridge da rodada para verificar
+zero perdas e cobertura do relógio. Use somente como diagnóstico.
+
+[Admissão offline](../results/ryzen-bridge-c1000-central-trace-admission.json)

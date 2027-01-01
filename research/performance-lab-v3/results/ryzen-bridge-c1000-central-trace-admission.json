@@ -1,0 +1,19 @@
+{
+  "scope": "bridge_c1000_2x2_central_trace_offline_admission",
+  "historical_revision": "0b9acc60569177a1876ccb5e27100c6293b3ed57",
+  "first_patch_sha256": "69bab01d6e86793103f80804f65eb50cacce2ac06fd469aef33c7951e2966e29",
+  "central_patch_sha256": "6f8c9234bc9ec84b03ceaaf04e6344b5fb4c8b7dab8e26bf4695164c085e0f10",
+  "checked_guard_cases": 39,
+  "patches_apply_in_order": true,
+  "shell_syntax_pass": true,
+  "trace_recut": 2,
+  "trace_seconds": 6,
+  "trace_requested_buffer_kib_per_cpu": 8192,
+  "old_capture_most_affected_cpu": "cpu16",
+  "old_capture_buffer_kib_per_cpu": 4099,
+  "old_capture_cpu16_retained_events": 70841,
+  "old_capture_cpu16_overwritten_events": 32351,
+  "runtime_zero_loss_verified": false,
+  "new_sbc_load_started": false,
+  "capacity_eligible": false
+}
