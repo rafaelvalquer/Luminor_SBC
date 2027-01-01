@@ -31,6 +31,8 @@ if ($LASTEXITCODE -ne 0) { throw 'Falha ao inspecionar a revisão do console' }
 $packetCapture = git -C $repo ls-tree --name-only $commit -- apps/packet-capture
 if ($LASTEXITCODE -ne 0) { throw 'Falha ao inspecionar o executor de captura' }
 if ($packetCapture) { $units += 'luminor-packet-capture.service' }
+$networkAdmin = git -C $repo ls-tree --name-only $commit -- apps/network-admin
+if ($LASTEXITCODE -ne 0) { throw 'Falha ao inspecionar o executor de rede' }
 $sourcePaths = @('go.mod', 'go.sum', 'apps', 'internal', 'database', 'engines/opensips', 'installer/opensips-runtime.sh')
 $sourcePaths += 'docs/development/cli-v2/banner/99-luminor-banner.sh', 'docs/development/cli-v2/banner/banner.conf.example'
 $firstAccess = git -C $repo ls-tree --name-only $commit -- installer/first-access-https-v2
@@ -40,6 +42,7 @@ if ($firstAccess) {
 }
 $sourcePaths += $units | ForEach-Object { "infrastructure/systemd/$_" }
 if ($packetCapture) { $sourcePaths += 'infrastructure/sysusers/luminor-packet-capture.conf' }
+if ($networkAdmin) { $sourcePaths += 'infrastructure/systemd/luminor-network-admin.service', 'installer/install-network-admin.sh' }
 Invoke-Checked git (@('-C', $repo, 'archive', '-o', $snapshot, $commit) + $sourcePaths)
 Invoke-Checked tar.exe @('-xf', $snapshot, '-C', $source)
 
@@ -72,6 +75,9 @@ done
 go build -mod=readonly -trimpath -buildvcs=false -ldflags '-s -w -X main.version=0.1.0-unified-rc' -o "$GOBIN/luminorctl" ./apps/luminorctl
 if [ -d apps/packet-capture ]; then
     go build -mod=readonly -trimpath -o "$GOBIN/luminor-packet-capture" ./apps/packet-capture
+fi
+if [ -d apps/network-admin ]; then
+    go build -mod=readonly -trimpath -o "$GOBIN/luminor-network-admin" ./apps/network-admin
 fi
 go install -trimpath -tags 'no_clickhouse no_mssql no_mysql no_sqlite3 no_ydb no_vertica no_libsql' github.com/pressly/goose/v3/cmd/goose@v3.30.2
 '@
@@ -119,6 +125,12 @@ foreach ($unit in $units) {
 if ($packetCapture) {
     New-Item -ItemType Directory -Path "$release/sysusers" | Out-Null
     Copy-Item "$source/infrastructure/sysusers/luminor-packet-capture.conf" "$release/sysusers/"
+}
+if ($networkAdmin) {
+    New-Item -ItemType Directory -Path "$release/network-admin" | Out-Null
+    Copy-Item "$source/infrastructure/systemd/luminor-network-admin.service" "$release/network-admin/"
+    $networkInstaller = [IO.File]::ReadAllText("$source/installer/install-network-admin.sh") -replace "`r`n", "`n"
+    [IO.File]::WriteAllText("$release/network-admin/install.sh", $networkInstaller)
 }
 [IO.File]::WriteAllText("$release/COMMIT", "$commit`n")
 $entries = Get-ChildItem -LiteralPath $release -File -Recurse | Sort-Object FullName | ForEach-Object {

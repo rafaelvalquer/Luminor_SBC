@@ -176,6 +176,7 @@ func routes(client *http.Client, store auth.Store, shutdown context.Context, col
 		},
 	})
 	registerConfiguration(router, client, store)
+	registerNetworkConfiguration(router, client, newPacketCaptureClient(networkExecutorSocket), requirePermission(store, "network:read"))
 	registerUsers(router.With(requirePermission(store, "users:manage")), store)
 	registerSIPTraces(router.With(requirePermission(store, "siptrace:read")), store.Pool)
 	registerCallIntelligence(router.With(requirePermission(store, "siptrace:read")), store.Pool)

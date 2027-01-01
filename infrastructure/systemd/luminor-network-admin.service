@@ -1,0 +1,35 @@
+[Unit]
+Description=Luminor SBC network configuration and recovery
+Wants=network-online.target
+After=network-online.target systemd-networkd.service
+ConditionPathExists=/etc/luminor/sbc/network-admin.enabled
+StartLimitIntervalSec=0
+
+[Service]
+Type=exec
+User=root
+Group=luminor-network-api
+ExecCondition=/usr/bin/systemctl is-active --quiet systemd-networkd.service
+ExecStart=/usr/bin/flock --exclusive --nonblock --no-fork /var/lib/luminor-network-admin/executor.lock /opt/luminor/sbc/alpha/current/bin/luminor-network-admin
+RuntimeDirectory=luminor-network-admin
+RuntimeDirectoryMode=0750
+StateDirectory=luminor-network-admin
+StateDirectoryMode=0700
+Restart=always
+RestartSec=2s
+UMask=0077
+NoNewPrivileges=yes
+CapabilityBoundingSet=CAP_NET_ADMIN
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_UNIX AF_NETLINK AF_INET AF_INET6
+TasksMax=32
+MemoryMax=96M
+
+[Install]
+WantedBy=multi-user.target

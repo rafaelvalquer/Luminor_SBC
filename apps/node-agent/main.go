@@ -101,6 +101,17 @@ func handlerWithHealth(healthHistory http.HandlerFunc, mediaReader media.Reader)
 		}
 		writeJSON(w, http.StatusOK, inventory)
 	})
+	mux.HandleFunc("GET /v1/network/observed", func(w http.ResponseWriter, r *http.Request) {
+		ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
+		defer cancel()
+		inventory, err := network.Observe(ctx)
+		if err != nil {
+			slog.WarnContext(ctx, "network routes unavailable", "error", err)
+			writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "inventário de rede indisponível"})
+			return
+		}
+		writeJSON(w, http.StatusOK, inventory)
+	})
 	mux.HandleFunc("GET /v1/health", func(w http.ResponseWriter, r *http.Request) {
 		ctx, cancel := context.WithTimeout(r.Context(), 4*time.Second)
 		defer cancel()
