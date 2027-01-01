@@ -502,3 +502,5 @@ Diagnóstico central Bridge 2×2 c1000/120 s | trace PASS. Capacidade inválida.
 Tracefs com dois recortes, Bridge 2×2 c1000 | Admissão e regressão offline PASS | 45 verificações, 30 testes Linux. Arquivos separados e preservação do primeiro recorte se o central falhar. Qualificação em carga pendente. [Evidência](results/ryzen-bridge-c1000-dual-trace-admission.json)
 
 Bridge 2×2 c1000 com dois traces em carga | INVALID_MEASUREMENT | Proteção de disco acionada com cerca de 223 MiB livres em C:. Sem resultado e traces exportados. OpenSIPS transitório detectado em outra distro WSL. Khomp retomado. [Evidência](results/ryzen-bridge-c1000-two-recuts-d5231fc28b.json)
+
+Recuperação de espaço do Ryzen | PASS de preparação | 118 → 1.307 MiB livres em C:, com compressão NTFS reversível de resultados duplicados. Dez hashes conferidos, três amostras WSL quietas e Khomp ativo. [Evidência](results/ryzen-workspace-disk-headroom-recovery.json)

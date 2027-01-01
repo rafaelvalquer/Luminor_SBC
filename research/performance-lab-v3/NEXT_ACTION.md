@@ -1,5 +1,7 @@
 # Próxima ação
 
+O C: foi recuperado para 1.307 MiB livres sem excluir arquivos. O Bridge 2×2 com dois traces passou no preflight com três amostras WSL quietas. Retomar após autorização da pausa do Khomp, conservando o monitor de disco e a confirmação de retomada. [Evidência](results/ryzen-workspace-disk-headroom-recovery.json)
+
 Liberar espaço de C: antes de nova execução com dois traces e excluir a concorrência do WSL. A última tentativa atingiu o limite de proteção e saiu sem exportar os traces. Manter o Khomp em execução enquanto não houver nova janela autorizada. [Interrupção](results/ryzen-bridge-c1000-two-recuts-d5231fc28b.json)
 
 Qualificar uma única rodada Bridge 2×2 c1000/120 s a 10 CAPS com -SchedDiagnostic -SchedFirstAndCentral após nova janela autorizada. Validar separadamente os dois traces de seis segundos com --rtp-sample 1 e --rtp-sample 2, vinculando cada um ao PCAP da própria rodada. Manter ambos fora da comparação de capacidade. [Admissão](results/ryzen-bridge-c1000-dual-trace-admission.json)

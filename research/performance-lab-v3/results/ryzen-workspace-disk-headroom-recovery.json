@@ -1,0 +1,15 @@
+{
+  "scope": "ryzen_benchmark_workspace_disk_headroom_recovery",
+  "method": "reversible_ntfs_compression_of_duplicate_historical_result_folders",
+  "disk": "C:",
+  "sample_before_mib": 118,
+  "sample_after_mib": 1307,
+  "observed_gain_mib": 1189,
+  "checkout_count": 5,
+  "file_hash_samples_verified": 10,
+  "git_tracked_states_preserved": true,
+  "deleted_files": 0,
+  "quiet_wsl_preflight_samples": 3,
+  "khomp_paused": false,
+  "new_load_started": false
+}
