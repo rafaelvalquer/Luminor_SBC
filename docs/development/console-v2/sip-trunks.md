@@ -1,0 +1,29 @@
+# SIP Trunks no Console 2.0
+
+A página usa a revisão aplicada como referência. A edição cria um rascunho que passa pelo compilador, validação, publicação autorizada e auditoria já usadas pelo produto. Quando ainda não existe revisão aplicada, a página identifica a revisão cadastrada. O rascunho e a aplicação continuam sendo etapas distintas.
+
+## Campos e efeitos
+
+| Campo | Comportamento |
+| --- | --- |
+| Nome | Identificador em minúsculas de até 32 caracteres. IDs usados pelas rotas são preservados ao adicionar uma direção ao trunk. |
+| Domínio e porta | IPv4 ou FQDN com IPv4 aprovado para UDP e TCP. TLS usa IPv4 literal. A porta remota vai de 1024 a 65535. No ingresso UDP, a porta participa da identificação do peer. No ingresso TCP/TLS, o OpenSIPS identifica IP, transporte e listener. Para a saída, a porta define o destino. O listener local continua sendo selecionado separadamente. |
+| Direção | **Entrada** identifica chamadas de um peer autorizado. **Saída** permite selecionar o peer como destino em uma rota. **Bidirecional** associa duas entradas do perfil ao mesmo peer. Em qualquer direção, é preciso configurar a rota SIP correspondente. O cadastro permite escolher qualquer um dos três sentidos. Na edição, a direção existente é preservada e pode ser complementada em UDP ou TCP. TLS mantém trunks separados. |
+| Limite de canais | Aplica-se à chamada lógica admitida pelo trunk de entrada. O OpenSIPS mantém a reserva até término ou falha. Sem limite configurado, outras políticas de admissão continuam aplicáveis. |
+| Keep Alive | **SIP OPTIONS** sonda o destino de saída. O estado do cadastro e o estado da sonda são distintos. O intervalo individual aceita de 1 a 60 segundos. O valor anterior do intervalo compartilhado continua válido em perfis legados. |
+| Origem e listener | O listener e o transporte precisam ser compatíveis. O grupo de origens, onde admitido, continua sujeito aos controles de rede, porta e autorização do compilador. |
+
+## Configurações com integração pendente
+
+- O REGISTER em execução usa o provisionamento privilegiado do instalador e o banco isolado de registrantes. O formulário de trunks ainda precisa de um fluxo próprio de alteração de credenciais e de leitura do estado operacional. As credenciais permanecem fora do perfil de roteamento e das respostas da GUI.
+- O transporte de mídia é definido pelos perfis de mídia das rotas. RTP sobre TCP e RTCP mux por trunk exigem negociação e suporte da composição Standard/W2. Os transportes e perfis TLS/SRTP existentes continuam sujeitos às políticas configuradas.
+- Interfaces de mídia, STUN, endereços externos, seleção de proxies e balanceamento precisam de contrato e prova próprios para configuração por trunk. O roteamento por grupos, a escolha de perfis de mídia e o NAT já existente mantêm seus fluxos próprios.
+- Regras de identificação por usuário de From, To ou URI, alterações de Contact, P-Asserted-Identity, HOLD, REFER, temporizadores e sobrescritas de User-Agent e From precisam de semântica e ensaios específicos para controle por trunk. A configuração existente de identidade, HMR e temporizadores continua em vigor.
+
+## Validação em laboratório
+
+Em Debian 13, o OpenSIPS 3.6.11 aceitou as configurações de teste e encaminhou a sinalização em ambos os sentidos do trunk em UDP e TCP. Os receptores retornaram SIP 486 de controle. Um peer não autorizado recebeu 403 e o teste conferiu a ausência de novo encaminhamento. As sondas OPTIONS no fio seguiram cadências de 1 e 4 segundos e recuperaram o estado após o peer voltar a responder.
+
+Os negativos cobrem incompatibilidade de transporte, endpoints distintos no par, sobreposição sem pareamento e retorno pela saída do mesmo trunk, inclusive por grupos. O ensaio de direção exercitou sinalização, com RTPengine 12.5.1.31 no laboratório. A prova de áudio permanece separada.
+
+O REGISTER local usa o [UAC Registrant](https://docs.opensips.org/manual/3-6/modules/uac_registrant/). A interface de controle NG do RTPengine e o transporte da mídia são interfaces distintas. [RTPengine 12.3 NG Control Protocol](https://rtpengine.readthedocs.io/en/mr12.3/ng_control_protocol.html).

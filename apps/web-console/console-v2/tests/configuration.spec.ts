@@ -339,3 +339,53 @@ test("lista configuração aplicada e cria trunk de saída preservando o perfil 
   await expect(editor.getByText(/Rascunho #13 criado/)).toBeVisible();
   expect(created).toBe(1);
 });
+
+test("Direção oferece Entrada, Saída e Bidirecional e cadastra ambas as pernas", async ({ page }) => {
+  await login(page);
+  await page.route("**/api/v1/config/drafts", (route) => {
+    const next = route.request().postDataJSON().profile;
+    expect(next.trunks).toEqual([
+      profile.trunks[0],
+      { ...profile.trunks[1], transport: "udp" },
+      { id: "operadora-in", direction: "inbound", address: "192.168.60.30", port: 5060, transport: "udp" },
+    ]);
+    expect(next.trunk_pairs).toEqual({ operadora: { ingress: "operadora-in", egress: "operadora" } });
+    expect(next.trunk_probes).toEqual({ interval: 30, trunks: ["operadora"], intervals: { operadora: 7 } });
+    expect(next.routing_v2).toEqual(profile.routing_v2);
+    return route.fulfill({ status: 201, json: { ...revision, id: 13 } });
+  });
+  await page.route("**/api/v1/config/versions/13/compare?base=12", (route) => route.fulfill({ json: {
+    base: revision, target: { ...revision, id: 13 }, restart_required: true, first_changed_line: 1, removed: [], added: [],
+  } }));
+  await page.route("**/api/v1/config/validate", (route) => route.fulfill({ json: { id: 52, revision_id: 13, result: "approved" } }));
+  let published = 0;
+  await page.route("**/api/v1/config/publish", (route) => {
+    expect(route.request().postDataJSON()).toEqual({ revision_id: 13, restart_authorized: true, expected_active_deployment_id: 7 });
+    published++;
+    return route.fulfill({ status: 202, json: { id: 8, revision_id: 13, status: "pending", operation: "publish" } });
+  });
+  await page.getByRole("link", { name: "SIP Trunks", exact: true }).click();
+  await page.getByRole("button", { name: "Adicionar SIP Trunk" }).click();
+  const newTrunk = page.getByRole("dialog", { name: "Adicionar SIP Trunk" });
+  await expect(newTrunk.getByLabel("Direção", { exact: true }).locator("option")).toHaveText(["Entrada", "Saída", "Bidirecional"]);
+  await newTrunk.getByRole("button", { name: "Cancelar" }).click();
+  await page.getByRole("button", { name: "Editar operadora", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Editar operadora" });
+  const selector = dialog.getByLabel("Direção", { exact: true });
+  await expect(selector.locator("option")).toHaveText(["Saída", "Bidirecional"]);
+  await selector.selectOption("bidirectional");
+  await expect(dialog.getByRole("heading", { name: "Limites e timeouts" })).toBeVisible();
+  await dialog.getByLabel("Modo de operação").selectOption("options");
+  await dialog.getByLabel("Intervalo entre verificações").fill("7");
+  await dialog.getByRole("button", { name: "Revisar alterações" }).click();
+  await expect(dialog.locator("dd").getByText("Bidirecional", { exact: true })).toBeVisible();
+  await dialog.getByRole("button", { name: "Criar rascunho" }).click();
+  await expect(dialog.getByText(/Rascunho #13 criado/)).toBeVisible();
+  await dialog.getByRole("button", { name: "Validar com a engine" }).click();
+  const publish = dialog.getByRole("button", { name: "Publicar revisão #13" });
+  await expect(publish).toBeDisabled();
+  await dialog.getByText("Autorizar reinício da sinalização para esta operação").click();
+  await expect(publish).toBeEnabled();
+  await publish.click();
+  await expect.poll(() => published).toBe(1);
+});

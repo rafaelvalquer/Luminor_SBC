@@ -33,8 +33,8 @@ function unresolved(deployment: Deployment | null | undefined) {
     deployment?.status === "recovery_required";
 }
 
-export function useRouteDeployment({ token, expire }: Access, canEdit: boolean) {
-  const enabled = deploymentEnabled && canEdit;
+export function useRouteDeployment({ token, expire }: Access, canEdit: boolean, enabledForTrunks = false) {
+  const enabled = (deploymentEnabled || enabledForTrunks) && canEdit;
   const [state, setState] = useState<DeploymentState | null>(null);
   const [accepted, setAccepted] = useState(() => enabled ? lastAcceptedOperation() : null);
   const [tracked, setTracked] = useState<Deployment | null>(null);
