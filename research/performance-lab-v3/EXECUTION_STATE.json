@@ -8333,7 +8333,25 @@
     "wire_capture_log_sha256": "fff6ada45cd10a45b8811f81c6f3f665875d82a01e61be2bab7cd1b11a676806"
   },
   "bridge_native_udp_c1000_retry": {
-    "classification": "LIVE_DIAGNOSTIC_STARTED",
+    "classification": "INVALID_MEASUREMENT_RTP_P99_AND_INCOMPLETE_UDP_STAGE_BINDING",
+    "terminal": {
+      "calls_completed": 2252,
+      "failed_calls": 0,
+      "residual_calls": 0,
+      "active_avg": 1001.041,
+      "sbc_cpu_pct_four_vcpus": 38.794,
+      "generator_cpu_pct": 40.361,
+      "rss_mib": 489.44,
+      "sip_p99_ms": 26.879,
+      "rtp_p99_by_sample_forward_reverse_ms": [[5.824, 3.456], [1.543, 1.439], [1.491, 1.351]],
+      "rtp_sample_capture_drops": [0, 0, 0],
+      "executor_exit": 1,
+      "udp_audit_exit": 1,
+      "sched_audit_exit": 0,
+      "pair_audit_exit": 2,
+      "result_sha256": "9b45fe330d956cd1743371428cca3be40d528472b9dbc05de05263ea3d1ff692",
+      "audit_manifest_sha256": "7994c72157e192226a212ca18c93a7ec18a56ecf60567538e8933f01cac5a1f9"
+    },
     "revision": "98ad64113cc8d353703668f3e9059e1529d88eb2",
     "run_id": "bridge-c1000-w120-4x1-native-udp-20270101-032017-852",
     "target_calls": 1000,
@@ -8345,7 +8363,11 @@
     "capacity_eligible": false
   },
   "g729_c2000_management_api_nice_experiment": {
-    "status": "OFFLINE_PREFLIGHT_PASS_WAITING_BRIDGE",
+    "status": "NICE_5_LIVE_DIAGNOSTIC_STARTED",
+    "management_api_nice": 5,
+    "executor_session": 10184,
+    "audit_session": 12896,
+    "run_id": "g729-c2000-w300-4x1-rc1-api-nice-5-20270101-032717",
     "local_execution_revision": "2523cbb7520e50d87cdeb2e1c588525274be46a7",
     "source_base": "cddaec022cf7ab7481954437207942d6ab61ab21",
     "patch_sha256": "f2cfc5dc376fe49bf843c181f2104e90fd7f8bb06ffd262a51dc2c566aa04c64",
