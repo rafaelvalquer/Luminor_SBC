@@ -13,7 +13,7 @@ from qualify_g729_monotonic import RECONCILIATION_GATES
 PROFILE = "api-affinity-v1"
 REQUIRED = RECONCILIATION_GATES | {
     "measurement", "topology", "daemon_counters", "raw_order_reconciliable",
-    "p95_consistent_across_recuts", "console_login_sampled", "sip_p99_sustained",
+    "p95_consistent_across_recuts", "console_login_sampled", "sip_p99_sustained", "sipp_application_receive",
 }
 
 
@@ -28,12 +28,14 @@ def check_artifacts(run, arm, report, revision):
     manifest = (run / "bridge/manifest.sha256").read_text().splitlines()
     replay_hash = digest(run / "prospective-pair-replay.json")
     criteria = report["criteria"]
+    reception = report.get("sipp_application_receive", {})
     expected_status = "PASS" if all(value == "PASS" for value in criteria.values()) else "FAIL"
     return (
         inputs.get("revision") == revision
         and inputs.get("p4_capacity_pair_profile") == PROFILE
         and inputs.get("p4_management_api_arm") == arm
         and inputs.get("p4_console_delay_s") == "148"
+        and inputs.get("sipp_receive_stats") == "1"
         and report["arm"] == arm
         and report["scope"] == "p4_rc1_prospective_capacity_arm"
         and (report["requested_calls"], report["duration_s"], report["requested_caps"]) == (1720, 300, 10)
@@ -45,6 +47,9 @@ def check_artifacts(run, arm, report, revision):
         and report["status"] == expected_status
         and report["capacity_eligible"] is (expected_status == "PASS")
         and criteria["console_login_sampled"] == "PASS"
+        and criteria["sipp_application_receive"] == "PASS"
+        and reception.get("status") == "PASS"
+        and reception.get("udp_receive_buffer_errors") == 0
         and not any((run / flag).exists() for flag in ("invalidated-host-observation.txt", "docker-control-interrupted.json"))
     )
 

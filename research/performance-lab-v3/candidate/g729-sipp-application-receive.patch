@@ -1,0 +1,857 @@
+diff --git a/benchmarks/capacity-cps10/generator/experiment.py b/benchmarks/capacity-cps10/generator/experiment.py
+index eb31c6d6..6c23104c 100644
+--- a/benchmarks/capacity-cps10/generator/experiment.py
++++ b/benchmarks/capacity-cps10/generator/experiment.py
+@@ -37,6 +37,7 @@ import rtp_analysis  # noqa: E402
+ import scenarios  # noqa: E402
+ import sharding  # noqa: E402
+ import sip_analysis  # noqa: E402
++from sipp_receive_stats import receive_evidence  # noqa: E402
+ import system_sampler  # noqa: E402
+ 
+ UAC_IP = "192.168.56.10"
+@@ -630,6 +631,8 @@ def main() -> int:
+                         help="gira apenas as afinidades RTPengine no diagnóstico Bridge 4×1")
+     parser.add_argument("--p4-g729-c1720-swap-relay-cpus", action="store_true",
+                         help="troca os pares de CPUs dos relays apenas no diagnóstico nativo G.729 RC.1 c1720")
++    parser.add_argument("--sipp-receive-stats", action="store_true",
++                        help="Prova de recepção RTP do gerador SIPp 3.8.1 selado.")
+     parser.add_argument("--p4-g729-c1720-console-delay", action="store_true",
+                         help="inicia o Console após 148 s de sustentação no diagnóstico nativo G.729 RC.1 c1720")
+     parser.add_argument("--p4-g729-c1720-api-cpu6", action="store_true",
+@@ -732,6 +735,10 @@ def main() -> int:
+         or args.p4_port_reserve_pct != 25 or args.settle != 5 or args.repeat != 1 or not args.strict_measurement
+     ):
+         parser.error("O par de afinidade da Management API exige G.729 RC.1 c1720 ou c2000 por 300 ou 600 s selado")
++    if args.sipp_receive_stats != bool(globals().get("SIPP_RECEIVE_STATS", False)):
++        parser.error("--sipp-receive-stats exige o executor nativo selado")
++    if args.sipp_receive_stats and not api_pair:
++        parser.error("--sipp-receive-stats exige o par prospectivo G.729")
+     console_delay_s = int(args.window) // 2 - 2 if api_pair else P4_CONSOLE_DELAY_S
+     if args.p4_management_api_nice is not None and not g729_sched:
+         parser.error("--p4-management-api-nice exige o tracefs G.729 c2000.")
+@@ -1077,10 +1084,11 @@ def main() -> int:
+ 
+     # Cenários e fixtures
+     if shard_count == 1:
+-        sc = scenarios.write_scenarios(out, mode, call_duration_s)
++        sc = scenarios.write_scenarios(out, mode, call_duration_s, receive_stats=args.sipp_receive_stats)
+     else:
+         sc = scenarios.write_scenarios(out, mode, call_duration_s,
+-                                       called_numbers=[s.called_number for s in shards])
++                                       called_numbers=[s.called_number for s in shards],
++                                       receive_stats=args.sipp_receive_stats)
+     fixture_seconds = call_duration_s if rtp_quiet_ms else call_duration_s + 15.0
+     fixtures = media.prepare_fixtures(out, spec["uac_codec"], spec["uas_codec"], fixture_seconds, g729_lib,
+                                       exact_rtp_packets=media_frames if args.p4_rtp_quiet else None)
+@@ -1595,6 +1603,8 @@ def main() -> int:
+             ]
+             if args.sipp_no_stdin:
+                 uas_cmd.append("-nostdin")
++            if args.sipp_receive_stats:
++                uas_cmd += ["-trace_logs", "-log_file", str(out / f"{uas_label}_rtp_rx.log")]
+             spawn(uas_label, uas_cmd, f"{uas_label}.log", uas_cpus, extra_env=sipp_env, generator=True)
+         time.sleep(0.6)
+         for name in uas_names:
+@@ -1640,6 +1650,8 @@ def main() -> int:
+             ]
+             if args.sipp_no_stdin:
+                 uac_cmd.append("-nostdin")
++            if args.sipp_receive_stats:
++                uac_cmd += ["-trace_logs", "-log_file", str(out / f"{uac_label}_rtp_rx.log")]
+             spawn(uac_label, uac_cmd, f"{uac_label}.log", uac_cpus, extra_env=sipp_env, generator=True)
+             actual_epoch = time.time()
+             launch_records.append({
+@@ -2433,6 +2445,15 @@ def main() -> int:
+                 or not result["drain"].get("ng_calls_after_bye_list_complete")):
+             classification = "INVALID_MEASUREMENT"
+             reasons.append(proof.get("wire_error") or "evidência incompleta de NG, drenagem ou mídia por shard")
++    if args.sipp_receive_stats:
++        expected = {shard.label(role, shard_count): calls_per_shard[shard.index]
++                    for shard in shards for role in ("uac", "uas")}
++        evidence = receive_evidence(out, expected, payload_type=scenarios.CODEC_PROFILE[spec["uac_codec"]]["pt"])
++        evidence["udp_receive_buffer_errors"] = result.get("system", {}).get("udp_delta", {}).get("RcvbufErrors")
++        result["sipp_receive_stats"] = evidence
++        if evidence["status"] != "PASS" or evidence["udp_receive_buffer_errors"] != 0:
++            classification = "FAIL"
++            reasons.append("recepção SIPp incompleta ou descartes UDP no namespace da bancada")
+     result["classification"] = classification
+     result["classification_reasons"] = reasons
+     result["limit_cause"] = limit_cause(result, classification)
+diff --git a/benchmarks/capacity-cps10/generator/scenarios.py b/benchmarks/capacity-cps10/generator/scenarios.py
+index 97ec3184..8bf4cc18 100644
+--- a/benchmarks/capacity-cps10/generator/scenarios.py
++++ b/benchmarks/capacity-cps10/generator/scenarios.py
+@@ -44,6 +44,10 @@ UAC_IP = "192.168.56.10"
+ SBC_IP = "192.168.56.20"
+ UAS_IP = "192.168.56.30"
+ SIP_PORT = 5060
++RTP_RECEIVE_ACTION = (
++    '<action><rtp_stats assign_to="rtp_received,rtp_pt"/>'
++    '<log message="LUMINOR_RTP_RX,[call_id],[$rtp_received],[$rtp_pt]"/></action>'
++)
+ 
+ 
+ def canonical_mode(name: str) -> str:
+@@ -70,9 +74,10 @@ def sdp_lines(codec: str, ip_expr: str, port_expr: str) -> str:
+     return "\r\n".join(lines)
+ 
+ 
+-def render_uac(codec: str, called_number: str = "7000") -> str:
++def render_uac(codec: str, called_number: str = "7000", *, receive_stats: bool = False) -> str:
+     profile = CODEC_PROFILE[codec]
+     sdp = sdp_lines(codec, "[media_ip]", "[rtpstream_audio_port]")
++    receive_report = f"  <nop>{RTP_RECEIVE_ACTION}</nop>\n" if receive_stats else ""
+     return f"""<?xml version="1.0" encoding="UTF-8"?>
+ <scenario name="Luminor CPS10 UAC {codec}">
+   <send retrans="500"><![CDATA[
+@@ -104,7 +109,7 @@ Content-Length: 0
+   ]]></send>
+   <nop><action><exec rtp_stream="uac.{profile['extension']},1,{profile['pt']},{profile['rtpmap']}"/></action></nop>
+   <pause/>
+-  <send retrans="500"><![CDATA[
++{receive_report}  <send retrans="500"><![CDATA[
+ BYE [next_url] SIP/2.0
+ Via: SIP/2.0/[transport] [local_ip]:[local_port];branch=[branch]
+ From: <sip:6000@[local_ip]>;tag=uac-[call_number]
+@@ -120,9 +125,10 @@ Content-Length: 0
+ """
+ 
+ 
+-def render_uas(codec: str, call_timeout_ms: int) -> str:
++def render_uas(codec: str, call_timeout_ms: int, *, receive_stats: bool = False) -> str:
+     profile = CODEC_PROFILE[codec]
+     sdp = sdp_lines(codec, "[media_ip]", "[rtpstream_audio_port]")
++    bye_action = f">{RTP_RECEIVE_ACTION}</recv>" if receive_stats else "/>"
+     return f"""<?xml version="1.0" encoding="UTF-8"?>
+ <scenario name="Luminor CPS10 UAS {codec}">
+   <recv request="INVITE"/>
+@@ -142,7 +148,7 @@ Content-Length: [len]
+   <recv request="ACK" timeout="10000"/>
+   <nop><action><exec rtp_stream="uas.{profile['extension']},1,{profile['pt']},{profile['rtpmap']}"/></action></nop>
+   <recv request="ACK" optional="true" advance_state="false"/>
+-  <recv request="BYE" timeout="{call_timeout_ms}"/>
++  <recv request="BYE" timeout="{call_timeout_ms}"{bye_action}
+   <send><![CDATA[
+ SIP/2.0 200 OK
+ [last_Via:]
+@@ -158,24 +164,26 @@ Content-Length: 0
+ 
+ 
+ def write_scenarios(directory: Path, mode: str, call_duration_s: float,
+-                    called_numbers: list[str] | None = None) -> dict[str, Path]:
++                    called_numbers: list[str] | None = None, *, receive_stats: bool = False) -> dict[str, Path]:
+     canonical = canonical_mode(mode)
+     spec = MODES[canonical]
+     directory.mkdir(parents=True, exist_ok=True)
+     timeout_ms = int(round((call_duration_s + 60.0) * 1000))
+-    uas_text = render_uas(spec["uas_codec"], timeout_ms)
++    uas_text = render_uas(spec["uas_codec"], timeout_ms, receive_stats=receive_stats)
+     if called_numbers:
+         result: dict[str, Path] = {}
+         for index, number in enumerate(called_numbers):
+             uac = directory / f"uac_{index}.xml"
+             uas = directory / f"uas_{index}.xml"
+-            uac.write_text(render_uac(spec["uac_codec"], number), encoding="utf-8", newline="\n")
++            uac_text = render_uac(spec["uac_codec"], number, receive_stats=receive_stats)
++            uac.write_text(uac_text, encoding="utf-8", newline="\n")
+             uas.write_text(uas_text, encoding="utf-8", newline="\n")
+             result[f"uac_{index}"] = uac
+             result[f"uas_{index}"] = uas
+         return result
+     uac = directory / "uac.xml"
+     uas = directory / "uas.xml"
+-    uac.write_text(render_uac(spec["uac_codec"]), encoding="utf-8", newline="\n")
++    uac_text = render_uac(spec["uac_codec"], receive_stats=receive_stats)
++    uac.write_text(uac_text, encoding="utf-8", newline="\n")
+     uas.write_text(uas_text, encoding="utf-8", newline="\n")
+     return {"uac": uac, "uas": uas}
+diff --git a/benchmarks/capacity-cps10/generator/sipp_receive_stats.py b/benchmarks/capacity-cps10/generator/sipp_receive_stats.py
+new file mode 100644
+index 00000000..74e4f3f0
+--- /dev/null
++++ b/benchmarks/capacity-cps10/generator/sipp_receive_stats.py
+@@ -0,0 +1,62 @@
++"""Valida a telemetria de recepção RTP emitida por chamadas SIPp 3.8.1."""
++
++from decimal import Decimal, InvalidOperation
++from hashlib import sha256
++import re
++
++
++RECEIVE_PREFIX = "LUMINOR_RTP_RX,"
++ROW = re.compile(r"(?:.*?\s)?LUMINOR_RTP_RX,([^,\s]+),([+-]?\d+(?:\.\d+)?),([+-]?\d+(?:\.\d+)?)")
++
++
++def receive_evidence(directory, expected, *, payload_type):
++    reports = {}
++    for name, planned in expected.items():
++        path = directory / f"{name}_rtp_rx.log"
++        report = {"path": path.name, "expected_calls": planned, "status": "FAIL"}
++        reports[name] = report
++        try:
++            raw = path.read_bytes()
++        except OSError:
++            report["error"] = "log_de_recepcao_indisponivel"
++            continue
++        report["sha256"] = sha256(raw).hexdigest()
++        seen = set()
++        received = []
++        malformed = duplicates = wrong_payload = without_rtp = 0
++        for line in raw.decode("utf-8", errors="replace").splitlines():
++            if RECEIVE_PREFIX not in line:
++                continue
++            match = ROW.fullmatch(line)
++            if not match:
++                malformed += 1
++                continue
++            call_id, count, pt = match.groups()
++            try:
++                count, pt = Decimal(count), Decimal(pt)
++            except InvalidOperation:
++                malformed += 1
++                continue
++            if count < 0 or int(count) != count or int(pt) != pt:
++                malformed += 1
++                continue
++            if call_id in seen:
++                duplicates += 1
++                continue
++            seen.add(call_id)
++            received.append(int(count))
++            without_rtp += count == 0
++            wrong_payload += pt != payload_type
++        report.update(
++            calls=len(seen), packets=sum(received),
++            minimum_packets_per_call=min(received, default=0),
++            malformed=malformed, duplicates=duplicates, wrong_payload=wrong_payload,
++            without_rtp=without_rtp,
++        )
++        if planned > 0 and len(seen) == planned and not any((malformed, duplicates, wrong_payload, without_rtp)):
++            report["status"] = "PASS"
++    return {
++        "status": "PASS" if reports and all(row["status"] == "PASS" for row in reports.values()) else "FAIL",
++        "payload_type": payload_type,
++        "processes": reports,
++    }
+diff --git a/benchmarks/capacity-cps10/generator/smoke_sipp_receive.py b/benchmarks/capacity-cps10/generator/smoke_sipp_receive.py
+new file mode 100644
+index 00000000..a5275e1e
+--- /dev/null
++++ b/benchmarks/capacity-cps10/generator/smoke_sipp_receive.py
+@@ -0,0 +1,146 @@
++#!/usr/bin/env python3
++"""Qualifica a recepção G.729 do SIPp em uma chamada sintética, sem SBC."""
++
++import argparse
++from collections import Counter
++from hashlib import file_digest
++import json
++from pathlib import Path
++import shutil
++import signal
++import socket
++import subprocess
++import time
++
++from rtp_analysis import _ipv4_udp, _iter_pcap
++from scenarios import write_scenarios
++from sipp_receive_stats import receive_evidence
++
++
++SIPP_SHA256 = "ef2e158727f8b197a24c2bde93a9bfd333bddab8876a9d11538ef28f0a8ef4a5"
++ENDPOINTS = {"uac": "127.0.0.2", "uas": "127.0.0.3"}
++
++
++def receive_buffer_errors():
++    lines = [row.split()[1:] for row in Path("/proc/net/snmp").read_text().splitlines() if row.startswith("Udp:")]
++    names, values = lines
++    return int(dict(zip(names, values, strict=True))["RcvbufErrors"])
++
++
++def ready(capture, log):
++    start = time.monotonic()
++    while "listening on lo" not in log.read_text(errors="replace"):
++        if capture.poll() is not None or time.monotonic() - start > 3:
++            raise RuntimeError("A captura do canário não iniciou")
++        time.sleep(0.02)
++
++
++def count_wire(pcap):
++    directions = {tuple(ENDPOINTS.values()): "uas", tuple(reversed(ENDPOINTS.values())): "uac"}
++    sequences = {}
++    counts = Counter()
++    for _, frame, link in _iter_pcap(pcap, strict_records=True):
++        row = _ipv4_udp(frame, link)
++        if row is None:
++            continue
++        source, destination, _, _, payload, _ = row
++        direction = directions.get((source, destination))
++        if direction is None or not payload or payload[0] >> 6 != 2:
++            continue
++        if len(payload) != 32 or payload[1] & 127 != 18:
++            raise ValueError("Tipo de payload ou tamanho RTP incompatível com G.729/20 ms")
++        sequence = int.from_bytes(payload[2:4], "big")
++        if direction in sequences and sequence != (sequences[direction] + 1) % 65536:
++            raise ValueError("Descontinuidade RTP no canário sintético")
++        sequences[direction] = sequence
++        counts[direction] += 1
++    return dict(counts)
++
++
++def trial(binary, fixture, out):
++    if {name for _, name in socket.if_nameindex()} != {"lo"}:
++        raise RuntimeError("Use um namespace de rede dedicado com apenas loopback")
++    with binary.open("rb") as stream:
++        if file_digest(stream, "sha256").hexdigest() != SIPP_SHA256:
++            raise ValueError("SIPp diferente da revisão selada da bancada")
++    out.mkdir(mode=0o700)
++    scenarios = write_scenarios(out, "passthrough_g729", 2, receive_stats=True)
++    for label in ENDPOINTS:
++        shutil.copyfile(fixture / f"{label}.g729", out / f"{label}.g729")
++    before = receive_buffer_errors()
++    children = {}
++    try:
++        for role, peer in (("capture", None), ("uas", None), ("uac", ENDPOINTS["uas"] + ":5060")):
++            if role == "capture":
++                cmd = ["tcpdump", "-n", "-i", "lo", "--immediate-mode", "-U", "-s", "0", "-w", str(out / "loopback.pcap"), "udp"]
++            else:
++                ip = ENDPOINTS[role]
++                rtp_start = 21000 if role == "uac" else 22000
++                cmd = [
++                    str(binary), *([peer] if peer else []), "-sf", str(scenarios[role]),
++                    "-i", ip, "-mi", ip, "-p", "5070" if role == "uac" else "5060",
++                    "-min_rtp_port", str(rtp_start), "-max_rtp_port", str(rtp_start + 10),
++                    "-m", "1", "-timeout", "10s", "-nostdin",
++                    "-trace_logs", "-log_file", str(out / f"{role}_rtp_rx.log"),
++                ]
++                if peer:
++                    cmd += ["-d", "2000", "-r", "1"]
++            log = out / f"{role}.log"
++            with log.open("wb") as stream:
++                children[role] = subprocess.Popen(cmd, cwd=out, stdout=stream, stderr=subprocess.STDOUT)
++            if role == "capture":
++                ready(children[role], log)
++            if role == "uas":
++                time.sleep(0.2)
++                if children[role].poll() is not None:
++                    raise RuntimeError("O UAS encerrou na partida")
++        exit_codes = {role: children[role].wait(timeout=12) for role in ENDPOINTS}
++        time.sleep(0.15)  # Deixe a captura consumir os últimos pacotes e o BYE.
++    finally:
++        for role, child in children.items():
++            if child.poll() is None:
++                child.send_signal(signal.SIGINT if role == "capture" else signal.SIGTERM)
++                try:
++                    child.wait(timeout=3)
++                except subprocess.TimeoutExpired:
++                    child.kill()
++                    child.wait()
++
++    evidence = receive_evidence(out, {"uac": 1, "uas": 1}, payload_type=18)
++    observed = count_wire(out / "loopback.pcap")
++    drops = receive_buffer_errors() - before
++    capture_clean = "0 packets dropped by kernel" in (out / "capture.log").read_text()
++    delivered = {role: value.get("packets", 0) for role, value in evidence["processes"].items()}
++    valid = (
++        all(code == 0 for code in exit_codes.values()) and evidence["status"] == "PASS"
++        and drops == 0 and capture_clean and set(observed) == set(ENDPOINTS)
++        and all(delivered[role] > 10 and 0 <= observed[role] - delivered[role] <= 2 for role in ENDPOINTS)
++    )
++    report = {
++        "scope": "single_synthetic_g729_receiver_smoke",
++        "status": "PASS" if valid else "FAIL",
++        "sipp_sha256": SIPP_SHA256,
++        "exit_codes": exit_codes,
++        "rtp_seen_at_receiver_interface": observed,
++        "rtp_consumed_by_sipp": delivered,
++        "udp_receive_buffer_errors": drops,
++        "capture_without_drops": capture_clean,
++        "receive_evidence": evidence,
++    }
++    (out / "report.json").write_text(json.dumps(report, indent=2) + "\n")
++    return report
++
++
++def main():
++    parser = argparse.ArgumentParser(description=__doc__)
++    parser.add_argument("sipp", type=Path)
++    parser.add_argument("fixture", type=Path)
++    parser.add_argument("out", type=Path)
++    args = parser.parse_args()
++    report = trial(args.sipp.resolve(), args.fixture.resolve(), args.out.resolve())
++    print(json.dumps(report, indent=2))
++    return int(report["status"] != "PASS")
++
++
++if __name__ == "__main__":
++    raise SystemExit(main())
+diff --git a/research/performance-lab-v3/candidate/compare_g729_capacity_pair.py b/research/performance-lab-v3/candidate/compare_g729_capacity_pair.py
+index 99b82477..e4a04bcb 100644
+--- a/research/performance-lab-v3/candidate/compare_g729_capacity_pair.py
++++ b/research/performance-lab-v3/candidate/compare_g729_capacity_pair.py
+@@ -12,6 +12,7 @@ from bridge_capture import read_ng
+ from qualify_g729_monotonic import evaluate
+ from rtp_analysis import _iter_pcap
+ from run import digest
++from sipp_receive_stats import receive_evidence
+ 
+ 
+ PROFILE = "api-affinity-v1"
+@@ -251,6 +252,31 @@ def media_metrics(result, replay):
+     } for sample, audit in zip(windows, verified, strict=True)]
+ 
+ 
++def receiver_proof(run, result, inputs):
++    raw_evidence = result.get("sipp_receive_stats")
++    setting = inputs.get("sipp_receive_stats")
++    if setting is None and raw_evidence is None:
++        return None
++    if setting != "1" or raw_evidence is None:
++        raise ValueError("Perfil de recepção SIPp divergente")
++    expected = {
++        f"{role}_{index}": count
++        for index, count in enumerate(result["schedule"]["calls_per_shard"])
++        for role in ("uac", "uas")
++    }
++    bridge = run / "bridge"
++    evidence = receive_evidence(bridge, expected, payload_type=18)
++    evidence["udp_receive_buffer_errors"] = result.get("system", {}).get("udp_delta", {}).get("RcvbufErrors")
++    if evidence != raw_evidence:
++        raise ValueError("Contagens dos receptores SIPp fora da evidência bruta")
++    manifest = set((bridge / "manifest.sha256").read_text().splitlines())
++    verified = (
++        evidence["status"] == "PASS" and evidence["udp_receive_buffer_errors"] == 0
++        and all(f"{item['sha256']}  {item['path']}" in manifest for item in evidence["processes"].values())
++    )
++    return {"status": "PASS" if verified else "FAIL", "evidence": evidence}
++
++
+ def arm_result(run, replay_bytes, arm):
+     result = json.loads((run / "bridge/result.json").read_bytes())
+     replay = json.loads(replay_bytes)
+@@ -282,6 +308,10 @@ def arm_result(run, replay_bytes, arm):
+         console_login_sampled="PASS" if console_login_is_sampled(result) else "FAIL",
+         sip_p99_sustained="PASS" if all(0 < value <= 200 for value in (*sip.values(), stats["setup_p99_ms"])) else "FAIL",
+     )
++    reception = receiver_proof(run, result, inputs)
++    if reception is not None:
++        report["criteria"]["sipp_application_receive"] = reception["status"]
++        report["sipp_application_receive"] = reception["evidence"]
+     report["status"] = "PASS" if all(status == "PASS" for status in report["criteria"].values()) else "FAIL"
+     report.update(
+         arm=arm, budget=actual_budget, resource_limits=resource_limits, api_affinity=check_api_affinity(result, arm),
+@@ -300,6 +330,7 @@ def arm_result(run, replay_bytes, arm):
+     )
+     identity = {
+         "revision": inputs["revision"], "params": result["parameters"], "hashes": result["hashes_inputs"],
++        "sipp_receive_stats": inputs.get("sipp_receive_stats"),
+         "relay_runtime": result["p4"]["loaded_runtime"], "daemons": result["p4"]["daemons"],
+         "services": result["p4_full_services"]["component_sha256"],
+         "web": result["p4_full_services"]["web_sha256"],
+diff --git a/research/performance-lab-v3/candidate/docker-isolated.sh b/research/performance-lab-v3/candidate/docker-isolated.sh
+index 4809f143..d68eacce 100644
+--- a/research/performance-lab-v3/candidate/docker-isolated.sh
++++ b/research/performance-lab-v3/candidate/docker-isolated.sh
+@@ -24,6 +24,7 @@ swap_relay_cpus=${LUMINOR_DOCKER_G729_C1720_SWAP_RELAY_CPUS:-0}
+ console_delay=${LUMINOR_DOCKER_G729_C1720_CONSOLE_DELAY:-0}
+ api_cpu6=${LUMINOR_DOCKER_G729_C1720_API_CPU6:-0}
+ api_pair=${LUMINOR_DOCKER_G729_API_PAIR:-}
++sipp_receive_stats=${LUMINOR_DOCKER_SIPP_RECEIVE_STATS-0}
+ cpu_occupancy=${LUMINOR_DOCKER_SCHED_CPU_OCCUPANCY:-0}
+ sched_rtp_sample=${LUMINOR_DOCKER_SCHED_RTP_SAMPLE:-0}
+ udp_stage_diagnostic=${LUMINOR_DOCKER_UDP_STAGE_DIAGNOSTIC:-0}
+@@ -135,6 +136,13 @@ if [[ -n $api_pair ]]; then
+     fi
+     mode_args+=(--p4-g729-api-pair "$api_pair")
+ fi
++if [[ $sipp_receive_stats != 0 ]]; then
++    if [[ $sipp_receive_stats != 1 || -z $api_pair ]]; then
++        printf '%s\n' 'A recepção RTP exige opt-in no par nativo G.729 RC.1.' >&2
++        exit 2
++    fi
++    mode_args+=(--sipp-receive-stats)
++fi
+ if [[ $swap_relay_cpus == 1 || $console_delay == 1 || -n $api_pair ]]; then
+     if ! printf '%s  %s\n' \
+         'e69da45f00689508dcab569fc2888eebcd2a66a5e2a05a50e7a030adc42a67b2' "$rc1_mi" \
+diff --git a/research/performance-lab-v3/candidate/docker-run.py b/research/performance-lab-v3/candidate/docker-run.py
+index f8fecc4b..a695641d 100644
+--- a/research/performance-lab-v3/candidate/docker-run.py
++++ b/research/performance-lab-v3/candidate/docker-run.py
+@@ -190,6 +190,8 @@ G729_C1720_SWAP_OPTION = "--p4-g729-c1720-swap-relay-cpus"
+ G729_C1720_CONSOLE_OPTION = "--p4-g729-c1720-console-delay"
+ G729_C1720_API_CPU6_OPTION = "--p4-g729-c1720-api-cpu6"
+ G729_API_PAIR_OPTION = "--p4-g729-api-pair"
++SIPP_RECEIVE_STATS_OPTION = "--sipp-receive-stats"
++SIPP_381_SHA256 = "ef2e158727f8b197a24c2bde93a9bfd333bddab8876a9d11538ef28f0a8ef4a5"
+ 
+ 
+ def validate_g729_c1720_diagnostic(argv, clock_enabled, ng_enabled, early_ingress, sched_profile, option, label, *, api_cpu6=False):
+@@ -251,7 +253,7 @@ def valid_sealed_g729_args(argv, clock_enabled, ng_enabled, early_ingress, sched
+ 
+ 
+ def validate_g729_api_pair(argv, clock_enabled, ng_enabled, early_ingress, sched_profile, arm, *,
+-                           legacy_settings):
++                           legacy_settings, receive_stats=False):
+     options = [argument.partition("=")[0] for argument in argv if argument.startswith("--p4-g")]
+     if not arm:
+         if any(G729_API_PAIR_OPTION.startswith(option) for option in options):
+@@ -259,6 +261,7 @@ def validate_g729_api_pair(argv, clock_enabled, ng_enabled, early_ingress, sched
+         return
+     arguments = dict(zip(argv, argv[1:]))
+     calls, window = arguments.get("--calls"), arguments.get("--window")
++    diag_flags = (SIPP_RECEIVE_STATS_OPTION,) if receive_stats else ()
+     probes = ("UDP_STAGE_DIAGNOSTIC", "SCHED_DIAGNOSTIC", "SCHED_CPU_OCCUPANCY", "SCHED_RTP_SAMPLE",
+               "ROTATE_RELAY_CPUS", "SIP_PROCESS_ORDER")
+     if (
+@@ -267,12 +270,20 @@ def validate_g729_api_pair(argv, clock_enabled, ng_enabled, early_ingress, sched
+         or any(os.environ.get(f"LUMINOR_DOCKER_{probe}", "0") != "0" for probe in probes)
+         or os.environ.get("LUMINOR_DOCKER_UDP_STAGE_RECORDS")
+         or not valid_sealed_g729_args(argv, clock_enabled, ng_enabled, early_ingress, sched_profile,
+-                                      calls, pair_arm=arm, window=window)
++                                      calls, diag_flags=diag_flags, pair_arm=arm, window=window)
+     ):
+         raise SystemExit("O par de afinidade da Management API exige o perfil nativo "
+                          "G.729 RC.1 c1720 ou c2000 por 300 ou 600 s selado, sem outros diagnósticos.")
+ 
+ 
++def sipp_sha256():
++    try:
++        with Path("/usr/bin/sipp").open("rb") as executable:
++            return file_digest(executable, "sha256").hexdigest()
++    except OSError as exc:
++        raise SystemExit(f"Falha ao verificar o SIPp 3.8.1 selado: {exc}.") from exc
++
++
+ def validate_passive_clock_profile(argv, clock_enabled, ng_enabled, sched_profile, management_api_nice):
+     values = {
+         "--machine": "ryzen-wsl2-native",
+@@ -363,9 +374,19 @@ def main():
+     console_delay = os.environ.get("LUMINOR_DOCKER_G729_C1720_CONSOLE_DELAY", "0")
+     api_cpu6 = os.environ.get("LUMINOR_DOCKER_G729_C1720_API_CPU6", "0")
+     api_pair = os.environ.get("LUMINOR_DOCKER_G729_API_PAIR", "")
++    receive_stats = os.environ.get("LUMINOR_DOCKER_SIPP_RECEIVE_STATS", "0")
++    if receive_stats not in {"0", "1"}:
++        raise SystemExit("LUMINOR_DOCKER_SIPP_RECEIVE_STATS aceita 0 ou 1.")
++    if receive_stats == "1" and not api_pair:
++        raise SystemExit("A recepção RTP exige o opt-in do par nativo G.729 RC.1.")
++    options = {argument.partition("=")[0] for argument in sys.argv[1:] if argument.startswith("--")}
++    if receive_stats == "0" and any(SIPP_RECEIVE_STATS_OPTION.startswith(option) for option in options - {"--", "--sipp"}):
++        raise SystemExit("A recepção RTP exige opt-in nativo.")
+     validate_g729_api_pair(sys.argv[1:], clock_enabled, ng_enabled, early_ingress, sched_profile, api_pair,
+                            legacy_settings=(swap_relay_cpus != "0", console_delay != "0", api_cpu6 != "0",
+-                                            bool(management_api_nice)))
++                                            bool(management_api_nice)), receive_stats=receive_stats == "1")
++    if receive_stats == "1" and sipp_sha256() != SIPP_381_SHA256:
++        raise SystemExit("A recepção RTP exige o binário SIPp 3.8.1 selado.")
+     if (api_cpu6 not in {"0", "1"}
+             or (api_cpu6 == "1" and (console_delay != "1" or swap_relay_cpus != "0"))
+             or (api_cpu6 == "0" and any(
+@@ -443,6 +464,8 @@ def main():
+             trial_metadata["P4_G729_C1720_API_CPU6"] = True
+     if api_pair:
+         trial_metadata = {"P4_G729_API_PAIR": api_pair}
++        if receive_stats == "1":
++            trial_metadata["SIPP_RECEIVE_STATS"] = True
+     try:
+         with clock, recorder as wire, ng_diagnostic:
+             try:
+diff --git a/research/performance-lab-v3/candidate/run-full-sbc-native.sh b/research/performance-lab-v3/candidate/run-full-sbc-native.sh
+index 07f2ec18..7f47827e 100644
+--- a/research/performance-lab-v3/candidate/run-full-sbc-native.sh
++++ b/research/performance-lab-v3/candidate/run-full-sbc-native.sh
+@@ -40,6 +40,7 @@ swap_relay_cpus=${LUMINOR_NATIVE_G729_C1720_SWAP_RELAY_CPUS:-0}
+ console_delay=${LUMINOR_NATIVE_G729_C1720_CONSOLE_DELAY:-0}
+ api_cpu6=${LUMINOR_NATIVE_G729_C1720_API_CPU6:-0}
+ api_pair=${LUMINOR_NATIVE_G729_API_PAIR:-}
++sipp_receive_stats=${LUMINOR_NATIVE_SIPP_RECEIVE_STATS-0}
+ sched_profile=
+ if [[ $api_cpu6 != 0 && ! ( $api_cpu6 == 1 && $console_delay == 1 && $swap_relay_cpus == 0 ) ]]; then
+     echo 'A CPU administrativa 6 exige o diagnóstico selado de fase do Console G.729 c1720.' >&2
+@@ -106,6 +107,20 @@ if [[ -n $api_pair ]]; then
+         exit 2
+     fi
+ fi
++case "$sipp_receive_stats" in
++    0) ;;
++    1)
++        if [[ -z $api_pair ]] || ! printf '%s  %s\n' \
++            'ef2e158727f8b197a24c2bde93a9bfd333bddab8876a9d11538ef28f0a8ef4a5' "$sipp" | sha256sum --strict --check --status -; then
++            printf '%s\n' 'A recepção RTP exige o par nativo G.729 RC.1 e o SIPp 3.8.1 selado.' >&2
++            exit 2
++        fi
++        ;;
++    *)
++        printf '%s\n' 'LUMINOR_NATIVE_SIPP_RECEIVE_STATS aceita 0 ou 1.' >&2
++        exit 2
++        ;;
++esac
+ rc1_first_port=24000
+ rc1_last_port=31503
+ if [[ $rc1_ports == 1 ]] && (( $2 > 1500 )); then
+@@ -192,6 +207,7 @@ cp -- "${root%/*}/packages.tsv" "$evidence/native-rootfs-packages.tsv"
+     if [[ -n $api_pair ]]; then
+         printf 'p4_capacity_pair_profile api-affinity-v1\np4_management_api_arm %s\n' "$api_pair"
+     fi
++    if [[ $sipp_receive_stats == 1 ]]; then printf 'sipp_receive_stats 1\n'; fi
+     if [[ -n $sched_profile ]]; then printf 'sched_diagnostic_profile %s\n' "$sched_profile"; fi
+     if [[ $early_ingress == passive-c2000 ]]; then
+         printf 'clock_control_tap ETH_P_ALL\nclock_control_profile passive-c2000\n'
+@@ -378,6 +394,7 @@ enter sbc "$sbc_cpus" \
+     LUMINOR_DOCKER_ROTATE_RELAY_CPUS=0 LUMINOR_DOCKER_SIP_PROCESS_ORDER="$sip_order" LUMINOR_DOCKER_NG_DIAGNOSTIC=0 \
+     LUMINOR_DOCKER_G729_C1720_API_CPU6="$api_cpu6" LUMINOR_DOCKER_G729_C1720_CONSOLE_DELAY="$console_delay" \
+     LUMINOR_DOCKER_G729_C1720_SWAP_RELAY_CPUS="$swap_relay_cpus" LUMINOR_DOCKER_G729_API_PAIR="$api_pair" \
++    LUMINOR_DOCKER_SIPP_RECEIVE_STATS="$sipp_receive_stats" \
+     LUMINOR_DOCKER_P4_CDR_NICE="$cdr_nice" LUMINOR_DOCKER_P4_RC1_PORTS="$rc1_ports" \
+     LUMINOR_DOCKER_P4_RC1_MI_MODULE="$rc1_mi_guest" "${diagnostic_env[@]}" \
+     /bin/bash /evidence/runner.sh "$@" > "$evidence/executor.log" 2>&1 &
+diff --git a/research/performance-lab-v3/candidate/test_compare_g729_capacity_pair.py b/research/performance-lab-v3/candidate/test_compare_g729_capacity_pair.py
+index 3c026376..f9e7f261 100644
+--- a/research/performance-lab-v3/candidate/test_compare_g729_capacity_pair.py
++++ b/research/performance-lab-v3/candidate/test_compare_g729_capacity_pair.py
+@@ -1,11 +1,12 @@
+ from copy import deepcopy
+ from pathlib import Path
++from tempfile import TemporaryDirectory
+ import unittest
+ from unittest.mock import patch
+ 
+ from compare_g729_capacity_pair import (
+     END, MARKER_PORT, PROFILE, SBC_CPUSET, TAIL_PORT, budget, check_api_affinity,
+-    compare, console_login_is_sampled, prospective_window, prove_ng_ack_clock_inversion, recorded_arm,
++    compare, console_login_is_sampled, prospective_window, prove_ng_ack_clock_inversion, recorded_arm, receiver_proof,
+ )
+ from protocol_canary import Datagram
+ 
+@@ -117,6 +118,31 @@ class ProspectiveCapacityPairTest(unittest.TestCase):
+         timing["login"][0]["response_us"] = 2650000
+         self.assertFalse(console_login_is_sampled(result))
+ 
++    def test_binds_consumption_to_both_logs_and_zero_udp_receive_drops(self):
++        from sipp_receive_stats import receive_evidence
++
++        with TemporaryDirectory() as tmp:
++            run = Path(tmp)
++            bridge = run / "bridge"
++            bridge.mkdir()
++            expected = {"uac_0": 1, "uas_0": 1}
++            for role in expected:
++                (bridge / f"{role}_rtp_rx.log").write_text("LUMINOR_RTP_RX,call,50.000000,18.000000\n")
++            evidence = receive_evidence(bridge, expected, payload_type=18)
++            evidence["udp_receive_buffer_errors"] = 0
++            manifest = bridge / "manifest.sha256"
++            manifest.write_text("".join(f"{item['sha256']}  {item['path']}\n" for item in evidence["processes"].values()))
++            raw = {"schedule": {"calls_per_shard": [1]}, "sipp_receive_stats": evidence,
++                   "system": {"udp_delta": {"RcvbufErrors": 0}}}
++            self.assertEqual(receiver_proof(run, raw, {"sipp_receive_stats": "1"})["status"], "PASS")
++            with self.assertRaisesRegex(ValueError, "Perfil"):
++                receiver_proof(run, raw, {})
++            manifest.write_text("")
++            self.assertEqual(receiver_proof(run, raw, {"sipp_receive_stats": "1"})["status"], "FAIL")
++            (bridge / "uac_0_rtp_rx.log").write_text("LUMINOR_RTP_RX,call,48.000000,18.000000\n")
++            with self.assertRaisesRegex(ValueError, "evidência bruta"):
++                receiver_proof(run, raw, {"sipp_receive_stats": "1"})
++
+     def pair(self):
+         report = {"active_calls": 1720, "caps_observed": 10, "packets_per_s": 172000, "status": "PASS"}
+         control = ({"start_epoch": 1000, "end_epoch": 1300}, {"cpuset": "6-30"}, dict(report, status="FAIL"))
+diff --git a/research/performance-lab-v3/candidate/test_docker_run.py b/research/performance-lab-v3/candidate/test_docker_run.py
+index cfac808f..367b9618 100644
+--- a/research/performance-lab-v3/candidate/test_docker_run.py
++++ b/research/performance-lab-v3/candidate/test_docker_run.py
+@@ -61,7 +61,7 @@ def replace_option(argv, name, value):
+ 
+ 
+ class ClockLaunchTest(unittest.TestCase):
+-    def run_wrapper(self, args, env):
++    def run_wrapper(self, args, env, *, sipp_digest=None):
+         scenarios = ModuleType("scenarios")
+         scenarios.P4_CODEC_BY_MODE = {"passthrough_g729": "G729"}
+         with (
+@@ -72,6 +72,7 @@ class ClockLaunchTest(unittest.TestCase):
+             patch.object(docker_run, "record_control", return_value=nullcontext()) as clock,
+             patch.object(docker_run, "record_wire", return_value=nullcontext({"complete": True})) as wire,
+             patch.object(docker_run, "record_ng_diagnostic") as active_ng,
++            patch.object(docker_run, "sipp_sha256", return_value=sipp_digest),
+             patch.object(docker_run.runpy, "run_path", side_effect=SystemExit(0)) as experiment,
+             patch.object(Path, "is_dir", return_value=False),
+         ):
+@@ -206,6 +207,55 @@ class ClockLaunchTest(unittest.TestCase):
+                     "experiment.py", init_globals={"P4_G729_API_PAIR": arm}, run_name="__main__",
+                 )
+ 
++    def test_sipp_receive_stats_is_available_for_both_arms_and_windows(self):
++        for calls, arm, window in product(("1720", "2000"), ("shared", "cpu6"), ("300", "600")):
++            with self.subTest(calls=calls, arm=arm, window=window):
++                args = replace_option(C1720_ARGS, "--calls", calls)
++                args = replace_option(args, "--run-id", f"passthrough_g729-c{calls}")
++                args = replace_option(args, "--window", window)
++                args.extend([docker_run.G729_API_PAIR_OPTION, arm, docker_run.SIPP_RECEIVE_STATS_OPTION])
++                env = dict(C1720_ENV, LUMINOR_DOCKER_G729_API_PAIR=arm, LUMINOR_DOCKER_SIPP_RECEIVE_STATS="1")
++                code, clock, wire, experiment = self.run_wrapper(args, env, sipp_digest=docker_run.SIPP_381_SHA256)
++                self.assertEqual(code, 0)
++                clock.assert_called_once_with(4, docker_run.MARKER_PORT, immediate=False, early_ingress=False)
++                wire.assert_called_once_with(int(calls), int(window), True, True, 131072)
++                experiment.assert_called_once_with(
++                    "experiment.py",
++                    init_globals={"P4_G729_API_PAIR": arm, "SIPP_RECEIVE_STATS": True},
++                    run_name="__main__",
++                )
++
++    def test_sipp_receive_stats_denies_unsealed_launches_before_recording(self):
++        flag = docker_run.SIPP_RECEIVE_STATS_OPTION
++        pair = [*C1720_ARGS, docker_run.G729_API_PAIR_OPTION, "shared"]
++        enabled_args = [*pair, flag]
++        disabled_env = dict(C1720_ENV, LUMINOR_DOCKER_G729_API_PAIR="shared")
++        enabled_env = dict(disabled_env, LUMINOR_DOCKER_SIPP_RECEIVE_STATS="1")
++        pinned_digest = docker_run.SIPP_381_SHA256
++        cases = [
++            (enabled_args, disabled_env, pinned_digest),
++            ([*C1720_ARGS, flag[:-1]], C1720_ENV, pinned_digest),
++            ([*pair, f"{flag}=1"], disabled_env, pinned_digest),
++            ([*pair, f"{flag}=1"], enabled_env, pinned_digest),
++            ([*pair, flag[:-1]], enabled_env, pinned_digest),
++            (pair, enabled_env, pinned_digest),
++            ([*enabled_args, flag], enabled_env, pinned_digest),
++            ([*C1720_ARGS, flag], dict(C1720_ENV, LUMINOR_DOCKER_SIPP_RECEIVE_STATS="1"), pinned_digest),
++            (enabled_args, dict(enabled_env, LUMINOR_DOCKER_SIPP_RECEIVE_STATS="2"), pinned_digest),
++            (replace_option(enabled_args, "--machine", "ryzen-docker-wsl2"), enabled_env, pinned_digest),
++            (replace_option(enabled_args, "--calls", "1640"), enabled_env, pinned_digest),
++            (replace_option(enabled_args, "--caps", "12"), enabled_env, pinned_digest),
++            (replace_option(enabled_args, "--sipp", "/tmp/sipp"), enabled_env, pinned_digest),
++            (enabled_args, enabled_env, "0" * 64),
++        ]
++        for args, env, sipp_digest in cases:
++            with self.subTest(args=args, env=env, sipp_digest=sipp_digest):
++                code, clock, wire, experiment = self.run_wrapper(args, env, sipp_digest=sipp_digest)
++                self.assertIsInstance(code, str)
++                clock.assert_not_called()
++                wire.assert_not_called()
++                experiment.assert_not_called()
++
+     def test_api_pair_requires_matching_native_opt_in_without_other_diagnostics(self):
+         option = docker_run.G729_API_PAIR_OPTION
+         args = [*C1720_ARGS, option, "shared"]
+diff --git a/research/performance-lab-v3/regression-tests/test_sipp_receive_evidence.py b/research/performance-lab-v3/regression-tests/test_sipp_receive_evidence.py
+new file mode 100644
+index 00000000..47d8919a
+--- /dev/null
++++ b/research/performance-lab-v3/regression-tests/test_sipp_receive_evidence.py
+@@ -0,0 +1,42 @@
++import sys
++from pathlib import Path
++from tempfile import TemporaryDirectory
++import unittest
++
++sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "benchmarks/capacity-cps10/generator"))
++from sipp_receive_stats import receive_evidence
++
++
++class ReceiveEvidenceTest(unittest.TestCase):
++    def setUp(self):
++        directory = TemporaryDirectory()
++        self.addCleanup(directory.cleanup)
++        self.logs = Path(directory.name)
++
++    def write(self, name, lines):
++        (self.logs / f"{name}_rtp_rx.log").write_text("\n".join(lines) + "\n", encoding="utf-8")
++
++    def test_counts_both_recipients_without_exposing_call_ids(self):
++        self.write("uac_0", ["LUMINOR_RTP_RX,A,51.000000,18.000000"])
++        self.write("uas_0", ["LUMINOR_RTP_RX,B,52.000000,18.000000"])
++        report = receive_evidence(self.logs, {"uac_0": 1, "uas_0": 1}, payload_type=18)
++        self.assertEqual(report["status"], "PASS")
++        self.assertEqual(report["processes"]["uac_0"]["packets"], 51)
++        self.assertNotIn("A", report["processes"]["uac_0"])
++
++    def test_needs_every_receiver_and_call(self):
++        self.write("uac_0", ["LUMINOR_RTP_RX,A,51.000000,18.000000"])
++        report = receive_evidence(self.logs, {"uac_0": 2, "uas_0": 1}, payload_type=18)
++        self.assertEqual(report["status"], "FAIL")
++        self.assertEqual(report["processes"]["uas_0"]["error"], "log_de_recepcao_indisponivel")
++
++    def test_rejects_duplicates_wrong_codec_and_empty_or_inexact_counts(self):
++        for extra in (
++            "LUMINOR_RTP_RX,A,51.000000,18.000000",
++            "LUMINOR_RTP_RX,B,52.000000,8.000000",
++            "LUMINOR_RTP_RX,B,0.000000,-1.000000",
++            "LUMINOR_RTP_RX,B,52.001000,18.000000",
++        ):
++            with self.subTest(extra=extra):
++                self.write("uac", ["LUMINOR_RTP_RX,A,51.000000,18.000000", extra])
++                self.assertEqual(receive_evidence(self.logs, {"uac": 2}, payload_type=18)["status"], "FAIL")
+diff --git a/research/performance-lab-v3/regression-tests/test_sipp_receive_scenarios.py b/research/performance-lab-v3/regression-tests/test_sipp_receive_scenarios.py
+new file mode 100644
+index 00000000..8a678d3a
+--- /dev/null
++++ b/research/performance-lab-v3/regression-tests/test_sipp_receive_scenarios.py
+@@ -0,0 +1,68 @@
++import hashlib
++from pathlib import Path
++import sys
++import tempfile
++import unittest
++import xml.etree.ElementTree as ET
++
++
++GENERATOR = Path(__file__).resolve().parents[3] / "benchmarks/capacity-cps10/generator"
++sys.path.insert(0, str(GENERATOR))
++
++from scenarios import render_uac, render_uas, write_scenarios
++
++
++class ReceiveScenariosTest(unittest.TestCase):
++    def test_default_output_matches_previous_revision_byte_for_byte(self):
++        cases = (
++            (render_uac, ("G729",), "e796da28024abedfaba0799a284762dd8593f9533a7b26625b21059c1f3cf2c8"),
++            (render_uac, ("G729", "7011"), "dc253e156c9919b85d2c5c47095cbb89ed23bf1b217fc5af1d3e40927b15aa81"),
++            (render_uas, ("G729", 157321), "ab8bb11b9ac3c3e51e0dd2e5960c33be35a5780c8aa08703abb980ae872f39e0"),
++        )
++        for renderer, args, expected in cases:
++            with self.subTest(renderer=renderer.__name__, args=args):
++                rendered = renderer(*args)
++                self.assertEqual(hashlib.sha256(rendered.encode("utf-8")).hexdigest(), expected)
++                self.assertEqual(renderer(*args, receive_stats=False), rendered)
++
++    def test_receive_counters_are_recorded_at_teardown_on_both_legs(self):
++        uac_steps = list(ET.fromstring(render_uac("G729", receive_stats=True)))
++        uac_report = next(step for step in uac_steps if step.find("action/rtp_stats") is not None)
++        index = uac_steps.index(uac_report)
++        self.assertEqual(uac_steps[index - 1].tag, "pause")
++        self.assertTrue(uac_steps[index + 1].text.lstrip().startswith("BYE "))
++
++        uas_steps = list(ET.fromstring(render_uas("G729", 157321, receive_stats=True)))
++        uas_report = next(step for step in uas_steps if step.get("request") == "BYE")
++        index = uas_steps.index(uas_report)
++        self.assertTrue(uas_steps[index + 1].text.lstrip().startswith("SIP/2.0 200 "))
++
++        for step in (uac_report, uas_report):
++            self.assertEqual(step.find("action/rtp_stats").attrib, {"assign_to": "rtp_received,rtp_pt"})
++            self.assertEqual(
++                step.find("action/log").get("message"), "LUMINOR_RTP_RX,[call_id],[$rtp_received],[$rtp_pt]",
++            )
++
++    def test_writer_passes_flag_to_both_legs_for_one_trunk_or_shards(self):
++        cases = ((None, {"uac", "uas"}), (["7001", "7002"], {"uac_0", "uas_0", "uac_1", "uas_1"}))
++        with tempfile.TemporaryDirectory() as directory:
++            for numbers, expected in cases:
++                with self.subTest(numbers=numbers):
++                    output = Path(directory)
++                    defaults = write_scenarios(output, "passthrough_g729", 30, numbers)
++                    for file in defaults.values():
++                        self.assertIsNone(ET.parse(file).find(".//rtp_stats"))
++                    enabled = write_scenarios(output, "passthrough_g729", 30, numbers, receive_stats=True)
++                    self.assertEqual(enabled.keys(), expected)
++                    for file in enabled.values():
++                        root = ET.parse(file)
++                        self.assertEqual(len(root.findall(".//rtp_stats")), 1)
++                        self.assertEqual(len(root.findall(".//exec[@rtp_stream]")), 1)
++                    if numbers:
++                        for index, number in enumerate(numbers):
++                            first_send = ET.parse(enabled[f"uac_{index}"]).find("send")
++                            self.assertTrue(first_send.text.lstrip().startswith(f"INVITE sip:{number}@"))
++
++
++if __name__ == "__main__":
++    unittest.main()

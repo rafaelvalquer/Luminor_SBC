@@ -1,4 +1,39 @@
 {
+    "g729_sipp_application_receive_pair": {
+      "classification": "CANARY_PASS_FULL_SBC_PAIR_OPENED",
+      "revision": "20f258e134af41146debfe5f9f2414cec8f9d287",
+      "parent_revision": "5e33f1c747915d581e1a2a6975cd806c1e50a034",
+      "patch_sha256": "105908e6523c6d380359cbc5c47535d6278383189ce3f535405f5a519365f816",
+      "linux_profile_tests_passed": 65,
+      "linux_admission_tests_passed": 4,
+      "canary": {
+        "status": "PASS",
+        "report_sha256": "d10f78ccccb501e18c053831675c8cfd848963742c79a58929f1f3079b216c8b",
+        "captured_packets": [
+          101,
+          101
+        ],
+        "application_packets": [
+          101,
+          100
+        ],
+        "udp_buffer_errors": 0,
+        "capture_dropped": 0
+      },
+      "superseded_pair_session": 6399,
+      "superseded_pair_exit": 1,
+      "superseded_pair_failure": "ciclo NG sem duas pernas SIP completas e correlacionadas",
+      "full_sbc_pair_session": 91385,
+      "run_tag": "20270101-080503",
+      "calls": 1720,
+      "window_s": 300,
+      "caps": 10,
+      "order": [
+        "cpu6",
+        "shared"
+      ],
+      "c2000_started": false
+    },
     "g729_sipp_udp_receive_qualification": {
       "classification": "SIPP_RECEIVER_DROPS_ATTRIBUTED",
       "run_tag": "20270101-072002",

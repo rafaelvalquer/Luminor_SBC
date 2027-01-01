@@ -36,6 +36,7 @@ class C2000ReadinessTest(unittest.TestCase):
             "p4_capacity_pair_profile": PROFILE,
             "p4_management_api_arm": arm,
             "p4_console_delay_s": "148",
+            "sipp_receive_stats": "1",
         }
         (run / "native-inputs.txt").write_text(
             "\n".join(f"{key} {value}" for key, value in inputs.items()), encoding="utf-8",
@@ -47,6 +48,7 @@ class C2000ReadinessTest(unittest.TestCase):
             "duration_s": 300, "requested_caps": 10, "result_sha256": digest(raw),
             "replay_sha256": digest(replay), "criteria": dict.fromkeys(REQUIRED, "PASS"),
             "status": "PASS", "capacity_eligible": True,
+            "sipp_application_receive": {"status": "PASS", "udp_receive_buffer_errors": 0},
         }
 
     def write_verdict(self, verdict):
@@ -64,6 +66,18 @@ class C2000ReadinessTest(unittest.TestCase):
                     del criteria["console_login_sampled"]
                 else:
                     criteria["console_login_sampled"] = "FAIL"
+                self.write_verdict(report)
+                self.assertFalse(check(self.isolated, REVISION))
+
+    def test_rejects_capture_without_application_receive_and_udp_drops(self):
+        for role in ("control", "isolated"):
+            with self.subTest(role=role):
+                report = deepcopy(self.report)
+                del report[role]["sipp_application_receive"]
+                self.write_verdict(report)
+                self.assertFalse(check(self.isolated, REVISION))
+                report = deepcopy(self.report)
+                report[role]["sipp_application_receive"]["udp_receive_buffer_errors"] = 1
                 self.write_verdict(report)
                 self.assertFalse(check(self.isolated, REVISION))
 

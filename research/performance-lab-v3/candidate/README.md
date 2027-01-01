@@ -831,3 +831,29 @@ anteriores e posteriores à espera. O restante permanece sem atribuição.
 O manifesto preserva a identidade do boot e o SHA-256 do inventário.
 Passaram 54 testes Linux e o preflight sem carga. O diagnóstico instrumentado
 continua inelegível para comparação de capacidade.
+
+### Recepção RTP na aplicação SIPp
+
+Aplique [o patch de recepção SIPp](g729-sipp-application-receive.patch) sobre `5e33f1c747915d581e1a2a6975cd806c1e50a034`.
+O SHA-256 do patch é `105908e6523c6d380359cbc5c47535d6278383189ce3f535405f5a519365f816`. A execução usa a revisão `20f258e134af41146debfe5f9f2414cec8f9d287`.
+
+Defina `LUMINOR_NATIVE_SIPP_RECEIVE_STATS=1` junto do perfil G.729
+prospectivo nativo e use o binário SIPp 3.8.1 selado. O XML ativa
+`rtp_stats` em UAC e UAS, sem eco. Cada chamada emite ID, quantidade de
+pacotes recebidos e primeiro PT em um log local do processo. Os logs
+ficam na evidência privada e o manifesto vincula seus hashes. Valide
+a quantidade planejada de diálogos, RTP não vazio, PT 18 e zero
+`RcvbufErrors` no namespace. O laudo pareado reaplica o critério e conserva
+os controles usuais de PCAP, SIP, CDR, drenagem e latência.
+
+O canário `benchmarks/capacity-cps10/generator/smoke_sipp_receive.py`
+usa apenas loopback em namespace dedicado. Ele recebe o caminho do SIPp,
+o diretório das duas fixtures sintéticas G.729 e uma nova pasta de saída.
+No canário válido, o PCAP registrou 101 pacotes em cada direção. O SIPp
+contou 101 no UAC e 100 no UAS antes do encerramento. A diferença de um
+pacote ficou dentro da guarda de duas tramas para o snapshot pré-BYE.
+Os erros de buffer UDP e os descartes de captura ficaram em zero.
+
+A condição de partida do c2000 agora exige a prova de recepção da
+aplicação nos dois braços. Na seção anterior, substitua a revisão pelo
+`20f258e134af41146debfe5f9f2414cec8f9d287` para o novo par.
