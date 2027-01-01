@@ -191,6 +191,14 @@ Os logs do reteste ficam em `LuminorP7Recovery:/var/tmp/luminor-nap-fallback-pro
 
 O Alpha `402b1c82` consolida Keep Alive, PAI e timeout de fallback com o trio Debian nap4. O instalador offline verificou o bundle, o par Standard/W2 e o perfil integrado, preservando o inventário de pacotes. O SHA-256 do Alpha é `1f37394fcc5596c7b5b736928ffe4a1279702a8afcc6096304a0413db19317ee` e o do manifesto é `1d51833eba3f73e6b64cfb6da813e2b50efc80b8af58df8c48b66ff7a2cc6409`. A evidência está em `LuminorP7Recovery:/var/tmp/luminor-w2-ua-package.60AGpKdm/installer-preflight.gTLvtm4D`. A instalação dessa composição ainda exige teste próprio.
 
+### Limite de vida da sessão SIP
+
+O OpenSIPS 3.6.11 oferece `max_duration` global. A inicialização por chamada aceita `setup-timeout` para o estabelecimento. O limite após o atendimento precisa de suporte próprio no ponto em que o B2BUA confirma o diálogo. [Parâmetros e inicialização do OpenSIPS](https://docs.opensips.org/manual/3-6/modules/b2b_logic/#b2b_init_requestid-flags-req_route-reply_route)
+
+Em bancada isolada com OpenSIPS nap4, o controle global de 4 s e a varredura de 1 s enviaram BYE às duas pernas a 4963 ms no Standard e 4962 ms no W2, contados após o atendimento. As duas chamadas confirmaram RTP e RTCP PCMA nos dois sentidos e drenaram o relay. Essa prova cobre o mecanismo global. A seleção por trunk, a preservação do prazo após re-INVITE e o fechamento do CDR durante a expiração exigem evidência própria.
+
+Os logs estão em `LuminorP7Recovery:/var/tmp/luminor-nap-lifetime-baseline.Q0NdgyHC/result.log` (Standard, SHA-256 `0171e8ec3a1c8460dd9b195c8456dc959d7e0a6801394273e7027dd2b1ff9d22`) e `LuminorP7Recovery:/var/tmp/luminor-nap-lifetime-baseline.1ZBaJ55v/result.log` (W2, SHA-256 `f20b7f44e2bc431f71f31dd6aabdee357dce43c9ec01b13651d4b5be6833c423`).
+
 ## Estado operacional do Keep Alive
 
 Em **SIP Trunks → Editar → Keep Alive**, selecione **SIP OPTIONS** e marque **Mostrar estado das sondas no Console**. A preferência de exibição pertence à revisão e abrange todos os trunks com SIP OPTIONS. A mudança segue o fluxo de rascunho, validação e publicação. Os intervalos e as pernas das NAPs continuam definidos pela configuração do Keep Alive.

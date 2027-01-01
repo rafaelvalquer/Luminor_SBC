@@ -1,5 +1,7 @@
 # Estado do projeto
 
+O controle global de duração do B2BUA encerrou duas chamadas PCMA com BYE bilateral e drenagem em Standard e W2. A duração por trunk e o fechamento do CDR seguem em aberto. [Controle e evidências](docs/development/console-v2/sip-trunks.md#limite-de-vida-da-sessão-sip)
+
 O instalador offline validou o Alpha `402b1c82` com o trio nap4 e perfil integrado de Keep Alive, PAI e fallback. A Hostinger segue pendente. [Bundle e hashes](docs/development/console-v2/sip-trunks.md#timeout-de-fallback-por-trunk)
 
 O timeout de fallback por trunk de Entrada ou Bidirecional aciona a alternativa de uma rota configurada para SIP 408 quando o destino inicial permanece silencioso. Standard e W2 passaram chamadas PCMA com RTP e RTCP nos dois sentidos e drenagem. SIP 100 e SIP 180 preservaram a tentativa em curso. [Contrato e evidências](docs/development/console-v2/sip-trunks.md#timeout-de-fallback-por-trunk)
