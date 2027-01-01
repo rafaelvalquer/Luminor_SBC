@@ -1,0 +1,33 @@
+{
+  "status": "PASS_PREFLIGHT_ONLY",
+  "scope": "Controle Bridge 2×2 c1000/120 s e braço com afinidade individual, antes de pausar Khomp",
+  "preflight": "candidate/test-bridge-before-khomp-pause.ps1",
+  "original_disk_floor_bytes": 268435456,
+  "observed_free_disk_bytes": [
+    716681216,
+    716673024
+  ],
+  "launcher_sha256": {
+    "run-bridge-c1000-two-recuts-khomp-window.ps1": "e1119ac8e818e7315ae62322e12722ef59706d9bb4712ffd11d347c08fbbd260",
+    "run-bridge-c1000-pinned-two-recuts-khomp-window.ps1": "cc15415cf8037802bb9960e03d4120cec324c9e9f5431d2b7295c9e7f0b67708"
+  },
+  "fixtures": [
+    "quiet PASS",
+    "windows busy rejected",
+    "wsl busy rejected",
+    "other container rejected",
+    "other volume rejected",
+    "unexpected Khomp pause rejected",
+    "Docker timeout rejected",
+    "disk below existing threshold rejected"
+  ],
+  "validated_profiles": [
+    "reference 2×2, hashes and images verified",
+    "2×2 one poller per vCPU, hashes and images verified"
+  ],
+  "after_pause": "O observador de capacidade ainda deve provar congelamento do cgroup do Khomp no Docker Desktop e exclusividade durante a janela.",
+  "khomp_paused": false,
+  "load_started": false,
+  "capacity_eligible": false,
+  "limits": "A verificação de espaço confirma somente o limite instantâneo. A margem durante a coleta depende do monitor de disco contínuo."
+}

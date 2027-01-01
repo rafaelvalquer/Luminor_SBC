@@ -1,5 +1,7 @@
 # SBC_PERF_RESEARCH.md
 
+O controle Bridge c1000 e o braço com afinidade passaram no preflight antes da pausa. O verificador consulta concorrência no Windows e WSL, recursos descartáveis Docker, espaço no C: e estado do Khomp. Oito casos simulados passaram. A medição de disco é instantânea e C: tinha cerca de 683 MiB livres. O observador após a pausa ainda precisa confirmar o cgroup congelado. A próxima carga aguarda autorização. [Evidência](../research/performance-lab-v3/results/ryzen-bridge-before-khomp-pause-preflight.json)
+
 A voz RC.2 distinta por diálogo passou antes do CANCEL e após todos os re-INVITEs, em 1×4 e 2×2 com Reference e Optimized. O replay comparou 28.416 pacotes nas duas janelas, dos quais 14.208 depois da reoferta. A troca de conteúdo esperada no controle negativo foi detectada somente na fase pós-reoferta. O gate tonal continua reprovado na fixture própria, e a capacidade não foi medida neste canário. [Evidência](../research/performance-lab-v3/results/ryzen-rc2-voice-after-reoffer.json)
 
 Os controles tonais RC.2 1×4 reproduziram integralmente a falha histórica do 2×2. Reference e Optimized usaram a mesma fixture em 17 fases. Os hashes de payload coincidiram em todos os fluxos entre os quatro braços, e 10 de 232 verificações falharam nos mesmos trechos do egresso G.729 a 800 ou 1.040 Hz. A falha independe do número de daemons nesta fixture. Preserve o gate tonal e a separação da evidência de capacidade. [Evidência](../research/performance-lab-v3/results/ryzen-rc2-tonal-topology-control.json)
