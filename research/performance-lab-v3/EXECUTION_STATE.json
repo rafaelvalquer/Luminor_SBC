@@ -1,4 +1,74 @@
 {
+    "g729_sipp_rx_both_arms_complete": {
+      "classification": "BOTH_RECEIVERS_COMPLETE_REPLAYS_RUNNING",
+      "run_tag": "20270101-080503",
+      "calls": 1720,
+      "caps_observed": 10.0033,
+      "window_s": 300,
+      "completed_per_arm": 4772,
+      "receiver_packets_each_leg": 8600,
+      "udp_rcvbuf_errors_both": 0,
+      "raw_shared_sha256": "6a902b2db36b6e63098c86412001cde7ff91929ed110a416f30210aae44fed0d",
+      "raw_cpu6_sha256": "174d000869412ef796313a732c080b110bd277361568c4ee47194f3f93cb078e",
+      "shared": {
+        "classification": "INVALID_MEASUREMENT",
+        "rtp_p99_by_sample_ms": [
+          [
+            3.08,
+            2.067
+          ],
+          [
+            35.586,
+            38.713
+          ],
+          [
+            2.517,
+            2.091
+          ]
+        ],
+        "flows_above_p95_limit_by_sample": [
+          0,
+          3436,
+          0
+        ],
+        "sip_p99_ms": 55.933,
+        "sbc_cpu_pct_four_vcpus": 64.65,
+        "sbc_rss_peak_mib": 527.66,
+        "generator_cpu_pct_four_vcpus": 48.146,
+        "fully_sampled_login": true
+      },
+      "cpu6": {
+        "classification": "PASS",
+        "rtp_p99_by_sample_ms": [
+          [
+            3.028,
+            2.199
+          ],
+          [
+            4.234,
+            2.905
+          ],
+          [
+            2.555,
+            2.192
+          ]
+        ],
+        "flows_above_p95_limit_by_sample": [
+          0,
+          0,
+          0
+        ],
+        "sip_p99_ms": 41.815,
+        "sbc_cpu_pct_four_vcpus": 63.849,
+        "sbc_rss_peak_mib": 527.21,
+        "generator_cpu_pct_four_vcpus": 47.384,
+        "fully_sampled_login": true
+      },
+      "completed_pair_launch_session": 91385,
+      "derived_pair_replay_session": 55557,
+      "isolated_replay_process_pid": 53973,
+      "c2000_queue_session": 87813
+    },
     "g729_rx_startup_clock_derivation": {
       "classification": "CONTROL_PROOF_PASS_FULL_REPLAY_QUEUED",
       "auditor_revision": "e630484ae4544aafd78cb52aad484c864fdc4ef4",

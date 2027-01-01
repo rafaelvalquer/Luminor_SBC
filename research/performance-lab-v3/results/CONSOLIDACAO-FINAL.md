@@ -833,3 +833,21 @@ encaminhamento do SBC. A entrega do áudio à aplicação SIPp ficou
 em aberto. A fila c2000 foi encerrada antes da carga, até qualificar
 o receptor com prova de consumo e comparação equivalente.
 [Vínculos da campanha](../EXECUTION_STATE.json)
+
+### Par G.729 com recepção SIPp no Ryzen
+
+Os dois braços 4×1 do SBC completo rodaram a 10 CAPS por 300 s e
+concluíram 4.772 chamadas por braço. Em cada ponta de cada chamada,
+o SIPp confirmou 8.600 quadros G.729, com zero erros de buffer UDP.
+O login inteiro ficou dentro do recorte RTP central nos dois braços.
+
+| API | p99 RTP central ida/volta (ms) | p95 por fluxo acima de 5 ms no recorte | p99 SIP (ms) | CPU SBC de quatro vCPUs | CPU SIPp de quatro CPUs | RSS SBC (MiB) | Resultado bruto |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | --- |
+| Compartilhada | 35,586 / 38,713 | 3.436 | 55,933 | 64,650% | 48,146% | 527,66 | INVALID_MEASUREMENT |
+| CPU 6 | 4,234 / 2,905 | 0 | 41,815 | 63,849% | 47,384% | 527,21 | PASS |
+
+Os recortes fora da fase do Console ficaram abaixo do limite de 5 ms
+nos dois braços. O replay vinculado de SIP/NG, CDR e RTP está ativo.
+A comparação registra o efeito observado nesse par, com o mesmo
+orçamento e a mesma configuração SIPp. O c2000 aguarda o laudo
+completo. [Hashes e configuração](../EXECUTION_STATE.json)
