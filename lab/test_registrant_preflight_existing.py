@@ -65,6 +65,16 @@ class RegistrantTransitionTest(unittest.TestCase):
             ), self.assertRaises(SOURCE["TransitionError"]):
                 compile_profile(b"{}", BASELINE)
 
+    def test_signal_environment_carries_only_operational_values(self):
+        settings = b"LUMINOR_SIP_PBX_SECRET=test-secret\0LUMINOR_RTCP_W2_DEFERRED=1\0"
+        settings += b"LUMINOR_OBSERVABILITY_RTCP_WINDOW_JOURNAL=/var/lib/luminor/window\0"
+        self.assertEqual(SOURCE["runtime_environment_flags"](settings), [
+            "--setenv=LUMINOR_RTCP_W2_DEFERRED=1",
+            "--setenv=LUMINOR_OBSERVABILITY_RTCP_WINDOW_JOURNAL=/var/lib/luminor/window",
+        ])
+        with self.assertRaises(SOURCE["TransitionError"]):
+            SOURCE["runtime_environment_flags"](b"LUMINOR_PATCHED_MODULE_DIR=/a b\0")
+
     def test_source_requires_matching_revisions_and_profile_bytes(self):
         profile = b'{ "trunks": [{"direction": "outbound", "transport": "udp"}] }\n'
         digest = SOURCE["digest"]

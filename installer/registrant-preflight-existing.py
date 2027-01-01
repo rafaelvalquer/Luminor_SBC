@@ -153,11 +153,45 @@ def verify_agent_compiler(profile, artifact):
         raise TransitionError("O compilador instalado não reproduziu a revisão SIP ativa byte a byte.")
 
 
+SIGNALING_SETTINGS = {
+    b"LUMINOR_B2B_NG_CONTEXT_IDENTITY", b"LUMINOR_CDR_JOURNAL", b"LUMINOR_MEDIA_OBSERVATION",
+    b"LUMINOR_MODULES_MANIFEST", b"LUMINOR_OBSERVABILITY_RTCP_WINDOW_JOURNAL",
+    b"LUMINOR_OBSERVABILITY_STORAGE", b"LUMINOR_OBSERVABILITY_WRITER_LOCK",
+    b"LUMINOR_PATCHED_MODULE_DIR", b"LUMINOR_ROUTING_ADMISSION", b"LUMINOR_ROUTING_ATTEMPT",
+    b"LUMINOR_RTCP_W2_DEFERRED", b"LUMINOR_RTCP_WINDOW", b"LUMINOR_SBC_SIP_METRICS",
+    b"LUMINOR_SBC_SIP_METRICS_INTAKE", b"LUMINOR_SIP_INVENTORY",
+    b"LUMINOR_SIP_LADDER_BIND_CONTEXT", b"LUMINOR_W2_STANDARD_AFFINITY",
+}
+
+
+def runtime_environment_flags(environ):
+    flags = []
+    for entry in environ.split(b"\0"):
+        name, _, value = entry.partition(b"=")
+        if name not in SIGNALING_SETTINGS:
+            continue
+        if not re.fullmatch(rb"[a-zA-Z0-9_./:+-]*", value):
+            raise TransitionError("Valor inválido no ambiente operacional da sinalização.")
+        flags.append("--setenv=" + entry.decode("ascii"))
+    return flags
+
+
+def signaling_environment_flags():
+    pid = subprocess.check_output(
+        ["/usr/bin/systemctl", "show", "-P", "MainPID", "luminor-sbc-signaling.service"],
+        timeout=5,
+    ).strip()
+    if not re.fullmatch(rb"[1-9][0-9]*", pid):
+        raise TransitionError("A sinalização precisa estar ativa para conferir seu ambiente.")
+    return runtime_environment_flags(Path(f"/proc/{pid.decode('ascii')}/environ").read_bytes())
+
+
 def check_artifact(launcher, mode, artifact):
     check = subprocess.run(
         ["/usr/bin/systemd-run", "--quiet", "--wait", "--pipe", "--collect",
          "--property=EnvironmentFile=-/etc/luminor/sbc/signaling.env",
-         "--property=RuntimeMaxSec=35s", "/usr/bin/bash", str(launcher), mode, str(artifact)],
+         "--property=RuntimeMaxSec=35s", *signaling_environment_flags(),
+         "/usr/bin/bash", str(launcher), mode, str(artifact)],
         capture_output=True,
         env={"PATH": "/usr/sbin:/usr/bin:/sbin:/bin", "LC_ALL": "C"}, timeout=40, check=False,
     )

@@ -403,7 +403,7 @@ def install_selected_runtime(state, candidate):
     install_file(ACTIVE, candidate, state["active_mode"], owner=(0, state["active_gid"]))
     run("/usr/bin/systemd-run", "--quiet", "--pipe", "--wait", "--collect",
         "--property=EnvironmentFile=-/etc/luminor/sbc/signaling.env", "--property=RuntimeMaxSec=50s",
-        "/usr/bin/bash", str(Path(state["release"]) / "registrant-admin/install.sh"), timeout=55)
+        *PRE["signaling_environment_flags"](), "/usr/bin/bash", str(Path(state["release"]) / "registrant-admin/install.sh"), timeout=55)
     drained()
     systemctl("restart", SERVICE)
     sip_ready()
