@@ -55,7 +55,7 @@ func initialTokenDigest(token string) [32]byte {
 }
 
 func (s Store) Login(ctx context.Context, username string, password []byte, otp string) (Login, error) {
-	return s.LoginWithActivation(ctx, username, password, otp, false)
+	return s.LoginWithInitialPassword(ctx, username, password, otp, false)
 }
 
 func newSessionToken() (string, [32]byte, error) {
@@ -68,7 +68,7 @@ func newSessionToken() (string, [32]byte, error) {
 	return token, sha256.Sum256([]byte(token)), nil
 }
 
-func (s Store) LoginWithActivation(ctx context.Context, username string, password []byte, otp string, activationAllowed bool) (Login, error) {
+func (s Store) LoginWithInitialPassword(ctx context.Context, username string, password []byte, otp string, allowInitialPassword bool) (Login, error) {
 	var login Login
 	if !usernamePattern.MatchString(username) || len(password) == 0 || len(password) > MaxPasswordBytes {
 		return login, ErrUnauthorized
@@ -88,7 +88,8 @@ func (s Store) LoginWithActivation(ctx context.Context, username string, passwor
 	}
 	passwordValid := VerifyPassword(password, hash)
 	if login.PasswordChangeRequired {
-		passwordValid = activationAllowed && subtle.ConstantTimeCompare(password, []byte("luminor")) == 1
+		passwordValid = allowInitialPassword && login.User.Username == "admin" && login.User.Role == "admin" &&
+			subtle.ConstantTimeCompare(password, []byte("luminor")) == 1
 	}
 	if !passwordValid {
 		return login, ErrUnauthorized
@@ -99,7 +100,7 @@ func (s Store) LoginWithActivation(ctx context.Context, username string, passwor
 	}
 	if login.PasswordChangeRequired {
 		// Older releases derive the plain token digest and cannot authorize a
-		// pending credential if the installation rolls back during activation.
+		// pending credential if the installation rolls back during the first login.
 		digest = initialTokenDigest(token)
 	}
 	tx, err := s.Pool.Begin(ctx)
