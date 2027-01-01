@@ -1,0 +1,110 @@
+diff --git a/benchmarks/capacity-cps10/generator/experiment.py b/benchmarks/capacity-cps10/generator/experiment.py
+index 6c23104c..345cee9c 100644
+--- a/benchmarks/capacity-cps10/generator/experiment.py
++++ b/benchmarks/capacity-cps10/generator/experiment.py
+@@ -2448,7 +2448,10 @@ def main() -> int:
+     if args.sipp_receive_stats:
+         expected = {shard.label(role, shard_count): calls_per_shard[shard.index]
+                     for shard in shards for role in ("uac", "uas")}
+-        evidence = receive_evidence(out, expected, payload_type=scenarios.CODEC_PROFILE[spec["uac_codec"]]["pt"])
++        evidence = receive_evidence(
++            out, expected, payload_type=scenarios.CODEC_PROFILE[spec["uac_codec"]]["pt"],
++            expected_packets=media_frames,
++        )
+         evidence["udp_receive_buffer_errors"] = result.get("system", {}).get("udp_delta", {}).get("RcvbufErrors")
+         result["sipp_receive_stats"] = evidence
+         if evidence["status"] != "PASS" or evidence["udp_receive_buffer_errors"] != 0:
+diff --git a/benchmarks/capacity-cps10/generator/sipp_receive_stats.py b/benchmarks/capacity-cps10/generator/sipp_receive_stats.py
+index 74e4f3f0..c179fec1 100644
+--- a/benchmarks/capacity-cps10/generator/sipp_receive_stats.py
++++ b/benchmarks/capacity-cps10/generator/sipp_receive_stats.py
+@@ -9,7 +9,9 @@ RECEIVE_PREFIX = "LUMINOR_RTP_RX,"
+ ROW = re.compile(r"(?:.*?\s)?LUMINOR_RTP_RX,([^,\s]+),([+-]?\d+(?:\.\d+)?),([+-]?\d+(?:\.\d+)?)")
+ 
+ 
+-def receive_evidence(directory, expected, *, payload_type):
++def receive_evidence(directory, expected, *, payload_type, expected_packets=None):
++    if expected_packets is not None and (type(expected_packets) is not int or expected_packets <= 0):
++        raise ValueError("Quantidade esperada de quadros RTP inválida")
+     reports = {}
+     for name, planned in expected.items():
+         path = directory / f"{name}_rtp_rx.log"
+@@ -23,7 +25,7 @@ def receive_evidence(directory, expected, *, payload_type):
+         report["sha256"] = sha256(raw).hexdigest()
+         seen = set()
+         received = []
+-        malformed = duplicates = wrong_payload = without_rtp = 0
++        malformed = duplicates = wrong_payload = without_rtp = packet_count_mismatches = 0
+         for line in raw.decode("utf-8", errors="replace").splitlines():
+             if RECEIVE_PREFIX not in line:
+                 continue
+@@ -47,16 +49,22 @@ def receive_evidence(directory, expected, *, payload_type):
+             received.append(int(count))
+             without_rtp += count == 0
+             wrong_payload += pt != payload_type
++            packet_count_mismatches += expected_packets is not None and count != expected_packets
+         report.update(
+             calls=len(seen), packets=sum(received),
+             minimum_packets_per_call=min(received, default=0),
+             malformed=malformed, duplicates=duplicates, wrong_payload=wrong_payload,
+             without_rtp=without_rtp,
+         )
+-        if planned > 0 and len(seen) == planned and not any((malformed, duplicates, wrong_payload, without_rtp)):
++        if expected_packets is not None:
++            report["packet_count_mismatches"] = packet_count_mismatches
++        if planned > 0 and len(seen) == planned and not any((
++            malformed, duplicates, wrong_payload, without_rtp, packet_count_mismatches,
++        )):
+             report["status"] = "PASS"
+     return {
+         "status": "PASS" if reports and all(row["status"] == "PASS" for row in reports.values()) else "FAIL",
+         "payload_type": payload_type,
++        **({"expected_packets_per_call": expected_packets} if expected_packets is not None else {}),
+         "processes": reports,
+     }
+diff --git a/research/performance-lab-v3/candidate/compare_g729_capacity_pair.py b/research/performance-lab-v3/candidate/compare_g729_capacity_pair.py
+index e4a04bcb..1f069e8f 100644
+--- a/research/performance-lab-v3/candidate/compare_g729_capacity_pair.py
++++ b/research/performance-lab-v3/candidate/compare_g729_capacity_pair.py
+@@ -265,10 +265,18 @@ def receiver_proof(run, result, inputs):
+         for role in ("uac", "uas")
+     }
+     bridge = run / "bridge"
+-    evidence = receive_evidence(bridge, expected, payload_type=18)
+-    evidence["udp_receive_buffer_errors"] = result.get("system", {}).get("udp_delta", {}).get("RcvbufErrors")
++    frames = result["schedule"]["p4_quiet_media_frames_per_direction"]
++    if type(frames) is not int or frames <= 0:
++        raise ValueError("Quantidade de quadros do perfil RTP selado inválida")
++    raw_frames = frames if "expected_packets_per_call" in raw_evidence else None
++    drops = result.get("system", {}).get("udp_delta", {}).get("RcvbufErrors")
++    evidence = receive_evidence(bridge, expected, payload_type=18, expected_packets=raw_frames)
++    evidence["udp_receive_buffer_errors"] = drops
+     if evidence != raw_evidence:
+         raise ValueError("Contagens dos receptores SIPp fora da evidência bruta")
++    if raw_frames is None:
++        evidence = receive_evidence(bridge, expected, payload_type=18, expected_packets=frames)
++        evidence["udp_receive_buffer_errors"] = drops
+     manifest = set((bridge / "manifest.sha256").read_text().splitlines())
+     verified = (
+         evidence["status"] == "PASS" and evidence["udp_receive_buffer_errors"] == 0
+diff --git a/research/performance-lab-v3/candidate/test_compare_g729_capacity_pair.py b/research/performance-lab-v3/candidate/test_compare_g729_capacity_pair.py
+index f9e7f261..9a0a8028 100644
+--- a/research/performance-lab-v3/candidate/test_compare_g729_capacity_pair.py
++++ b/research/performance-lab-v3/candidate/test_compare_g729_capacity_pair.py
+@@ -132,9 +132,15 @@ class ProspectiveCapacityPairTest(unittest.TestCase):
+             evidence["udp_receive_buffer_errors"] = 0
+             manifest = bridge / "manifest.sha256"
+             manifest.write_text("".join(f"{item['sha256']}  {item['path']}\n" for item in evidence["processes"].values()))
+-            raw = {"schedule": {"calls_per_shard": [1]}, "sipp_receive_stats": evidence,
++            raw = {"schedule": {"calls_per_shard": [1], "p4_quiet_media_frames_per_direction": 50},
++                   "sipp_receive_stats": evidence,
+                    "system": {"udp_delta": {"RcvbufErrors": 0}}}
+             self.assertEqual(receiver_proof(run, raw, {"sipp_receive_stats": "1"})["status"], "PASS")
++            raw["schedule"]["p4_quiet_media_frames_per_direction"] = 51
++            exact = receiver_proof(run, raw, {"sipp_receive_stats": "1"})
++            self.assertEqual(exact["status"], "FAIL")
++            self.assertEqual(exact["evidence"]["processes"]["uas_0"]["packet_count_mismatches"], 1)
++            raw["schedule"]["p4_quiet_media_frames_per_direction"] = 50
+             with self.assertRaisesRegex(ValueError, "Perfil"):
+                 receiver_proof(run, raw, {})
+             manifest.write_text("")

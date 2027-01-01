@@ -1,5 +1,7 @@
 # Matriz de verificação 3.0
 
+G.729 com recepção SIPp: duas amostras de sockets CPU 6 sem descartes. Auditoria de igualdade com a fixture aprovada em 28 testes offline. A prova integral em carga ainda está pendente. [Reprodução](candidate/README.md#contagem-exata-na-aplicação-sipp)
+
 Recepção SIPp 3.8.1 com `rtp_stats`: 65 testes de regressão, quatro casos do gate c2000 e canário de uma chamada G.729 aprovados. SBC completo c1720/300 s em execução com o novo perfil. [Reprodução](candidate/README.md#recepção-rtp-na-aplicação-sipp)
 
 Qualificação do receptor G.729 do Ryzen: REPROVADA na aplicação SIPp. Dois inventários do braço CPU 6 localizaram o descarte em sockets do gerador. O replay de encaminhamento mantém seu escopo. C2000 suspenso antes da carga. [Diagnóstico](results/CONSOLIDACAO-FINAL.md#recepção-udp-do-sipp-no-ryzen)

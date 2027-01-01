@@ -1,4 +1,33 @@
 {
+    "g729_sipp_exact_application_receive": {
+      "classification": "LIVE_UDP_SAMPLES_CLEAN_AWAITING_EXACT_APPLICATION_REPLAY",
+      "auditor_revision": "52b3680853282d7743bb782ac9de25709116503f",
+      "auditor_patch_sha256": "5c37dbd8bcae1316ff68487d3246ba2e0f15ef5e73a3fb18c454f53bde0aaf37",
+      "runtime_revision": "20f258e134af41146debfe5f9f2414cec8f9d287",
+      "run_tag": "20270101-080503",
+      "calls": 1720,
+      "sipp_expected_rtp_packets_per_call": 8600,
+      "socket_samples": [
+        {
+          "sipp": 6893,
+          "rtpengine": 6875,
+          "sipp_drops": 0,
+          "rtpengine_drops": 0,
+          "namespace_rcvbuf_errors": 0
+        },
+        {
+          "sipp": 6891,
+          "rtpengine": 6883,
+          "sipp_drops": 0,
+          "rtpengine_drops": 0,
+          "namespace_rcvbuf_errors": 0
+        }
+      ],
+      "linux_tests_passed": 28,
+      "full_sbc_session": 91385,
+      "exact_audit_session": 10697,
+      "c2000_started": false
+    },
     "g729_sipp_application_receive_pair": {
       "classification": "CANARY_PASS_FULL_SBC_PAIR_OPENED",
       "revision": "20f258e134af41146debfe5f9f2414cec8f9d287",

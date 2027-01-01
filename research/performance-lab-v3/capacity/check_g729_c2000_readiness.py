@@ -11,6 +11,8 @@ from qualify_g729_monotonic import RECONCILIATION_GATES
 
 
 PROFILE = "api-affinity-v1"
+EXPECTED_MEDIA_FRAMES = 1720 * 50 // 10
+RECEIVERS = {f"{role}_{index}" for index in range(4) for role in ("uac", "uas")}
 REQUIRED = RECONCILIATION_GATES | {
     "measurement", "topology", "daemon_counters", "raw_order_reconciliable",
     "p95_consistent_across_recuts", "console_login_sampled", "sip_p99_sustained", "sipp_application_receive",
@@ -29,6 +31,7 @@ def check_artifacts(run, arm, report, revision):
     replay_hash = digest(run / "prospective-pair-replay.json")
     criteria = report["criteria"]
     reception = report.get("sipp_application_receive", {})
+    receivers = reception.get("processes", {})
     expected_status = "PASS" if all(value == "PASS" for value in criteria.values()) else "FAIL"
     return (
         inputs.get("revision") == revision
@@ -50,6 +53,14 @@ def check_artifacts(run, arm, report, revision):
         and criteria["sipp_application_receive"] == "PASS"
         and reception.get("status") == "PASS"
         and reception.get("udp_receive_buffer_errors") == 0
+        and reception.get("expected_packets_per_call") == EXPECTED_MEDIA_FRAMES
+        and receivers.keys() == RECEIVERS
+        and all(
+            row["status"] == "PASS" and row["packet_count_mismatches"] == 0
+            and row["calls"] == row["expected_calls"] > 0
+            and row["packets"] == row["calls"] * EXPECTED_MEDIA_FRAMES
+            for row in receivers.values()
+        )
         and not any((run / flag).exists() for flag in ("invalidated-host-observation.txt", "docker-control-interrupted.json"))
     )
 
@@ -59,7 +70,7 @@ def check(ready, revision):
     if not tag or not re.fullmatch(r"[a-f0-9]{40}", revision):
         raise ValueError("Diretório ou revisão prospectiva inválida")
     shared = ready.with_name(f"g729-c1720-w300-4x1-rc1-prospective-shared-{tag[1]}")
-    verdict = json.loads((ready / "prospective-pair-verdict.json").read_bytes())
+    verdict = json.loads((ready / "prospective-pair-exact-verdict.json").read_bytes())
     isolated = verdict["isolated"]
     return (
         verdict["scope"] == "p4_rc1_api_affinity_prospective_pair"

@@ -854,6 +854,24 @@ contou 101 no UAC e 100 no UAS antes do encerramento. A diferença de um
 pacote ficou dentro da guarda de duas tramas para o snapshot pré-BYE.
 Os erros de buffer UDP e os descartes de captura ficaram em zero.
 
-A condição de partida do c2000 agora exige a prova de recepção da
-aplicação nos dois braços. Na seção anterior, substitua a revisão pelo
-`20f258e134af41146debfe5f9f2414cec8f9d287` para o novo par.
+A condição de partida do c2000 exige a prova de recepção exata da
+aplicação nos dois braços. Use a revisão de execução
+`20f258e134af41146debfe5f9f2414cec8f9d287` para conferir a identidade
+dos dois braços em andamento.
+
+### Contagem exata na aplicação SIPp
+
+Aplique [o patch de contagem exata](g729-sipp-exact-receive-counts.patch) sobre `20f258e134af41146debfe5f9f2414cec8f9d287`.
+SHA-256 `5c37dbd8bcae1316ff68487d3246ba2e0f15ef5e73a3fb18c454f53bde0aaf37`. A revisão de auditoria é `52b3680853282d7743bb782ac9de25709116503f`.
+O laudo recalcula a recepção de cada diálogo com os quadros previstos
+na fixture selada. Em c1720 a 10 CAPS são 8.600 quadros por ponta.
+A guarda existente de 160 ms permite ler os últimos pacotes antes
+do snapshot do gerador. A verificação mantém a exigência de PT 18,
+um registro por chamada, hashes e zero descartes de fila no namespace.
+
+Mantenha a execução em `20f258e134af41146debfe5f9f2414cec8f9d287` durante o par ativo.
+Quando os dois replays estritos estiverem publicados, execute o comparador
+da revisão nova com os diretórios e replays compartilhado e CPU 6.
+Grave o resultado adicional como `prospective-pair-exact-verdict.json`
+no diretório CPU 6, preservando o laudo original. Esse é o arquivo exigido
+pela condição de partida do c2000. Os 28 testes offline passaram.

@@ -4,7 +4,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 
-from check_g729_c2000_readiness import PROFILE, REQUIRED, check, digest
+from check_g729_c2000_readiness import EXPECTED_MEDIA_FRAMES, PROFILE, RECEIVERS, REQUIRED, check, digest
 
 
 REVISION = "5e33f1c747915d581e1a2a6975cd806c1e50a034"
@@ -21,7 +21,7 @@ class C2000ReadinessTest(unittest.TestCase):
         control.update(status="FAIL", capacity_eligible=False)
         self.report = dict(scope="p4_rc1_api_affinity_prospective_pair", profile=PROFILE,
                            isolated=isolated, control=control)
-        self.verdict = self.isolated / "prospective-pair-verdict.json"
+        self.verdict = self.isolated / "prospective-pair-exact-verdict.json"
         self.write_verdict(self.report)
 
     def create_arm(self, parent, arm):
@@ -48,7 +48,12 @@ class C2000ReadinessTest(unittest.TestCase):
             "duration_s": 300, "requested_caps": 10, "result_sha256": digest(raw),
             "replay_sha256": digest(replay), "criteria": dict.fromkeys(REQUIRED, "PASS"),
             "status": "PASS", "capacity_eligible": True,
-            "sipp_application_receive": {"status": "PASS", "udp_receive_buffer_errors": 0},
+            "sipp_application_receive": {
+                "status": "PASS", "udp_receive_buffer_errors": 0, "expected_packets_per_call": EXPECTED_MEDIA_FRAMES,
+                "processes": {name: {"status": "PASS", "packet_count_mismatches": 0, "calls": 1,
+                                    "expected_calls": 1, "packets": EXPECTED_MEDIA_FRAMES}
+                              for name in RECEIVERS},
+            },
         }
 
     def write_verdict(self, verdict):
@@ -78,6 +83,10 @@ class C2000ReadinessTest(unittest.TestCase):
                 self.assertFalse(check(self.isolated, REVISION))
                 report = deepcopy(self.report)
                 report[role]["sipp_application_receive"]["udp_receive_buffer_errors"] = 1
+                self.write_verdict(report)
+                self.assertFalse(check(self.isolated, REVISION))
+                report = deepcopy(self.report)
+                report[role]["sipp_application_receive"]["processes"]["uas_0"]["packets"] -= 1
                 self.write_verdict(report)
                 self.assertFalse(check(self.isolated, REVISION))
 
