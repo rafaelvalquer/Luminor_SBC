@@ -37,6 +37,8 @@ O pacote unificado `luminor-sbc-ad73f32d-debian13.tar.gz` inclui o SIP Trunks e 
 
 ## REGISTER gerenciado no Console
 
+Um trunk UDP de saída ou bidirecional pode ter um REGISTER depois de publicado. No trunk bidirecional, o SBC envia o REGISTER pela perna de saída. As chamadas que chegam da operadora são tratadas pela perna de entrada, conforme sua identificação de origem e a rota de entrada configurada.
+
 Em **SIP Trunks**, abra **Registro SIP** em um trunk UDP de saída já aplicado. Para um trunk bidirecional, a tela usa a perna de saída. Cadastre o usuário SIP, o usuário de autorização, a senha e a expiração entre 60 e 3600 segundos. A senha aparece apenas como entrada e o campo vazio preserva a senha atual. O usuário que identifica uma inscrição ativa permanece vinculado ao AOR existente.
 
 A alteração exige administrador e HTTPS. A API valida o pedido, serializa a gravação com as publicações SIP e envia o corpo a um serviço local por socket Unix. A senha fica na base dedicada do registrante, com acesso por identidade Unix e permissões do PostgreSQL. As revisões, a auditoria e as respostas do Console não incluem a senha. A engine consulta o registro real pelo UAC Registrant e a tela distingue cadastro, autenticação, registro e falhas.

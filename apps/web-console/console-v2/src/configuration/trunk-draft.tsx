@@ -429,8 +429,8 @@ export function TrunkDraft({ access, revision, trunk, logicalID, pair, registrat
       <TrunkSection name="register">
         {registrationID && transport === "udp" ? <TrunkRegistration key={registrationID} trunkID={registrationID} access={access} canEdit /> :
           <p>{hasEgress && transport === "udp"
-            ? "Publique o trunk de saída UDP para cadastrar o registro SIP nesta seção."
-            : "O registro é compatível com trunks de saída UDP aplicados."}</p>}
+            ? "Publique o trunk UDP de saída ou bidirecional para cadastrar o registro SIP."
+            : "O registro SIP exige um trunk UDP de saída ou bidirecional já publicado."}</p>}
       </TrunkSection>
       <TrunkSection name="source">
         {hasIngress ? <>
