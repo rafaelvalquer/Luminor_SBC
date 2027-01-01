@@ -8450,6 +8450,9 @@
         "shards_0_and_1": {"above": 1718, "evaluated": 1724},
         "shards_2_and_3": {"above": 2, "evaluated": 1724}
       },
+      "first_sample_cpu_peak_busy_pct": {"16": 81.967, "18": 75.556, "20": 78.899, "22": 79.630},
+      "first_sample_guest_steal_observed": 0,
+      "cpu_overlap_report_sha256": "a54efdbfc97e44afc32d9325086a843a92d33a3ff7f8db7345da2a4d487b74c0",
       "first_sample_gap_ng": 22252,
       "first_sample_egress_gap_ms": 8.049,
       "gap_arrivals_drained": 168,
@@ -8470,6 +8473,8 @@
       "new_image_size_bytes": 47244640256,
       "mkfs_write_bytes_observed": 4096,
       "mkfs_signal": "TERM_COMPLETED_NO_WSL_RESTART",
+      "unused_unmounted_image_removed": true,
+      "successful_capture_directory_retained": true,
       "native_lock_held_during_io_stall": true,
       "alternative": "dedicated bind-mounted E volume for compressed capture after release"
     },
