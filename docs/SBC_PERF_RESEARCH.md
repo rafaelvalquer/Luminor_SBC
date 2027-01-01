@@ -1,5 +1,7 @@
 # SBC_PERF_RESEARCH.md
 
+G.729 c2000/300 s a 10 CAPS concluiu 5.052 chamadas e drenou a zero. O mínimo observado foi 2.000 em cada perna. O executor registrou INVALID_MEASUREMENT e encerrou com código 1. Três recortes íntegros tiveram p99 máximo de 50,733, 4,005 e 8,013 ms, com 3.993, zero e 1.093 direções acima do p95 de 5 ms. O SIPp registrou 9.999, 9.996 e 9.998 quadros em três pernas, déficit de sete frente aos 10.000 esperados. Zero RcvbufErrors. C2400 continua vedado pelo gate. O replay integral da mesma captura está ativo na sessão 9422, sem nova carga.
+
 A adjudicação dos arquivos históricos Bridge 1×4 c1000/120 s a 10 CAPS passou nos 12 critérios derivados. Foram 2.252 chamadas, p99 RTP direcional de até 0,810 ms e zero fluxos com p95 acima de 5 ms nos três recortes. O resultado bruto mantém a invalidação por ciclo NG convencional. A adjudicação usa a prova monotônica preservada e dispensa repetir esse controle para investigar a qualidade já medida. Comparação automática de capacidade segue inelegível.
 
 Os artefatos PCMA e PCMU no Ryzen confirmam PCMA c1000/120 s e PCMU c848/90 s como os pontos 2×2 aprovados a 10 CAPS. O reteste PCMA c1248 `nice 5` foi executado em `f29122df`, com a mesma revisão SIPp 3.7.9 das demais rodadas. Seu NG ANSWER e SIP 200 da mesma chamada ficaram em ordem oposta no coletor BPF e nos dois PCAPs, preservando o veredito inelegível. C1120 PCMA e c872 PCMU são os próximos refinamentos desse perfil após G.729 e Bridge.

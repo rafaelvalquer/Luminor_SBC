@@ -1,4 +1,26 @@
 {
+    "g729_c2000_exact_receiver_raw_result": {
+      "classification": "INVALID_MEASUREMENT",
+      "result_sha256": "a920b6bedd6f7a899e955ae204b7fcffbfac1a1d3ec79bdea42a7dd44c626499",
+      "tag": "20270101-091123",
+      "window_s": 300,
+      "calls_active_min_per_leg": [2000, 2000],
+      "calls_active_avg": 2001.666,
+      "caps_observed": 10.0033,
+      "completed_calls": 5052,
+      "failed_calls": 0,
+      "residual_sessions": 0,
+      "sbc_cpu_pct_of_four_vcpus": 74.732,
+      "generator_cpu_pct_of_four_cpus": 55.924,
+      "sbc_rss_mib": 547.22,
+      "sip_setup_p99_ms": 94.621,
+      "rtp_directional_p99_max_ms_by_recut": [50.733, 4.005, 8.013],
+      "rtp_flow_p95_above_5ms_by_recut": [3993, 0, 1093],
+      "sipp_rtp_frame_shortfall_by_leg": [1, 4, 2],
+      "udp_rcvbuf_errors": 0,
+      "replay_session": 9422,
+      "c2400_gate_open": false
+    },
     "bridge_c1000_single_relay_derived_adjudication": {
       "classification": "PASS_DERIVED_HISTORICAL_QUALITY",
       "original_classification": "INVALID_MEASUREMENT",
