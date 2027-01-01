@@ -1,4 +1,84 @@
 {
+    "g729_rx_cpu6_receivers_pass_clock_gate_pending": {
+      "classification": "RAW_AND_APPLICATION_PASS_CLOCK_PROTOCOL_PENDING",
+      "run_tag": "20270101-080503",
+      "runtime_revision": "20f258e134af41146debfe5f9f2414cec8f9d287",
+      "isolated_result_sha256": "174d000869412ef796313a732c080b110bd277361568c4ee47194f3f93cb078e",
+      "calls_completed": 4772,
+      "active_avg": 1721.493,
+      "caps": 10.0033,
+      "application_rtp_frames_per_leg_per_call": 8600,
+      "application_rtp_frames_each_end": 41039200,
+      "udp_rcvbuf_errors": 0,
+      "sip_p99_ms": 41.815,
+      "rtp_p99_by_recuts_ms": [
+        [
+          3.028,
+          2.199
+        ],
+        [
+          4.234,
+          2.905
+        ],
+        [
+          2.555,
+          2.192
+        ]
+      ],
+      "sbc_cpu_pct_four_vcpus": 63.849,
+      "sbc_rss_peak_mib": 527.21,
+      "generator_cpu_pct_four_vcpus": 47.384,
+      "clock_control_frames": 86538,
+      "clock_protocol_manifest_present": false,
+      "first_sip_frame": 116,
+      "first_ng_offer_frame": 145,
+      "clock_pre_sip_edges": [
+        {
+          "responses": [
+            39,
+            40
+          ],
+          "command": "list",
+          "ports": [
+            22252,
+            22253
+          ],
+          "delta_ns": 0,
+          "requests": [
+            38,
+            36
+          ],
+          "request_to_response_ns": [
+            88627,
+            125870
+          ]
+        },
+        {
+          "responses": [
+            106,
+            107
+          ],
+          "command": "ping",
+          "ports": [
+            22253,
+            22250
+          ],
+          "delta_ns": -57,
+          "requests": [
+            101,
+            105
+          ],
+          "request_to_response_ns": [
+            169581,
+            53855
+          ]
+        }
+      ],
+      "full_sbc_pair_session": 91385,
+      "exact_audit_session": 10697,
+      "c2000_conditional_session": 87813,
+      "c2000_started": false
+    },
     "g729_c2000_exact_application_queue": {
       "classification": "PARTIAL_APPLICATION_RECEIPT_EXACT_C2000_CONDITIONALLY_QUEUED",
       "run_tag": "20270101-080503",

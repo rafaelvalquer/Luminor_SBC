@@ -1,5 +1,7 @@
 # Matriz de verificação 3.0
 
+G.729 c1720/300 s CPU 6: PASS bruto e PASS na recepção exata de 4.772 chamadas. Auditoria SIP/NG recusada pelo coletor na fase de probes pré-SIP. Laudo pareado e elegibilidade pendentes.
+
 G.729 c1720 CPU 6, recepção SIPp: 2.733 registros parciais com 8.600 quadros e PT 18 em cada ponta. C2000 com prova de aplicação, preflight e sete testes offline aprovados. A fila exige o laudo exato c1720.
 
 G.729 com recepção SIPp: duas amostras de sockets CPU 6 sem descartes. Auditoria de igualdade com a fixture aprovada em 28 testes offline. A prova integral em carga ainda está pendente. [Reprodução](candidate/README.md#contagem-exata-na-aplicação-sipp)
