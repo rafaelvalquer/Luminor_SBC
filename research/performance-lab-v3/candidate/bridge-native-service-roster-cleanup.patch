@@ -1,0 +1,21 @@
+diff --git a/research/performance-lab-v3/candidate/run-full-sbc-native.sh b/research/performance-lab-v3/candidate/run-full-sbc-native.sh
+index 29513cad..da1637e5 100644
+--- a/research/performance-lab-v3/candidate/run-full-sbc-native.sh
++++ b/research/performance-lab-v3/candidate/run-full-sbc-native.sh
+@@ -148,12 +148,11 @@ stop_namespace() {
+ }
+ cleanup() {
+     if [[ -n $roster_pid ]]; then
+-        if kill -TERM "$roster_pid" 2>/dev/null && wait "$roster_pid" 2>/dev/null &&
+-           [[ -s $evidence/bridge-service-roster.jsonl ]]; then
+-            (cd -- "$evidence" && sha256sum bridge-service-roster.jsonl > bridge-service-roster.sha256)
+-        else
++        if ! { kill -TERM "$roster_pid" 2>/dev/null && wait "$roster_pid" 2>/dev/null &&
++               [[ -s $evidence/bridge-service-roster.jsonl ]] &&
++               (cd -- "$evidence" && sha256sum bridge-service-roster.jsonl > bridge-service-roster.sha256); }; then
+             wait "$roster_pid" 2>/dev/null || true
+-            printf '%s\n' 'Inventário passivo incompleto.' > "$evidence/bridge-service-roster.interrupted"
++            printf '%s\n' 'Inventário passivo incompleto.' > "$evidence/bridge-service-roster.interrupted" || true
+         fi
+     fi
+     if [[ -n $monitor_pid ]]; then

@@ -807,7 +807,7 @@ O laudo de um braço individual mantém `capacity_eligible: false`.
 ### Atribuição passiva dos TIDs no Bridge
 
 Aplique [o patch do inventário](bridge-native-service-roster.patch) sobre `98ad64113cc8d353703668f3e9059e1529d88eb2`.
-SHA-256 `64b4382943687fd06f133758601ac30ec4b89c1a489074b935cf0233a18048e5`. A revisão verificada é `9cbfd5fec84cce097f5540fae0ae81417126f996`.
+SHA-256 `64b4382943687fd06f133758601ac30ec4b89c1a489074b935cf0233a18048e5`. Depois aplique [o reforço do encerramento](bridge-native-service-roster-cleanup.patch), SHA-256 `c7ce5ce299b201172e70993e3e2f7f64c024d59856c7c7874e46d311891f2dec`. A revisão final é `4b2fcd052272f1c57106f07db3bfbcea3018d843`. A limpeza dos serviços prossegue se a gravação do manifesto do inventário falhar.
 
 No launcher nativo Bridge c1000/120 s, com 4×1 e 10 CAPS, habilite
 `LUMINOR_NATIVE_BRIDGE_SERVICE_ROSTER=1` junto de

@@ -2,6 +2,9 @@
     "bridge_native_passive_service_roster": {
       "classification": "OFFLINE_READY_NO_LOAD",
       "revision": "9cbfd5fec84cce097f5540fae0ae81417126f996",
+    "final_revision": "4b2fcd052272f1c57106f07db3bfbcea3018d843",
+    "cleanup_patch_sha256": "c7ce5ce299b201172e70993e3e2f7f64c024d59856c7c7874e46d311891f2dec",
+    "final_preflight_passed": true,
       "parent_revision": "98ad64113cc8d353703668f3e9059e1529d88eb2",
       "patch_sha256": "64b4382943687fd06f133758601ac30ec4b89c1a489074b935cf0233a18048e5",
       "linux_tests_passed": 54,
