@@ -1,7 +1,8 @@
 param(
     [Parameter(Mandatory)][string]$OutputDirectory,
     [Parameter(Mandatory)][string]$NativeCommandHelper,
-    [string]$HistoricalDistribution = 'LuminorP7Debian13'
+    [string]$HistoricalDistribution = 'LuminorP7Debian13',
+    [ValidatePattern('^khomp-lab-vsbc-[A-Za-z0-9_.-]+$')][string]$PausedKhomp
 )
 
 $ErrorActionPreference = 'Stop'
@@ -33,17 +34,21 @@ try {
     do {
         if ($observer.HasExited) { throw 'O stream de eventos Docker encerrou antes do fim.' }
         $lastSample = Test-Path -LiteralPath $stop
-        $docker = Invoke-LabNativeCommand 'docker.exe' @('ps','--format','{{.Names}}') 4
-        $khomp = @($docker.Lines | Where-Object { $_ -match '^khomp-lab-vsbc-' })
+        $docker = Invoke-LabNativeCommand 'docker.exe' @('ps','--format','{{.Names}} {{.State}}') 4
+        $contenders = @($docker.Lines | Where-Object { $_ -match '^khomp-lab-vsbc-' })
+        $paused = @($contenders | Where-Object { $PausedKhomp -and $_ -ceq "$PausedKhomp paused" })
+        $khomp = @($contenders | Where-Object { $_ -cnotin $paused })
+        $pauseMissing = $PausedKhomp -and $paused.Count -ne 1
         $wsl = Get-LabWslProcesses $HistoricalDistribution 'qemu-system-x86|sipp|rtpengine|opensips' 4 $HistoricalDistribution
         $timestamp = [DateTimeOffset]::UtcNow
-        $sampleStatus = if ($khomp.Count -or $wsl.Status -eq 0) { 'busy' }
+        $sampleStatus = if ($khomp.Count -or $pauseMissing -or $wsl.Status -eq 0) { 'busy' }
                         elseif ($docker.TimedOut -or $docker.ExitCode -ne 0 -or $wsl.Status -ne 1) { 'unknown' }
                         else { 'quiet' }
         $row = [ordered]@{
             utc = $timestamp.ToString('o')
             status = $sampleStatus
             khomp = $khomp
+            paused_khomp = $paused
             wsl = @($wsl.Origins)
             wsl_probe_status = $wsl.Status
             docker_exit_code = $docker.ExitCode
@@ -85,6 +90,7 @@ finally {
         status = $status
         reason = $failure
         sample_count = $count
+        required_paused_khomp = $PausedKhomp
         khomp_lifecycle_events = $contentionEvents
     } | ConvertTo-Json -Depth 3 | Set-Content -Encoding utf8NoBOM (Join-Path $OutputDirectory 'external-contention-result.json')
 }

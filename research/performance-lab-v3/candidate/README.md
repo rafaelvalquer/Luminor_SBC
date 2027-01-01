@@ -1236,3 +1236,11 @@ fim da janela sustentada, com intervalo máximo de 15 s e laudo PASS.
 Ele grava os SHA-256 do resultado, perfil, laudo e amostras junto ao
 launch-profile. Retorno 2 e o marcador de medição inválida registram
 falha desse critério. O retorno 0 cobre apenas a observação externa.
+
+Quando a janela de laboratório tiver um Khomp explicitamente
+congelado, informe o nome exato do contêiner em PausedKhomp tanto
+ao observador quanto ao verificador. Essa opção verifica o estado:
+ela não pausa ou retoma nenhum serviço. Todas as amostras precisam
+mostrar o mesmo contêiner pausado, sem outro Khomp ativo. Eventos
+de retomada, início, reinício ou renomeação continuam invalidando
+a cobertura. Os demais gates da bancada continuam aplicáveis.

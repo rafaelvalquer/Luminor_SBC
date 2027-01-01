@@ -472,3 +472,5 @@ O preflight Windows de contadores Hyper-V mediu passivamente a cadência de cons
 O preflight passivo dos relógios Windows/WSL confirmou compatibilidade QPC–RAW em três blocos, com 0,230 ms de intervalo comum ao longo de 24,44 s. Os offsets envolvendo monotônico usual falharam no cruzamento dos blocos. A correlação PDH–RTP em carga e a identidade VP/vCPU ficaram pendentes. [Evidência](results/ryzen-wsl-clock-anchors-preflight.json)
 
 Bridge histórico 1×4 c1000/120 s | PASS de integridade do arquivo de evidências | Os SHA-256 dos 18 arquivos conferiram, inclusive capturas SIP/NG, RTP amostral e contínuo. A verificação não executou novo replay e a comparação automática continua inelegível. [Evidência](results/ryzen-bridge-c1000-control-archive-integrity.json)
+
+A admissão de um único contêiner já congelado passou em quatro casos offline adicionais, totalizando 12. O observador recusou o Khomp ativo real e aceitou o estado congelado simulado. A preparação não suspendeu o serviço nem iniciou carga.

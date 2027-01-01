@@ -1,5 +1,7 @@
 # Próxima ação
 
+Para liberar o Bridge 2×2 c1000/120 s, aguarde a confirmação do usuário sobre a pausa temporária do Khomp ou uma janela em que o serviço esteja fora da bancada. Se o contêiner estiver explicitamente congelado, use a opção PausedKhomp no perfil de observação e confirme sua retomada ao final. Hostinger recusou o SSH não interativo. Lightsail manteve duas vCPUs e continua para escopo funcional.
+
 O controle histórico Bridge c1000/120 s tem 18 arquivos verificados também no disco. Preserve o laudo derivado e evite nova execução de controle antes de testar a candidata 2×2, salvo se os gates exigirem um par novo. O caso PCMA 2×2 nativo não substitui o Bridge Docker. [Evidência](results/ryzen-bridge-c1000-control-archive-integrity.json)
 
 Para preparar o diagnóstico G.729, confirmar a identidade dos VPs e os limites de alinhamento QPC–RAW junto a cada recorte. Evitar reutilizar um offset fixo entre relógio de parede, monotônico usual e QPC em toda a rodada. No Ryzen ocupado, a interface MSR está indisponível. Só reavaliar a identidade após liberação da bancada, mantendo o Bridge 2×2 como a próxima carga. [Calibração](results/ryzen-wsl-clock-anchors-preflight.json)

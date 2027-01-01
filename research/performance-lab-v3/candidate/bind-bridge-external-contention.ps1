@@ -1,7 +1,8 @@
 param(
     [Parameter(Mandatory)][string]$Result,
     [Parameter(Mandatory)][string]$LaunchProfile,
-    [Parameter(Mandatory)][string]$ObservationDirectory
+    [Parameter(Mandatory)][string]$ObservationDirectory,
+    [ValidatePattern('^khomp-lab-vsbc-[A-Za-z0-9_.-]+$')][string]$PausedKhomp
 )
 
 $ErrorActionPreference = 'Stop'
@@ -16,6 +17,7 @@ $binding = [ordered]@{
     maximum_sample_gap_s = $null
     external_contention_verified = $false
     reason = $null
+    required_paused_khomp = $PausedKhomp
 }
 
 try {
@@ -29,7 +31,8 @@ try {
         throw 'Janela sustentada ausente ou inválida.'
     }
     if ($status.scope -ne 'bridge_external_docker_and_wsl_contention' -or $status.status -ne 'PASS' -or
-        $status.reason -or @($status.khomp_lifecycle_events).Count -ne 0) {
+        $status.reason -or [string]$status.required_paused_khomp -cne $PausedKhomp -or
+        @($status.khomp_lifecycle_events).Count -ne 0) {
         throw 'O observador externo não aprovou a rodada.'
     }
     $epochs = @(Get-Content -LiteralPath $samples | ForEach-Object {
@@ -37,6 +40,11 @@ try {
         if ($row.status -ne 'quiet' -or $null -eq $row.docker_exit_code -or $row.docker_exit_code -ne 0 -or
             $row.wsl_probe_status -ne 1 -or @($row.khomp).Count -ne 0 -or @($row.wsl).Count -ne 0) {
             throw 'Amostra externa com concorrência ou sonda indeterminada.'
+        }
+        $paused = @($row.paused_khomp | Where-Object { $_ })
+        if (($PausedKhomp -and ($paused.Count -ne 1 -or $paused[0] -cne "$PausedKhomp paused")) -or
+            (!$PausedKhomp -and $paused.Count)) {
+            throw 'Estado de pausa do Khomp divergente da admissão.'
         }
         ([DateTimeOffset]$row.utc).ToUnixTimeMilliseconds() / 1000.0
     })
