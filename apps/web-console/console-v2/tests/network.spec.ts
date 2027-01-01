@@ -102,7 +102,7 @@ test("revisa o conjunto, aguarda o Linux e confirma uma VLAN com endereços IPv4
   await dialog.getByRole("button", { name: "Salvar no rascunho" }).click();
 
   await page.getByRole("button", { name: "Nova rota estática" }).click();
-  await dialog.getByLabel("Destino CIDR").fill("2001:db8:43::/64");
+  await dialog.getByLabel("Endereço IP", { exact: true }).fill("2001:db8:43::/64");
   await dialog.getByLabel("Interface de saída").selectOption("lum-v42");
   await dialog.getByLabel("Métrica").fill("2000");
   await dialog.getByRole("button", { name: "Salvar no rascunho" }).click();
@@ -139,7 +139,7 @@ test("uma sessão reconectada distingue falha de leitura, prazo encerrado e reto
   await expect(page.getByRole("button", { name: "Nova interface" })).toBeVisible();
 });
 
-test("exibe a razão de somente leitura e mantém as três áreas utilizáveis em celular", async ({ page }) => {
+test("exibe a razão de somente leitura e mantém as áreas utilizáveis em celular", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await enter(page);
   await page.route(basePath, (route) => route.fulfill({ json: {
@@ -147,7 +147,7 @@ test("exibe a razão de somente leitura e mantém as três áreas utilizáveis e
   } }));
   await openNetwork(page);
   await expect(page.getByText("Rede gerenciada pelo provedor. Somente leitura.")).toBeVisible();
-  for (const heading of ["Interfaces", "Gateways", "Rotas estáticas"]) {
+  for (const heading of ["Interfaces", "DNS da máquina", "Gateways", "Rotas estáticas"]) {
     await expect(page.getByRole("heading", { name: heading, exact: true })).toBeVisible();
   }
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
@@ -195,10 +195,10 @@ test("cria e edita rotas estáticas nas interfaces física e WireGuard existente
   });
   await openNetwork(page);
   await expect(page.getByText("Os endereços e gateways do provedor permanecem protegidos neste nó.", { exact: false })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Editar IP 192.0.2.20/24" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Editar ens5" })).toHaveCount(0);
   await page.getByRole("button", { name: "Nova rota estática" }).click();
   const modal = page.getByRole("dialog");
-  await modal.getByLabel("Destino CIDR").fill("10.44.0.0/24");
+  await modal.getByLabel("Endereço IP", { exact: true }).fill("10.44.0.0/24");
   await modal.getByLabel("Interface de saída").selectOption("ens5");
   await modal.getByLabel("Gateway", { exact: true }).fill("192.0.2.1");
   await modal.getByLabel("Métrica").fill("1000");
@@ -223,8 +223,9 @@ test("cadastra IP com máscara separada e ignora gateway sem autorização expl�
     return route.fulfill({ status: 204 });
   });
   await openNetwork(page);
-  await page.getByRole("button", { name: "Adicionar IP a ens5" }).click();
+  await page.getByRole("button", { name: "Editar ens5" }).click();
   const modal = page.getByRole("dialog");
+  await modal.getByLabel("Endereço a editar").selectOption("");
   await modal.getByLabel("Endereço IP", { exact: true }).fill("192.0.2.30");
   await modal.getByLabel("Máscara ou prefixo").fill("255.255.0.255");
   await modal.getByLabel("Gateway", { exact: true }).fill("192.0.2.1");
@@ -240,7 +241,10 @@ test("cadastra IP com máscara separada e ignora gateway sem autorização expl�
 
 test("exige gateway substituto ao desmarcar o último da família e revisa novo IP principal", async ({ page }) => {
   await enter(page);
-  await page.route(basePath, (route) => route.fulfill({ json: { ...installed, base_writable: true, base_interfaces: ["ens5"] } }));
+  await page.route(basePath, (route) => route.fulfill({ json: { ...installed, base_writable: true, base_interfaces: ["ens5"],
+    inventory: { ...installed.inventory, routes: installed.inventory.routes.map((item) =>
+      item.protocol === "dhcp" ? { ...item, protocol: "static" } : item) },
+  } }));
   await page.route(basePath + "/validate", (route) => {
     const payload = route.request().postDataJSON();
     expect(payload).toMatchObject({ configuration: { base: {
@@ -252,12 +256,17 @@ test("exige gateway substituto ao desmarcar o último da família e revisa novo 
     return route.fulfill({ status: 204 });
   });
   await openNetwork(page);
-  await page.getByLabel("Gateway padrão IPv4 · ens5").uncheck();
+  const modal = page.getByRole("dialog");
+  await page.getByRole("button", { name: "Editar ens5" }).click();
+  await expect(modal.getByLabel("Endereço IP", { exact: true })).toHaveValue("192.0.2.20");
+  await expect(modal.getByLabel("Máscara ou prefixo")).toHaveValue("24");
+  await expect(modal.getByLabel("Gateway", { exact: true })).toHaveValue("192.0.2.1");
+  await expect(modal.getByLabel("Usar como gateway padrão")).toBeChecked();
+  await modal.getByLabel("Usar como gateway padrão").uncheck();
+  await modal.getByRole("button", { name: "Salvar no rascunho" }).click();
   await expect(page.getByRole("button", { name: "Revisar alterações" })).toBeDisabled();
   await expect(page.getByText("Adicione outra rota padrão IPv4 neste rascunho", { exact: false })).toBeVisible();
-  await expect(page.getByLabel("Gateway padrão IPv6 · ens5")).toBeChecked();
-  await page.getByRole("button", { name: "Editar IP 192.0.2.20/24" }).click();
-  const modal = page.getByRole("dialog");
+  await page.getByRole("button", { name: "Editar ens5" }).click();
   await modal.getByLabel("Endereço IP", { exact: true }).fill("192.0.2.50");
   await modal.getByLabel("Gateway", { exact: true }).fill("192.0.2.254");
   await modal.getByLabel("Usar como gateway padrão").check();
@@ -278,5 +287,92 @@ test("exige acesso ao novo endereço quando o executor envia uma origem de confi
   await openNetwork(page);
   await expect(page.getByRole("link", { name: "Acessar o novo endereço para confirmar" })).toHaveAttribute("href", "https://192.0.2.50:8080/#/network");
   await expect(page.getByRole("button", { name: "Confirmar e manter alteração" })).toBeDisabled();
+});
+
+test("edita e exclui rotas já configuradas e preserva rotas externas", async ({ page }) => {
+  await enter(page);
+  const routeA = { destination: "10.44.0.0/24", interface: "ens5", gateway: "192.0.2.1", metric: 1200 };
+  const routeB = { destination: "10.45.0.0/24", interface: "wg-gestao", metric: 1300 };
+  const external = { destination: "10.46.0.0/24", interface: "ens5", gateway: "192.0.2.1", metric: 1400, protocol: "static" };
+  await page.route(basePath, (route) => route.fulfill({ json: {
+    ...installed, configuration: { interfaces: [], routes: [routeA, routeB] },
+    inventory: { ...installed.inventory, routes: [...installed.inventory.routes, routeA, routeB, external] },
+  } }));
+  await page.route(basePath + "/validate", (route) => {
+    expect(route.request().postDataJSON()).toEqual({ revision: "before", configuration: {
+      interfaces: [], routes: [{ ...routeA, metric: 1201 }],
+    } });
+    return route.fulfill({ status: 204 });
+  });
+  await openNetwork(page);
+  const modal = page.getByRole("dialog");
+  const configured = page.getByRole("table", { name: "Rotas estáticas gerenciadas pelo Luminor" });
+  await configured.getByRole("button", { name: /Editar 10\.44\.0\.0/ }).click();
+  await expect(modal.getByLabel("Endereço IP", { exact: true })).toHaveValue(routeA.destination);
+  await modal.getByLabel("Métrica").fill("1201");
+  await modal.getByRole("button", { name: "Salvar no rascunho" }).click();
+  await configured.getByRole("button", { name: /Excluir 10\.45\.0\.0/ }).click();
+  await expect(configured).not.toContainText(routeB.destination);
+  const observed = page.getByRole("table", { name: "Rotas IP observadas no Linux" });
+  await expect(observed).toContainText(external.destination);
+  await expect(observed.getByRole("button", { name: /Editar|Excluir/ })).toHaveCount(0);
+  await page.getByRole("button", { name: "Revisar alterações" }).click();
+  await expect(modal.getByRole("table")).toContainText("métrica 1201");
+});
+
+test("configura DNS manual e preserva a ordem para a revisão", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await enter(page);
+  await page.route(basePath, (route) => route.fulfill({ json: {
+    ...installed, dns: { writable: true, servers: ["192.0.2.53"] },
+  } }));
+  await page.route(basePath + "/validate", (route) => {
+    expect(route.request().postDataJSON()).toEqual({ revision: "before", configuration: {
+      interfaces: [], routes: [], dns: { mode: "manual", servers: ["2001:db8::53", "203.0.113.53"] },
+    } });
+    return route.fulfill({ status: 204 });
+  });
+  await openNetwork(page);
+  const panel = page.getByRole("region", { name: "DNS da máquina" });
+  await expect(panel).toContainText("192.0.2.53");
+  await panel.getByRole("button", { name: "Editar DNS" }).click();
+  const modal = page.getByRole("dialog");
+  await modal.getByLabel("Modo de DNS").selectOption("manual");
+  await modal.getByLabel("Servidor DNS 1", { exact: true }).fill("dns.exemplo.invalid");
+  await modal.getByRole("button", { name: "Salvar no rascunho" }).click();
+  await expect(modal.getByRole("alert")).toContainText("endereço IPv4 ou IPv6 válido");
+  await modal.getByLabel("Servidor DNS 1", { exact: true }).fill("203.0.113.53");
+  await modal.getByRole("button", { name: "Adicionar servidor DNS" }).click();
+  await modal.getByLabel("Servidor DNS 2", { exact: true }).fill("2001:0db8::53");
+  await modal.getByRole("button", { name: "Subir servidor DNS 2" }).click();
+  await expect(modal.getByLabel("Servidor DNS 1", { exact: true })).toHaveValue("2001:0db8::53");
+  await modal.getByRole("button", { name: "Adicionar servidor DNS" }).click();
+  await expect(modal.getByRole("button", { name: "Adicionar servidor DNS" })).toBeDisabled();
+  await modal.getByRole("button", { name: "Excluir servidor DNS 3" }).click();
+  await modal.getByRole("button", { name: "Salvar no rascunho" }).click();
+  await expect(panel).toContainText("Em rascunho");
+  await expect(panel).toContainText("192.0.2.53");
+  await page.getByRole("button", { name: "Revisar alterações" }).click();
+  await expect(modal.getByRole("table")).toContainText("Manual · 2001:db8::53, 203.0.113.53");
+});
+
+test("a troca para DNS automático envia lista manual vazia", async ({ page }) => {
+  await enter(page);
+  await page.route(basePath, (route) => route.fulfill({ json: {
+    ...installed, dns: { writable: true, servers: ["203.0.113.53"] },
+    configuration: { ...installed.configuration, dns: { mode: "manual", servers: ["203.0.113.53"] } },
+  } }));
+  await page.route(basePath + "/validate", (route) => {
+    expect(route.request().postDataJSON().configuration.dns).toEqual({ mode: "automatic", servers: [] });
+    return route.fulfill({ status: 204 });
+  });
+  await openNetwork(page);
+  await page.getByRole("button", { name: "Editar DNS" }).click();
+  const modal = page.getByRole("dialog");
+  await expect(modal.getByLabel("Servidor DNS 1", { exact: true })).toHaveValue("203.0.113.53");
+  await modal.getByLabel("Modo de DNS").selectOption("automatic");
+  await modal.getByRole("button", { name: "Salvar no rascunho" }).click();
+  await page.getByRole("button", { name: "Revisar alterações" }).click();
+  await expect(modal.getByRole("table")).toContainText("Automático");
 });
 

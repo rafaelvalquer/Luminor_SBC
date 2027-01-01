@@ -53,11 +53,7 @@ test("inventário observado e configuração por revisão têm fontes distintas"
   await expect(network.getByRole("row").filter({ hasText: "prioridade" })).toContainText("VLAN 0");
   await expect(network.getByRole("row").filter({ has: page.getByRole("cell", { name: /ens5.*Ethernet/ }) }))
     .not.toContainText("VLAN");
-  await page.getByLabel("Pesquisar interface").fill("fd00::2");
-  await expect(page.getByText("1 de 3 interfaces na lista.")).toBeVisible();
-  await expect(network).not.toContainText("telefonia");
-  await page.getByLabel("Pesquisar interface").fill("sem correspondência");
-  await expect(page.getByText("Nenhuma interface corresponde à busca.")).toBeVisible();
+  await expect(page.getByLabel("Pesquisar interface")).toHaveCount(0);
   await page.getByRole("link", { name: "Abrir configuração SIP", exact: true }).click();
   const trunks = page.getByRole("table", { name: "Trunks da revisão" });
   await expect(trunks).toContainText("operadora");
