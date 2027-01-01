@@ -1043,7 +1043,16 @@ amostras sem processos concorrentes detectados. A resolução dessas
 amostras deixa em aberto esperas curtas de CPU e filas internas.
 [Correlação temporal do sampler](ryzen-g729-c1720-w600-first-sampler.json)
 
-O replay integral segue na sessão 71634. O 4×1 c1720/300 s continua
-como o maior patamar experimental aprovado com recepção por
-aplicação nas duas pontas. O c1640/600 s permanece como evidência
-anterior de dez minutos com auditoria de encaminhamento.
+O replay integral encerrou em FAIL. Entre 267.356.802 registros RTP,
+49 direções tiveram hiato acima de 250 ms apenas no egresso, todas
+na NG 22253. O maior hiato foi de 278,366 ms no egresso e de
+191,241 ms no ingresso entre as direções afetadas. O replay
+confirmou a identidade dos pacotes, com zero perda, duplicação e
+reordenação. O vínculo SIP/NG, CDR, contadores DELETE, drenagem e
+recepção SIPp passaram. O SIP p99 monotônico foi de 51,324 ms
+na entrada e 0,613 ms na saída. [Laudo agregado](ryzen-g729-c1720-w600-integral-summary.json)
+
+O 4×1 c1720/300 s continua como o maior patamar experimental
+aprovado com recepção por aplicação nas duas pontas. O c1640/600 s
+permanece como evidência anterior de dez minutos com auditoria de
+encaminhamento.

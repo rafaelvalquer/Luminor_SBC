@@ -1,5 +1,7 @@
 # Estado da pesquisa 3.0
 
+O replay integral G.729 c1720/600 s encerrou em FAIL, sem elegibilidade de capacidade. Entre 267.356.802 registros RTP, 49 direções tiveram hiatos acima de 250 ms somente no egresso, todas na NG 22253. O maior hiato no egresso foi 278,366 ms. O maior ingresso nesses fluxos foi 191,241 ms. O pareamento não encontrou perda, duplicação, reordenação ou diferença de identidade. SIP/NG, CDR, DELETE, drenagem e recepção SIPp passaram. [Laudo agregado](results/ryzen-g729-c1720-w600-integral-summary.json)
+
 G.729 4×1 c1720/600 s manteve pelo menos 1.720 chamadas em ambas as pernas a 10,0017 CAPS, com 7.772 concluídas, recepção SIPp exata e zero sessões residuais. O resultado bruto ficou INVALID_MEASUREMENT. O primeiro recorte teve p99 RTP de 7,787 ms na ida e 5,483 ms na volta, com 332 direções acima do p95 de 5 ms. O replay integral segue na sessão 71634. A aprovação experimental de c1720/300 s continua sendo a maior com recepção exata. [Resumo bruto](results/ryzen-g729-c1720-w600-raw-summary.json)
 
 A janela G.729 4×1 c1720/600 s a 10 CAPS terminou e o gerador encerrou 7.772 chamadas em cada ponta. Cada uma teve 8.600 quadros G.729 no SIPp. A sessão 71634 ainda consolida o resultado e o replay integral. A fila 99431 permanece condicionada ao laudo e à liberação da bancada. [Artefatos e sessões](EXECUTION_STATE.json)

@@ -1,4 +1,19 @@
 {
+    "g729_c1720_w600_integral_verdict": {
+      "status": "FAIL",
+      "recorded_classification": "INVALID_MEASUREMENT",
+      "capacity_eligible": false,
+      "replay_sha256": "adf199e154ef06a7fb88505f228edcf984433427915d6918ba792764c118524c",
+      "adjudication_sha256": "424f7076fa0065cd4863807a14ceca5a4685461b2f41d7a410560cbc1b0005a8",
+      "integral_summary": "results/ryzen-g729-c1720-w600-integral-summary.json",
+      "replay_session": 71634,
+      "replay_session_terminal": true,
+      "egress_only_long_gap_directions": 49,
+      "ng_port_for_egress_only_long_gap_directions": 22253,
+      "direct_generator_queue_session": 99431,
+      "direct_generator_queue_gate": "BUSY",
+      "direct_generator_queue_blocker": "host-cdr.sh QEMU regression active after the SBC load"
+    },
     "g729_diagnostic_queue_preflight": {
       "scheduler_diagnostic_revision": "7ca8fee9880178e9884f1bc7c74f20b6938eb651",
       "scheduler_diagnostic_tag_suffix": "tracefs",

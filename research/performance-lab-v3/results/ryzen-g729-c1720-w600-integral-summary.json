@@ -1,0 +1,77 @@
+{
+  "scope": "p4_rc1_prospective_c1720_exploratory",
+  "tag": "20270101-101000",
+  "status": "FAIL",
+  "recorded_classification": "INVALID_MEASUREMENT",
+  "capacity_eligible": false,
+  "runtime_revision": "20f258e134af41146debfe5f9f2414cec8f9d287",
+  "result_sha256": "4caefbb9ce984faa460d42fb180debb6221ac86acda9211c018827b1c8bf39d3",
+  "replay_sha256": "adf199e154ef06a7fb88505f228edcf984433427915d6918ba792764c118524c",
+  "adjudication_sha256": "424f7076fa0065cd4863807a14ceca5a4685461b2f41d7a410560cbc1b0005a8",
+  "criteria": {
+    "measurement": "PASS",
+    "topology": "PASS",
+    "daemon_counters": "PASS",
+    "original_capture_binding": "PASS",
+    "sip_ng_order": "PASS",
+    "cdr_origins": "PASS",
+    "drain": "PASS",
+    "delete_counters": "PASS",
+    "rtp_headers": "FAIL",
+    "rtp_payload_samples": "FAIL",
+    "rtp_payload_flow_p95": "FAIL",
+    "raw_order_reconciliable": "FAIL",
+    "p95_consistent_across_recuts": "PASS",
+    "console_login_sampled": "PASS",
+    "sip_p99_sustained": "PASS",
+    "sipp_application_receive": "PASS"
+  },
+  "completed_calls": 7772,
+  "active_mean_calls": 1721.888,
+  "observed_caps": 10.0017,
+  "sustained_sip_p99_ms": {
+    "inbound": 51.324456,
+    "outbound": 0.613085
+  },
+  "application_frames_per_leg": 8600,
+  "application_udp_receive_buffer_errors": 0,
+  "continuous_rtp": {
+    "records": 267356802,
+    "stable_directions": 15404,
+    "totals": {
+      "ingress_without_egress": 0,
+      "egress_without_ingress": 0,
+      "duplicates": 0,
+      "reordered": 0,
+      "ingress_sequence_gaps": 0,
+      "egress_sequence_gaps": 0,
+      "identity_discrepancies": 0,
+      "no_ingress": 0,
+      "no_egress": 0,
+      "coverage_gaps": 0,
+      "long_media_gap": 49
+    },
+    "long_gap_limit_ms": 250,
+    "ingress_only_long_gap_directions": 0,
+    "egress_only_long_gap_directions": 49,
+    "both_long_gap_directions": 0,
+    "long_gap_directions_by_ng_port": [
+      {
+        "ng_port": 22253,
+        "directions": 49
+      }
+    ],
+    "ingress_max_gap_ms_in_violating_directions": 191.241,
+    "egress_max_gap_ms_in_violating_directions": 278.366,
+    "pre_bye_quiet": {
+      "scope": "directions_in_dialogues_fully_inside_sustained_window",
+      "qualified_directions": 8554,
+      "excluded_directions": 6920,
+      "failed_directions": 0,
+      "expected_frames_per_leg": 8600,
+      "required_quiet_ms": 20.0,
+      "minimum_to_bye_ms": 100.363,
+      "minimum_to_delete_request_ms": 101.115
+    }
+  }
+}
