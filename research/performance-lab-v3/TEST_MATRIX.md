@@ -1,5 +1,7 @@
 # Matriz de verificação 3.0
 
+RC.1 retorno com CDR genérico Essential v1 | PASS funcional em Debian 13 sem NIC. Alvo histórico separado, spool e journal v1 próprios, cinco marcos por origem em três chamadas, entrega e drenagem no PostgreSQL. RC.1 conciliada em separado. O journal desta rodada usou tmpfs. [Evidência](results/rc1-generic-return-ordinary-cdr-v1.json)
+
 Ryzen Bridge 2×2 c1000/120 s a 10 CAPS | PASS do preflight após compactação reversível. Captura e reserva cobertas, entradas verificadas e zero concorrentes na amostra. Benchmark e pausa aguardam janela autorizada. [Evidência](results/ryzen-bridge-c1000-disk-preflight-after-compression.json)
 
 RC.1 commit PostgreSQL sem ACK local | PASS na VM Debian com diálogo G.729 ativo e revisão genérica sucessora pendente até o ACK. Verificação de observabilidade e supervisor | PASS de componentes Go e 60 Python. CDR v1 genérico durável ainda exige prova integrada. [VM](results/rc1-generic-return-ack-gap.json) · [Contratos](results/rc1-generic-return-observability.json)

@@ -1,5 +1,7 @@
 # Estado da pesquisa 3.0
 
+O retorno RC.1 com destino Essential v1 aprovou na VM Debian. O spool genérico independente conciliou 15 eventos, 15 marcos e três origens SIP, com cursor 3.598/3.598 bytes e zero pendências. O journal e o spool preservaram a identidade durante a troca. A revisão subsequente foi aplicada após o ACK. [Evidência](results/rc1-generic-return-ordinary-cdr-v1.json)
+
 A compactação de oito cópias duplicadas, verificadas por árvore Git e SHA-256, recuperou a margem para o preflight Bridge. Nenhum arquivo foi removido. O Khomp está ativo e a rodada permanece aguardando a próxima janela autorizada. [Evidência](results/ryzen-bridge-c1000-disk-preflight-after-compression.json)
 
 O retorno RC.1 foi recuperado na VM após commit PostgreSQL sem ACK local. A revisão seguinte permaneceu pendente até a reconciliação e o diálogo permaneceu associado à mesma sessão RTP. A checagem de observabilidade e do supervisor SIP do destino passou nas regressões Go e Python. [VM](results/rc1-generic-return-ack-gap.json) · [Contratos](results/rc1-generic-return-observability.json)

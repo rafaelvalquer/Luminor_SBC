@@ -419,6 +419,27 @@ separados.
 [Patch de observabilidade](../candidate/rc1-generic-return-observability.patch) ·
 [Regressões de componentes](rc1-generic-return-observability.json)
 
+### Retorno com CDR genérico Essential v1
+
+A VM aplicou o alvo ordinário histórico com spool e journal v1 próprios.
+A base ordinária do selo RC.1 permaneceu sem o overlay do destino. O
+retorno usou as unidades OpenSIPS e RTPengine reais e o launcher de
+ativação com a trava de escrita. O spool genérico preservou a invocação e
+o journal preservou dispositivo e inode. O PostgreSQL conciliou 15
+eventos e 15 marcos, com as cinco fases esperadas para cada uma das três
+origens SIP. O cursor alcançou o byte 3.598 com fila vazia. A origem
+RC.1 conciliou outros 45 eventos de nove chamadas em separado.
+
+A rodada usa journal v1 em tmpfs dedicado e comprova drenagem antes do
+desligamento. O mesmo diálogo G.729 atravessou a reconciliação e a
+revisão nova foi aplicada após o ACK. O replay posterior, os gates v2,
+Routing r2, RTCP W2 e a capacidade do pacote têm escopos separados.
+
+Aplique o patch sobre `ef4e1aaa` e use `prepare-fixture.py --return-runtime
+--return-observability-v1` com Debian 13 e os insumos verificados da VM.
+[Patch v1](../candidate/rc1-generic-return-ordinary-cdr-v1.patch) ·
+[Laudo da VM](rc1-generic-return-ordinary-cdr-v1.json)
+
 ## Confirmação nativa c1500 com admissão selada
 
 A primeira execução G.729 4×1 a 10 CAPS abriu a admissão somente após os quatro NG prontos e registrou SIP 503 no arranque fechado. Estabeleceu 1.626 chamadas, das quais 124 concluíram antes do encerramento. A observação externa marcou `unknown` no começo da janela e o guardião encerrou a carga. A classificação é `INVALID_MEASUREMENT`. A revisão seguinte dá até oito segundos por consulta do WSL e registra separadamente qual consulta falhou. O limite de 15 segundos de cobertura e a invalidação por qualquer observação desconhecida continuam aplicados. [Manifesto](../EXECUTION_STATE.json) · [Monitor](https://github.com/rafaelvalquer/Luminor_SBC/commit/f9671e11)

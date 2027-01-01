@@ -1,4 +1,10 @@
-{"rc1_generic_return_ack_gap": {
+{"rc1_generic_return_ordinary_cdr_v1": {
+  "status": "PASS_VM_ORDINARY_CDR_V1_HANDBACK",
+  "worktree_commit": "42d195aa022e717d18685735494edb10f7054bcc",
+  "evidence": "results/rc1-generic-return-ordinary-cdr-v1.json",
+  "persistent_evidence_confirmation": "RUNNING"
+},
+"rc1_generic_return_ack_gap": {
   "status": "PASS_VM_DB_COMMITTED_LOCAL_ACK_PENDING",
   "worktree_commit": "2f30a8d4db04bd61966c2f244fbcd279e37c2b52",
   "evidence": "results/rc1-generic-return-ack-gap.json",

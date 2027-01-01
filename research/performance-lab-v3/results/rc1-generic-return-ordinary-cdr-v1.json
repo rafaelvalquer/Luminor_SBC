@@ -1,0 +1,61 @@
+{
+  "status": "PASS_VM_ORDINARY_CDR_V1_HANDBACK",
+  "source_commit": "42d195aa022e717d18685735494edb10f7054bcc",
+  "patch_sha256": "170804c766e14e0d9f1c1211d84e2b74bb228a692d5e43d485a830d623c1d82f",
+  "fixture_manifest_sha256": "3be7a3b6a1d1a86d0c678021f06d2f2191e6ca73dbc06b0d4050a32d16b7e83e",
+  "package_sha256": "cb0ab05feea93d83bfb36f2cf9d250c3911d6bf2f3f224ad88af1cbcca89447c",
+  "queue_result_sha256": "a18a6dcad16c0a0a29463defdae087e636e45d84afd9243360529cca25ecdf7a",
+  "ordinary_systemd_journal_sha256": "eb275108e24b33ba1273452c029baeaae37cad290993397288f3b86d45f628dc",
+  "vm_environment_sha256": "5408f48d5a45a9faa22f8985b5e06cbb824e904b76ccbb0807be3c4294007f8a",
+  "receipt_sha256": "89482920018b2eefd7c1d69a7b3ad2a8065e9de6a368e665f9028b5dbaa5177a",
+  "environment": {
+    "guest": "Debian 13 sem NIC",
+    "host": "Ryzen / WSL Recovery",
+    "guest_exit": 0,
+    "ordinary_journal_mount": "tmpfs dedicado"
+  },
+  "deployments": {
+    "ordinary_v1_target": 1,
+    "rc1_source": 7,
+    "generic_return": 8,
+    "later_ordinary_revision": 9
+  },
+  "ordinary_cdr": {
+    "format": "v1",
+    "journal_sha256": "e3eb87202142716cd1b76180a5a1f4e2949fc5ba2ba0ba8413e4c9874cdd1687",
+    "call_origins": 3,
+    "events": 15,
+    "milestones": 15,
+    "journal_bytes": 3598,
+    "cursor_bytes": 3598,
+    "pending_events": 0,
+    "spool_invocation_and_journal_identity_stable": true
+  },
+  "rc1_cdr": {
+    "sessions": 9,
+    "events": 45,
+    "milestones": 45
+  },
+  "same_dialogue_rtp_before_after_ack": [
+    [
+      8,
+      8
+    ],
+    [
+      8,
+      8
+    ]
+  ],
+  "zero_residual_ng": true,
+  "generic_worker_fenced_between_db_commit_and_ack": true,
+  "next_revision_applied_after_ack": true,
+  "capacity_eligible": false,
+  "khomp_paused": false,
+  "limits": {
+    "journal_reboot_tested": false,
+    "raw_journal_retained_after_shutdown": false,
+    "framed_cdr_v2": false,
+    "routing_r2": false,
+    "rtcp_w2": false
+  }
+}

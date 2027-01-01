@@ -1,0 +1,409 @@
+diff --git a/research/performance-lab-v3/candidate/systemd/exercise.py b/research/performance-lab-v3/candidate/systemd/exercise.py
+index 87d3e2eb..0cc7d823 100644
+--- a/research/performance-lab-v3/candidate/systemd/exercise.py
++++ b/research/performance-lab-v3/candidate/systemd/exercise.py
+@@ -159,8 +159,8 @@ def recover_live_call(backend, controller, old, new, origins):
+         "receipt": receipt,
+     }
+ 
+-def cdr_proof(origins):
+-    raw = (PROOF / "cdr/calls.log").read_bytes()
++def cdr_proof(origins, journal_path=PROOF / "cdr/calls.log"):
++    raw = journal_path.read_bytes()
+     _, rows = parse_journal(raw)
+     recorded = {}
+     for row in rows:
+diff --git a/research/performance-lab-v3/candidate/systemd/luminor-sbc-cdr-spool.service b/research/performance-lab-v3/candidate/systemd/luminor-sbc-cdr-spool.service
+new file mode 100644
+index 00000000..47230526
+--- /dev/null
++++ b/research/performance-lab-v3/candidate/systemd/luminor-sbc-cdr-spool.service
+@@ -0,0 +1,26 @@
++[Unit]
++Description=Luminor ordinary CDR v1 disposable VM spool
++ConditionKernelCommandLine=luminor.rc1_fixture=1
++ConditionPathIsMountPoint=/var/lib/luminor-observability
++
++[Service]
++Type=exec
++User=luminor-rc1-cdr
++Group=luminor-cdr-metrics
++SupplementaryGroups=luminor-sbc-evi
++LoadCredential=cdr-postgres-dsn:/tmp/rc1-queue-pg/cdr-postgres-dsn
++EnvironmentFile=/etc/luminor/sbc/fixture-ordinary-cdr.env
++RuntimeDirectory=luminor-cdr-admission luminor-cdr-metrics
++RuntimeDirectoryMode=0700
++StateDirectory=luminor-cdr-spool
++StateDirectoryMode=0700
++ReadWritePaths=/run/luminor-sbc-evi
++ExecStart=/opt/luminor-rc1/bin/cdr-spool --node ordinary-systemd-lab --state-dir /var/lib/luminor-cdr-spool --admission-socket /run/luminor-cdr-admission/events.sock --metrics-socket /run/luminor-cdr-metrics/metrics.sock --evi-socket /run/luminor-sbc-evi/events.sock --evi-journal /var/lib/luminor-observability/cdr/events.log
++NoNewPrivileges=yes
++CapabilityBoundingSet=
++ProtectSystem=strict
++ProtectHome=yes
++PrivateDevices=yes
++RestrictAddressFamilies=AF_UNIX
++TimeoutStopSec=15s
++UMask=0077
+diff --git a/research/performance-lab-v3/candidate/systemd/ordinary-return-fixture.py b/research/performance-lab-v3/candidate/systemd/ordinary-return-fixture.py
+index 47a070a0..e1c8e3ff 100644
+--- a/research/performance-lab-v3/candidate/systemd/ordinary-return-fixture.py
++++ b/research/performance-lab-v3/candidate/systemd/ordinary-return-fixture.py
+@@ -13,6 +13,10 @@ from types import SimpleNamespace
+ FIXTURE = Path("/opt/luminor-rc1")
+ STATE = Path("/var/lib/luminor-rc1-lab")
+ CONTROLLER = "/usr/lib/luminor-rc1-lab/repo/research/performance-lab-v3/multi-instance/rc1_systemd.py"
++ORDINARY_CDR_UNIT = "luminor-sbc-cdr-spool.service"
++ORDINARY_CDR_NODE = "ordinary-systemd-lab"
++ORDINARY_CDR_STATE = Path("/var/lib/luminor-cdr-spool")
++ORDINARY_CDR_JOURNAL = Path("/var/lib/luminor-observability/cdr/events.log")
+ LIBRARIES = "/opt/luminor-rc1/runtime/lib:/opt/luminor-rc1/runtime/modules"
+ 
+ 
+@@ -26,6 +30,30 @@ class OrdinaryFixture:
+         self.evidence = evidence
+         self.credentials = credentials
+         self.systemctl = suite["systemctl"]
++        self.durable_cdr = (FIXTURE / "return-observability-v1").is_file()
++        self.origins = set()
++        self.spool_start = self.cdr_identity() if self.durable_cdr else None
++
++    def cdr_identity(self):
++        state, pid, invocation, job = self.runtime.unit_status(ORDINARY_CDR_UNIT)
++        stat = ORDINARY_CDR_JOURNAL.stat()
++        if state != "active" or pid <= 0 or not invocation or job or not os.path.ismount(ORDINARY_CDR_JOURNAL.parents[1]):
++            raise RuntimeError("spool CDR genérico ou montagem sem identidade estável")
++        return {"pid": pid, "invocation": invocation, "device": stat.st_dev, "inode": stat.st_ino}
++
++    def install_observability(self):
++        path = self.runtime.generic_dropin_path(self.runtime.ORDINARY_SIP).with_name("integrated.conf")
++        path.write_text(
++            "[Unit]\nWants=luminor-sbc-cdr-spool.service\nAfter=luminor-sbc-cdr-spool.service\n"
++            "[Service]\nDynamicUser=no\nUser=opensips\nGroup=opensips\n"
++            "SupplementaryGroups=luminor-sbc-evi luminor-cdr-metrics\n"
++            "ReadWritePaths=/var/lib/luminor-observability/cdr\n"
++            "Environment=LUMINOR_OBSERVABILITY_STORAGE=/var/lib/luminor-observability\n"
++            "Environment=LUMINOR_OBSERVABILITY_WRITER_LOCK=/run/lock/luminor-sbc-journal-writer.lock\n"
++            "ExecStartPre=\nExecStart=\nKillMode=control-group\n"
++            "ExecStart=/usr/lib/luminor/sbc/opensips-runtime.sh --activate "
++            "/etc/luminor/sbc/opensips.cfg /run/luminor-sbc-signaling/opensips.cfg\n")
++        path.chmod(0o644)
+ 
+     def install(self, artifact):
+         runtime = self.runtime
+@@ -37,6 +65,8 @@ class OrdinaryFixture:
+             dropin.parent.chmod(0o755)
+             dropin.write_text(self.dropin(unit, guarded=False))
+             dropin.chmod(0o644)
++        if self.durable_cdr:
++            self.install_observability()
+         for launcher in ("rtpengine-runtime.py", "rtpengine_ng.py"):
+             shutil.copyfile(assets / launcher, runtime.ORDINARY_RENDER.with_name(launcher)).chmod(0o644)
+         media_binary = runtime.ORDINARY_MEDIA_BIN
+@@ -82,7 +112,7 @@ class OrdinaryFixture:
+         return runtime.wait_runtime(probe)
+ 
+     def media(self, name):
+-        result = self.suite["smoke"](name, [{"ng_port": 2223}], set())
++        result = self.suite["smoke"](name, [{"ng_port": 2223}], self.origins)
+         self.wait_drained()
+         return result
+ 
+@@ -108,9 +138,16 @@ class OrdinaryFixture:
+         self.systemctl("stop", self.runtime.ORDINARY_SIP, self.runtime.ORDINARY_MEDIA)
+         self.runtime.SystemdGenericReturn.assert_generic_idle()
+ 
+-    def stop_and_seal(self):
++    def stop_and_seal(self, source_base_hash=None):
+         self.stop()
+         runtime = self.runtime
++        if source_base_hash is not None:
++            if runtime.digest(runtime.ORDINARY_CONFIG) != source_base_hash:
++                raise RuntimeError("base ordinária RC.1 divergente antes de arquivar")
++            archive = STATE / "fixture-ordinary-source-base.cfg"
++            if archive.exists() or archive.is_symlink():
++                raise RuntimeError("arquivo da base ordinária já existe")
++            runtime.ORDINARY_CONFIG.rename(archive)
+         for unit in (runtime.ORDINARY_SIP, runtime.ORDINARY_MEDIA):
+             runtime.generic_dropin_path(unit).write_text(self.dropin(unit, guarded=True))
+         self.systemctl("daemon-reload")
+@@ -174,7 +211,7 @@ class OrdinaryFixture:
+             assert receipt["deployment_id"] == return_id and receipt["status"] == "applied"
+             assert deployment_status(return_id) == "applied" and self.identity() == before
+             after_media = self.suite["sample"](call, width, "ordinary-after-reconcile")
+-            self.suite["end_call"](call, set())
++            self.suite["end_call"](call, self.origins)
+         self.wait_drained()
+         receipt_hash = sql("""
+             SELECT receipt_sha256 FROM luminor.configuration_rc1_generic_returns WHERE deployment_id=:'id';
+@@ -192,6 +229,8 @@ class OrdinaryFixture:
+         subsequent = self.media("ordinary-subsequent")
+         assert self.verify_committed(return_id, receipt_hash) == committed
+         self.stop()
++        if self.durable_cdr and self.cdr_identity() != self.spool_start:
++            raise RuntimeError("spool CDR genérico ou journal mudou durante o retorno")
+         return {"status": "PASS", "return_deployment_id": return_id, "previous_rc1_deployment_id": source_id,
+                 "target_deployment_id": target_id, "receipt_sha256": receipt_hash,
+                 "same_invocations_after_reconcile": True, "ordinary_worker_fenced_before_commit": True,
+diff --git a/research/performance-lab-v3/candidate/systemd/prepare-fixture.py b/research/performance-lab-v3/candidate/systemd/prepare-fixture.py
+index c30671be..16b57cd9 100644
+--- a/research/performance-lab-v3/candidate/systemd/prepare-fixture.py
++++ b/research/performance-lab-v3/candidate/systemd/prepare-fixture.py
+@@ -99,7 +99,11 @@ def main():
+     handback = parser.add_mutually_exclusive_group()
+     handback.add_argument("--return-preflight", action="store_true", help="exercita a checagem do retorno")
+     handback.add_argument("--return-runtime", action="store_true", help="transfere o runtime para as unidades genéricas na VM")
++    parser.add_argument("--return-observability-v1", action="store_true",
++                        help="adiciona spool e journal v1 ao destino da prova de retorno")
+     args = parser.parse_args()
++    if args.return_observability_v1 and not args.return_runtime:
++        parser.error("--return-observability-v1 exige --return-runtime")
+     if (args.lab_deb is not None or args.cdr_spool is not None) and args.admin_binaries is None:
+         parser.error("--lab-deb e --cdr-spool exigem --admin-binaries")
+     if args.expand_g729 and (args.lab_deb is None or args.cdr_spool is None):
+@@ -153,6 +157,8 @@ def main():
+             (assets / path.name).write_text(path.read_text(encoding="utf-8"), encoding="utf-8")
+         for name in ("return-runtime", "return-runtime.json"):
+             (args.stage / name).touch()
++        if args.return_observability_v1:
++            (args.stage / "return-observability-v1").touch()
+     (args.stage / "admin-fixture").touch()
+ 
+ 
+diff --git a/research/performance-lab-v3/candidate/systemd/setup-ordinary-return-cdr-v1.sh b/research/performance-lab-v3/candidate/systemd/setup-ordinary-return-cdr-v1.sh
+new file mode 100644
+index 00000000..7b3868ab
+--- /dev/null
++++ b/research/performance-lab-v3/candidate/systemd/setup-ordinary-return-cdr-v1.sh
+@@ -0,0 +1,40 @@
++# Sourced only in the NIC-free, root-owned RC.1 guest after the RC.1 spool starts.
++[[ ${LUMINOR_LAB_RC1_SYSTEMD:-0} == 1 && ${LUMINOR_LAB_RC1_RETURN_RUNTIME:-0} == 1 &&
++   -f /opt/luminor-rc1/return-observability-v1 && $cdr_fixture == 1 &&
++   $(cat /proc/1/comm) == systemd && " $(cat /proc/cmdline) " == *' luminor.rc1_fixture=1 '* ]]
++mountpoint -q /proof
++[[ $(ip -o link show | awk -F ': ' '{print $2}') == lo ]]
++storage=/var/lib/luminor-observability
++ordinary_cdr_unit=luminor-sbc-cdr-spool.service
++[[ ! -e $storage && ! -e /run/luminor-sbc-evi &&
++   ! -e /run/lock/luminor-sbc-journal-writer.lock ]]
++if ! getent group opensips >/dev/null; then groupadd --system opensips; fi
++if ! id opensips >/dev/null 2>&1; then
++    useradd --system --no-create-home --shell /usr/sbin/nologin --gid opensips opensips
++fi
++for group in luminor-sbc-evi luminor-cdr-metrics; do
++    if ! getent group "$group" >/dev/null; then groupadd --system "$group"; fi
++done
++install -d -m 0755 "$storage" /etc/luminor/sbc
++mount -t tmpfs -o nodev,nosuid,noexec,size=32m,mode=0755 tmpfs "$storage"
++[[ $(stat -c %d "$storage") != "$(stat -c %d /var/lib)" ]]
++install -d -m 0750 -o opensips -g luminor-sbc-evi "$storage/cdr"
++install -m 0640 -o opensips -g luminor-sbc-evi /dev/null "$storage/cdr/events.log"
++install -d -m 0750 -o luminor-rc1-cdr -g luminor-sbc-evi /run/luminor-sbc-evi
++install -m 0640 -o root -g opensips /dev/null /run/lock/luminor-sbc-journal-writer.lock
++evi_gid=$(getent group luminor-sbc-evi | cut -d: -f3)
++printf 'LUMINOR_CDR_EVI_UID=%s\nLUMINOR_CDR_EVI_GID=%s\n' "$(id -u opensips)" "$evi_gid" \
++    > /etc/luminor/sbc/fixture-ordinary-cdr.env
++install -m 0644 "/repo/research/performance-lab-v3/candidate/systemd/$ordinary_cdr_unit" "/run/systemd/system/$ordinary_cdr_unit"
++systemctl daemon-reload
++systemctl start "$ordinary_cdr_unit"
++for attempt in {1..60}; do
++    if [[ -S /run/luminor-sbc-evi/events.sock && -S /run/luminor-cdr-metrics/metrics.sock ]]; then break; fi
++    systemctl is-active --quiet "$ordinary_cdr_unit"
++    sleep .1
++done
++[[ -S /run/luminor-sbc-evi/events.sock && -S /run/luminor-cdr-metrics/metrics.sock ]]
++export LUMINOR_OBSERVABILITY_CDR_SOCKET=/run/luminor-sbc-evi/events.sock
++export LUMINOR_OBSERVABILITY_CDR_JOURNAL=$storage/cdr/events.log
++export LUMINOR_OBSERVABILITY_NODE=ordinary-systemd-lab
++export LUMINOR_OBSERVABILITY_GENERATION=000000000000000000000000000000a1
+diff --git a/research/performance-lab-v3/candidate/verify-rc1-admin-queue.py b/research/performance-lab-v3/candidate/verify-rc1-admin-queue.py
+index 79bdee37..0869f4d9 100644
+--- a/research/performance-lab-v3/candidate/verify-rc1-admin-queue.py
++++ b/research/performance-lab-v3/candidate/verify-rc1-admin-queue.py
+@@ -1,5 +1,6 @@
+ """Exercise the lab-only RC.1 HTTP route with a real Node Agent and PostgreSQL."""
+ from contextlib import closing, ExitStack
++from copy import deepcopy
+ import hashlib
+ from http.client import HTTPConnection
+ import json
+@@ -180,42 +181,44 @@ def verify_return_preflight(backend, suite, origins, generation, active_id, targ
+             "same_dialogue": {"ng_port": rows[0]["ng_port"], "before_rtp": before_packets, "after_rtp": after_packets}}
+ 
+ 
+-def cdr_spool_projection():
++def cdr_spool_projection(journal_path=CDR_JOURNAL, state_dir=CDR_STATE, node="rc1-systemd-lab"):
+     from p4_cdr import parse_journal, read_limited, spool_drain, verify_snapshot
+ 
+-    journal = CDR_JOURNAL.stat()
+-    _, rows = parse_journal(read_limited(CDR_JOURNAL))
++    journal = journal_path.stat()
++    journal_format, rows = parse_journal(read_limited(journal_path))
+     # A série funcional é pequena. Contagens integrais tornam qualquer truncamento detectável.
+     snapshot_sql = """
++    WITH events AS (
++        SELECT id, convert_from(payload, 'UTF8')::json AS event FROM luminor.cdr_event
++    ), node_events AS (SELECT * FROM events WHERE event #>> '{Identity,Node}' = :'cdr_node'),
++    sessions AS (SELECT node, boot, logical_call FROM luminor.commercial_session WHERE node = :'cdr_node'),
++    milestones AS (SELECT * FROM luminor.cdr_milestone WHERE node = :'cdr_node')
+     SELECT json_build_object(
+         'counts', json_build_object(
+-            'sessions', (SELECT count(*) FROM luminor.commercial_session),
+-            'events', (SELECT count(*) FROM luminor.cdr_event),
+-            'milestones', (SELECT count(*) FROM luminor.cdr_milestone)),
+-        'sessions', (SELECT coalesce(json_agg(s), '[]') FROM
+-            (SELECT node, boot, logical_call FROM luminor.commercial_session LIMIT 64) s),
+-        'events', (SELECT coalesce(json_agg(json_build_object('id', e.id, 'event', convert_from(e.payload, 'UTF8')::json)), '[]')
+-            FROM (SELECT id, payload FROM luminor.cdr_event LIMIT 128) e),
+-        'milestones', (SELECT coalesce(json_agg(m), '[]') FROM
+-            (SELECT * FROM luminor.cdr_milestone LIMIT 128) m));
++            'sessions', (SELECT count(*) FROM sessions),
++            'events', (SELECT count(*) FROM node_events),
++            'milestones', (SELECT count(*) FROM milestones)),
++        'sessions', (SELECT coalesce(json_agg(s), '[]') FROM (SELECT * FROM sessions LIMIT 64) s),
++        'events', (SELECT coalesce(json_agg(e), '[]') FROM (SELECT * FROM node_events LIMIT 128) e),
++        'milestones', (SELECT coalesce(json_agg(m), '[]') FROM (SELECT * FROM milestones LIMIT 128) m));
+     """
+     if not rows or len(rows) > 128:
+         raise ValueError("journal CDR fora da janela funcional da fixture")
+     deadline = time.monotonic() + 15
+     env = {**os.environ, "PGOPTIONS": "-c default_transaction_read_only=on -c statement_timeout=3000"}
+     while time.monotonic() < deadline:
+-        raw = subprocess.check_output(["psql", "-XqAt", "-v", "ON_ERROR_STOP=1", "-c", snapshot_sql],
+-                                      env=env, timeout=4)
++        raw = subprocess.check_output(["psql", "-XqAt", "-v", "ON_ERROR_STOP=1", "-v", f"cdr_node={node}"],
++                                      input=snapshot_sql, text=True, env=env, timeout=4)
+         snapshot = json.loads(raw)
+         if snapshot["counts"]["events"] >= len(rows):
+             verify_snapshot(snapshot, rows)
+-            drain = spool_drain(CDR_STATE, journal)
++            drain = spool_drain(state_dir, journal)
+             if drain and drain["cursor_bytes"] == drain["journal_bytes"] and not drain["pending_events"]:
+-                after = CDR_JOURNAL.stat()
++                after = journal_path.stat()
+                 if ((after.st_dev, after.st_ino, after.st_size, after.st_mtime_ns) !=
+                         (journal.st_dev, journal.st_ino, journal.st_size, journal.st_mtime_ns)):
+                     raise RuntimeError("journal mudou durante a prova de entrega CDR")
+-                return {"status": "PASS", "postgres": snapshot["counts"], "drain": drain}
++                return {"status": "PASS", "postgres": snapshot["counts"], "drain": drain, "journal_format": journal_format}
+         time.sleep(0.1)
+     raise RuntimeError("projeção ou drenagem CDR não foi comprovada")
+ 
+@@ -297,12 +300,35 @@ def main():
+ 
+     profile = json.loads((EVIDENCE / "profile-input.json").read_bytes())
+     suite = None
++    ordinary = None
++    durable_target = None
++    expected_baseline_id = 0
+     if SYSTEMD:
+         sys.path.insert(0, "/repo/research/performance-lab-v3/multi-instance")
+         suite = runpy.run_path("/opt/luminor-rc1/exercise.py")
+         if RETURN_RUNTIME:
+             for trunk in profile["trunks"]:
+                 trunk["port"] = suite["RETURN_PEER_PORT"]
++            ordinary_fixture = runpy.run_path(str(BASE / "systemd/ordinary-return-fixture.py"))
++            ordinary = ordinary_fixture["OrdinaryFixture"](suite, EVIDENCE, WORK)
++            if ordinary.durable_cdr:
++                target_profile = deepcopy(profile)
++                target_profile["observability"] = {"level": "essential", "cdr_journal_format": "v1"}
++                draft = post("config/drafts", {"profile": target_profile, "description": "Controle durável CDR v1"}, 201, admin)
++                approval = post("config/validate", {"revision_id": draft["id"]}, 200, admin)
++                assert approval["result"] == "approved"
++                target = post("config/publish", {"revision_id": draft["id"], "restart_authorized": True,
++                               "expected_active_deployment_id": 0}, 202, admin)
++                stored_target = get(f"config/versions/{draft['id']}", admin)
++                target_artifact = stored_target["opensips_config"]
++                assert digest(target_artifact.encode()) == draft["opensips_sha256"]
++                assert ordinary_fixture["ORDINARY_CDR_JOURNAL"].as_posix() in target_artifact
++                ordinary.install(target_artifact)
++                ordinary.deploy("ordinary-cdr-v1-baseline")
++                assert deployment_status(target["id"]) == "applied"
++                ordinary.baseline_media = ordinary.media("ordinary-cdr-v1-baseline")
++                durable_target = target["id"], stored_target["profile"], draft["opensips_sha256"]
++                expected_baseline_id = target["id"]
+     base = post("config/drafts", {"profile": profile, "description": "Controle G.729 da bancada RC.1"}, 201, admin)
+     revision = base["id"]
+     route = "config/rc1-lab/publish"
+@@ -311,23 +337,24 @@ def main():
+     approval = post("config/validate", {"revision_id": revision}, 200, admin)
+     assert approval["result"] == "approved"
+     baseline = post("config/publish", {"revision_id": revision, "restart_authorized": True,
+-                                       "expected_active_deployment_id": 0}, 202, admin)
++                                       "expected_active_deployment_id": expected_baseline_id}, 202, admin)
+     stored = get(f"config/versions/{revision}", admin)
+     profile_bytes = json.dumps(stored["profile"], sort_keys=True, separators=(",", ":")).encode()
+     artifact = stored["opensips_config"]
+     assert digest(profile_bytes) == base["profile_sha256"] and digest(artifact.encode()) == base["opensips_sha256"]
+     runtime = None
+-    ordinary = None
+     if SYSTEMD:
+         backend = suite["SystemdLab"]()
+-        if RETURN_RUNTIME:
+-            ordinary_fixture = runpy.run_path(str(BASE / "systemd/ordinary-return-fixture.py"))
+-            ordinary = ordinary_fixture["OrdinaryFixture"](suite, EVIDENCE, WORK)
+-            ordinary.install(artifact)
++        if ordinary is not None:
++            if durable_target is None:
++                ordinary.install(artifact)
++            else:
++                assert ordinary_fixture["ORDINARY_CDR_JOURNAL"].as_posix() not in artifact
+             ordinary.deploy("ordinary-baseline")
+             assert deployment_status(baseline["id"]) == "applied"
+-            ordinary.baseline_media = ordinary.media("ordinary-baseline")
+-            ordinary.stop_and_seal()
++            if durable_target is None:
++                ordinary.baseline_media = ordinary.media("ordinary-baseline")
++            ordinary.stop_and_seal(base["opensips_sha256"] if durable_target else None)
+     ids = register_generations(profile_bytes, artifact, revision, approval["id"], baseline["id"])
+     if SYSTEMD:
+         Path("/var/lib/luminor-rc1-lab/generations").symlink_to(EVIDENCE / "generations-proof/generations")
+@@ -414,9 +441,20 @@ def main():
+         assert deployment_status(rollback["id"]) == "applied" and backend.selected() == ids["1"]
+         suite["smoke"]("admin-rollback", backend.validate(ids["1"])[1], origins)
+         if RETURN_RUNTIME:
++            target_id, target_profile, target_hash = durable_target or (baseline["id"], profile, base["opensips_sha256"])
+             runtime_result["return_runtime"] = ordinary.verify_return(
+-                admin, profile, rollback["id"], baseline["id"], base["opensips_sha256"],
++                admin, target_profile, rollback["id"], target_id, target_hash,
+                 post, sql, claim, runtime_executor, deployment_status)
++            if durable_target:
++                cdr = cdr_spool_projection(ordinary_fixture["ORDINARY_CDR_JOURNAL"],
++                                           ordinary_fixture["ORDINARY_CDR_STATE"],
++                                           ordinary_fixture["ORDINARY_CDR_NODE"])
++                assert cdr["journal_format"] == "v1"
++                cdr["sip_to_journal"] = suite["cdr_proof"](ordinary.origins, ordinary_fixture["ORDINARY_CDR_JOURNAL"])
++                cdr["stable_identity"] = ordinary.cdr_identity()
++                cdr["journal_sha256"] = digest(ordinary_fixture["ORDINARY_CDR_JOURNAL"].read_bytes())
++                assert cdr["stable_identity"] == ordinary.spool_start
++                runtime_result["ordinary_cdr_v1"] = cdr
+         elif RETURN_PREFLIGHT:
+             runtime_result["return_preflight"] = verify_return_preflight(
+                 backend, suite, origins, ids["1"], rollback["id"], baseline["id"])
+diff --git a/research/performance-lab-v3/candidate/verify-rc1-admin-queue.sh b/research/performance-lab-v3/candidate/verify-rc1-admin-queue.sh
+index 981efbbc..c2899ed5 100644
+--- a/research/performance-lab-v3/candidate/verify-rc1-admin-queue.sh
++++ b/research/performance-lab-v3/candidate/verify-rc1-admin-queue.sh
+@@ -35,10 +35,12 @@ if ((cdr_fixture)); then
+ fi
+ runuser -u postgres -- pg_ctl -D "$work/db" -o "-h '' -k $PGHOST" -l "$work/db/server.log" -w start >/dev/null
+ api= agent=
++ordinary_cdr_unit=
+ cleanup() {
+     for pid in "$api" "$agent"; do
+         if [[ -n $pid ]]; then kill -TERM "$pid" 2>/dev/null || true; wait "$pid" || true; fi
+     done
++    if [[ -n $ordinary_cdr_unit ]]; then systemctl stop "$ordinary_cdr_unit" || true; fi
+     if ((cdr_fixture)); then systemctl stop "$cdr_unit" || true; fi
+     runuser -u postgres -- pg_ctl -D "$work/db" -m fast -w stop >/dev/null
+ }
+@@ -117,6 +119,9 @@ if [[ ${LUMINOR_LAB_RC1_RETURN_PREFLIGHT:-0} == 1 || ${LUMINOR_LAB_RC1_RETURN_RU
+     agent_socket=/run/luminor-sbc-agent/control.sock
+     [[ ! -e $agent_socket && ! -L $agent_socket ]]
+ fi
++if [[ -f /opt/luminor-rc1/return-observability-v1 ]]; then
++    source /repo/research/performance-lab-v3/candidate/systemd/setup-ordinary-return-cdr-v1.sh
++fi
+ env LD_LIBRARY_PATH=/runtime/lib:/runtime/modules LUMINOR_PATCHED_MODULE_DIR=/usr/lib/luminor/sbc/opensips/modules \
+     LUMINOR_MODULES_MANIFEST="$work/module-sha256.txt" \
+     /evidence/node-agent --socket "$agent_socket" > /evidence/agent.log 2>&1 &
