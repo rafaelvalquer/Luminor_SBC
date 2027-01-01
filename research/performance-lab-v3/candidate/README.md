@@ -754,3 +754,22 @@ Produza os replays estritos e execute o mesmo comparador prospectivo da seção
 anterior na revisão nova. Os manifestos e resultados precisam registrar a mesma
 janela e fase. A elegibilidade vem do laudo pareado. Passaram 82 testes Linux e
 o preflight de insumos dos quatro braços. A confirmação em carga segue pendente.
+
+### Laudo exploratório c2000
+
+Com a captura c2000/300 s a 10 CAPS do braço CPU 6 e seu replay estrito já
+publicado no diretório privado, execute o laudo em modo offline. Defina
+`AUDITOR` como o diretório `research/performance-lab-v3/candidate` da revisão
+`ce6b60f9941d0be1fa25084769c72ff9c797312b`, `RUN` como o diretório da rodada e
+rode a partir da raiz da branch de pesquisa.
+
+```sh
+PYTHONPATH="$AUDITOR" python3 -B \
+  research/performance-lab-v3/capacity/assess_g729_prospective_c2000.py \
+  "$RUN" "$RUN/exploratory-c2000-replay.json"
+```
+
+O laudo reaplica os critérios de mídia, SIP, fase do Console, CPU, orçamento e
+afinidade do comparador prospectivo sem alterar a evidência original.
+O resultado individual mantém `capacity_eligible: false`, inclusive
+quando todos os critérios passam. A elegibilidade depende da comparação pareada.

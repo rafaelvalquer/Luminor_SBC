@@ -1,4 +1,16 @@
 {
+    "g729_c2000_exploratory_arm_auditor": {
+      "classification": "OFFLINE_READY_AWAITING_CAPTURE",
+      "auditor_revision": "ce6b60f9941d0be1fa25084769c72ff9c797312b",
+      "source": "capacity/assess_g729_prospective_c2000.py",
+      "offline_tests_passed": 2,
+      "consumes_existing_strict_replay": true,
+      "capacity_eligible": false,
+      "required_arm": "cpu6",
+      "calls": 2000,
+      "window_s": 300,
+      "caps": 10
+    },
     "g729_prospective_sustained_pair": {
       "classification": "OFFLINE_READY_NO_LOAD",
       "revision": "ce6b60f9941d0be1fa25084769c72ff9c797312b",

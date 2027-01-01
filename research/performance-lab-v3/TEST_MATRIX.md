@@ -1,5 +1,7 @@
 # Matriz de verificação 3.0
 
+Laudo individual G.729 c2000/300 s a 10 CAPS: dois testes offline aprovados. O laudo conserva a reprovação de qualquer critério e não confere elegibilidade a uma rodada isolada. [Reprodução](candidate/README.md#laudo-exploratório-c2000)
+
 Perfil G.729 RC.1 4×1 c1720/c2000 a 10 CAPS, janela de 600 s: PASS offline em 82 testes e no preflight de insumos dos quatro braços. A prova em carga permanece pendente. Gates de SIP, RTP, CDR e drenagem preservados. [Reprodução](candidate/README.md#janela-prospectiva-de-600-s)
 
 Coordenação multiagente: 33 testes WSL e fixture real de fila, cgroup e auditoria descartável aprovados. [Operação](orchestration/README.md)
