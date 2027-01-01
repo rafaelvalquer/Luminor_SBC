@@ -1,5 +1,7 @@
 # SBC_PERF_RESEARCH.md
 
+A regressão QEMU NAP no WSL encerrou antes da compressão NTFS de oito cópias duplicadas. O C: passou de 548 a 1.899 MiB livres. Conferiram 8.224 hashes e nenhum arquivo foi removido. O preflight do controle Bridge c1000 confirmou as fontes, imagens e executáveis, sem processo concorrente na distro de laboratório. O Khomp permanece ativo e a rodada com dois recortes aguarda a janela autorizada. [Evidência](../research/performance-lab-v3/results/ryzen-bridge-disk-headroom-revalidation.json)
+
 A auditoria G.729 conferiu sete hashes do c1640/600 s aprovado e reprocessou oito logs SIPp por rodada em c1720/300 s, c1720/600 s e c1860/300 s. A recepção exata passou nas três. O c1720/300 s manteve RTP p99 de 4,234 ms. O c1720/600 s excedeu o limite com 7,787 ms e o c1860/300 s com 5,796 ms. As conclusões terminais substituíram as marcações RUNNING no estado de execução. O limite de qualidade segue 5 ms. [Evidência](../research/performance-lab-v3/results/ryzen-g729-capacity-envelope-integrity.json)
 
 A checagem remota confirmou que o SSH em lote da Hostinger continua recusado. A Lightsail respondeu com duas vCPUs que o guest apresenta no mesmo núcleo, 645.316 KiB de memória disponível e 7.700.484 KiB livres. O kernel não tinha xt_RTPENGINE carregado nem arquivo correspondente na árvore de módulos. A fila funcional permanece disponível. A comparação dos braços de quatro vCPUs segue no Ryzen, assim que houver janela autorizada. [Evidência](../research/performance-lab-v3/results/remote-bench-admission-recheck.json)

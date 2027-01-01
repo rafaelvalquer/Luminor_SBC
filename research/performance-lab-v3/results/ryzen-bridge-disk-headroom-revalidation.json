@@ -1,0 +1,71 @@
+{
+  "scope": "Ryzen, recuperação de espaço antes de nova janela do Bridge",
+  "method": "Compressão NTFS reversível somente em resultados rastreados e limpos de checkouts históricos duplicados",
+  "volume": "C:",
+  "before_free_bytes": 574156800,
+  "after_free_bytes": 1990930432,
+  "observed_free_gain_bytes": 1416773632,
+  "verified_hashes": 8224.0,
+  "files_deleted": 0,
+  "load_started": false,
+  "khomp_paused": false,
+  "copies": [
+    {
+      "checkout": "rc1-g729-control-audit",
+      "files": 1028,
+      "verified_sha256": 1028,
+      "observed_drive_free_delta_bytes": 177405952
+    },
+    {
+      "checkout": "rc1-g729-passive-contract",
+      "files": 1028,
+      "verified_sha256": 1028,
+      "observed_drive_free_delta_bytes": 177389568
+    },
+    {
+      "checkout": "rc1-g729-passive-tap",
+      "files": 1028,
+      "verified_sha256": 1028,
+      "observed_drive_free_delta_bytes": 177418240
+    },
+    {
+      "checkout": "rc1-g729-rx-clock",
+      "files": 1028,
+      "verified_sha256": 1028,
+      "observed_drive_free_delta_bytes": 177291264
+    },
+    {
+      "checkout": "rc1-g729-single-relay-control",
+      "files": 1028,
+      "verified_sha256": 1028,
+      "observed_drive_free_delta_bytes": 176840704
+    },
+    {
+      "checkout": "rc1-g729-sip-process-order-early-tap",
+      "files": 1028,
+      "verified_sha256": 1028,
+      "observed_drive_free_delta_bytes": 177414144
+    },
+    {
+      "checkout": "rc1-g729-sustained-high",
+      "files": 1028,
+      "verified_sha256": 1028,
+      "observed_drive_free_delta_bytes": 177418240
+    },
+    {
+      "checkout": "rc1-g729-sustained-pair",
+      "files": 1028,
+      "verified_sha256": 1028,
+      "observed_drive_free_delta_bytes": 176889856
+    }
+  ],
+  "post_recovery_preflight": {
+    "wsl_regression_process_exited": true,
+    "wsl_competitor_probe_exit": 1,
+    "historical_files_verified": 13,
+    "diagnostic_files_verified": 7,
+    "images_executables_and_console_verified": true,
+    "khomp_state": "running",
+    "capacity_execution": "pending authorized Khomp window"
+  }
+}
