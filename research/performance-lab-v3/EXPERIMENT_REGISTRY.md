@@ -2,7 +2,7 @@
 
 | ID | Estado | Evidência e inferência |
 | --- | --- | --- |
-| G.729 RC.1 c1720, rotação de CPUs | EM EXECUÇÃO DIAGNÓSTICA | Perfil selado, preflight PASS, 51 testes focados. [Configuração e revisão](EXECUTION_STATE.json) |
+| G.729 RC.1 c1720, rotação de CPUs | INVALID_MEASUREMENT | 4.772 concluídas sem falhas SIP. P99 de 7,105/6,631 ms no primeiro recorte. Cauda ainda concentrada nos shards 0–1. [Comparação e evidência](results/CONSOLIDACAO-FINAL.md#contraprova-g729-c1720-com-rotação-de-cpus) |
 | FULL-SBC-RYZEN-RC1-G729-SEALED-C1720-W300 | INCONCLUSIVE para capacidade | RTP acima de 5 ms no primeiro recorte e gate de evidência incompleta. Pausa na NG 22252 de 8,049 ms, com 168 ingressos drenados integralmente. [Manifesto](EXECUTION_STATE.json) |
 | FULL-SBC-RYZEN-RC2-SYNTHETIC-VOICE | PASS funcional complementar | Quatro braços de 1×4 e 2×2 passaram SIP/NG e continuidade de voz. Gate tonal e fidelidade requerem evidência própria. [Manifesto](EXECUTION_STATE.json) |
 | FULL-SBC-RYZEN-RC1-G729-SEALED-C1640-W600 | PASS sustentado auditado | 7.692 concluídas a 10 CAPS, 252.297.602 registros RTP, p99 direcional de até 1,213 ms, zero perdas observadas e zero resíduos. [Manifesto](EXECUTION_STATE.json) |

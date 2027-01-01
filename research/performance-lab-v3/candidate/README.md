@@ -625,6 +625,12 @@ Mantenha a bancada exclusiva e os observadores de interferência ativos. A rota�
 NG 22250–22253 de 16, 18, 20, 22 para 20, 22, 16, 18. Confira a afinidade dos pollers e das threads auxiliares na partida e
 durante a sustentação. A execução declara `capacity_eligible: false`.
 
-Com as duas capturas encerradas, use `python3 compare_g729_c1720_rotation.py DIRETORIO_CONTROLE DIRETORIO_ROTACAO`.
+Com as duas capturas encerradas, execute de um diretório fora dos checkouts. Use primeiro a implementação do auditor
+da revisão ensaiada, seguida pelo diretório do comparador na branch de pesquisa.
+
+```bash
+PYTHONPATH="$CHECKOUT_ENSAIO/research/performance-lab-v3/candidate:$CHECKOUT_PESQUISA/research/performance-lab-v3/candidate"     python3 -B -m compare_g729_c1720_rotation "$DIRETORIO_CONTROLE" "$DIRETORIO_ROTACAO"
+```
+
 O relatório compara o p99 direcional e a proporção de fluxos acima de 5 ms por shard e CPU.
 Uma única rotação pode indicar se a cauda acompanha os shards ou as CPUs. A atribuição causal exige confirmação.

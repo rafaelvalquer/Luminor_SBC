@@ -1,6 +1,6 @@
 {
   "g729_c1720_relay_cpu_rotation": {
-    "classification": "RUNNING_DIAGNOSTIC",
+    "classification": "INVALID_MEASUREMENT",
     "capacity_eligible": false,
     "mode": "passthrough_g729",
     "calls": 1720,
@@ -21,6 +21,76 @@
       22,
       16,
       18
+    ],
+    "run": "g729-c1720-w300-4x1-rc1-rotate2-20270101-043019",
+    "completed_calls": 4772,
+    "active_avg": 1721.637,
+    "caps_observed": 10.0033,
+    "sip_failures": 0,
+    "sip_setup_p99_ms": 32.788,
+    "cpu_avg_pct_of_sbc_4_vcpus": 62.871,
+    "generator_cpu_avg_pct_of_4_vcpus": 41.135,
+    "sbc_rss_peak_mib": 524.97,
+    "wire_records": 164156802,
+    "wire_kernel_drops": 0,
+    "residual_groups": 0,
+    "p99_rtp_ms_by_capture_and_direction": [
+      [
+        7.105,
+        6.631
+      ],
+      [
+        1.754,
+        1.294
+      ],
+      [
+        2.321,
+        1.63
+      ]
+    ],
+    "first_capture_ssrc_p95_over_5ms_control": [
+      1718,
+      2
+    ],
+    "first_capture_ssrc_p95_over_5ms_rotation": [
+      130,
+      3
+    ],
+    "ssrc_denominator_per_shard_pair": 1724,
+    "first_capture_payload_pairs": 206429,
+    "capture_manifest_verified": true,
+    "result_sha256": "013636fec78a694f7e72df1e39008252113e3ffd63d8c74cc29d3e51f7270cd6",
+    "bridge_manifest_sha256": "7b239fd94658f5269154fc1abe848f8c42bee7c5cda4a71604cfc990d30c1506",
+    "wire_manifest_sha256": "a6f48e95658ea035b81f02c88bbef1317edfb8bf56f69d2809b952d85426cae7",
+    "comparison_sha256": "61a71fae9d8231f30b6e1c5f1902b39e0bb3e5c3ce40076d1cdb4fa37e358c7a",
+    "native_host_observations_sha256": "6e1ce9a9504dbe37a77cc1c95acb356bfb2ceb0344ce816d9398bb933f909930",
+    "external_host_observations_sha256": "80987f6bb5dd08375762d8215836fcdc66d8184f9d2be1982bed89206d2227fb",
+    "monotonic_sip_ng_cdr": {
+      "status": "PASS",
+      "records": 86534,
+      "cdr_calls": 4772,
+      "report_sha256": "0cecb75b580c3fe8662ac0daa1679c5c45e20698bf83c65782296bcfd6ba3410"
+    },
+    "egress_pause_report_sha256": "336e52912de1c97d9fbd326e47b54155620bcfc8668af4cf5181c5c36b296ef5",
+    "verified_pauses": [
+      {
+        "ng_port": 22250,
+        "gap_us": 7706,
+        "drained": 265,
+        "drain_p95_us": 3950,
+        "seconds_after_console_start": 2.002,
+        "seconds_before_console_seen": 0.785,
+        "report_sha256": "8f352277a66dd760ba4a903c53acac6700c155095cff09e44d61a2f4ddff43a1"
+      },
+      {
+        "ng_port": 22251,
+        "gap_us": 10164,
+        "drained": 298,
+        "drain_p95_us": 4557,
+        "seconds_after_console_start": 2.09,
+        "seconds_before_console_seen": 0.694,
+        "report_sha256": "050237695f5cfbe8692ba6e58c407bc0cedde6f282565959983ae115ba8e3846"
+      }
     ]
   },
   "remote_generator_readonly_inventory": {

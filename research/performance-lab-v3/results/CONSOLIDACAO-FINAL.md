@@ -516,3 +516,40 @@ Luminor RC.2 1×4 c600/120 s a 10 CAPS passou nos gates exploratórios de áudio
 SIP p99 de 7,970 ms, RTP p95 de 48,818 ms e jitter p95/p99 de 10,282/11,690 ms nos recortes. A ocupação média por vCPU do SBC ficou entre 55,356% e 55,433%. O p99 RTP de ida excedeu 43 ms nos três recortes. O de volta chegou a 56,876 ms no primeiro e ficou abaixo de 24 ms nos demais. O áudio tonal e a conciliação passaram em ambas as direções. A captura teve zero descartes e os recortes ficaram sem SR/RR. O resultado estabelece 600 chamadas por dois minutos no recorte exploratório. A comparação de latência e a decisão de capacidade sustentada continuam pendentes. [Campanha](CAMPANHA-LEGADO.md) [Evidência](../EXECUTION_STATE.json)
 
 O par de transcoding c600/120 s a 10 CAPS passou no comparador estrito no Ryzen, com 1.852 concluídas e zero resíduos por braço. Standard e Luminor usaram 54,382% e 53,494% de CPU SBC. O Luminor reduziu o custo por pacote NG em 1,63%, abaixo do filtro de 5%, com p99 RTP direcional maior, 56,876 ms contra 49,743 ms. Mantenha Standard como referência do transcoding. O próximo diagnóstico deve investigar a cauda RTP comum de ida e a cauda de volta do Luminor antes de aumentar a carga. [Comparação por métrica](CAMPANHA-LEGADO.md#controle-standard-e-comparação-em-c600)
+
+## Contraprova G.729 c1720 com rotação de CPUs
+
+SBC completo no Ryzen/WSL2, G.729 pass-through RC.1 4×1, 1.720 chamadas solicitadas,
+10 CAPS, 300 s de sustentação. Ambos concluíram 4.772 chamadas sem falhas SIP, erros
+nos contadores de encaminhamento NG ou sessões residuais. O comparador verificou a identidade
+dos binários carregados, dos insumos, dos perfis, dos pools e da afinidade efetiva dos pollers.
+Os dois observadores cobriram a janela de ambos os ensaios. [Revisões e hashes](../EXECUTION_STATE.json)
+
+| Braço | CPUs dos shards 0–3 | CPU SBC / SIPp | RSS SBC (MiB) | SIP p99 (ms) | RTP p99 ida/volta no primeiro recorte (ms) | Fluxos com p95 > 5 ms nos shards 0–1 / 2–3 |
+| --- | --- | --- | --- | --- | --- | --- |
+| Controle | 16, 18, 20, 22 | 64,054% / 42,031% | 523,47 | 33,307 | 12,318 / 11,212 | 1.718 / 2 |
+| Rotação | 20, 22, 16, 18 | 62,871% / 41,135% | 524,97 | 32,788 | 7,105 / 6,631 | 130 / 3 |
+
+Cada grupo de dois shards teve 1.724 fluxos avaliados no primeiro recorte. A CPU do SBC e a do SIPp
+referem-se a seus respectivos orçamentos de quatro vCPUs. Na rotação, o primeiro recorte conciliou
+206.429 pares sem perda, duplicação, inversão temporal ou divergência de payload no interior auditado.
+A captura contínua registrou 164.156.802 entradas e zero descartes pelo kernel. Os p99 direcionais dos
+dois recortes seguintes foram 1,754/1,294 ms e 2,321/1,630 ms. O jitter médio de saída no primeiro
+recorte foi de 1,496 ms na ida e 1,113 ms na volta.
+
+O primeiro recorte excedeu o limite de qualidade nas duas direções, e o executor marcou
+`INVALID_MEASUREMENT` por evidência de mídia incompleta sob o gate por shard.
+A concentração principal permaneceu nos shards 0–1. Sua magnitude caiu de 1.718 para 130 fluxos,
+e a CPU ocupada do ambiente caiu de 56,177% para 38,700%. A prova não separa efeito de afinidade,
+fase da carga e variação do ambiente. O Console iniciou aproximadamente 0,11 s após o início
+da sustentação e cerca de 1,54 s antes do primeiro recorte em ambos os braços. Essa relação temporal
+orienta a triagem dos logs arquivados. O maior patamar aprovado permanece em c1640/600 s.
+
+O replay monotônico passou com 86.534 registros SIP/NG e conciliou os 4.772 CDRs.
+No PCAP, a NG 22250 drenou os 265 ingressos da pausa de 7,706 ms com p95 de 3,950 ms
+após a retomada. A NG 22251 drenou os 298 ingressos da pausa de 10,164 ms com p95 de 4,557 ms.
+Em ambos os intervalos outras instâncias seguiram encaminhando. As duas pausas acabaram
+0,785 e 0,694 s antes da confirmação do Console. A maior pausa do controle, na NG 22252,
+acabou 0,707 s antes da confirmação. A proximidade nos dois braços justifica testar o
+deslocamento da fase do canário administrativo preservando todos os serviços. Os dados atuais
+não atribuem a pausa ao Console nem à API.
