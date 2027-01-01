@@ -4,6 +4,7 @@ set -euo pipefail
 umask 077
 
 # luminor-capability: management-preflight-v1
+# luminor-capability: first-access-https-v2
 validate_management=0
 if [[ ${1:-} == --validate-management ]]; then
     [[ $# == 1 ]]

@@ -582,6 +582,14 @@ with tarfile.open(archive) as bundle:
 PY
 tar -xzf "$work/alpha.tar.gz" --no-same-owner --no-same-permissions -C "$work/alpha"
 (cd "$work/alpha" && sha256sum --strict --check --quiet SHA256SUMS) || die 'administrative artifact digest mismatch'
+if grep -Fxq '# luminor-capability: first-access-https-v2' "$work/lab/install-alpha-console.sh"; then
+    [[ -f $work/alpha/installer/first-access-https-v2 ]] &&
+        grep -Fxq 'first-access-https-v2' "$work/alpha/installer/first-access-https-v2" &&
+        grep -Fxq 'installer/first-access-https-v2' <(cut -c67- "$work/alpha/SHA256SUMS") ||
+        die 'management installer and Alpha first-access capabilities differ'
+elif [[ -e $work/alpha/installer/first-access-https-v2 ]]; then
+    die 'management installer and Alpha first-access capabilities differ'
+fi
 banner_dir=$work/alpha/login-banner
 if [[ -d $banner_dir ]]; then
     for file in 99-luminor-banner.sh banner.conf; do
