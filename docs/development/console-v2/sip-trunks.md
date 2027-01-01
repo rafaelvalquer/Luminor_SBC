@@ -17,7 +17,7 @@ A página usa a revisão aplicada como referência. A edição cria um rascunho 
 
 - O transporte de mídia é definido pelos perfis de mídia das rotas. RTP sobre TCP e RTCP mux por trunk exigem negociação e suporte da composição Standard/W2. Os transportes e perfis TLS/SRTP existentes continuam sujeitos às políticas configuradas.
 - Interfaces de mídia, STUN, endereços externos, seleção de proxies e balanceamento precisam de contrato e prova próprios para configuração por trunk. O roteamento por grupos, a escolha de perfis de mídia e o NAT já existente mantêm seus fluxos próprios.
-- Regras de identificação por usuário de From, To ou URI, alterações de Contact, P-Asserted-Identity, HOLD, REFER, temporizadores e sobrescritas de User-Agent e From precisam de semântica e ensaios específicos para controle por trunk. A configuração existente de identidade, HMR e temporizadores continua em vigor.
+- Alterações de Contact, P-Asserted-Identity, REFER, temporizadores e sobrescritas de User-Agent e From precisam de semântica e ensaios específicos para controle por trunk. A configuração existente de identidade, HMR e temporizadores continua em vigor.
 
 ## Validação em laboratório
 
@@ -183,3 +183,17 @@ O ensaio `lab/verify-trunk-hold.py` usou duas pontas UDP e RTP PCMA em namespace
 As evidências estão em `LuminorP7Recovery:/var/tmp/luminor-hold-w2-1798838236685`. O módulo de laboratório teve SHA-256 `b3056c303f1a08c5da1d87af8e8e454230ea5301568a331395a0cb2199c591af`. O controle de bloqueio também passou com o upstream e a guarda isolada. Nessa base upstream, com a política desligada, o HOLD permitido originado na saída retornou SDP sem ancoragem no relay. A prova de retomada bilateral se aplica à composição W2 ensaiada. A validação do pacote instalado e a atualização da Hostinger exigem verificação própria.
 
 No ensaio adicional com direção de mídia `sendrecv` e direção de sessão `sendonly`, a guarda encaminhou a oferta, mas a projeção SDP do W2 enviou `sendonly` ao destino. A precedência descrita acima se aplica à classificação da guarda. A prova de áudio não cobre ofertas com essas duas direções simultâneas.
+
+### Pacotes Debian do controle de HOLD
+
+O build gerou o trio `0.1.0~sipinventory2.rtporder1.sec2.nap1+w2pcma2+w2deferred5` em Debian 13.7 isolado. O pacote W2 foi recomposto com a nova versão Debian exigida pelo par. O arquivo de dados e os outros campos de controle são idênticos aos do pacote da distribuição de referência. O pacote de configuração fixa a versão dos dois pacotes de engine e verifica seus hashes.
+
+| Pacote | SHA-256 |
+| --- | --- |
+| `luminor-sbc-opensips-modules` | `f85463ff4406e10c53913d7123e058bcdc13a0d1b6a0501d148993f59955d18c` |
+| `luminor-sbc-rtpengine` | `53c5f5f82eae4c65f8a069c5fede7a0a559b1bd3bbc07d7fbe414cd4453187f3` |
+| `luminor-sbc-config` | `bfa570d9b8164ae565025048c34372d200564d88f7c454edb23da122b785b6d0` |
+
+Os índices internos do OpenSIPS, dos módulos e do inventário SIP conferiram. O OpenSIPS empacotado foi testado em namespaces separados com o RTPengine Standard `12.5.1.31-1+deb13u1` e o W2 da distribuição. Os quatro casos passaram em ambos os relays, com os mesmos resultados de RTP, RTCP e drenagem descritos acima. As duas saídas estruturadas têm SHA-256 `d991f4968c5ec936038bc1e132f6d7f727818bb8c6277df3cd508f630a03e10c`. Os logs e os pacotes ficam sob `LuminorP7Recovery:/var/tmp/luminor-hold-package.JyKdUKcP`. O ensaio usou executáveis extraídos e deixa a instalação por systemd e a publicação da Hostinger com verificação própria.
+
+O instalador offline com Alpha `04d8abaf` e coletor CDR de números v1 aceitou o perfil de HOLD com a composição Standard/W2, tanto sem REGISTER quanto com um armazenamento de REGISTER inicialmente vazio. A verificação de manifesto e o comparativo do inventário Debian passaram. O SHA-256 raiz do bundle de laboratório é `2854fb426906e2c7fc0e0f3fb8ec6fed5be4ef6d3a9d10e8244848089774d21a`. Os ensaios estão nos subdiretórios `installer-preflight.MJ0m5b5s` e `installer-preflight.uHWpV8sz`. O bundle foi montado sem provisionamento de suporte SSH para esse preflight local.

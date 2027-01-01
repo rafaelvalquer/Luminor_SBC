@@ -1006,3 +1006,5 @@ A atualização administrativa `4433cd39` na Hostinger conferiu os PIDs das engi
 Os ensaios de configuração integrada de SIP Trunks exercitaram sinalização e renovação em isolamento. A hipótese, os baselines históricos e o próximo passo de pesquisa mantêm suas referências anteriores.
 
 A verificação funcional de HOLD por perna confirmou RTP e RTCP no laboratório W2. Os baselines históricos e a hipótese de pesquisa continuam registrados nas referências anteriores.
+
+A qualificação funcional do pacote de HOLD usou os relays Standard e W2 da distribuição. A hipótese e os baselines históricos de pesquisa continuam nas referências acima.
