@@ -1,5 +1,7 @@
 # Estado da pesquisa 3.0
 
+A prova com um diálogo G.729 vivo chegou à reconciliação e foi recusada pela guarda de exclusividade SIP. A fixture usava a mesma porta local nos dois geradores. Os trunks e os dois geradores agora usam 15060, e o listener do SBC permanece em 5060. O compilador confirmou os quatro destinos. A repetição isolada aguarda o fim da regressão NAP em execução. [Evidência](results/rc1-generic-return-live-reconcile.json)
+
 A VM Debian comprovou o retorno da RC.1 para o runtime genérico, a confirmação no PostgreSQL e a aplicação de uma revisão ordinária distinta. Quatro diálogos G.729 genéricos passaram com oito quadros por direção e inventário NG vazio após BYE. A RC.1 conciliou 45 eventos e marcos de nove chamadas. A rodada de confirmação com o mesmo diálogo durante a reconciliação já está em curso. [Evidência](results/rc1-generic-return-installed-vm.json)
 
 O scanner dedicado verificou a captura G.729 c1720/600 s e fechou a localização dos 49 hiatos. Todos se concentraram no egresso da NG 22253 com hiatos de ingresso sobrepostos. O laudo aponta recuperação mais tardia do egresso e mantém a reprovação da rodada. [Evidência](results/ryzen-g729-c1720-w600-gap-intervals.json)

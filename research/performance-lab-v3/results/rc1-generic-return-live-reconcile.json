@@ -1,0 +1,21 @@
+{
+  "status": "LIVE_DIALOGUE_FIXTURE_RETEST_PENDING",
+  "installed_return_prior_pass": "results/rc1-generic-return-installed-vm.json",
+  "observed_failure": {
+    "source_commit": "3079be26ac4896d44b018ec0cc22459560f116b7",
+    "guest_exit": 1,
+    "phase": "return-reconcile",
+    "reason": "Os sockets dos dois geradores SIP no loopback compartilhavam a porta 5060, reservada ao listener na checagem estrita.",
+    "exercise_log_sha256": "e495b302320d85cc8f41da2e2888feaeaf1d9f5bd5603fe96ce4f9663bbf1cb4"
+  },
+  "correction": {
+    "source_commit": "af87ac2e5bc002f11cee7c2319f86d410ffc862c",
+    "patch_sha256": "cd585914c7fb3ad3c3d9a2ea4cda56563e1059c372eb0d84285790388badf705",
+    "fixture_peer_sip_port": 15060,
+    "four_outbound_trunks_verified_offline": true,
+    "strict_listener_guard_preserved": true,
+    "sbc_sip_port": 5060
+  },
+  "khomp_paused": false,
+  "capacity_eligible": false
+}
