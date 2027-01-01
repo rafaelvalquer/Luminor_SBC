@@ -486,3 +486,5 @@ Replay independente do Bridge 2×2 c1000 | SIP/NG, CDR e continuidade aprovados.
 Repetição Bridge 2×2 c1000/120 s a 10 CAPS | INVALID_MEASUREMENT e RTP reprovado | 2.252 concluídas, CDR e drenagem a zero, observador externo aprovado em 116 amostras. Primeiro recorte sem descartes com p99 RTP de 9,472/6,955 ms. [Evidência](results/ryzen-bridge-c1000-i2-docker-86faf4dc8b.json)
 
 Replay offline Bridge 2×2 c1000 por NG e direção | 3/4 grupos acima do p99 de 5 ms no recorte crítico de cada rodada. O grupo com maior atraso mudou entre rodadas. As pausas selecionadas tiveram longos intervalos sem ingresso observado. A aferição diagnostica os recortes preservados. [Evidência](results/ryzen-bridge-c1000-2x2-rtp-by-ng.json)
+
+Sensibilidade do p99 RTP do Bridge c1000 ao relógio do guest | A reprovação permanece fora dos intervalos detectados. O controle histórico teve zero pares acima de 5 ms no recorte analisado. O cruzamento respeita a cadência de aproximadamente 1 s do sampler. [Evidência](results/ryzen-bridge-c1000-clock-sensitivity.json)

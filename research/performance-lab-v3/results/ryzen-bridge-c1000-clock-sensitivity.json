@@ -1,0 +1,110 @@
+{
+  "scope": "bridge_pcma_guest_clock_sensitivity",
+  "new_load_started": false,
+  "capacity_eligible": false,
+  "profiles": [
+    {
+      "run_suffix": "9867f9c779",
+      "sampler_measurements": 120,
+      "offset_changes_measured": 4,
+      "recut_overlap_counts": [
+        0,
+        0,
+        0
+      ],
+      "critical_recut": {
+        "scope": "offline_bridge_clock_sensitivity",
+        "recut": 1,
+        "capture_sha256": "6d3a44d113cc6e31a2d9d70fb1528fe3c926d69a44d52002f4caeb5f548bb0e6",
+        "result_sha256": "44608c5cf683cf3cba7ea66f91d43ba6f9ba10e90388566b4b80bbd50ccbee35",
+        "sampler_sha256": "cfab9ddb1c5eced2961364e440c1eeab518774c1580669027d2f38581c739e75",
+        "threshold_ms": 0.25,
+        "intersecting_changes": [],
+        "ambiguous_keys_excluded": 0,
+        "inversions_excluded": 0,
+        "all": {
+          "pairs": 120083,
+          "delay_above_5ms": 0,
+          "p99_ms": 0.64
+        },
+        "outside_clock_intervals": {
+          "pairs": 120083,
+          "delay_above_5ms": 0,
+          "p99_ms": 0.64
+        }
+      }
+    },
+    {
+      "run_suffix": "8af52ff93e",
+      "sampler_measurements": 120,
+      "offset_changes_measured": 4,
+      "recut_overlap_counts": [
+        0,
+        1,
+        0
+      ],
+      "critical_recut": {
+        "scope": "offline_bridge_clock_sensitivity",
+        "recut": 2,
+        "capture_sha256": "ed8972700effb5a56ad3603f3305ae74e6cbcbeb8adeb3b71f523f696fbe6c1c",
+        "result_sha256": "ccd89492b01f2c9ab0480bc97af2a4fcbc6f591826fd07a3717870e0c4130a4b",
+        "sampler_sha256": "629f6b1e5605972fac7bb75ce3e274885383c2bc3a909b379f3a89ebfcd2fed1",
+        "threshold_ms": 0.25,
+        "intersecting_changes": [
+          {
+            "monotonic_interval_s": 0.997003,
+            "offset_change_ms": -1.3225,
+            "stable_at_next_anchor": true,
+            "interval_after_sustained_s": [
+              60.29361,
+              61.28929
+            ]
+          }
+        ],
+        "ambiguous_keys_excluded": 0,
+        "inversions_excluded": 0,
+        "all": {
+          "pairs": 119796,
+          "delay_above_5ms": 2029,
+          "p99_ms": 5.838
+        },
+        "outside_clock_intervals": {
+          "pairs": 111011,
+          "delay_above_5ms": 2029,
+          "p99_ms": 6.11
+        }
+      }
+    },
+    {
+      "run_suffix": "86faf4dc8b",
+      "sampler_measurements": 120,
+      "offset_changes_measured": 4,
+      "recut_overlap_counts": [
+        0,
+        0,
+        0
+      ],
+      "critical_recut": {
+        "scope": "offline_bridge_clock_sensitivity",
+        "recut": 1,
+        "capture_sha256": "23f25e2d18897e8d035584554f04f3a70d22547867fec804203654f993a7885c",
+        "result_sha256": "e7f7740f393c2517d59248cd32ee16cafbd6a9881e96168dbed4247871143705",
+        "sampler_sha256": "97868ab76b126bb832b445a854c2740cb89f2e0cb60b459d5c14ba9ae469e94b",
+        "threshold_ms": 0.25,
+        "intersecting_changes": [],
+        "ambiguous_keys_excluded": 0,
+        "inversions_excluded": 0,
+        "all": {
+          "pairs": 120162,
+          "delay_above_5ms": 2558,
+          "p99_ms": 8.896
+        },
+        "outside_clock_intervals": {
+          "pairs": 120162,
+          "delay_above_5ms": 2558,
+          "p99_ms": 8.896
+        }
+      }
+    }
+  ]
+}

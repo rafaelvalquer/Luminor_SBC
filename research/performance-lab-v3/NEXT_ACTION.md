@@ -1,5 +1,7 @@
 # Próxima ação
 
+A exclusão dos intervalos de mudança de relógio não recuperou o p99 dos recortes Bridge c1000. Priorizar a distribuição temporal dos pares atrasados e o diagnóstico de ingresso e serviço de poller, com âncoras próximas do recorte. [Evidência](results/ryzen-bridge-c1000-clock-sensitivity.json)
+
 No Bridge 2×2, usar os picos de pares RTP em trânsito como alvo do diagnóstico, em vez dos maiores hiatos de egresso. Na repetição, o pico de 837 pares ocorreu a aproximadamente +2,603 s da sustentação. O hiato mais longo selecionado teve quase todo o intervalo sem ingresso observado. Confrontar cadência do gerador, serviço do poller e CPU efetiva com os mesmos gates. [Evidência](results/ryzen-bridge-c1000-2x2-rtp-by-ng.json)
 
 O Bridge 2×2 repetiu c1000/120 s e excedeu o p99 RTP com observação externa aprovada. Priorizar o diagnóstico offline do primeiro recorte e a distribuição do atraso entre as duas NGs. Não promover c1000 como ponto de capacidade. [Evidência](results/ryzen-bridge-c1000-i2-docker-86faf4dc8b.json)

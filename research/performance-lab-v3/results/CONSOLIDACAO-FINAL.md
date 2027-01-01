@@ -1362,3 +1362,33 @@ da rodada no primeiro e passe o resultado, recorte e quadros
 publicados ao segundo, como na ajuda das ferramentas.
 
 [Resultados por NG](ryzen-bridge-c1000-2x2-rtp-by-ng.json) · [Auditor de pares](../profiling/audit_g729_rtp_backlog.py) · [Auditor de pausas](../capacity/audit_bridge_pause_drain.py)
+
+### Sensibilidade da cauda RTP às mudanças de relógio
+
+Foram validados 120 pares de âncoras de parede e monotônico por
+rodada. O auditor encontrou quatro mudanças de offset superiores
+a 0,25 ms em cada execução. A repetição com observador aprovado
+não teve interseção entre intervalos detectados e recortes RTP.
+Na primeira rodada, um intervalo com mudança de −1,3225 ms
+intersectou o recorte central. Para a contraprova, foram retirados
+todos os pares cujo trajeto capturado tocava o intervalo entre as
+duas âncoras. Essa exclusão é mais ampla que o instante da mudança.
+
+| Rodada e recorte | Pares totais | Pares excluídos | Pares >5 ms retidos | P99 agregado retido |
+| --- | ---: | ---: | ---: | ---: |
+| Controle 1×4, primeiro | 120.083 | 0 | 0 | 0,640 ms |
+| Primeira 2×2, central | 119.796 | 8.785 | 2.029 | 6,110 ms |
+| Repetição 2×2, primeiro | 120.162 | 0 | 2.558 | 8,896 ms |
+
+Os p99 acima são do conjunto agregado de pares vinculados. O
+protocolo de capacidade continua usando os p99 direcionais do
+executor. A comparação mostra que as mudanças detectadas pelo
+sampler não são condição para a falha. O sampler não distingue
+excursões ocorridas inteiramente entre duas âncoras, e a análise
+não transforma o controle histórico em par elegível.
+
+Para reproduzir, use Python 3.11 ou mais recente, com PYTHONPATH
+apontando para benchmarks/capacity-cps10/generator. Execute o
+auditor com o diretório da rodada e o número do recorte.
+
+[Resultado](ryzen-bridge-c1000-clock-sensitivity.json) · [Auditor](../profiling/audit_bridge_clock_sensitivity.py)
