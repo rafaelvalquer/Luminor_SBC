@@ -189,7 +189,7 @@ export function Shell({ session, expire, signOut, theme, setTheme }: {
       </nav>
     </aside>
     <main className="v2-workspace stack" id="console-main" tabIndex={-1}>
-      {page !== "overview" && <div className="v2-page-heading">
+      {page !== "overview" && page !== "health" && <div className="v2-page-heading">
         <div><p className="v2-section-label">{pages[page].group}</p>
           <h1 ref={heading} tabIndex={-1}>{pages[page].title}</h1></div>
         {!["help", "routing", "simulation", "wizard", "settings", "reports"].includes(page) &&
@@ -205,7 +205,8 @@ export function Shell({ session, expire, signOut, theme, setTheme }: {
         {page === "simulation" && <SimulationPage access={access} />}
         {page === "calls" && <Calls access={access} refresh={refresh} />}
         {page === "ladder" && <Ladder access={access} refresh={refresh} />}
-        {page === "health" && <Health access={access} refresh={refresh} />}
+        {page === "health" && <Health access={access} refresh={refresh} headingRef={heading}
+          onRefresh={() => setRefresh((value) => value + 1)} />}
         {page === "media" && <Media access={access} refresh={refresh} />}
         {page === "resources" && <Resources access={access} refresh={refresh} />}
         {page === "history" && <History access={access} refresh={refresh} canEdit={session.user.role === "admin"} />}

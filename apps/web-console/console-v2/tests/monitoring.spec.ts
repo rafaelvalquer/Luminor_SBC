@@ -409,7 +409,7 @@ test("saúde destaca serviços e distingue incidentes observados", async ({ page
   } }));
   await page.getByRole("link", { name: "Health Intelligence" }).click();
   await expect(page.getByRole("region", { name: "Estado geral" })).toContainText("Atenção");
-  await expect(page.getByRole("region", { name: "Serviços com atenção" })).toContainText("1");
+  await expect(page.getByRole("region", { name: "Serviços observados" })).toContainText("1 com falha");
   await expect(page.getByRole("region", { name: "Incidentes abertos" })).toContainText("1");
   await expect(page.getByRole("row", { name: /RTPengine W2.*Em execução.*Sem resposta.*Degradado/ })).toBeVisible();
   await page.getByRole("button", { name: "Abrir RTPengine W2" }).click();

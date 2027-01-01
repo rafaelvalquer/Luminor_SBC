@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type Ref } from "react";
 import { CallIntelligence } from "../../../src/call-intelligence";
 import { HealthDashboard } from "./health-dashboard";
 import { MediaTelemetry } from "../../../src/media-telemetry";
@@ -27,8 +27,8 @@ export function Ladder({ access, refresh }: Context) {
   return <div className="v2-shared stack"><SIPLadder access={access} refresh={refresh} /></div>;
 }
 
-export function Health({ access, refresh }: Context) {
-  return <HealthDashboard access={access} refresh={refresh} />;
+export function Health(props: Context & { headingRef: Ref<HTMLHeadingElement>; onRefresh: () => void }) {
+  return <HealthDashboard {...props} />;
 }
 
 function SessionInventory({ access, refresh }: Context) {

@@ -7,6 +7,8 @@ const paths = {
   simulation: "M5 3v18l15-9Z",
   ladder: "M5 3v18M19 3v18M8 7h8l-3-3M16 12H8l3-3M8 17h8l-3-3",
   health: "M2 12h5l3-9 4 18 3-9h5",
+  "health-check": "M3 12a9 9 0 1 0 18 0 9 9 0 1 0-18 0m5 0 3 3 5-6",
+  "health-alert": "M12 3 2 20h20L12 3Zm0 6v4m0 3h.01",
   media: "M3 10v4m4-8v12m5-15v18m5-14v10m4-7v4",
   resources: "M5 5h14v14H5zM9 9h6v6H9zM9 2v3m6-3v3m-6 14v3m6-3v3M2 9h3m-3 6h3m14-6h3m-3 6h3",
   reports: "M4 3v17h17M9 16V9m5 7V5m5 11v-4",

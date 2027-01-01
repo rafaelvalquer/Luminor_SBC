@@ -200,8 +200,93 @@
   .console-v2 .v2-call-investigation .v2-tabs button[role="tab"] { min-block-size: 2.75rem; }
 }
 
-.console-v2 .v2-health-metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); gap: var(--space-3); }
-.console-v2 .v2-health-metrics .v2-metric { font-size: clamp(1rem, 1.5vw, 1.5rem); overflow-wrap: anywhere; }
-.console-v2 .v2-health-events { display: grid; gap: var(--space-3); padding-inline-start: 1.5rem; }
-.console-v2 .v2-health-dashboard details > summary { cursor: pointer; font-weight: 600; padding: var(--space-3); }
-.console-v2 .v2-health-dashboard details > .v2-health { margin-block-start: var(--space-3); }
+.console-v2 .v2-health-dashboard {
+  --health-accent: #006d70;
+  gap: var(--space-4);
+}
+.console-v2[data-theme="dark"] .v2-health-dashboard { --health-accent: #59e7df; }
+.console-v2 .v2-health-heading { align-items: center; }
+.console-v2 .v2-health-heading h1 { font-size: clamp(1.75rem, 2.9vw, 2.6rem); letter-spacing: -.035em; line-height: 1.14; }
+.console-v2 .v2-health-heading p { margin-block-start: var(--space-1); }
+.console-v2 .v2-health-refresh { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-4); }
+.console-v2 .v2-health-refresh time { color: var(--ink); font-weight: 600; font-variant-numeric: tabular-nums; }
+.console-v2 .v2-health-dashboard .v2-button { color: var(--health-accent); border-color: color-mix(in srgb, var(--health-accent) 55%, var(--line)); }
+.console-v2 .v2-health-banner {
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: var(--space-4);
+  min-block-size: 3.75rem; padding: .75rem 1rem;
+  background: var(--health-tone-bg, var(--surface-raised)); border: 1px solid var(--line);
+  border-radius: var(--radius); color: var(--health-tone, var(--muted));
+}
+.console-v2 .v2-health-banner strong { display: inline-block; font-size: clamp(1.12rem, 1.8vw, 1.45rem); margin-inline-end: .7rem; }
+.console-v2 .v2-health-banner strong + span { font-size: .88rem; color: var(--ink); }
+.console-v2 .v2-health-dashboard [data-tone="success"] { --health-tone: var(--success); --health-tone-bg: var(--success-surface); }
+.console-v2 .v2-health-dashboard [data-tone="warning"] { --health-tone: var(--warning); --health-tone-bg: var(--warning-surface); }
+.console-v2 .v2-health-dashboard [data-tone="danger"] { --health-tone: var(--danger); --health-tone-bg: var(--danger-surface); }
+.console-v2[data-theme="dark"] .v2-health-banner[data-tone="warning"] { background: #664406; border-color: #cb9c32; }
+.console-v2[data-theme="dark"] .v2-health-banner[data-tone="warning"] strong { color: #ffecb0; }
+.console-v2 .v2-health-glyph { display: grid; place-items: center; color: var(--health-accent); }
+.console-v2 .v2-health-banner .v2-health-glyph { color: var(--health-tone, var(--health-accent)); }
+.console-v2 .v2-health-glyph .v2-icon { width: 1.8rem; height: 1.8rem; }
+.console-v2 .v2-health-metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-3); }
+.console-v2 .v2-health-metrics .v2-panel { position: relative; padding: .85rem .75rem .85rem 3.45rem; gap: .32rem; }
+.console-v2 .v2-health-metrics h2 { font-size: .82rem; font-weight: 550; }
+.console-v2 .v2-health-metrics .v2-health-glyph { position: absolute; inset-inline-start: .85rem; inset-block-start: 1rem; }
+.console-v2 .v2-health-metrics .v2-metric { font-size: clamp(.88rem, 1.4vw, 1.3rem); line-height: 1.2; font-variant-numeric: tabular-nums; }
+.console-v2 .v2-health-metrics .v2-metric [data-tone] { color: var(--health-tone, var(--ink)); }
+.console-v2 .v2-health-metrics .muted { font-size: .73rem; }
+.console-v2 .v2-health-counts { display: flex; flex-wrap: wrap; align-items: baseline; gap: .15rem .35rem; font-size: clamp(.86rem, 1.2vw, 1.12rem); }
+.console-v2 .v2-health-layout { display: grid; grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr); gap: var(--space-4); align-items: stretch; }
+.console-v2 .v2-health-services { display: grid; align-content: start; gap: var(--space-4); min-inline-size: 0; }
+.console-v2 .v2-health-layout > .v2-panel { align-content: start; min-inline-size: 0; }
+.console-v2 .v2-health-layout .v2-panel { gap: var(--space-3); padding: .85rem .95rem; }
+.console-v2 .v2-health-layout .v2-panel h2 { font-size: clamp(1rem, 1.52vw, 1.35rem); line-height: 1.2; }
+.console-v2 .v2-health-layout .v2-panel header { flex-wrap: wrap; }
+.console-v2 .v2-health-layout :is(th, td) { padding: .45rem .45rem; font-size: .81rem; }
+.console-v2 .v2-health-layout td:first-child { font-weight: 600; }
+.console-v2 .v2-health-layout td .v2-button { padding: .18rem .38rem; min-block-size: 1.85rem; white-space: nowrap; }
+.console-v2 .v2-health-layout .v2-status { white-space: nowrap; }
+.console-v2 .v2-health-layout .v2-field label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.console-v2 .v2-health-layout .v2-field select { min-block-size: 2rem; width: auto; padding-block: .1rem; font-size: .8rem; }
+.console-v2 .v2-health-note { color: var(--muted); font-size: .78rem; }
+.console-v2 .v2-health-timeline { max-block-size: 29rem; overflow: auto; padding: .2rem .15rem .5rem .45rem; }
+.console-v2 .v2-health-layout .v2-timeline { gap: 0; }
+.console-v2 .v2-health-layout .v2-timeline li { position: relative; gap: .24rem; padding: 0 .25rem 1rem 1.25rem; }
+.console-v2 .v2-health-layout .v2-timeline li:last-child { border-inline-start-color: transparent; padding-block-end: 0; }
+.console-v2 .v2-health-layout .v2-timeline li::before {
+  position: absolute; inset-inline-start: -.365rem; inset-block-start: .3rem; content: "";
+  inline-size: .65rem; block-size: .65rem; border-radius: 50%; background: var(--health-marker, var(--health-accent));
+  border: 1px solid var(--health-marker, var(--health-accent));
+}
+.console-v2 .v2-health-layout .v2-timeline li:has(.v2-status--warning) { --health-marker: var(--warning); }
+.console-v2 .v2-health-layout .v2-timeline li:has(.v2-status--danger) { --health-marker: var(--danger); }
+.console-v2 .v2-health-layout .v2-timeline li:has(.v2-status--unknown)::before { background: var(--surface); border-color: var(--muted); }
+.console-v2 .v2-health-layout .v2-timeline time { font-weight: 650; color: var(--ink); font-variant-numeric: tabular-nums; }
+.console-v2 .v2-health-event-detail { display: grid; gap: .1rem; font-size: .8rem; }
+.console-v2 .v2-health-event-detail span { color: var(--muted); }
+.console-v2 .v2-health-diagnostic { border: 1px solid var(--line); border-radius: var(--radius); padding: .7rem 1rem; }
+.console-v2 .v2-health-diagnostic > summary { color: var(--health-accent); font-weight: 600; }
+.console-v2 .v2-health-diagnostic > .v2-health { margin-block-start: var(--space-4); }
+.console-v2 .v2-health-detail-values { display: grid; gap: var(--space-3); margin-block-end: var(--space-4); }
+.console-v2 .v2-health-detail-values dt { color: var(--muted); font-size: .8rem; }
+@media (max-width: 1100px) {
+  .console-v2 .v2-health-layout { grid-template-columns: minmax(0, 1fr); }
+  .console-v2 .v2-health-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 590px) {
+  .console-v2 .v2-health-metrics { grid-template-columns: minmax(0, 1fr); }
+  .console-v2 .v2-health-banner { grid-template-columns: auto minmax(0, 1fr); gap: .5rem .8rem; }
+  .console-v2 .v2-health-banner > .v2-status { grid-column: 2; justify-self: start; }
+  .console-v2 .v2-health-layout .v2-table-wrap thead {
+    position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%);
+  }
+  .console-v2 .v2-health-layout .v2-table-wrap :is(table, tbody) { display: block; }
+  .console-v2 .v2-health-layout .v2-table-wrap tr {
+    display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .25rem;
+    border-block-start: 1px solid var(--line); padding: .55rem .35rem;
+  }
+  .console-v2 .v2-health-layout .v2-table-wrap td { border: 0; padding: .2rem; overflow-wrap: anywhere; }
+  .console-v2 .v2-health-layout .v2-table-wrap td::before {
+    content: attr(data-label); display: block; font-size: .69rem; color: var(--muted);
+  }
+  .console-v2 .v2-health-layout td .v2-button { min-block-size: 2.25rem; }
+}

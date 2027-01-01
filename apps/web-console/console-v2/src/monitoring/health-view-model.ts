@@ -7,6 +7,7 @@ export type HealthService = Overview["health"][number];
 export type HealthOverall = "healthy" | "warning" | "danger" | "partial" | "unknown";
 
 const freshnessMs = 2 * sampleIntervalMs;
+const overviewServices = ["opensips", "standard", "w2", "api", "agent", "postgresql"];
 const incidentUnits = new Map([
   ["opensips", "luminor-sbc-signaling.service"],
   ["media", "luminor-sbc-media.service"],
@@ -50,7 +51,7 @@ export function healthSummary(overview: Overview | undefined, history: History |
   if (fresh && rows.length) {
     if (failed.some((row) => row.health === "unavailable")) overall = "danger";
     else if (failed.length) overall = "warning";
-    else if (healthy) overall = unknown ? "partial" : "healthy";
+    else if (healthy) overall = unknown || !overviewServices.every((id) => rows.some((row) => row.id === id)) ? "partial" : "healthy";
   }
   const incidents = history?.operations?.incidents;
   const openIncidents = Array.isArray(incidents) ? incidents.filter((item) => item.status === "open").length : undefined;

@@ -16,7 +16,7 @@ type HealthSeries = {
   components: ComponentHealth[]; history: HealthEvent[];
   history_truncated: boolean; storage_available: boolean;
 };
-type Snapshot = HealthSeries & {
+export type HealthSnapshot = HealthSeries & {
   observed_at?: string; stale: boolean;
   transcoding?: HealthSeries;
   standard_media?: HealthSeries;
@@ -24,11 +24,11 @@ type Snapshot = HealthSeries & {
 };
 type Operations = {
   node: string; storage_available: boolean; incidents_truncated: boolean;
-  incidents: {
+    incidents?: {
     id: string; unit: string; severity: string; status: string; initial_state: string; final_state: string;
     started_at: string; last_occurrence_at: string; recovered_at?: string; dismissed_at?: string; observed_ms: number; reason: string; latest_evidence: string;
   }[];
-  availability: { unit: string; from: string; through: string; available_ms: number; unavailable_ms: number; unknown_ms: number }[];
+    availability?: { unit: string; from: string; through: string; available_ms: number; unavailable_ms: number; unknown_ms: number }[];
 };
 
 const components: Record<string, string> = {
@@ -98,91 +98,93 @@ function when(value?: string) {
 }
 
 export function HealthIntelligence({ access, refresh }: { access: Access; refresh: number }) {
+  const resource = useResource<HealthSnapshot>(access, "/system/health/history", refresh);
+  return <Data resource={resource}>{(snapshot) => <HealthHistoryView snapshot={snapshot} />}</Data>;
+}
+
+export function HealthHistoryView({ snapshot }: { snapshot: HealthSnapshot }) {
   const [hours, setHours] = useState(24);
   const [unit, setUnit] = useState("");
-  const resource = useResource<Snapshot>(access, "/system/health/history", refresh);
-  return <Data resource={resource}>{(snapshot) => {
-    const observed = Date.parse(snapshot.observed_at ?? "");
-    const cutoff = observed - hours * 3600000;
-    const additional = [
-      { scope: "RC.2", series: snapshot.transcoding },
-      { scope: "RTPengine Standard", series: snapshot.standard_media },
-    ];
-    const instances = [...snapshot.components, ...additional.flatMap(({ series }) => series?.components ?? [])];
-    const baseEvents = new Set(snapshot.history.filter((event) => !event.unit).map(gapKey));
-    const history = [
-      ...snapshot.history.map((event) => ({ ...event, scope: "Nó" })),
-      ...additional.flatMap(({ scope, series }) => series?.history
-        .filter((event) => event.unit || !baseEvents.has(gapKey(event)))
-        .map((event) => ({ ...event, scope })) ?? []),
-    ];
-    const units = new Set(instances.map((item) => item.unit));
-    for (const event of history) {
-      if (event.unit) units.add(event.unit);
-    }
-    // Keep node gaps in component views, even when there are no component transitions.
-    const events = history.filter((event) =>
-      Date.parse(event.observed_at) >= cutoff &&
-      (!unit || event.unit === unit || (!event.unit && (event.scope === "Nó" ||
-        additional.some(({ scope, series }) => event.scope === scope &&
-          series?.components.some((item) => item.unit === unit))))),
-    )
-      .reverse()
-      .sort((left, right) => Date.parse(right.observed_at) - Date.parse(left.observed_at));
-    return <>
-      <section className="panel" aria-label="Saúde das engines">
-        <h2>Saúde das engines</h2>
-        <p>Última observação: {when(snapshot.observed_at)}</p>
-        {snapshot.stale && <p role="status">A observação atual está indisponível. O histórico permanece visível.</p>}
-        {!snapshot.storage_available && <p role="status">Persistência do histórico indisponível.</p>}
-        {additional.map(({ scope, series }) => series?.storage_available === false &&
-          <p key={scope} role="status">Persistência do histórico {scope} indisponível.</p>)}
-        <div className="table-scroll"><table aria-label="Estado dos componentes">
-          <thead><tr><th>Componente</th><th>Processo</th><th>Última sonda</th><th>Evidência</th><th>Classificação</th><th>Última medição válida</th></tr></thead>
-          <tbody>{instances.map((item) => <tr key={item.unit}>
-            <th scope="row">{components[item.unit] ?? item.unit}</th>
-            <td>{processes[item.process] ?? "Desconhecido"}</td>
-            <td>{states[item.functional] ?? "Desconhecido"}</td>
-            <td>{reasons[item.reason] ?? "Sem detalhe adicional"}</td>
-            <td>{assessmentText(item.assessment)}</td>
-            <td>{when(item.last_valid_at)}</td>
+  const observed = Date.parse(snapshot.observed_at ?? "");
+  const cutoff = observed - hours * 3600000;
+  const additional = [
+    { scope: "RC.2", series: snapshot.transcoding },
+    { scope: "RTPengine Standard", series: snapshot.standard_media },
+  ];
+  const instances = [...snapshot.components, ...additional.flatMap(({ series }) => series?.components ?? [])];
+  const baseEvents = new Set(snapshot.history.filter((event) => !event.unit).map(gapKey));
+  const history = [
+    ...snapshot.history.map((event) => ({ ...event, scope: "Nó" })),
+    ...additional.flatMap(({ scope, series }) => series?.history
+      .filter((event) => event.unit || !baseEvents.has(gapKey(event)))
+      .map((event) => ({ ...event, scope })) ?? []),
+  ];
+  const units = new Set(instances.map((item) => item.unit));
+  for (const event of history) {
+    if (event.unit) units.add(event.unit);
+  }
+  // Keep node gaps in component views, even when there are no component transitions.
+  const events = history.filter((event) =>
+    Date.parse(event.observed_at) >= cutoff &&
+    (!unit || event.unit === unit || (!event.unit && (event.scope === "Nó" ||
+      additional.some(({ scope, series }) => event.scope === scope &&
+        series?.components.some((item) => item.unit === unit))))),
+  )
+    .reverse()
+    .sort((left, right) => Date.parse(right.observed_at) - Date.parse(left.observed_at));
+  return <>
+    <section className="panel" aria-label="Saúde das engines">
+      <h2>Saúde das engines</h2>
+      <p>Última observação: {when(snapshot.observed_at)}</p>
+      {snapshot.stale && <p role="status">A observação atual está indisponível. O histórico permanece visível.</p>}
+      {!snapshot.storage_available && <p role="status">Persistência do histórico indisponível.</p>}
+      {additional.map(({ scope, series }) => series?.storage_available === false &&
+        <p key={scope} role="status">Persistência do histórico {scope} indisponível.</p>)}
+      <div className="table-scroll"><table aria-label="Estado dos componentes">
+        <thead><tr><th>Componente</th><th>Processo</th><th>Última sonda</th><th>Evidência</th><th>Classificação</th><th>Última medição válida</th></tr></thead>
+        <tbody>{instances.map((item) => <tr key={item.unit}>
+          <th scope="row">{components[item.unit] ?? item.unit}</th>
+          <td>{processes[item.process] ?? "Desconhecido"}</td>
+          <td>{states[item.functional] ?? "Desconhecido"}</td>
+          <td>{reasons[item.reason] ?? "Sem detalhe adicional"}</td>
+          <td>{assessmentText(item.assessment)}</td>
+          <td>{when(item.last_valid_at)}</td>
+        </tr>)}</tbody>
+      </table></div>
+    </section>
+    {snapshot.operations && <OperationalHealth operations={snapshot.operations} cutoff={cutoff} />}
+    <section className="panel" aria-label="Histórico de saúde">
+      <h2>Histórico de saúde</h2>
+      <label>Período<select value={hours} onChange={(event) => setHours(Number(event.target.value))}>
+        <option value={1}>Última hora observada</option>
+        <option value={24}>Últimas 24 horas observadas</option>
+        <option value={168}>Últimos 7 dias observados</option>
+        <option value={720}>Últimos 30 dias observados</option>
+      </select></label>
+      <label>Componente do histórico<select value={unit} onChange={(event) => setUnit(event.target.value)}>
+        <option value="">Todos os componentes</option>
+        {unit && !units.has(unit) && <option value={unit}>{healthComponentLabel(unit)}</option>}
+        {[...units].map((id) => <option key={id} value={id}>{healthComponentLabel(id)}</option>)}
+      </select></label>
+      {unit && !units.has(unit) && <p role="status">O componente selecionado está ausente do histórico recebido.</p>}
+      {(snapshot.history_truncated || additional.some(({ series }) => series?.history_truncated)) &&
+        <p role="status">O limite de retenção do histórico foi atingido.</p>}
+      {!events.length ? <p role="status">Nenhum evento disponível no período observado.</p> :
+        <div className="table-scroll"><table aria-label="Eventos de saúde">
+          <thead><tr><th>Observado em</th><th>Componente</th><th>Evento</th><th>Estado anterior</th><th>Estado observado</th><th>Evidência</th><th>Classificação</th></tr></thead>
+          <tbody>{events.map((event, index) => <tr key={`${event.observed_at}:${event.unit}:${event.kind}:${index}`}>
+            <td>{when(event.observed_at)}</td><td>{event.unit ? components[event.unit] ?? event.unit : event.scope}</td>
+            <td>{eventNames[event.kind] ?? event.kind}</td><td>{event.previous ? states[event.previous] ?? "Desconhecido" : "Indisponível"}</td>
+            <td>{event.current ? states[event.current] ?? "Desconhecido" : "Indisponível"}</td>
+            <td>{reasons[event.reason] ?? "Sem detalhe adicional"}</td><td>{assessmentText(event.assessment)}</td>
           </tr>)}</tbody>
-        </table></div>
-      </section>
-      {snapshot.operations && <OperationalHealth operations={snapshot.operations} cutoff={cutoff} />}
-      <section className="panel" aria-label="Histórico de saúde">
-        <h2>Histórico de saúde</h2>
-        <label>Período<select value={hours} onChange={(event) => setHours(Number(event.target.value))}>
-          <option value={1}>Última hora observada</option>
-          <option value={24}>Últimas 24 horas observadas</option>
-          <option value={168}>Últimos 7 dias observados</option>
-          <option value={720}>Últimos 30 dias observados</option>
-        </select></label>
-        <label>Componente do histórico<select value={unit} onChange={(event) => setUnit(event.target.value)}>
-          <option value="">Todos os componentes</option>
-          {unit && !units.has(unit) && <option value={unit}>{healthComponentLabel(unit)}</option>}
-          {[...units].map((id) => <option key={id} value={id}>{healthComponentLabel(id)}</option>)}
-        </select></label>
-        {unit && !units.has(unit) && <p role="status">O componente selecionado está ausente do histórico recebido.</p>}
-        {(snapshot.history_truncated || additional.some(({ series }) => series?.history_truncated)) &&
-          <p role="status">O limite de retenção do histórico foi atingido.</p>}
-        {!events.length ? <p role="status">Nenhum evento disponível no período observado.</p> :
-          <div className="table-scroll"><table aria-label="Eventos de saúde">
-            <thead><tr><th>Observado em</th><th>Componente</th><th>Evento</th><th>Estado anterior</th><th>Estado observado</th><th>Evidência</th><th>Classificação</th></tr></thead>
-            <tbody>{events.map((event, index) => <tr key={`${event.observed_at}:${event.unit}:${event.kind}:${index}`}>
-              <td>{when(event.observed_at)}</td><td>{event.unit ? components[event.unit] ?? event.unit : event.scope}</td>
-              <td>{eventNames[event.kind] ?? event.kind}</td><td>{event.previous ? states[event.previous] ?? "Desconhecido" : "Indisponível"}</td>
-              <td>{event.current ? states[event.current] ?? "Desconhecido" : "Indisponível"}</td>
-              <td>{reasons[event.reason] ?? "Sem detalhe adicional"}</td><td>{assessmentText(event.assessment)}</td>
-            </tr>)}</tbody>
-          </table></div>}
-      </section>
-    </>;
-  }}</Data>;
+        </table></div>}
+    </section>
+  </>;
 }
 
 function OperationalHealth({ operations, cutoff }: { operations: Operations; cutoff: number }) {
-  const incidents = [...operations.incidents].reverse().filter((incident) =>
+  const incidents = [...(operations.incidents ?? [])].reverse().filter((incident) =>
     incident.status === "open" || Date.parse(incident.recovered_at ?? incident.dismissed_at ?? "") >= cutoff,
   );
   return <>
@@ -191,7 +193,8 @@ function OperationalHealth({ operations, cutoff }: { operations: Operations; cut
       <p>Nó {operations.node}</p>
       {!operations.storage_available && <p role="status">Persistência dos incidentes indisponível.</p>}
       {operations.incidents_truncated && <p role="status">O registro conserva os 32 incidentes encerrados mais recentes.</p>}
-      {!incidents.length ? <p>Nenhum incidente registrado no período.</p> :
+      {!operations.incidents ? <p>Registro de incidentes indisponível.</p> :
+        !incidents.length ? <p>Nenhum incidente registrado no período.</p> :
         <div className="table-scroll"><table aria-label="Incidentes de saúde">
           <thead><tr><th>Componente</th><th>Severidade e situação</th><th>Estados</th><th>Início</th><th>Última ocorrência</th><th>Encerramento</th><th>Falha observada</th><th>Evidência</th></tr></thead>
           <tbody>{incidents.map((incident) => <tr key={incident.id}>
@@ -211,7 +214,7 @@ function OperationalHealth({ operations, cutoff }: { operations: Operations; cut
       <p>Tempos acumulados das sondas de cada componente. O percentual usa os períodos disponíveis e indisponíveis observados.</p>
       <div className="table-scroll"><table aria-label="Disponibilidade observada">
         <thead><tr><th>Componente</th><th>Desde</th><th>Até</th><th>Disponível</th><th>Indisponível</th><th>Desconhecido</th><th>Disponibilidade</th></tr></thead>
-        <tbody>{operations.availability.map((item) => <tr key={item.unit}>
+        <tbody>{(operations.availability ?? []).map((item) => <tr key={item.unit}>
           <th scope="row">{components[item.unit] ?? item.unit}</th><td>{when(item.from)}</td><td>{when(item.through)}</td>
           <td>{elapsed(item.available_ms)}</td><td>{elapsed(item.unavailable_ms)}</td><td>{elapsed(item.unknown_ms)}</td>
           <td>{availabilityRatio(item.available_ms, item.unavailable_ms)}</td>
