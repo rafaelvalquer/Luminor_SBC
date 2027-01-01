@@ -213,8 +213,14 @@ func normalizeRoute(route Route, interfaces map[string]Interface, addresses map[
 		return Route{}, fmt.Errorf("destino CIDR inválido ou reservado: %q", route.Destination)
 	}
 	link, found := interfaces[route.Interface]
-	if !found || !link.Up {
-		return Route{}, fmt.Errorf("rota %s: interface de saída precisa ser gerenciada e habilitada", destination)
+	if !interfaceName.MatchString(route.Interface) || route.Interface == "lo" {
+		return Route{}, fmt.Errorf("rota %s: interface de saída inválida", destination)
+	}
+	if found && !link.Up {
+		return Route{}, fmt.Errorf("rota %s: interface de saída precisa estar habilitada", destination)
+	}
+	if !found && destination.Bits() == 0 {
+		return Route{}, fmt.Errorf("rota padrão %s exige uma interface de saída gerenciada", destination)
 	}
 	if route.Metric == 0 {
 		return Route{}, fmt.Errorf("rota %s: informe uma métrica maior que zero", destination)
@@ -229,11 +235,10 @@ func normalizeRoute(route Route, interfaces map[string]Interface, addresses map[
 			restricted(netip.PrefixFrom(gateway, gateway.BitLen())) || addresses[gateway] != "" {
 			return Route{}, fmt.Errorf("rota %s: gateway inválido, reservado ou configurado localmente", destination)
 		}
-		reachable := slices.ContainsFunc(link.Addresses, func(cidr string) bool {
+		if found && !slices.ContainsFunc(link.Addresses, func(cidr string) bool {
 			prefix, _ := netip.ParsePrefix(cidr)
-			return prefix.Contains(gateway) && validHost(prefix, gateway)
-		})
-		if !reachable {
+			return GatewayInSubnet(prefix, gateway)
+		}) {
 			return Route{}, fmt.Errorf("rota %s: gateway %s fora das redes da interface %s", destination, gateway, link.Name)
 		}
 		route.Gateway = gateway.String()
@@ -244,6 +249,11 @@ func normalizeRoute(route Route, interfaces map[string]Interface, addresses map[
 
 func restricted(prefix netip.Prefix) bool {
 	return slices.ContainsFunc(reservedNetworks, prefix.Overlaps)
+}
+
+// GatewayInSubnet checks whether a next hop is a host in an on-link prefix.
+func GatewayInSubnet(prefix netip.Prefix, gateway netip.Addr) bool {
+	return prefix.IsValid() && prefix.Bits() > 0 && prefix.Contains(gateway) && validHost(prefix, gateway)
 }
 
 func validHost(prefix netip.Prefix, address netip.Addr) bool {

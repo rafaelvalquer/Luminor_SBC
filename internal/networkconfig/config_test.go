@@ -88,7 +88,8 @@ func TestNormalizeRejectsInvalidOrConflictingConfiguration(t *testing.T) {
 		{"IPv6 mapped", func(c *Configuration) { c.Interfaces[0].Addresses[0] = "::ffff:192.0.2.2/120" }, "CIDR inválido"},
 		{"duplicate IP", func(c *Configuration) { c.Interfaces[1].Addresses[0] = "192.0.2.2/32" }, "duplicado"},
 		{"overlapping L3 prefixes", func(c *Configuration) { c.Interfaces[1].Addresses[0] = "192.0.2.7/32" }, "sobrepostas"},
-		{"unknown route egress", func(c *Configuration) { c.Routes[0].Interface = "eth0" }, "interface de saída"},
+		{"unknown default egress", func(c *Configuration) { c.Routes[0].Interface = "eth0" }, "interface de saída"},
+		{"loopback static egress", func(c *Configuration) { c.Routes[3].Interface = "lo" }, "interface de saída"},
 		{"disabled route egress", func(c *Configuration) { c.Interfaces[0].Up = false }, "habilitada"},
 		{"destination has host bits", func(c *Configuration) { c.Routes[0].Destination = "fd12::2/64" }, "destino CIDR"},
 		{"route to multicast", func(c *Configuration) { c.Routes[0].Destination = "ff00::/8" }, "destino CIDR"},
@@ -111,6 +112,20 @@ func TestNormalizeRejectsInvalidOrConflictingConfiguration(t *testing.T) {
 				t.Fatalf("expected error containing %q, got %v", tc.want, err)
 			}
 		})
+	}
+}
+
+func TestNormalizeStaticRoutesOnExistingLinks(t *testing.T) {
+	input := Configuration{Routes: []Route{
+		{Destination: "10.90.0.0/24", Interface: "eth0", Gateway: "192.168.0.1", Metric: 200},
+		{Destination: "fd00:DA00::/64", Interface: "lum-v010", Metric: 300},
+	}}
+	got, err := Normalize(input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got.Interfaces) != 0 || got.Routes[0] != input.Routes[0] || got.Routes[1].Destination != "fd00:da00::/64" {
+		t.Fatalf("rotas em interfaces existentes não normalizadas: %+v", got)
 	}
 }
 

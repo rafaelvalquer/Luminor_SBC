@@ -26,6 +26,7 @@ type ObservedRoute struct {
 	Table       string `json:"table"`
 	Protocol    string `json:"protocol,omitempty"`
 	Type        string `json:"type,omitempty"`
+	Multipath   bool   `json:"-"`
 }
 
 type ObservedInventory struct {
@@ -144,7 +145,7 @@ func observeRoutes(ctx context.Context, family int) ([]ObservedRoute, error) {
 		}
 		for _, h := range hops {
 			out = append(out, ObservedRoute{Destination: dst, Gateway: h.Gateway, Interface: h.Device,
-				Metric: entry.Metric, Table: table, Protocol: entry.Protocol, Type: entry.Type})
+				Metric: entry.Metric, Table: table, Protocol: entry.Protocol, Type: entry.Type, Multipath: len(entry.Nexthops) != 0})
 		}
 	}
 	return out, nil
