@@ -334,6 +334,7 @@ export function TrunkDraft({ access, revision, trunk, logicalID, pair, onSaved, 
           hint={legacyLongInterval ? `Intervalo legado de ${sharedInterval} s. Deixe em branco para preservá-lo ou informe de 1 a 60 s.` :
             "Em segundos. Alterar o intervalo afeta apenas este trunk."} />}
       </>}
+      {!trunk && hasEgress && transport === "udp" && <p className="muted">Após publicar o trunk, abra Registro SIP na lista para cadastrar as credenciais.</p>}
       <TrunkUnavailable direction={direction} />
       <div className="inline"><Button onClick={close}>Cancelar</Button>
         <Button type="submit">Revisar alterações</Button></div>
@@ -362,7 +363,6 @@ function TrunkUnavailable({ direction }: { direction: TrunkDirection }) {
   return <details>
     <summary>Opções ainda indisponíveis no editor</summary>
     <dl className="v2-details">
-      <div><dt>Registro</dt><dd>O REGISTER de saída já provisionado usa a base local dedicada. O editor de trunk preserva esse provisionamento. A edição protegida de credenciais ainda está indisponível.</dd></div>
       <div><dt>Identificação por usuário</dt><dd>From, To e Request-URI não substituem os controles de origem. A seleção por usuário adicional ainda está indisponível.</dd></div>
       <div><dt>Opções</dt><dd>HOLD, escolha de proxy, origem do pacote, porta de origem, Contact, número da URI, Route, balanceamento, Refer-To e P-Asserted-Identity ainda não têm controle individual neste editor.</dd></div>
       <div><dt>Limites e timeouts</dt><dd>Os temporizadores de fallback, transferência, inatividade e duração de sessão ainda não são configurados por este editor.{direction === "outbound" && " O limite individual de canais está disponível para trunks de ingresso."}</dd></div>

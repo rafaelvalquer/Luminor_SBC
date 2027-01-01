@@ -8,6 +8,7 @@ import { Button, Field, Modal, Select, Tabs } from "../design/controls";
 import { DataTable, Panel, ResourceState } from "../design/operations";
 import { ProfilePicker, record, scalar, type ProfileRevision } from "./profile";
 import { TrunkDraft } from "./trunk-draft";
+import { RegistrationDisclosure, TrunkRegistration } from "./trunk-registration";
 import { logicalTrunks, type LogicalTrunk, type TrunkDirection } from "./trunk-pairs";
 import { projectArtifact } from "./artifact";
 import { RoutingCatalog } from "./routing-catalog";
@@ -21,7 +22,7 @@ type RevisionTab = "trunks" | "listeners" | "groups" | "media";
 type Trunk = Profile["trunks"][number];
 type Deployment = ReturnType<typeof useRouteDeployment>;
 type DeploymentRead = { active: { revision_id: number } | null; latest: { status: string; revision_id: number } | null };
-type TrunkEditor = { mode: "show" | "edit" | "add"; entry?: LogicalTrunk };
+type TrunkEditor = { mode: "show" | "edit" | "add" | "registration"; entry?: LogicalTrunk };
 const filters = [{ value: "all", label: "Todos" }, { value: "inbound", label: "Entrada" }, { value: "outbound", label: "Saída" }, { value: "bidirectional", label: "Bidirecional" }] as const;
 const sorts = [{ value: "name", label: "Nome" }, { value: "address", label: "Endereço" }] as const;
 
@@ -50,6 +51,12 @@ function Trunks({ revision, access, canEdit, applied, deployment }: {
     .sort((a, b) => (sort === "name" ? a.id.localeCompare(b.id) : scalar(record(a.trunk).address).localeCompare(scalar(record(b.trunk).address))));
   const currentValues = record(current);
   const approvedAddress = endpoints[scalar(currentValues.address)];
+
+  function registrationTarget(entry?: LogicalTrunk) {
+    const egress = entry?.pair ? profile.trunks.find((item) => item.id === entry.pair?.egress) : entry?.trunk;
+    return applied && egress?.direction === "outbound" && (egress.transport ?? "udp") === "udp" ? egress.id : undefined;
+  }
+  const registrationID = registrationTarget(currentEntry);
   function open(next: TrunkEditor) {
     setSaved(null);
     setEditor(next);
@@ -58,7 +65,7 @@ function Trunks({ revision, access, canEdit, applied, deployment }: {
     <Button tone="primary" onClick={() => open({ mode: "add" })}>Adicionar SIP Trunk</Button>}>
     <p className="muted">{applied ? `Configuração aplicada · Revisão #${revision.id}` :
       `Última revisão cadastrada #${revision.id} · Nenhuma aplicação confirmada`}.</p>
-    <p className="muted">O estado operacional do registro e das sondas não está disponível neste inventário.</p>
+    <p className="muted">O estado operacional das sondas SIP OPTIONS não está disponível neste inventário.</p>
     <div className="v2-filter-row"><Field label="Pesquisar trunk" type="search"
       hint="Nome, endereço, porta, transporte, listener ou grupo de origens"
       value={query} onChange={(event) => setQuery(event.target.value)} />
@@ -80,12 +87,18 @@ function Trunks({ revision, access, canEdit, applied, deployment }: {
         return Array.isArray(probes.trunks) && probes.trunks.includes(egress)
           ? `SIP OPTIONS · ${String(record(probes.intervals)[egress] ?? probes.interval)} s` : "Desativado";
       } },
+      { id: "registration", label: "Registro SIP", cell: (entry) => registrationTarget(entry)
+        ? <Button aria-label={`Registro SIP de ${entry.id}`} onClick={() => open({ mode: "registration", entry })}>Consultar</Button> : "—" },
       ...(canEdit ? [{ id: "actions", label: "Ações", cell: (entry: LogicalTrunk) =>
         <Button aria-label={`Editar ${entry.id}`} onClick={() => open({ mode: "edit", entry })}>Editar</Button> }] : []),
     ]} />}
     {editor && <Modal title={editor.mode === "add" ? "Adicionar SIP Trunk" :
-      editor.mode === "edit" ? `Editar ${currentEntry?.id}` : `Trunk ${currentEntry?.id}`} close={() => setEditor(null)} drawer>
-      {current && !saved && <dl className="v2-details">
+      editor.mode === "edit" ? `Editar ${currentEntry?.id}` :
+      editor.mode === "registration" ? `Registro SIP de ${currentEntry?.id}` : `Trunk ${currentEntry?.id}`}
+      close={() => setEditor(null)} drawer>
+      {editor.mode === "registration" && registrationID &&
+        <TrunkRegistration key={registrationID} trunkID={registrationID} access={access} canEdit={canEdit} />}
+      {current && !saved && editor.mode !== "registration" && <dl className="v2-details">
         {currentEntry?.pair && <div><dt>Referências nas rotas</dt><dd>Entrada {currentEntry.pair.ingress} · Saída {currentEntry.pair.egress}</dd></div>}
         <div><dt>Endereço</dt><dd>{scalar(currentValues.address)}</dd></div>
         {typeof approvedAddress === "string" && <div><dt>IPv4 aprovado</dt><dd>{approvedAddress}</dd></div>}
@@ -101,7 +114,9 @@ function Trunks({ revision, access, canEdit, applied, deployment }: {
         <div><dt>Limite de tentativas por segundo configurado</dt><dd>{scalar(currentValues.max_caps)}</dd></div>
       </dl>}
       {editor.mode === "show" && currentEntry && canEdit && <Button onClick={() => open({ mode: "edit", entry: currentEntry })}>Editar</Button>}
-      {editor.mode !== "show" && !saved && <TrunkDraft access={access} revision={revision} trunk={current} logicalID={currentEntry?.id} pair={currentEntry?.pair}
+      {(editor.mode === "edit" || editor.mode === "show") && !saved && registrationID &&
+        <RegistrationDisclosure key={registrationID} trunkID={registrationID} access={access} canEdit={canEdit} />}
+      {(editor.mode === "edit" || editor.mode === "add") && !saved && <TrunkDraft access={access} revision={revision} trunk={current} logicalID={currentEntry?.id} pair={currentEntry?.pair}
         close={() => setEditor(null)} onSaved={setSaved} />}
       {saved && <div className="v2-shared stack">
         <p role="status">Rascunho #{saved.id} criado. A configuração aplicada permanece na revisão anterior até a publicação.</p>

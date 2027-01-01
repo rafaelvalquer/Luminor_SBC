@@ -109,7 +109,7 @@ export class APIError extends Error {
 type RequestOptions = {
   token?: string;
   body?: object;
-  method?: "POST";
+  method?: "POST" | "PUT";
   signal?: AbortSignal;
   validationDetails?: boolean;
   includeErrorReason?: boolean;
