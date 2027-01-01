@@ -1,4 +1,28 @@
 {
+  "g729_c1720_relay_cpu_rotation": {
+    "classification": "RUNNING_DIAGNOSTIC",
+    "capacity_eligible": false,
+    "mode": "passthrough_g729",
+    "calls": 1720,
+    "window_s": 300,
+    "caps": 10,
+    "parent_revision": "2f532ae6dfe09046283502e12a5de1db8a13ff80",
+    "tested_revision": "046b307e602945731b9212d097317698c9138f60",
+    "patch_sha256": "f7d1d217f40e414982fbb35ad4ac8186790b7928f7991cff963becfe20103f88",
+    "process_session": 20514,
+    "control_relay_cpus": [
+      16,
+      18,
+      20,
+      22
+    ],
+    "rotated_relay_cpus": [
+      20,
+      22,
+      16,
+      18
+    ]
+  },
   "remote_generator_readonly_inventory": {
     "classification": "SSH_READONLY_PASS_CAPACITY_UNQUALIFIED",
     "hostinger": {

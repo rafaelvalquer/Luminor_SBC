@@ -1,0 +1,348 @@
+diff --git a/benchmarks/capacity-cps10/generator/experiment.py b/benchmarks/capacity-cps10/generator/experiment.py
+index 04792508..1841cb4e 100644
+--- a/benchmarks/capacity-cps10/generator/experiment.py
++++ b/benchmarks/capacity-cps10/generator/experiment.py
+@@ -619,6 +619,8 @@ def main() -> int:
+                         help="agrupa os sockets no mesmo set para seleção nativa do OpenSIPS")
+     parser.add_argument("--p4-rotate-relay-cpus", action="store_true",
+                         help="gira apenas as afinidades RTPengine no diagnóstico Bridge 4×1")
++    parser.add_argument("--p4-g729-c1720-swap-relay-cpus", action="store_true",
++                        help="troca os pares de CPUs dos relays apenas no diagnóstico nativo G.729 RC.1 c1720")
+     parser.add_argument("--p4-rc1-ports", action="store_true", help="usa os pools fixos da candidata RC.1 G.729")
+     parser.add_argument("--p4-rc1-mi-module", type=Path, help="qualifica o gate selado no G.729 nativo RC.1")
+     parser.add_argument("--p4-port-reserve-pct", type=int, default=25,
+@@ -634,6 +636,8 @@ def main() -> int:
+                         default=sharding.DEFAULT_MAX_CALLS_PER_SHARD,
+                         help="teto de chamadas concorrentes por processo SIPp (FD_SETSIZE)")
+     args = parser.parse_args()
++    if args.p4_g729_c1720_swap_relay_cpus != globals().get("P4_G729_C1720_SWAP_RELAY_CPUS", False):
++        parser.error("--p4-g729-c1720-swap-relay-cpus exige o executor nativo selado")
+     if not math.isfinite(args.opensips_startup_timeout) or args.opensips_startup_timeout <= 0:
+         parser.error("--opensips-startup-timeout deve ser finito e positivo")
+     try:
+@@ -826,6 +830,8 @@ def main() -> int:
+         relay_cpus = parse_cpus(args.sbc_cpus)
+         if args.p4_rotate_relay_cpus:
+             relay_cpus = relay_cpus[1:] + relay_cpus[:1]
++        elif args.p4_g729_c1720_swap_relay_cpus:
++            relay_cpus = relay_cpus[2:] + relay_cpus[:2]
+         try:
+             p4_layout = capacity_layout(
+                 relay_cpus, args.p4_instances, args.calls, native=args.p4_native_selection,
+@@ -944,6 +950,9 @@ def main() -> int:
+         result["bridge_engine_sched_diagnostic"] = True
+     if g729_sched:
+         result["sched_diagnostic_profile"] = sched_profile
++    if args.p4_g729_c1720_swap_relay_cpus:
++        result["p4_relay_cpu_rotation"] = 2
++        result["capacity_eligible"] = False
+ 
+     # Identidade e hashes
+     try:
+@@ -1314,8 +1323,11 @@ def main() -> int:
+                         raise RuntimeError(f"Escopo da sonda UDP divergente no NG {daemon.ng_port}")
+                 relay_sockets[daemon.ng_port] = socket_inode(pid, daemon.ng_port)
+                 startup = result["p4"]["startup"][daemon.ng_port]
++                affinity_threads = startup["pollers"]
++                if args.p4_g729_c1720_swap_relay_cpus:
++                    affinity_threads = affinity_threads + startup["auxiliary_threads"]
+                 if (len(startup["pollers"]) != len(daemon.cpus) or startup["io_uring_fds"]
+-                        or any(poller["cpus"] != list(daemon.cpus) for poller in startup["pollers"])):
++                        or any(thread["cpus"] != list(daemon.cpus) for thread in affinity_threads)):
+                     raise RuntimeError(f"topologia inicial divergente no NG {daemon.ng_port}")
+                 inventory = ng.list_calls(port=daemon.ng_port)
+                 if inventory["count"] or inventory["limit_reached"]:
+@@ -1655,6 +1667,10 @@ def main() -> int:
+                             or snapshot["argv"] != startup["argv"] or snapshot["pollers"] != startup["pollers"]
+                             or snapshot["io_uring_fds"] or len(media_epolls) != 1):
+                         raise RuntimeError(f"topologia sustentada divergente no NG {port}")
++                    if args.p4_g729_c1720_swap_relay_cpus and any(
++                        thread["cpus"] != startup["pollers"][0]["cpus"] for thread in snapshot["auxiliary_threads"]
++                    ):
++                        raise RuntimeError(f"afinidade auxiliar sustentada divergente no NG {port}")
+                 result["p4"]["topology_verified"] = True
+             if topology is not None and "sustained" not in topology and now_epoch >= topology_at:
+                 startup = topology["startup"]
+diff --git a/research/performance-lab-v3/candidate/audit_docker_pair.py b/research/performance-lab-v3/candidate/audit_docker_pair.py
+index 8c980f23..f59a78ec 100644
+--- a/research/performance-lab-v3/candidate/audit_docker_pair.py
++++ b/research/performance-lab-v3/candidate/audit_docker_pair.py
+@@ -189,6 +189,13 @@ def inspect(audit, *, require_host_coverage=False, require_clock=False):
+             raise ValueError(f"{run}: execução invalidada pelo lançador ({marker})")
+     bridge_path = run / "bridge/result.json"
+     result = read_json(bridge_path) if bridge_path.is_file() else None
++    native_inputs = run / "native-inputs.txt"
++    rotation_declared = native_inputs.is_file() and any(
++        line.split(maxsplit=1)[:1] == ["p4_relay_cpu_rotation"]
++        for line in native_inputs.read_text(encoding="utf-8").splitlines()
++    )
++    if rotation_declared or (result is not None and "p4_relay_cpu_rotation" in result):
++        raise ValueError(f"{run}: rotação diagnóstica de CPUs fora da comparação de capacidade")
+     if result is not None and "clock_control_profile" in result:
+         raise ValueError(f"{run}: coletor diagnóstico fora da comparação de capacidade")
+     collector = run / "clock-control/collector.json"
+diff --git a/research/performance-lab-v3/candidate/docker-isolated.sh b/research/performance-lab-v3/candidate/docker-isolated.sh
+index c7a15c02..62c64187 100644
+--- a/research/performance-lab-v3/candidate/docker-isolated.sh
++++ b/research/performance-lab-v3/candidate/docker-isolated.sh
+@@ -20,6 +20,7 @@ sched_diagnostic=${LUMINOR_DOCKER_SCHED_DIAGNOSTIC:-0}
+ sched_profile=${LUMINOR_DOCKER_SCHED_PROFILE:-}
+ management_api_nice=${LUMINOR_DOCKER_P4_MANAGEMENT_API_NICE:-}
+ rotate_relay_cpus=${LUMINOR_DOCKER_ROTATE_RELAY_CPUS:-0}
++swap_relay_cpus=${LUMINOR_DOCKER_G729_C1720_SWAP_RELAY_CPUS:-0}
+ cpu_occupancy=${LUMINOR_DOCKER_SCHED_CPU_OCCUPANCY:-0}
+ sched_rtp_sample=${LUMINOR_DOCKER_SCHED_RTP_SAMPLE:-0}
+ udp_stage_diagnostic=${LUMINOR_DOCKER_UDP_STAGE_DIAGNOSTIC:-0}
+@@ -94,6 +95,26 @@ else
+     exit 2
+ fi
+ 
++if [[ $swap_relay_cpus != 0 ]]; then
++    if [[ $swap_relay_cpus != 1 || $machine != ryzen-wsl2-native || $profile != passthrough_g729 ||
++        $calls != 1720 || $window != 300 || $instances != 4 || $caps != 10 || $shard_count != 4 ||
++        $full != 1 || $rc1_ports != 1 || $rc1_mi != /scratch/mi_datagram.so || $cdr_nice != 5 ||
++        $rtp_sample_packets != 2000000 || $sample_guard != 1 || $quiet != 1 || -n $port_reserve ||
++        $sip_order != 0 || $early_ingress != 0 || $sched_diagnostic != 0 || $udp_stage_diagnostic != 0 ||
++        ${LUMINOR_DOCKER_NG_DIAGNOSTIC:-0} != 0 || ${LUMINOR_DOCKER_CLOCK_CONTROL:-0} != 1 ]]; then
++        printf '%s\n' 'A troca de pares de CPU exige o perfil diagnóstico nativo G.729 RC.1 c1720/300 s 4×1 a 10 CAPS.' >&2
++        exit 2
++    fi
++    if ! printf '%s  %s\n' \
++        'e69da45f00689508dcab569fc2888eebcd2a66a5e2a05a50e7a030adc42a67b2' "$rc1_mi" \
++        'ef2e158727f8b197a24c2bde93a9bfd333bddab8876a9d11538ef28f0a8ef4a5' /usr/bin/sipp |
++        sha256sum --strict --check --status -; then
++        printf '%s\n' 'MI e SIPp devem corresponder aos binários do controle nativo G.729 c1720.' >&2
++        exit 2
++    fi
++    mode_args+=(--p4-g729-c1720-swap-relay-cpus)
++fi
++
+ if [[ $early_ingress == passive-c2000 ]]; then
+     if [[ $machine != ryzen-wsl2-native || $profile != passthrough_g729 || $full != 1 || $rc1_ports != 1 ||
+         $rc1_mi != /scratch/mi_datagram.so || $calls != 2000 || $window != 300 || $instances != 4 || $caps != 10 ||
+diff --git a/research/performance-lab-v3/candidate/docker-run.py b/research/performance-lab-v3/candidate/docker-run.py
+index 7cd9183b..3f874aca 100644
+--- a/research/performance-lab-v3/candidate/docker-run.py
++++ b/research/performance-lab-v3/candidate/docker-run.py
+@@ -186,6 +186,55 @@ def record_ng_diagnostic(instances):
+             time.sleep(0.25)
+ 
+ 
++G729_C1720_SWAP_OPTION = "--p4-g729-c1720-swap-relay-cpus"
++
++
++def validate_g729_c1720_swap(argv, clock_enabled, ng_enabled, early_ingress, sched_profile):
++    values = {
++        "--machine": "ryzen-wsl2-native",
++        "--mode": "passthrough_g729",
++        "--calls": "1720",
++        "--caps": "10",
++        "--window": "300",
++        "--settle": "5",
++        "--sbc-cpus": "16,18,20,22",
++        "--gen-cpus": "24,26,28,30",
++        "--tcpdump-cpu": "14",
++        "--tcpdump-user": "root",
++        "--p4-instances": "4",
++        "--shards": "4",
++        "--p4-cdr-nice": "5",
++        "--p4-rc1-mi-module": "/scratch/mi_datagram.so",
++        "--capture": "sip",
++        "--rtp-capture": "sample",
++        "--rtp-sample-packets": "2000000",
++        "--rtp-sample-count": "3",
++        "--rtp-sample-seconds": "1.2",
++        "--run-id": "passthrough_g729-c1720",
++        "--runtime": "/runtime",
++        "--compile-trunks": "/repo/engines/opensips/compile-trunks.py",
++        "--sipp": "/usr/bin/sipp",
++        "--out": "/scratch/bridge",
++    }
++    flags = {
++        "--sipp-no-stdin", "--p4-full-services", "--p4-rc1-ports", "--p4-rtp-quiet",
++        "--p4-sample-guard", "--keep-full-pcap", "--strict-measurement", "--exploration",
++        G729_C1720_SWAP_OPTION,
++    }
++    options = [argument for argument in argv if argument.startswith("--")]
++    arguments = dict(zip(argv, argv[1:]))
++    if (
++        clock_enabled != "1" or ng_enabled != "0" or early_ingress != "0" or sched_profile
++        or os.environ.get("LUMINOR_DOCKER_WIRE") != "1"
++        or os.environ.get("LUMINOR_DOCKER_WIRE_FORMAT") != "gzip"
++        or os.environ.get("LUMINOR_DOCKER_WIRE_BUFFER_KIB") != "131072"
++        or len(options) != len(set(options)) or set(options) != values.keys() | flags
++        or len(argv) != 2 * len(values) + len(flags)
++        or any(arguments.get(option) != value for option, value in values.items())
++    ):
++        raise SystemExit("A troca de pares de CPU exige o perfil diagnóstico nativo G.729 RC.1 c1720/300 s selado.")
++
++
+ def validate_passive_clock_profile(argv, clock_enabled, ng_enabled, sched_profile, management_api_nice):
+     values = {
+         "--machine": "ryzen-wsl2-native",
+@@ -272,6 +321,14 @@ def main():
+     management_api_nice = os.environ.get("LUMINOR_DOCKER_P4_MANAGEMENT_API_NICE", "")
+     if management_api_nice and (not sched_profile or management_api_nice not in {"0", "5"}):
+         raise SystemExit("A prioridade da Management API aceita 0 ou 5 e exige o tracefs G.729 c2000.")
++    swap_relay_cpus = os.environ.get("LUMINOR_DOCKER_G729_C1720_SWAP_RELAY_CPUS", "0")
++    if swap_relay_cpus == "1":
++        validate_g729_c1720_swap(sys.argv[1:], clock_enabled, ng_enabled, early_ingress, sched_profile)
++    elif swap_relay_cpus != "0" or any(
++        G729_C1720_SWAP_OPTION.startswith(option.partition("=")[0])
++        for option in sys.argv[1:] if option.startswith("--p4-g")
++    ):
++        raise SystemExit("A troca de pares de CPU G.729 c1720 exige opt-in nativo.")
+     if early_ingress == PASSIVE_CLOCK_PROFILE:
+         validate_passive_clock_profile(sys.argv[1:], clock_enabled, ng_enabled, sched_profile, management_api_nice)
+     elif early_ingress not in {"0", "1"} or (early_ingress == "1" and (
+@@ -320,6 +377,8 @@ def main():
+     trial_metadata = {"CLOCK_CONTROL_PROFILE": early_ingress} if early_ingress == PASSIVE_CLOCK_PROFILE else None
+     if sched_profile:
+         trial_metadata["SCHED_DIAGNOSTIC_PROFILE"] = sched_profile
++    if swap_relay_cpus == "1":
++        trial_metadata = {"P4_G729_C1720_SWAP_RELAY_CPUS": True}
+     try:
+         with clock, recorder as wire, ng_diagnostic:
+             try:
+diff --git a/research/performance-lab-v3/candidate/run-full-sbc-native.sh b/research/performance-lab-v3/candidate/run-full-sbc-native.sh
+index 19d784b9..a97fb4e3 100644
+--- a/research/performance-lab-v3/candidate/run-full-sbc-native.sh
++++ b/research/performance-lab-v3/candidate/run-full-sbc-native.sh
+@@ -36,6 +36,7 @@ rc1_mi=${LUMINOR_NATIVE_RC1_MI_MODULE:-}
+ sip_order=${LUMINOR_NATIVE_SIP_PROCESS_ORDER_DIAGNOSTIC:-0}
+ early_ingress=${LUMINOR_NATIVE_CLOCK_EARLY_INGRESS:-0}
+ sched_diagnostic=${LUMINOR_NATIVE_SCHED_DIAGNOSTIC:-0}
++swap_relay_cpus=${LUMINOR_NATIVE_G729_C1720_SWAP_RELAY_CPUS:-0}
+ sched_profile=
+ [[ $rc1_ports == 0 || ( $rc1_ports == 1 && $1 == passthrough_g729 && $4 == 4 &&
+    $5 == 10 && $shard_count == 4 && $udp_diagnostic == 0 && -n $external ) ]]
+@@ -74,6 +75,16 @@ elif [[ $early_ingress != 0 && ! ( $early_ingress == 1 && $sip_order == 1 && $cd
+     printf '%s\n' 'O tap antecipado exige o diagnóstico SIP/NG G.729 RC.1 selado com CDR nice 5.' >&2
+     exit 2
+ fi
++if [[ $swap_relay_cpus != 0 ]]; then
++    if [[ $swap_relay_cpus != 1 || $1 != passthrough_g729 || $2 != 1720 || $3 != 300 || $4 != 4 || $5 != 10 ||
++        $rc1_ports != 1 || -z $rc1_mi || -z $external || $shard_count != 4 || $cdr_nice != 5 ||
++        $sip_order != 0 || $early_ingress != 0 || $sched_diagnostic != 0 || $udp_diagnostic != 0 ||
++        -n $management_api_nice || -n ${LUMINOR_DOCKER_P4_PORT_RESERVE_PCT:-} ||
++        ${LUMINOR_DOCKER_RTP_SAMPLE_PACKETS:-} != 2000000 ]]; then
++        printf '%s\n' 'A troca de pares de CPU exige o perfil diagnóstico nativo G.729 RC.1 c1720/300 s 4×1 a 10 CAPS.' >&2
++        exit 2
++    fi
++fi
+ rc1_first_port=24000
+ rc1_last_port=31503
+ if [[ $rc1_ports == 1 ]] && (( $2 > 1500 )); then
+@@ -150,6 +161,7 @@ cp -- "${root%/*}/packages.tsv" "$evidence/native-rootfs-packages.tsv"
+     printf 'revision %s\n' "${LUMINOR_NATIVE_REVISION:-unavailable}"
+     printf 'rootfs_packages_sha256 %s\n' "$(sha256sum "$evidence/native-rootfs-packages.tsv" | cut -d ' ' -f 1)"
+     printf 'udp_stage_diagnostic %s\n' "$udp_diagnostic"
++    if [[ $swap_relay_cpus == 1 ]]; then printf 'p4_relay_cpu_rotation 2\n'; fi
+     if [[ -n $sched_profile ]]; then printf 'sched_diagnostic_profile %s\n' "$sched_profile"; fi
+     if [[ $early_ingress == passive-c2000 ]]; then
+         printf 'clock_control_tap ETH_P_ALL\nclock_control_profile passive-c2000\n'
+@@ -334,6 +346,7 @@ enter sbc "$sbc_cpus" \
+     LUMINOR_DOCKER_P4_FULL=1 LUMINOR_DOCKER_P4_SHARD_COUNT="$shard_count" \
+     LUMINOR_DOCKER_P4_RTP_QUIET=1 LUMINOR_DOCKER_P4_SAMPLE_GUARD=1 LUMINOR_DOCKER_WIRE_BUFFER_KIB=131072 \
+     LUMINOR_DOCKER_ROTATE_RELAY_CPUS=0 LUMINOR_DOCKER_SIP_PROCESS_ORDER="$sip_order" LUMINOR_DOCKER_NG_DIAGNOSTIC=0 \
++    LUMINOR_DOCKER_G729_C1720_SWAP_RELAY_CPUS="$swap_relay_cpus" \
+     LUMINOR_DOCKER_P4_CDR_NICE="$cdr_nice" LUMINOR_DOCKER_P4_RC1_PORTS="$rc1_ports" \
+     LUMINOR_DOCKER_P4_RC1_MI_MODULE="$rc1_mi_guest" "${diagnostic_env[@]}" \
+     /bin/bash /evidence/runner.sh "$@" > "$evidence/executor.log" 2>&1 &
+diff --git a/research/performance-lab-v3/candidate/test_audit_docker_pair.py b/research/performance-lab-v3/candidate/test_audit_docker_pair.py
+index 6ca64efd..50ff06a3 100644
+--- a/research/performance-lab-v3/candidate/test_audit_docker_pair.py
++++ b/research/performance-lab-v3/candidate/test_audit_docker_pair.py
+@@ -108,6 +108,20 @@ class DockerPairTest(unittest.TestCase):
+                 with self.assertRaisesRegex(ValueError, "diagnóstico UDP"):
+                     inspect(root / "audit")
+ 
++    def test_rejects_relay_cpu_rotation_from_either_manifest(self):
++        markers = {
++            "native-inputs.txt": "p4_relay_cpu_rotation 2\n",
++            "bridge/result.json": json.dumps({"p4_relay_cpu_rotation": 2}),
++        }
++        for name, content in markers.items():
++            with self.subTest(name=name), TemporaryDirectory() as directory:
++                root = Path(directory)
++                path = root / name
++                path.parent.mkdir(parents=True, exist_ok=True)
++                path.write_text(content)
++                with self.assertRaisesRegex(ValueError, "rota.*CPUs"):
++                    inspect(root / "audit")
++
+     def test_rejects_passive_clock_diagnostic_in_either_manifest(self):
+         markers = {
+             "bridge/result.json": {"clock_control_profile": "passive-c2000"},
+diff --git a/research/performance-lab-v3/candidate/test_docker_run.py b/research/performance-lab-v3/candidate/test_docker_run.py
+index 982f7e4c..6365311c 100644
+--- a/research/performance-lab-v3/candidate/test_docker_run.py
++++ b/research/performance-lab-v3/candidate/test_docker_run.py
+@@ -37,6 +37,16 @@ SCHED_ARGS = [
+ SCHED_ENV = dict(ENV, LUMINOR_DOCKER_SCHED_PROFILE="g729-c2000")
+ 
+ 
++C1720_ARGS = [
++    *ARGS, "--sbc-cpus", "16,18,20,22", "--gen-cpus", "24,26,28,30", "--tcpdump-cpu", "14", "--settle", "5",
++    "--tcpdump-user", "root", "--sipp-no-stdin", "--run-id", "passthrough_g729-c1720", "--runtime", "/runtime",
++    "--compile-trunks", "/repo/engines/opensips/compile-trunks.py", "--sipp", "/usr/bin/sipp",
++    "--out", "/scratch/bridge", "--p4-g729-c1720-swap-relay-cpus",
++]
++C1720_ARGS[C1720_ARGS.index("--calls") + 1] = "1720"
++C1720_ENV = dict(ENV, LUMINOR_DOCKER_CLOCK_EARLY_INGRESS="0", LUMINOR_DOCKER_G729_C1720_SWAP_RELAY_CPUS="1")
++
++
+ def replace_option(argv, name, value):
+     updated = argv.copy()
+     updated[updated.index(name) + 1] = value
+@@ -83,6 +93,50 @@ class ClockLaunchTest(unittest.TestCase):
+             run_name="__main__",
+         )
+ 
++    def test_c1720_affinity_probe_preserves_clock_scope_and_labels_experiment(self):
++        code, clock, wire, experiment = self.run_wrapper(C1720_ARGS, C1720_ENV)
++        self.assertEqual(code, 0)
++        clock.assert_called_once_with(4, docker_run.MARKER_PORT, immediate=False, early_ingress=False)
++        wire.assert_called_once_with(1720, 300, True, True, 131072)
++        experiment.assert_called_once_with(
++            "experiment.py", init_globals={"P4_G729_C1720_SWAP_RELAY_CPUS": True}, run_name="__main__",
++        )
++        code, clock, wire, experiment = self.run_wrapper(
++            C1720_ARGS[:-1], dict(C1720_ENV, LUMINOR_DOCKER_G729_C1720_SWAP_RELAY_CPUS="0"),
++        )
++        self.assertEqual(code, 0)
++        clock.assert_called_once_with(4, docker_run.MARKER_PORT, immediate=False, early_ingress=False)
++        wire.assert_called_once_with(1720, 300, True, True, 131072)
++        experiment.assert_called_once_with("experiment.py", init_globals=None, run_name="__main__")
++
++    def test_c1720_affinity_probe_requires_one_opt_in_and_preserves_controls(self):
++        bad_values = {
++            "--mode": "bridge", "--machine": "ryzen-docker-wsl2", "--calls": "2000",
++            "--window": "600", "--caps": "12", "--p4-instances": "2", "--shards": "8",
++            "--sbc-cpus": "20,22,16,18", "--gen-cpus": "4,6,8,10", "--p4-cdr-nice": "0",
++            "--rtp-sample-packets": "800000", "--p4-rc1-mi-module": "/tmp/mi_datagram.so",
++        }
++        cases = [(replace_option(C1720_ARGS, name, value), C1720_ENV) for name, value in bad_values.items()]
++        cases.extend([
++            (C1720_ARGS[:-1], C1720_ENV),
++            ([*C1720_ARGS, C1720_ARGS[-1]], C1720_ENV),
++            ([*C1720_ARGS, "--bridge-engine-sched", "tracefs", "helper", "test"], C1720_ENV),
++            ([*C1720_ARGS, "--p4-rotate-relay-cpus"], C1720_ENV),
++            ([*C1720_ARGS, "--p4-port-reserve-pct", "50"], C1720_ENV),
++            ([*C1720_ARGS, "--p4-management-api-nice", "5"], C1720_ENV),
++            (C1720_ARGS, dict(C1720_ENV, LUMINOR_DOCKER_G729_C1720_SWAP_RELAY_CPUS="0")),
++            (C1720_ARGS, dict(C1720_ENV, LUMINOR_DOCKER_CLOCK_EARLY_INGRESS="1")),
++            (C1720_ARGS, dict(C1720_ENV, LUMINOR_DOCKER_NG_DIAGNOSTIC="1")),
++            (C1720_ARGS, dict(C1720_ENV, LUMINOR_DOCKER_WIRE_BUFFER_KIB="8192")),
++        ])
++        for args, env in cases:
++            with self.subTest(args=args, env=env):
++                code, clock, wire, experiment = self.run_wrapper(args, env)
++                self.assertIn("troca de pares", code)
++                clock.assert_not_called()
++                wire.assert_not_called()
++                experiment.assert_not_called()
++
+     def test_management_api_priority_arms_keep_identical_recorders(self):
+         for priority in ("0", "5"):
+             with self.subTest(priority=priority):

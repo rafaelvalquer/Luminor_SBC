@@ -615,3 +615,16 @@ Aplique [g729-c2000-management-api-nice.patch](g729-c2000-management-api-nice.pa
 ## Refinamento G.729 selado em 1.720 chamadas
 
 Na base cddaec02, aplique, nesta ordem, [a sonda reduzida](g729-c2000-scheduler-events-only.patch), [a opção experimental de prioridade](g729-c2000-management-api-nice.patch) e [o perfil c1720](g729-sealed-c1720.patch). O refinamento executa 300 s a 10 CAPS, com quatro instâncias e teto de dois milhões por recorte. Deixe as sondas de escalonamento, UDP, SIP e prioridade da API desligadas. Reutilize o runtime, SIPp 3.8.1, afinidade da bancada e admissão selada do c1640. Exija os replays convencional e monotônico no volume exclusivo de captura.
+
+### Contraprova de afinidade G.729 c1720
+
+Após aplicar o perfil c1720, aplique [a rotação diagnóstica](g729-c1720-rotation.patch), SHA-256 `f7d1d217f40e414982fbb35ad4ac8186790b7928f7991cff963becfe20103f88`.
+Acrescente `LUMINOR_NATIVE_G729_C1720_SWAP_RELAY_CPUS=1` ao comando nativo do perfil anterior, com novo diretório de saída.
+O ensaio usa SBC completo, SIPp 3.8.1, CDR com nice 5 e captura padrão com teto de 2.000.000 de pacotes por recorte.
+Mantenha a bancada exclusiva e os observadores de interferência ativos. A rotação altera a associação de CPUs aos relays
+NG 22250–22253 de 16, 18, 20, 22 para 20, 22, 16, 18. Confira a afinidade dos pollers e das threads auxiliares na partida e
+durante a sustentação. A execução declara `capacity_eligible: false`.
+
+Com as duas capturas encerradas, use `python3 compare_g729_c1720_rotation.py DIRETORIO_CONTROLE DIRETORIO_ROTACAO`.
+O relatório compara o p99 direcional e a proporção de fluxos acima de 5 ms por shard e CPU.
+Uma única rotação pode indicar se a cauda acompanha os shards ou as CPUs. A atribuição causal exige confirmação.

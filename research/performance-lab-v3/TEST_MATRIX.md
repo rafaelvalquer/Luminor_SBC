@@ -6,6 +6,7 @@ O modo serial do executor nativo passou a verificação de sintaxe e três casos
 
 | Caso | Estado | Evidência |
 | --- | --- | --- |
+| G.729 RC.1 c1720, rotação de CPUs | EM EXECUÇÃO DIAGNÓSTICA | Perfil selado, preflight PASS, 51 testes focados. [Configuração e revisão](EXECUTION_STATE.json) |
 | G.729 c2000, prioridade da Management API | INVALID_MEASUREMENT | Nice 5 verificado em dez threads. P99 RTP de 34,624 ms, 299.249 descartes no recorte 2 e concorrência no fechamento. [Manifesto](EXECUTION_STATE.json) |
 | Pacote Debian RC.1 c1640, transição em VM isolada | PASS FUNCIONAL | Instalação, ativação, compensação, rollback via systemd e remoção aprovados. [Manifesto](EXECUTION_STATE.json) |
 | G.729 RC.1 selada c1720/300 s a 10 CAPS | INVALID_MEASUREMENT | 4.772 concluídas, zero resíduos, p99 RTP de 12,318/11,212 ms no primeiro recorte e 164.156.802 registros sem descartes. [Manifesto](EXECUTION_STATE.json) |
