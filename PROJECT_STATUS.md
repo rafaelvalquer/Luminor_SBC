@@ -1,5 +1,7 @@
 # Estado do projeto
 
+O cadastro de trunks UDP de Saída e Bidirecional recebe os dados do REGISTER no mesmo formulário. O envio ocorre após a geração esperada ser aplicada e preserva contas já cadastradas. A interface mostra Registro somente quando há saída e mostra Opções SIP e Limites e timeouts quando há entrada. Passaram as regressões do Console com API simulada, da API, do broker e da guarda de geração em PostgreSQL descartável. [Fluxo e limites](docs/development/console-v2/sip-trunks.md#editor-completo-do-sip-trunk)
+
 O editor de SIP Trunks abre diretamente nas seções do formulário, com revisão e cancelamento disponíveis no fluxo existente. [Manual](docs/development/console-v2/sip-trunks.md#editor-completo-do-sip-trunk)
 
 O RTCP mux por NAP passou em laboratório com Standard e W2. A correção no W2 conserva a multiplexação já negociada durante reofertas diferidas e as portas do diálogo. O ensaio confirmou a política de cada tentativa no failover e a continuidade da mídia após uma reoferta recusada. O instalador validou o bundle do Alpha `722b4b09`. A instalação da candidata e a atualização da Hostinger seguem pendentes. [Evidências](docs/development/console-v2/sip-trunks.md#rtcp-mux-na-saída-do-sip-trunk)

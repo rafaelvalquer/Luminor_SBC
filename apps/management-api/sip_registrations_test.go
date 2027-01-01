@@ -26,16 +26,23 @@ func TestSIPRegistrationBoundary(t *testing.T) {
 		}
 		if r.Method == http.MethodPut {
 			payload, _ := io.ReadAll(r.Body)
-			if string(payload) != input {
+			want := input
+			if requests == 3 {
+				want = strings.TrimSuffix(want, "}") + `,"create_only":true}`
+			}
+			if string(payload) != want {
 				t.Error("unexpected protected payload")
 			}
 		}
 		return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(
 			`{"configured":true,"available":true,"user":"1000","auth_user":"auth-1000","expiry":120,"enabled":false,"status":"disabled","password":"` + secret + `"}`))}, nil
 	})}
-	write := func(_ context.Context, actor int64, action func() error) error {
+	write := func(_ context.Context, actor, expected int64, action func() error) error {
 		if actor != 42 {
 			t.Error("actor not sourced from authenticated principal")
+		}
+		if (requests == 2 && expected != 17) || (requests != 2 && expected != 0) {
+			t.Errorf("unexpected deployment guard: %d", expected)
 		}
 		return action()
 	}
@@ -53,6 +60,8 @@ func TestSIPRegistrationBoundary(t *testing.T) {
 		{http.MethodPut, "operator_a", strings.Replace(input, "\"enabled\"", "\"registrar\"", 1), true, 400, 0},
 		{http.MethodPut, "operator_a", strings.Replace(input, "false", "\"false\"", 1), true, 400, 0},
 		{http.MethodPut, "operator_a", input, true, 200, 1},
+		{http.MethodPut, "operator_a", strings.TrimSuffix(input, "}") + `,"expected_active_deployment_id":-1}`, true, 400, 0},
+		{http.MethodPut, "operator_a", strings.TrimSuffix(input, "}") + `,"expected_active_deployment_id":17}`, true, 200, 1},
 	} {
 		before := requests
 		req := httptest.NewRequest(tt.method, "/api/v1/sip/trunks/"+tt.path+"/registration", strings.NewReader(tt.body))
@@ -76,7 +85,7 @@ func TestRegistrationWriteDoesNotProceedDuringDeployment(t *testing.T) {
 		return nil, nil
 	})}
 	router := chi.NewRouter()
-	router.Put(registrationPath, registrationHandler(broker, func(context.Context, int64, func() error) error {
+	router.Put(registrationPath, registrationHandler(broker, func(context.Context, int64, int64, func() error) error {
 		return configuration.ErrDeploymentUnavailable
 	}))
 	req := httptest.NewRequest(http.MethodPut, "https://sbc.invalid/api/v1/sip/trunks/operator_a/registration",

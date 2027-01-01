@@ -493,12 +493,15 @@ def get_registration(name):
 
 def put_registration(name, body):
     if (not isinstance(body, dict) or not {"user", "auth_user", "expiry"} <= body.keys()
-            or body.keys() - {"user", "auth_user", "password", "expiry", "enabled"}):
+            or body.keys() - {"user", "auth_user", "password", "expiry", "enabled", "create_only"}
+            or ("create_only" in body and body["create_only"] is not True)):
         raise RequestError(422, "Campos do REGISTER inválidos.")
     with lock():
         recover_pending()
         profile, trunk, bindings = configured_trunk(name)
         old = stored_row(name)
+        if old and body.get("create_only"):
+            raise RequestError(409, "Já existe uma conta de REGISTER neste trunk.")
         if old:
             verify_binding(old, bindings)
         row = new_row(profile, trunk, body, old)

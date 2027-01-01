@@ -57,6 +57,19 @@ class RegisterAdminTest(unittest.TestCase):
         with self.assertRaises(broker.RequestError):
             broker.new_row(self.profile, self.trunk, body)
 
+    def test_first_registration_does_not_replace_an_existing_account(self):
+        with (patch.object(broker, "lock", return_value=nullcontext()),
+              patch.object(broker, "recover_pending"),
+              patch.object(broker, "configured_trunk", return_value=(self.profile, self.trunk, self.bindings)),
+              patch.object(broker, "stored_row", return_value=self.row),
+              patch.object(broker, "save_row") as save,
+              patch.object(broker, "mi") as mi):
+            with self.assertRaises(broker.RequestError) as conflict:
+                broker.put_registration("operator", self.body | {"password": "replacement", "create_only": True})
+            self.assertEqual(conflict.exception.code, 409)
+            save.assert_not_called()
+            mi.assert_not_called()
+
     def test_disable_retains_credentials_and_omission_preserves_state(self):
         body = {"user": "extension", "auth_user": "unique-auth", "expiry": 60}
         disabled = broker.new_row(self.profile, self.trunk, body | {"enabled": False}, self.row)

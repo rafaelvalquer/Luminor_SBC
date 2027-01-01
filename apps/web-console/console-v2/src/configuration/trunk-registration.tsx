@@ -43,6 +43,37 @@ const statusLabels: Record<string, string> = {
   unknown: "Estado indisponível",
 };
 
+export type NewRegistration = { user: string; auth_user: string; password: string; expiry: number };
+
+export function readNewRegistration(fields: FormData): NewRegistration | undefined {
+  if (!fields.has("registration_send")) return undefined;
+  const user = String(fields.get("registration_user") ?? "").trim();
+  const authUser = String(fields.get("registration_auth_user") ?? "").trim();
+  const password = String(fields.get("registration_password") ?? "");
+  const expiry = Number(fields.get("registration_expiry"));
+  if (!/^[A-Za-z0-9_.+~\-]{1,64}$/.test(user) || !/^[!-~]{1,64}$/.test(authUser) ||
+      !/^[ -~]{1,64}$/.test(password) || !Number.isInteger(expiry) || expiry < 60 || expiry > 3600) {
+    throw new Error("Confira os usuários, a senha e a expiração do registro SIP, de 60 a 3.600 segundos.");
+  }
+  return { user, auth_user: authUser, password, expiry };
+}
+
+export function NewRegistrationFields({ form }: { form: string }) {
+  const [enabled, setEnabled] = useState(false);
+  return <div className="stack">
+    <Check name="registration_send" form={form} label="Enviar registro" checked={enabled}
+      onChange={(event) => setEnabled(event.target.checked)} />
+    {enabled && <>
+      <Field name="registration_user" form={form} label="Usuário" maxLength={64} required />
+      <Field name="registration_auth_user" form={form} label="Usuário de autorização" maxLength={64} required />
+      <Field name="registration_password" form={form} label="Senha" type="password" autoComplete="new-password" maxLength={64} required />
+      <Field name="registration_expiry" form={form} label="Expiração em segundos" type="number" min={60} max={3600}
+        defaultValue={300} required />
+      <p className="muted">Mantenha esta página aberta até a publicação. O registro será enviado depois que a revisão estiver aplicada.</p>
+    </>}
+  </div>;
+}
+
 function publicRegistration(response: Registration): Registration {
   const { available, configured, enabled, user, auth_user, expiry, status, reason } = response;
   return { available, configured, enabled, user, auth_user, expiry, status, reason };

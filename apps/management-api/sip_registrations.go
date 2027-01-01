@@ -34,6 +34,16 @@ type registrationInput struct {
 	Enabled  *bool   `json:"enabled,omitempty"`
 }
 
+type registrationWriteInput struct {
+	registrationInput
+	ExpectedActiveDeployment *int64 `json:"expected_active_deployment_id,omitempty"`
+}
+
+type registrationBrokerInput struct {
+	registrationInput
+	CreateOnly bool `json:"create_only,omitempty"`
+}
+
 type registrationStatus struct {
 	Available  bool   `json:"available"`
 	Configured bool   `json:"configured"`
@@ -45,7 +55,7 @@ type registrationStatus struct {
 	Reason     string `json:"reason,omitempty"`
 }
 
-type registrantWrite func(context.Context, int64, func() error) error
+type registrantWrite func(context.Context, int64, int64, func() error) error
 
 func registerSIPRegistrations(router chi.Router, broker *http.Client, identity auth.Store) {
 	store := configuration.Store{Pool: identity.Pool}
@@ -79,13 +89,14 @@ func registrationHandler(broker *http.Client, write registrantWrite) http.Handle
 			jsonResponse(w, http.StatusUpgradeRequired, map[string]string{"error": "Configure o REGISTER pelo HTTPS do Console."})
 			return
 		}
-		var input registrationInput
+		var input registrationWriteInput
 		decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 2048))
 		decoder.DisallowUnknownFields()
 		if decoder.Decode(&input) != nil || !errors.Is(decoder.Decode(&struct{}{}), io.EOF) ||
 			!registrationUser.MatchString(input.User) || !registerAuthUser.MatchString(input.AuthUser) ||
 			(input.Password != nil && !registerPassword.MatchString(*input.Password)) ||
-			input.Expiry < 60 || input.Expiry > 3600 {
+			input.Expiry < 60 || input.Expiry > 3600 ||
+			(input.ExpectedActiveDeployment != nil && (*input.ExpectedActiveDeployment <= 0 || input.Password == nil)) {
 			jsonResponse(w, http.StatusBadRequest, map[string]string{"error": "Confira os usuários, a senha e a expiração de 60 a 3600 segundos."})
 			return
 		}
@@ -104,9 +115,14 @@ func registrationHandler(broker *http.Client, write registrantWrite) http.Handle
 		defer cancel()
 		var reply registrationStatus
 		var code int
-		err := write(ctx, actor.ID, func() error {
+		var expected int64
+		if input.ExpectedActiveDeployment != nil {
+			expected = *input.ExpectedActiveDeployment
+		}
+		brokerInput := registrationBrokerInput{registrationInput: input.registrationInput, CreateOnly: expected != 0}
+		err := write(ctx, actor.ID, expected, func() error {
 			var requestErr error
-			reply, code, requestErr = registrationRequest(ctx, broker, id, http.MethodPut, &input)
+			reply, code, requestErr = registrationRequest(ctx, broker, id, http.MethodPut, &brokerInput)
 			return requestErr
 		})
 		switch {
@@ -128,7 +144,7 @@ func registrationHandler(broker *http.Client, write registrantWrite) http.Handle
 	}
 }
 
-func registrationRequest(ctx context.Context, client *http.Client, id, method string, input *registrationInput) (registrationStatus, int, error) {
+func registrationRequest(ctx context.Context, client *http.Client, id, method string, input *registrationBrokerInput) (registrationStatus, int, error) {
 	var state registrationStatus
 	var body []byte
 	if input != nil {

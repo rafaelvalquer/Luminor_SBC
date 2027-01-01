@@ -33,6 +33,86 @@ async function openSIPTrunks(page: Page, role: "admin" | "operator" = "admin") {
   await page.getByRole("link", { name: "SIP Trunks", exact: true }).click();
 }
 
+test("cadastro bidirecional coleta credenciais e envia somente após aplicar a publicação", async ({ page }) => {
+  await openSIPTrunks(page);
+  const target = { ...revision, id: 13 };
+  const before = { id: 7, revision_id: revision.id, status: "applied" };
+  const after = { id: 8, revision_id: target.id, operation: "publish" };
+  const password = "register-fixture-123";
+  let publication: "idle" | "pending" | "applied" = "idle";
+  let writes = 0;
+  await page.route("**/api/v1/config/deployments", (route) => route.fulfill({ json: {
+    active: publication === "applied" ? { ...after, status: "applied" } : before,
+    latest: publication === "idle" ? null : { ...after, status: publication },
+  } }));
+  await page.route("**/api/v1/config/drafts", async (route) => {
+    const draft = route.request().postDataJSON();
+    expect(JSON.stringify(draft)).not.toContain(password);
+    expect(JSON.stringify(draft)).not.toContain("autorizacao-novo");
+    expect(draft.profile.trunk_pairs.novo.egress).toBe("novo-out");
+    await page.route("**/api/v1/config/versions/13", (read) => read.fulfill({ json: { ...target, profile: draft.profile } }));
+    await route.fulfill({ status: 201, json: target });
+  });
+  await page.route("**/api/v1/config/versions/13/compare?base=12", (route) => route.fulfill({ json: {
+    base: revision, target, removed: [], added: [], restart_required: true,
+  } }));
+  await page.route("**/api/v1/config/validate", (route) => route.fulfill({ json: { id: 1, revision_id: target.id, result: "approved" } }));
+  await page.route("**/api/v1/config/publish", (route) => {
+    publication = "pending";
+    return route.fulfill({ status: 202, json: { ...after, status: "pending" } });
+  });
+  await page.route("**/api/v1/sip/trunks/*/registration", (route) => {
+    const req = route.request();
+    expect(new URL(req.url()).pathname).toBe("/api/v1/sip/trunks/novo-out/registration");
+    if (req.method() === "PUT") {
+      expect(publication).toBe("applied");
+      expect(req.postDataJSON()).toEqual({
+        user: "novo", auth_user: "autorizacao-novo", password, expiry: 90, expected_active_deployment_id: 8,
+      });
+      writes++;
+    }
+    return route.fulfill({ json: { ...registration, status: "registered" } });
+  });
+  await page.getByRole("button", { name: "Adicionar SIP Trunk", exact: true }).click();
+  const editor = page.getByRole("region", { name: "Adicionar SIP Trunk", exact: true });
+  const direction = editor.getByLabel("Direção");
+  const section = editor.getByRole("region", { name: "Registro", exact: true });
+  const sipOptions = editor.getByRole("region", { name: "Opções SIP", exact: true });
+  const limits = editor.getByRole("region", { name: "Limites e timeouts", exact: true });
+  await expect(section.getByLabel("Enviar registro")).toBeVisible();
+  await expect(sipOptions).toHaveCount(0);
+  await expect(limits).toHaveCount(0);
+  await direction.selectOption("inbound");
+  await expect(section).toHaveCount(0);
+  await expect(sipOptions).toBeVisible();
+  await expect(limits).toBeVisible();
+  await direction.selectOption("bidirectional");
+  await expect(sipOptions).toBeVisible();
+  await expect(limits).toBeVisible();
+  await editor.getByLabel("Nome", { exact: true }).fill("novo");
+  await editor.getByLabel("Domínio", { exact: true }).fill("192.168.50.63");
+  await section.getByLabel("Enviar registro").check();
+  await section.getByLabel("Usuário", { exact: true }).fill("novo");
+  await section.getByLabel("Usuário de autorização").fill("autorizacao-novo");
+  await section.getByLabel("Senha", { exact: true }).fill(password);
+  await section.getByLabel("Expiração em segundos").fill("90");
+  await editor.getByRole("button", { name: "Revisar alterações" }).click();
+  await expect(editor.getByText("Enviar após aplicar a revisão.")).toBeVisible();
+  await expect(editor.getByText(password, { exact: true })).toHaveCount(0);
+  await editor.getByRole("button", { name: "Criar rascunho" }).click();
+  await editor.getByRole("button", { name: "Validar com a engine" }).click();
+  await editor.getByLabel("Autorizar reinício da sinalização para esta operação").check();
+  await editor.getByRole("button", { name: "Publicar revisão #13" }).click();
+  await expect.poll(() => publication).toBe("pending");
+  expect(writes).toBe(0);
+  publication = "applied";
+  await expect(editor.getByText("Credenciais enviadas.", { exact: false })).toBeVisible();
+  await expect(section.getByRole("status")).toHaveText("Registrado");
+  expect(writes).toBe(1);
+  const browserStorage = await page.evaluate(() => JSON.stringify([localStorage, sessionStorage]));
+  expect(browserStorage).not.toContain(password);
+});
+
 test("admin salva alteração do REGISTER sem enviar senha vazia e observa confirmação real", async ({ page }) => {
   await openSIPTrunks(page);
   let writes = 0;

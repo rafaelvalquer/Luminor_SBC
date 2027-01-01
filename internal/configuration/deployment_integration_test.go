@@ -131,6 +131,14 @@ func TestDeploymentGeneration(t *testing.T) {
 	complete(second, "applied")
 	rollback := request(revisions[0], second.ID, "rollback")
 	complete(rollback, "applied")
+	writes := 0
+	write := func() error { writes++; return nil }
+	if err := store.WithRegistrantWrite(ctx, actor, first.ID, write); !errors.Is(err, ErrDeploymentUnavailable) || writes != 0 {
+		t.Fatalf("REGISTER write accepted the stale generation: %v, writes %d", err, writes)
+	}
+	if err := store.WithRegistrantWrite(ctx, actor, rollback.ID, write); err != nil || writes != 1 {
+		t.Fatalf("REGISTER write rejected the active generation: %v, writes %d", err, writes)
+	}
 	if _, err := store.RequestDeployment(ctx, revisions[1], actor, "rollback", true, &first.ID); !errors.Is(err, ErrActiveDeploymentChanged) {
 		t.Fatalf("generation from the first application of the same revision was accepted: %v", err)
 	}

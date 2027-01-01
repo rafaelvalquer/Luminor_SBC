@@ -4,11 +4,13 @@ import (
 	"context"
 	"errors"
 	"time"
+
+	"github.com/jackc/pgx/v5"
 )
 
 // WithRegistrantWrite serializes registration updates with configuration
 // publication and audits the applied revision without storing credentials.
-func (s Store) WithRegistrantWrite(ctx context.Context, actor int64, action func() error) error {
+func (s Store) WithRegistrantWrite(ctx context.Context, actor, expectedDeployment int64, action func() error) error {
 	if s.Pool == nil {
 		return ErrDeploymentUnavailable
 	}
@@ -17,18 +19,22 @@ func (s Store) WithRegistrantWrite(ctx context.Context, actor int64, action func
 		return err
 	}
 	defer tx.Rollback(ctx)
-	var revision int64
+	var deployment, revision int64
 	var busy bool
 	err = tx.QueryRow(ctx, `
-		SELECT coalesce((SELECT revision_id FROM luminor.configuration_deployments
-		  WHERE status = 'applied' ORDER BY id DESC LIMIT 1), 0),
+		SELECT active.id, active.revision_id,
 		  EXISTS (SELECT FROM luminor.configuration_deployments
 		    WHERE status IN ('pending','applying','recovery_required'))
-	`).Scan(&revision, &busy)
+		FROM (SELECT id, revision_id FROM luminor.configuration_deployments
+		      WHERE status = 'applied' ORDER BY id DESC LIMIT 1) AS active
+	`).Scan(&deployment, &revision, &busy)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return ErrDeploymentUnavailable
+	}
 	if err != nil {
 		return err
 	}
-	if revision == 0 || busy {
+	if busy || (expectedDeployment != 0 && deployment != expectedDeployment) {
 		return ErrDeploymentUnavailable
 	}
 	if _, err = tx.Exec(ctx, `

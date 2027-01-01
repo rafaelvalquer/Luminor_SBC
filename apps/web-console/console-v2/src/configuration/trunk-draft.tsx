@@ -5,7 +5,7 @@ import type { Profile } from "../../../src/routing-v2-model";
 import { Button, Check, Field, Select } from "../design/controls";
 import { CodeEditor, Notice } from "../design/operations";
 import { allowedPeerIPv4, record, type ProfileRevision } from "./profile";
-import { TrunkRegistration } from "./trunk-registration";
+import { NewRegistrationFields, readNewRegistration, TrunkRegistration, type NewRegistration } from "./trunk-registration";
 import { ListenerDraftControl, newListenerValue, readListenerChange, type ListenerChange } from "./trunk-listener-draft";
 import { mediaAssignments, TrunkMediaContext, TrunkSourceContext } from "./trunk-resources";
 import { applyMediaChange, MediaDraftControl, type MediaChange } from "./trunk-media-draft";
@@ -45,7 +45,9 @@ function dnsHostname(value: string): boolean {
 }
 
 export function TrunkDraft({ access, revision, trunk, logicalID, pair, registrationID, onSaved, close }: {
-  access: Access; revision: ProfileRevision; trunk?: Trunk; logicalID?: string; pair?: TrunkPair; registrationID?: string; onSaved: (item: Revision, trunkID: string) => void; close: () => void;
+  access: Access; revision: ProfileRevision; trunk?: Trunk; logicalID?: string; pair?: TrunkPair; registrationID?: string;
+  onSaved: (item: Revision, trunkID: string, registration?: { trunkID: string; input: NewRegistration }) => void;
+  close: () => void;
 }) {
   const form = useId();
   const original = record(trunk);
@@ -110,7 +112,7 @@ export function TrunkDraft({ access, revision, trunk, logicalID, pair, registrat
   const [channelUnlimited, setChannelUnlimited] = useState(original.max_sessions === undefined);
   const [proposed, setProposed] = useState<{
     id: string; changes: Changes; approved?: string; sourceGroup?: SourceGroup | null; probe?: Probe; listenerChange?: ListenerChange; mediaChange?: MediaChange;
-    hold: HoldChange; rtcpMux?: boolean;
+    hold: HoldChange; rtcpMux?: boolean; registration?: NewRegistration;
   } | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -275,8 +277,10 @@ export function TrunkDraft({ access, revision, trunk, logicalID, pair, registrat
       return;
     }
     let mediaChange: MediaChange | undefined;
+    let registration: NewRegistration | undefined;
     try {
       mediaChange = mediaReader.current?.(data);
+      if (hasEgress && transport === "udp" && !registrationID) registration = readNewRegistration(data);
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : errorMessage(failure));
       return;
@@ -285,7 +289,7 @@ export function TrunkDraft({ access, revision, trunk, logicalID, pair, registrat
     if (hasIngress && holdIn !== originalHoldIn) hold.inbound = holdIn;
     if (hasEgress && holdOut !== originalHoldOut) hold.outbound = holdOut;
     setError("");
-    setProposed({ id, changes, approved: approvedIP, sourceGroup, probe, listenerChange, mediaChange, hold,
+    setProposed({ id, changes, approved: approvedIP, sourceGroup, probe, listenerChange, mediaChange, hold, registration,
       rtcpMux: hasEgress && rtcpMux !== originalRtcpMux ? rtcpMux : undefined });
   }
 
@@ -296,7 +300,7 @@ export function TrunkDraft({ access, revision, trunk, logicalID, pair, registrat
     setBusy(true);
     setError("");
     const { id, changes, approved: approvedIP, sourceGroup, probe, listenerChange, mediaChange, hold,
-      rtcpMux: proposedRtcpMux } = proposed;
+      rtcpMux: proposedRtcpMux, registration } = proposed;
     const apply = (item: Trunk): Trunk => {
       const holdForwarding = hold[item.direction];
       const updated = { ...record(item), ...item, ...changes,
@@ -377,7 +381,7 @@ export function TrunkDraft({ access, revision, trunk, logicalID, pair, registrat
       const saved = await request<Revision>("/config/drafts", { token: access.token, method: "POST", signal: controller.signal,
         body: { description: `Trunk ${id} a partir da revisão #${revision.id}`, profile },
         validationDetails: true });
-      if (!controller.signal.aborted) onSaved(saved, id);
+      if (!controller.signal.aborted) onSaved(saved, id, egress && registration ? { trunkID: egress, input: registration } : undefined);
     } catch (failure) {
       if (controller.signal.aborted) return;
       if (failure instanceof APIError && failure.status === 401) access.expire();
@@ -391,6 +395,14 @@ export function TrunkDraft({ access, revision, trunk, logicalID, pair, registrat
 
   const relatedMedia = mediaAssignments(revision.profile).filter(({ inbound, outbound }) =>
     editedIDs.has(inbound) || editedIDs.has(outbound));
+  const outboundOptions = <>
+    <Check label="Encaminhar HOLD iniciado pela perna de saída" checked={holdOut}
+      onChange={(event) => setHoldOut(event.target.checked)} />
+    <p className="muted">O bloqueio de HOLD exige suporte no OpenSIPS. Todos os membros de um grupo de saída usam a mesma política.</p>
+    <Check label="Solicitar RTCP mux na saída" checked={rtcpMux}
+      onChange={(event) => setRtcpMux(event.target.checked)} />
+    <p className="muted">Na saída, RTP e RTCP compartilham a mesma porta se o destino aceitar a oferta.</p>
+  </>;
   return <div className="stack v2-trunk-editor">
     {error && <Notice tone="danger">{error}</Notice>}
     <form id={form} onSubmit={prepare} />
@@ -426,12 +438,12 @@ export function TrunkDraft({ access, revision, trunk, logicalID, pair, registrat
           : "O ingresso usa IP, transporte e listener. A porta de origem TCP ou TLS pode ser efêmera."} />
       </div>
       </TrunkSection>
-      <TrunkSection name="register">
-        {registrationID && transport === "udp" ? <TrunkRegistration key={registrationID} trunkID={registrationID} access={access} canEdit /> :
-          <p>{hasEgress && transport === "udp"
-            ? "Publique o trunk UDP de saída ou bidirecional para cadastrar o registro SIP."
-            : "O registro SIP exige um trunk UDP de saída ou bidirecional já publicado."}</p>}
-      </TrunkSection>
+      {hasEgress && <TrunkSection name="register">
+        {transport === "udp" ? (registrationID
+          ? <TrunkRegistration key={registrationID} trunkID={registrationID} access={access} canEdit />
+          : <NewRegistrationFields form={form} />)
+          : <p>O registro SIP está disponível para sinalização UDP.</p>}
+      </TrunkSection>}
       <TrunkSection name="source">
         {hasIngress ? <>
           <Select label="Aceitar este SIP Trunk como origem" value={sourceMatch} options={sources} onChange={setSourceMatch} />
@@ -448,38 +460,27 @@ export function TrunkDraft({ access, revision, trunk, logicalID, pair, registrat
           {sharedSource && <p className="muted">O grupo de origens é compartilhado. As entradas atuais são preservadas.</p>}
         </> : <p>A autorização da origem é configurada na perna de entrada.</p>}
       </TrunkSection>
-      <TrunkSection name="sip">
+      {hasIngress && <TrunkSection name="sip">
         {hasIngress && transport === "udp" && <Check label="Ignorar porta de origem" checked={ignorePort}
           onChange={(event) => setIgnorePort(event.target.checked)} />}
         {hasIngress && transport === "udp" &&
           <p className="muted">Ignorar a porta mantém os controles por IP, transporte e listener. Conflitos de origem impedem a publicação.</p>}
         {hasIngress && <Check label="Encaminhar HOLD iniciado pela perna de entrada" checked={holdIn}
           onChange={(event) => setHoldIn(event.target.checked)} />}
-        {hasEgress && <Check label="Encaminhar HOLD iniciado pela perna de saída" checked={holdOut}
-          onChange={(event) => setHoldOut(event.target.checked)} />}
         <p className="muted">Ao desmarcar, o SBC recusa pedidos de HOLD iniciados nessa perna durante a chamada.
-          Todos os membros de um grupo de saída precisam usar a mesma política.
           O bloqueio exige um runtime OpenSIPS com suporte à política por perna.</p>
-        {hasEgress && <>
-          <Check label="Solicitar RTCP mux na saída" checked={rtcpMux}
-            onChange={(event) => setRtcpMux(event.target.checked)} />
-          <p className="muted">Na saída, RTP e RTCP compartilham a mesma porta se o destino aceitar a oferta.
-            Caso contrário, continuam em portas separadas.</p>
-        </>}
+        {hasEgress && outboundOptions}
         <p className="muted">Controles individuais de uso do endereço de origem do pacote, proxy de entrada, destino de requisições no lugar de Contact, número chamado da URI, Route, balanceamento, transferência, Refer-To e P-Asserted-Identity ainda indisponíveis.</p>
-      </TrunkSection>
-      <TrunkSection name="limits">
-      {hasIngress && <>
+      </TrunkSection>}
+      {hasIngress && <TrunkSection name="limits">
         <Check label="Ilimitado" checked={channelUnlimited} onChange={(event) => setChannelUnlimited(event.target.checked)} />
         <Field label="Limite de canais alocados" name="max_sessions" form={form} type="number" min={1} max={2147483647}
           hint="Limite de chamadas simultâneas no ingresso."
           defaultValue={String(original.max_sessions ?? "")} disabled={channelUnlimited} required={!channelUnlimited} />
         <Field label="Limite de CPS" name="max_caps" form={form} type="number" min={1} max={2147483647}
           defaultValue={String(original.max_caps ?? "")} />
-      </>}
         <p className="muted">Fallback segue a política da rota. Os temporizadores de transferência, inatividade e duração não estão disponíveis por trunk.</p>
-        {!hasIngress && <p className="muted">Os limites individuais de canais e CPS se aplicam à perna de ingresso.</p>}
-      </TrunkSection>
+      </TrunkSection>}
       <TrunkSection name="keepalive">
       {hasEgress ? <>
         <Select label="Modo de operação" value={probeEnabled ? "options" : "off"} onChange={(value) => setProbeEnabled(value === "options")}
@@ -517,6 +518,10 @@ export function TrunkDraft({ access, revision, trunk, logicalID, pair, registrat
       </TrunkSection>
       <TrunkSection name="advanced">
         <p className="muted">A política HMR da rota é preservada. Os controles individuais de User-Agent e From ainda estão indisponíveis.</p>
+        {direction === "outbound" && <details>
+          <summary>HOLD e RTCP mux na saída</summary>
+          <div className="stack">{outboundOptions}</div>
+        </details>}
       </TrunkSection>
       <div className="inline"><Button onClick={close}>Cancelar</Button>
         <Button type="submit" form={form} tone="primary">Revisar alterações</Button></div>
@@ -540,6 +545,7 @@ export function TrunkDraft({ access, revision, trunk, logicalID, pair, registrat
           <dd>{proposed.hold.inbound ? "Encaminhar" : "Recusar"}</dd></div>}
         {proposed.hold.outbound !== undefined && <div><dt>HOLD iniciado pela perna de saída</dt>
           <dd>{proposed.hold.outbound ? "Encaminhar" : "Recusar"}</dd></div>}
+        {proposed.registration && <div><dt>Registro SIP</dt><dd>Enviar após aplicar a revisão.</dd></div>}
         {proposed.rtcpMux !== undefined && <div><dt>RTCP mux na saída</dt>
           <dd>{proposed.rtcpMux ? "Solicitar ao destino" : "Desativado"}</dd></div>}
         {proposed.sourceGroup !== undefined && <div><dt>Grupo de origens adicional</dt>

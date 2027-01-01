@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
-import type { Revision } from "../../../src/api";
+import { useEffect, useRef, useState } from "react";
+import { APIError, request, type Revision } from "../../../src/api";
 import { Data, useResource, type Access } from "../../../src/resources";
 import { RouteRevisionReview, useRouteDeployment } from "../../../src/routing-v2-review";
 import { RoutingManager } from "../../../src/routing-v2-manager";
@@ -8,7 +8,7 @@ import { Button, Field, Modal, Select, Tabs } from "../design/controls";
 import { DataTable, Notice, Panel, ResourceState } from "../design/operations";
 import { ProfilePicker, record, scalar, type ProfileRevision } from "./profile";
 import { TrunkDraft } from "./trunk-draft";
-import { TrunkRegistration } from "./trunk-registration";
+import { TrunkRegistration, type NewRegistration } from "./trunk-registration";
 import { logicalTrunks, type LogicalTrunk, type TrunkDirection } from "./trunk-pairs";
 import { projectArtifact } from "./artifact";
 import { RoutingCatalog } from "./routing-catalog";
@@ -151,6 +151,32 @@ function TrunkEditorPage({ access, refresh, sourceID, canEdit, applied, deployme
   sourceID: number; canEdit: boolean; applied: boolean; deployment: Deployment; editorPath: string;
 }) {
   const [saved, setSaved] = useState<{ item: Revision; base: number; rc2Draft: boolean; logicalID: string } | null>(null);
+  const deferredRegistration = useRef<{ trunkID: string; input: NewRegistration } | undefined>(undefined);
+  const writer = useRef<AbortController | null>(null);
+  const [registrationResult, setRegistrationResult] = useState<"idle" | "sending" | "sent" | "conflict" | "uncertain">("idle");
+  const activeDeployment = deployment.active;
+  const published = !!saved && activeDeployment?.revision_id === saved.item.id;
+  const { token, expire } = access;
+  useEffect(() => () => writer.current?.abort(), []);
+  useEffect(() => {
+    const account = deferredRegistration.current;
+    if (!canEdit || !published || !activeDeployment?.id || !account) return;
+    deferredRegistration.current = undefined;
+    const controller = new AbortController();
+    writer.current = controller;
+    setRegistrationResult("sending");
+    const path = "/sip/trunks/" + encodeURIComponent(account.trunkID) + "/registration";
+    void request(path, {
+      method: "PUT", token, signal: controller.signal, timeoutMs: 40_000,
+      body: { ...account.input, expected_active_deployment_id: activeDeployment.id },
+    }).then(() => {
+      if (!controller.signal.aborted) setRegistrationResult("sent");
+    }, (error: unknown) => {
+      if (controller.signal.aborted) return;
+      if (error instanceof APIError && error.status === 401) expire();
+      setRegistrationResult(error instanceof APIError && error.status === 409 ? "conflict" : "uncertain");
+    }).finally(() => { writer.current = null; });
+  }, [activeDeployment, canEdit, expire, published, token]);
   const resource = useResource<ProfileRevision>(access, "/config/versions/" + sourceID, refresh);
   const id = editorPath.startsWith("edit/") ? editorPath.slice(5) : undefined;
   const title = id ? "Editar " + id : "Adicionar SIP Trunk";
@@ -161,20 +187,24 @@ function TrunkEditorPage({ access, refresh, sourceID, canEdit, applied, deployme
     <Data resource={resource}>{(revision) => {
       const entry = logicalTrunks(revision.profile).find((item) => item.id === (saved?.logicalID ?? id));
       const target = registrationTarget(revision.profile, applied, entry);
-      const published = saved && deployment.active?.revision_id === saved.item.id;
       if (saved) return <div className="v2-shared stack">
         {published ? <Notice tone="success">Configuração aplicada.</Notice> :
           <p role="status">Rascunho #{saved.item.id} criado. A configuração aplicada permanece na revisão anterior até a publicação.</p>}
         {!published && <RouteRevisionReview access={access} base={saved.base} target={saved.item} deployment={deployment}
           rc2Draft={saved.rc2Draft} projectArtifact={projectArtifact} />}
-        {published && target && <section className="stack">
+        {published && registrationResult === "sending" && <p role="status">Enviando as credenciais de registro SIP…</p>}
+        {published && registrationResult === "sent" && <Notice tone="info">Credenciais enviadas. Confira o estado observado do registro.</Notice>}
+        {published && registrationResult === "conflict" && <Notice tone="info">A revisão mudou ou já existe uma conta. Confira o estado observado do registro.</Notice>}
+        {published && registrationResult === "uncertain" && <Notice tone="info">Não foi possível confirmar o envio das credenciais. Confira o estado observado antes de tentar novamente.</Notice>}
+        {published && target && registrationResult !== "sending" && <section className="stack" aria-label="Registro">
           <h3>Registro</h3><TrunkRegistration key={target} trunkID={target} access={access} canEdit={canEdit} />
         </section>}
       </div>;
       if (id && !entry) return <ResourceState state="empty" message="O trunk solicitado não está nesta revisão." />;
       return <TrunkDraft key={revision.id} access={access} revision={revision} trunk={entry?.trunk}
         logicalID={entry?.id} pair={entry?.pair} registrationID={target} close={closeEditor}
-        onSaved={(item, logicalID) => {
+        onSaved={(item, logicalID, registration) => {
+          deferredRegistration.current = registration;
           setSaved({ item, base: revision.id, rc2Draft: hasRC2Media(revision.profile), logicalID });
         }} />;
     }}</Data>

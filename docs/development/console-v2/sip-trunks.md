@@ -95,6 +95,10 @@ Em **Mídia**, a tela mostra o perfil efetivo por rota e suas substituições po
 
 Em **Registro**, o editor consulta a perna de saída UDP da revisão publicada. A suspensão preserva AOR, usuário de autorização, senha e expiração. O executor verifica a convergência da configuração durável com o estado lido no OpenSIPS. O teste isolado confirmou retirada com Digest e SIP 200, ausência de renovação durante a suspensão, preservação no export e no reprovisionamento, e nova inscrição com a mesma senha. O SHA-256 do log é `431650c3311d48ef2f3e2e00532999483ea2ad82b137f465baefa917cfafbbfd`. A confirmação apresentada pelo editor descreve o estado local. A aceitação remota depende do registrador.
 
+No cadastro de Saída ou Bidirecional com UDP, **Enviar registro** abre os campos no próprio formulário. Mantenha a aba aberta durante a publicação para que o Console envie as credenciais à perna de saída efetivamente criada. Se fechar a aba antes do envio, o trunk pode ser publicado e a conta deve ser preenchida novamente no editor. A senha permanece somente na memória da aba até o envio por HTTPS e fica fora do rascunho, da comparação e do armazenamento do navegador. A API exige a geração ativa da publicação e o broker recusa criar a conta se outra já existir no trunk. O estado de registro continua vindo da engine.
+
+No editor de Entrada a seção **Registro** fica oculta. No editor somente de Saída, **Opções SIP** e **Limites e timeouts** ficam ocultas. HOLD e RTCP mux de saída ficam em um controle recolhido em **Avançado**.
+
 Os 74 testes de Chrome usam fixtures e cobrem os fluxos de desktop e celular, inclusive editor, rascunho, status e permissões. Os ensaios em namespace verificam SIP e mídia reais. A atualização na Hostinger e a migração instalada exigem suas próprias verificações.
 
 ### Recuperação da ativação inicial
