@@ -1,6 +1,6 @@
 {
   "g729_prospective_api_pair": {
-    "classification": "CPU6_RAW_COMPLETE_CONTROL_RUNNING",
+    "classification": "BOTH_LOADS_COMPLETE_STRICT_REPLAYS_RUNNING",
     "profile": "api-affinity-v1",
     "tested_revision": "115bf0fb79aeaa0f5588dfa52a7fbf7c455bb09d",
     "parent_revision": "14037f4ef6fa7dd93aac51bf7117d95f5fb8bc32",
@@ -51,7 +51,7 @@
       "rejects_regressive_cgroup_usage": true,
       "requires_same_kernel_cpu_model_fixtures_and_runner": true
     },
-    "running_arm": "shared",
+    "running_arm": null,
     "run_tag": "20270101-063001",
     "runtime_revision": "115bf0fb79aeaa0f5588dfa52a7fbf7c455bb09d",
     "auditor_revision": "dc0ebfa6168886a380b5b2294c7263a748486a67",
@@ -109,8 +109,78 @@
     },
     "ng_ack_clock_patch_sha256": "7b571e20cfe2c5c57e07b99cb51c2bdf0ef7332d6fcd95278602238394d31bb8",
     "ng_ack_clock_synthetic_tests": 7,
-    "ng_ack_clock_real_pair_proof": "PENDING_REPLAY",
-    "media_metrics_patch_sha256": "df95ec2105aeddc416b7c96c1d73eb18403af9ec1875ded81d96039645eaef89"
+    "ng_ack_clock_real_pair_proof": "CPU6_DATAGRAM_BOUND_STRICT_REPLAYS_PENDING",
+    "media_metrics_patch_sha256": "df95ec2105aeddc416b7c96c1d73eb18403af9ec1875ded81d96039645eaef89",
+    "raw_pair_process_session": 17454,
+    "strict_replay_session": 30942,
+    "c2000_conditional_session": 79033,
+    "shared_raw": {
+      "classification": "INVALID_MEASUREMENT",
+      "completed_calls": 4772,
+      "failed_calls": 0,
+      "caps_observed": 10.0033,
+      "active_avg": 1721.433,
+      "sip_setup_p99_ms": 40.201,
+      "cpu_sbc_pct_of_4_vcpus": 63.717,
+      "rss_peak_mib": 526.8,
+      "residual_sessions": 0,
+      "wire_records": 164156802,
+      "wire_capture_drops": 0,
+      "cpu6_occupancy": {
+        "intervals": 299,
+        "avg_pct": 6.833,
+        "peak_pct": 100.0
+      },
+      "rtp_p99_ms_by_capture_and_direction": [
+        [
+          0.986,
+          0.945
+        ],
+        [
+          5.379,
+          5.752
+        ],
+        [
+          1.493,
+          1.258
+        ]
+      ],
+      "rtp_flow_p95_above_5ms_by_capture": [
+        0,
+        3,
+        0
+      ],
+      "result_sha256": "9bcb06b8242065e71fbbfd8734b1cf90cd034ffee7c0de6882793b72f4378f1b",
+      "bridge_manifest_sha256": "3a94391713fdf51c31e5904fa89ea930b1f8e799ff761020cb3c560b89e23064",
+      "wire_manifest_sha256": "b4ac696c27556a7389413f25ad906d1e77723a62f6aedbd6a92c0bf97cf64649"
+    },
+    "verified_ng_ack_clock": {
+      "port": 22250,
+      "frames": [
+        21793,
+        21794
+      ],
+      "wall_response_delta_us": -391.006,
+      "monotonic_response_delta_us": 567.37
+    },
+    "paired_runtime_checks": {
+      "same_resource_limits_recorder_and_fixture": true,
+      "shared_api_cpus_in_all_four_phases": [
+        16,
+        18,
+        20,
+        22
+      ],
+      "isolated_api_cpus_in_all_four_phases": [
+        6
+      ],
+      "control_sbc_cpu_s": 762.06,
+      "isolated_sbc_cpu_s": 755.02,
+      "control_full_cgroup_cpu_s": 1400.83837,
+      "isolated_full_cgroup_cpu_s": 1384.090068,
+      "control_ng_packets_per_s": 172000.95317725753,
+      "isolated_ng_packets_per_s": 172000.7424749164
+    }
   },
   "g729_monotonic_adjudication": {
     "classification": "FULL_REPLAY_STRICT_FAIL_RTP_FLOW_P95",

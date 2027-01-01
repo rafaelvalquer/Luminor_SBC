@@ -737,3 +737,28 @@ o perfil RC.1 usa quatro shards. Hostinger c1500 e Lightsail c500 são referênc
 próprias máquinas. No par prospectivo c1720, ambos os braços são 4×1. Sua variável é a
 afinidade da API, e o controle compartilhado não representa o legado 1×4.
 Os hashes do par c624 e o replay c1640 constam do [estado da pesquisa](../EXECUTION_STATE.json).
+
+### Par prospectivo G.729 c1720, cargas concluídas
+
+Rodadas no Ryzen com 1.720 chamadas, 10 CAPS, 300 s e quatro relays em cada braço.
+A ordem foi CPU 6 → compartilhado. Os dois braços mantiveram versões, fixture, gravador,
+cpusets e quotas. A medição reuniu 299 s de CPU dos processos e 4.772 chamadas
+concluídas sem falhas SIP ou resíduos em cada caso.
+
+| Métrica | API nos relays | API na CPU 6 |
+| --- | ---: | ---: |
+| RTP p99 no recorte do canário, ida/volta (ms) | 5,379 / 5,752 | 2,924 / 1,671 |
+| Fluxos com p95 acima de 5 ms nos três recortes | 3 | 0 |
+| CPU do SBC, incluindo API (s) | 762,06 | 755,02 |
+| CPU do cgroup SBC, captura e gerador (s) | 1.400,838 | 1.384,090 |
+| Pico RSS do SBC (MiB) | 526,80 | 526,19 |
+| SIP p99 (ms) | 40,201 | 37,935 |
+
+As quatro amostras de afinidade confirmaram as CPUs 16, 18, 20 e 22 no controle e CPU 6
+na candidata. Ambas as capturas tiveram 164.156.802 registros e zero descartes pelo kernel.
+No braço CPU 6, a requisição NG e sua resposta nos quadros 21793 e 21794, porta 22250,
+inverteram a ordem no relógio civil em 391,006 µs. Os mesmos datagramas no coletor
+monotônico ficaram separados por 567,370 µs na ordem causal. A prova por datagrama
+identifica a divergência responsável pelo veto convencional desse braço. Os replays
+integrais seguem pendentes. A comparação acima descreve os resultados brutos e preserva
+a classificação das duas rodadas. [Hashes e revisões](../EXECUTION_STATE.json)

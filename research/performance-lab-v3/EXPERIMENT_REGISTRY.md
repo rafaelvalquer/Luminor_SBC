@@ -2,8 +2,9 @@
 
 | ID | Estado | Evidência e inferência |
 | --- | --- | --- |
+| G.729 RC.1 4×1, API CPU 6, c2000/300 s | EM FILA CONDICIONAL | Exploração a 10 CAPS condicionada à aprovação integral do c1720 prospectivo. Sem início de carga. [Estado](EXECUTION_STATE.json) |
 | Laudo prospectivo G.729, validação de evidência detalhada | PASS OFFLINE | 42 testes Linux. Rejeita replay incompleto, CPU regressiva e kernel divergente. [Revisão](EXECUTION_STATE.json) |
-| G.729 RC.1 prospectivo 4×1, API compartilhada versus CPU 6 | CONTROLE EM EXECUÇÃO | CPU 6 terminou c1720 com p99 RTP máximo 2,924 ms e nenhum fluxo acima de 5 ms de p95. Veredito bruto inválido por janela NG. [Revisão e estado](EXECUTION_STATE.json) |
+| G.729 RC.1 prospectivo 4×1, API compartilhada versus CPU 6 | CARGAS CONCLUÍDAS, REPLAYS ATIVOS | Controle p99 RTP até 5,752 ms e três fluxos acima do p95. CPU 6 até 2,924 ms e zero fluxos acima do p95. Inversão NG comprovada por datagrama. [Revisão e estado](EXECUTION_STATE.json) |
 | G.729 RC.1 c1720, repetição API CPU 6 | SUBSTITUÍDA ANTES DE CARGA | Fila encerrada. A próxima comparação usa o perfil prospectivo com afinidade e ocupação comprovadas em ambos os braços. [Estado](EXECUTION_STATE.json) |
 | G.729 RC.1, reconciliação SIP/NG monotônica com gate por fluxo | FAIL p95 POR FLUXO | Replay estrito passou SIP/NG, CDR, drenagem e RTP agregado. Um fluxo reprovado no segundo recorte. O qualificador corrigido confirmou o mesmo veredito. [Evidência](EXECUTION_STATE.json) |
 | G.729 RC.1 c1720, Management API na CPU 6 | INVALID_MEASUREMENT | Segundo p99 passou para 3,884/2,324 ms com login integralmente capturado. Um fluxo p95 de 5,676 ms. Vínculo convencional SIP/NG recusado. [Comparação e evidência](results/CONSOLIDACAO-FINAL.md#management-api-na-cpu-6-g729-c1720) |
