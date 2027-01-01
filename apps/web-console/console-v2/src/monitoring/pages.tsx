@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { CallIntelligence } from "../../../src/call-intelligence";
-import { HealthIntelligence } from "../../../src/health-intelligence";
+import { HealthDashboard } from "./health-dashboard";
 import { MediaTelemetry } from "../../../src/media-telemetry";
 import { Data, useResource, type Access } from "../../../src/resources";
 import { SIPLadder } from "../../../src/sip-ladder";
@@ -28,9 +28,7 @@ export function Ladder({ access, refresh }: Context) {
 }
 
 export function Health({ access, refresh }: Context) {
-  return <div className="v2-shared stack v2-health">
-    <p className="muted">O processo indica se o serviço está em execução. A sonda testa a função e a classificação considera o histórico de observação.</p>
-    <HealthIntelligence access={access} refresh={refresh} /></div>;
+  return <HealthDashboard access={access} refresh={refresh} />;
 }
 
 function SessionInventory({ access, refresh }: Context) {

@@ -223,6 +223,7 @@ test("Health Intelligence preserva estado funcional desconhecido e lacunas", asy
     history: [{ kind: "observation_gap", observed_at: "2026-12-14T18:00:00Z", reason: "agent_resumed" }],
   } }));
   await page.getByRole("link", { name: "Health Intelligence" }).click();
+  await page.getByText("Histórico e diagnóstico detalhado").click();
   await expect(page.getByRole("row", { name: /OpenSIPS.*Em execução.*Desconhecido.*Degradado/ })).toBeVisible();
   await expect(page.getByText("Node Agent retomado")).toBeVisible();
   await expect(page.getByRole("link", { name: "SIP Ladder" })).toHaveCount(0);
@@ -391,4 +392,26 @@ test("lista de nós indisponível permite consulta manual sem alterar histórico
   await page.getByRole("button", { name: "Limpar filtros" }).click();
   await expect(page.getByLabel("Início do período")).toHaveValue("");
   await expect(page.getByRole("region", { name: "Resultados da pesquisa" })).toHaveCount(0);
+});
+
+test("saúde destaca serviços e distingue incidentes observados", async ({ page }) => {
+  await login(page);
+  await page.route("**/api/v1/system/overview", (route) => route.fulfill({ json: {
+    sampled_at: new Date().toISOString(), health: [
+      { id: "opensips", label: "OpenSIPS", process: "running", probe: "responding", health: "healthy" },
+      { id: "w2", label: "RTPengine W2", process: "running", probe: "failed", health: "degraded" },
+    ], points: [], trunks: [], window_start: new Date().toISOString(),
+  } }));
+  await page.route("**/api/v1/system/health/history", (route) => route.fulfill({ json: {
+    observed_at: new Date().toISOString(), stale: false, history: [], components: [], storage_available: true,
+    history_truncated: false, operations: { storage_available: true, incidents_truncated: false,
+      incidents: [{ status: "open" }], availability: [] },
+  } }));
+  await page.getByRole("link", { name: "Health Intelligence" }).click();
+  await expect(page.getByRole("region", { name: "Estado geral" })).toContainText("Atenção");
+  await expect(page.getByRole("region", { name: "Serviços com atenção" })).toContainText("1");
+  await expect(page.getByRole("region", { name: "Incidentes abertos" })).toContainText("1");
+  await expect(page.getByRole("row", { name: /RTPengine W2.*Em execução.*Sem resposta.*Degradado/ })).toBeVisible();
+  await page.getByRole("button", { name: "Abrir RTPengine W2" }).click();
+  await expect(page.getByRole("heading", { name: "Detalhes · RTPengine W2" })).toBeVisible();
 });

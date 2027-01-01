@@ -1,5 +1,7 @@
 # Estado do projeto
 
+A modernização da Health Intelligence foi preparada no Console 2.0, com build e tipagem verificados. Testes de navegador e instalação na Hostinger pendentes neste ambiente. [Detalhes](docs/development/console-v2/operacao.md#health-intelligence--painel-operacional)
+
 A Hostinger executa o Alpha `bdaba29b`, com o gráfico suavizado de chamadas ativas e a leitura corrigida dos trunks publicados. O HTTPS autenticado confirmou `wg_lab` e `local_lab`. Antes da carga, três chamadas pelo WireGuard apareceram na Visão Geral e geraram três CDRs completos. O ensaio diagnóstico a 10 CPS por cinco minutos concluiu 250 de 3.000 tentativas e encontrou esgotamento das portas de mídia do W2. Esse ensaio não homologa 1.000 chamadas simultâneas. Após a drenagem, uma chamada de controle concluiu com SIP 200 e teve o CDR final confirmado no painel. [Matriz de testes](TEST_MATRIX.md#validação-operacional-do-console-na-hostinger)
 
 A aba Chamadas e CDRs usa o coletor CDR v1 e o schema 25. [Implantação e evidências](docs/development/console-v2/operacao.md#publicação-de-chamadas-e-cdrs-na-hostinger) Pela porta HTTPS pública 8080, passaram o login inicial sem código, o bloqueio de administração até a troca, a troca da senha e a revogação da credencial inicial. Os PIDs de sinalização e mídia conferiram antes e depois. [Verificação na Hostinger](docs/installation/luminor-support-access.md#primeiro-acesso-sem-código-na-hostinger)

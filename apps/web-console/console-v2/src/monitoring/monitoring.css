@@ -199,3 +199,9 @@
   .console-v2 .v2-call-results-table td button,
   .console-v2 .v2-call-investigation .v2-tabs button[role="tab"] { min-block-size: 2.75rem; }
 }
+
+.console-v2 .v2-health-metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); gap: var(--space-3); }
+.console-v2 .v2-health-metrics .v2-metric { font-size: clamp(1rem, 1.5vw, 1.5rem); overflow-wrap: anywhere; }
+.console-v2 .v2-health-events { display: grid; gap: var(--space-3); padding-inline-start: 1.5rem; }
+.console-v2 .v2-health-dashboard details > summary { cursor: pointer; font-weight: 600; padding: var(--space-3); }
+.console-v2 .v2-health-dashboard details > .v2-health { margin-block-start: var(--space-3); }

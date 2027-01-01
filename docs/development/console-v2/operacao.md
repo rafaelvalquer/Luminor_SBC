@@ -135,3 +135,9 @@ Em uma rede isolada no Debian 13, OpenSIPS 3.6.11 e RTPengine estabeleceram dois
 ### Leitura de trunks publicados
 
 A Visão Geral lê o perfil da revisão aplicada como os bytes JSON armazenados no PostgreSQL e projeta os nomes dos trunks. O teste de integração com PostgreSQL valida a leitura de uma revisão publicada. O estado das sondas OPTIONS continua disponível no OpenSIPS. A lista da Visão Geral sinaliza estado desconhecido quando a fonte da API não fornece a sonda por trunk.
+
+## Health Intelligence — painel operacional
+
+A página do Console 2.0 reúne a coleta de `/system/overview` com os eventos e incidentes de `/system/health/history`, preservando suas origens e o diagnóstico detalhado. A lista de serviços depende dos componentes retornados; a indisponibilidade e a desatualização não são tratadas como saúde. A coleta da tela é renovada a cada 15 segundos enquanto visível. O contador de incidentes reflete o histórico observado e informa quando está desatualizado ou sem persistência.
+
+Validação nesta alteração: TypeScript e build Vite passaram; o Playwright permanece pendente porque o Chromium local está ausente e o download foi recusado pelo ambiente. A instalação e a validação na Hostinger permanecem pendentes de acesso e das regressões de navegador.
