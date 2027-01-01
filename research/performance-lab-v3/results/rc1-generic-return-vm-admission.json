@@ -1,0 +1,21 @@
+{
+  "status": "PASS_INPUTS_VM_QUEUED",
+  "base_preflight_commit": "6d82874b0afc65ceb9750e4751364e00f39de046",
+  "local_fixture_commit": "a742df62048091b04678f2078b5975a3df05c193",
+  "fixture_patch_sha256": "30f36b6313482865ba9a2310daf821580b1929edbd03387660a91f32519ccc38",
+  "package": "luminor-sbc-rc1-lab_0.1.0+rc1lab.a742df62_amd64.deb",
+  "package_sha256": "a60863fbd96e5f27fc819b63034f4ff69b04adf1b4d0e76cf42c540408828380",
+  "fixture_manifest_sha256": "4a3fefd7dc13e0a7a9fb0adf68bcb0f20db8fda32488822b2b5e49853319c672",
+  "input_checks": [
+    "pacote amd64",
+    "runtime selado",
+    "kernel e initrd verificados",
+    "sintaxe bash e Python",
+    "suítes Go de configuração e executor"
+  ],
+  "queue_session": 12516,
+  "prerequisite": "Replay offline da captura G.729 terminado e bancada de VM sem concorrentes",
+  "scope": "Preflight com o binário do pacote, Node Agent real e mídia do mesmo diálogo antes e depois",
+  "runtime_handoff": false,
+  "capacity_eligible": false
+}

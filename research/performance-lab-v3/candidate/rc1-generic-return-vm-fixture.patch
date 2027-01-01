@@ -1,0 +1,216 @@
+diff --git a/internal/configuration/deployment_rc1_lab_integration_test.go b/internal/configuration/deployment_rc1_lab_integration_test.go
+index c48ac6df..3d38f571 100644
+--- a/internal/configuration/deployment_rc1_lab_integration_test.go
++++ b/internal/configuration/deployment_rc1_lab_integration_test.go
+@@ -82,6 +82,37 @@ func TestRC1LabQueueClaim(t *testing.T) {
+ 			claim.PreviousGeneration == claim.TargetGeneration {
+ 			t.Fatalf("failed to claim RC.1 rollback: %+v %v", claim, err)
+ 		}
++	case "return-preflight":
++		activeID, err := strconv.ParseInt(os.Getenv("LUMINOR_LAB_RC1_DEPLOYMENT_ID"), 10, 64)
++		if err != nil || activeID <= 0 {
++			t.Fatal("missing active RC.1 deployment ID")
++		}
++		targetID, err := strconv.ParseInt(os.Getenv("LUMINOR_LAB_RC1_RETURN_TARGET_ID"), 10, 64)
++		if err != nil || targetID <= 0 {
++			t.Fatal("missing target ordinary deployment ID")
++		}
++		var actor int64
++		if err := pool.QueryRow(ctx, "SELECT id FROM luminor.users WHERE username = 'admin'").Scan(&actor); err != nil {
++			t.Fatal(err)
++		}
++		item, err := store.RequestRC1GenericReturn(ctx, actor, RC1GenericReturnRequest{
++			ExpectedActiveID: activeID, TargetDeploymentID: targetID, RestartAuthorized: true,
++		})
++		if err != nil {
++			t.Fatal(err)
++		}
++		claim, err := store.ClaimRC1GenericReturn(ctx)
++		if err != nil || claim.ID != item.ID {
++			t.Fatalf("failed to claim the return preflight: %+v %v", claim, err)
++		}
++	case "close-return-preflight":
++		id, err := strconv.ParseInt(os.Getenv("LUMINOR_LAB_RC1_DEPLOYMENT_ID"), 10, 64)
++		if err != nil || id <= 0 {
++			t.Fatal("missing claimed return ID")
++		}
++		if err := store.CompleteRC1GenericReturn(ctx, id, "failed", ""); err != nil {
++			t.Fatal(err)
++		}
+ 	default:
+ 		t.Fatal("missing fixture phase")
+ 	}
+diff --git a/research/performance-lab-v3/candidate/systemd/exercise.sh b/research/performance-lab-v3/candidate/systemd/exercise.sh
+index a577167f..f5e9e7dc 100644
+--- a/research/performance-lab-v3/candidate/systemd/exercise.sh
++++ b/research/performance-lab-v3/candidate/systemd/exercise.sh
+@@ -80,6 +80,9 @@ if [[ -f $fixture/admin-fixture ]]; then
+         ln -s "$deploy_executable" /evidence/config-deploy
+         ln -s "$fixture/profile-input.json" /evidence/profile-input.json
+         ln -s /runtime/mi_datagram.so /evidence/mi_datagram.so
++        if [[ -f $fixture/return-preflight ]]; then
++            export LUMINOR_LAB_RC1_RETURN_PREFLIGHT=1
++        fi
+         LUMINOR_LAB_RC1_SYSTEMD=1 bash /repo/research/performance-lab-v3/candidate/verify-rc1-admin-queue.sh
+     )
+ else
+diff --git a/research/performance-lab-v3/candidate/systemd/prepare-fixture.py b/research/performance-lab-v3/candidate/systemd/prepare-fixture.py
+index e85745d2..1c4a4060 100644
+--- a/research/performance-lab-v3/candidate/systemd/prepare-fixture.py
++++ b/research/performance-lab-v3/candidate/systemd/prepare-fixture.py
+@@ -96,11 +96,14 @@ def main():
+     parser.add_argument("--lab-deb", type=Path)
+     parser.add_argument("--cdr-spool", type=Path, help="binário CDR verificado da bancada")
+     parser.add_argument("--expand-g729", action="store_true", help="habilita só o perfil G.729 4×1 selado c1640")
++    parser.add_argument("--return-preflight", action="store_true", help="exercita a checagem do retorno, sem transferir o runtime")
+     args = parser.parse_args()
+     if (args.lab_deb is not None or args.cdr_spool is not None) and args.admin_binaries is None:
+         parser.error("--lab-deb e --cdr-spool exigem --admin-binaries")
+     if args.expand_g729 and (args.lab_deb is None or args.cdr_spool is None):
+         parser.error("--expand-g729 exige --lab-deb e --cdr-spool")
++    if args.return_preflight and args.lab_deb is None:
++        parser.error("--return-preflight exige o pacote RC.1 com o comando experimental")
+     os.umask(0o022)
+     copy_bundle(args.stage, args.runtime, args.mi_module, args.g729_library)
+     if args.admin_binaries is None:
+@@ -134,6 +137,8 @@ def main():
+         (args.stage / "repo/research/performance-lab-v3/multi-instance/rc1_systemd.py").unlink()
+     if args.expand_g729:
+         (args.stage / "rc1-c1640").touch()
++    if args.return_preflight:
++        (args.stage / "return-preflight").touch()
+     (args.stage / "admin-fixture").touch()
+
+
+diff --git a/research/performance-lab-v3/candidate/verify-rc1-admin-queue.py b/research/performance-lab-v3/candidate/verify-rc1-admin-queue.py
+index 37ca4ab0..b53ddb01 100644
+--- a/research/performance-lab-v3/candidate/verify-rc1-admin-queue.py
++++ b/research/performance-lab-v3/candidate/verify-rc1-admin-queue.py
+@@ -1,5 +1,5 @@
+ """Exercise the lab-only RC.1 HTTP route with a real Node Agent and PostgreSQL."""
+-from contextlib import closing
++from contextlib import closing, ExitStack
+ import hashlib
+ from http.client import HTTPConnection
+ import json
+@@ -16,6 +16,7 @@ EVIDENCE = Path("/evidence")
+ WORK = Path("/tmp/rc1-queue-pg")
+ BASE = Path("/repo/research/performance-lab-v3/candidate")
+ SYSTEMD = os.environ.get("LUMINOR_LAB_RC1_SYSTEMD") == "1"
++RETURN_PREFLIGHT = os.environ.get("LUMINOR_LAB_RC1_RETURN_PREFLIGHT") == "1"
+ CDR_SPOOL = Path("/opt/luminor-rc1/bin/cdr-spool")
+ EXPAND_G729 = Path("/opt/luminor-rc1/rc1-c1640")
+ CDR_JOURNAL = EVIDENCE / "cdr/calls.log"
+@@ -57,10 +58,11 @@ def sql(statement, **parameters):
+     ).strip()
+
+
+-def claim(phase, deployment_id=0):
++def claim(phase, deployment_id=0, target_id=0):
+     subprocess.run(["/evidence/queue-test", "-test.run", "^TestRC1LabQueueClaim$", "-test.v"], check=True,
+                    env={**os.environ, "LUMINOR_LAB_RC1_QUEUE_PHASE": phase,
+-                        "LUMINOR_LAB_RC1_DEPLOYMENT_ID": str(deployment_id)}, timeout=15)
++                        "LUMINOR_LAB_RC1_DEPLOYMENT_ID": str(deployment_id),
++                        "LUMINOR_LAB_RC1_RETURN_TARGET_ID": str(target_id)}, timeout=15)
+
+
+ def digest(content):
+@@ -136,6 +138,44 @@ def deployment_status(id_):
+     return sql("SELECT status FROM luminor.configuration_deployments WHERE id=:'id';", id=id_)
+
+
++def verify_return_preflight(backend, suite, origins, generation, active_id, target_id):
++    base, rows = backend.validate(generation)
++    before = backend.open_identity(generation, base, rows)
++    claim("return-preflight", active_id, target_id)
++    return_id = int(sql("""
++        SELECT id FROM luminor.configuration_deployments
++        WHERE operation='rc1_return_to_generic' AND status='applying';
++    """))
++    call_factory, width = suite["g729_calls"]()
++    with ExitStack() as stack:
++        call = suite["start_call"](call_factory, stack, 0, rows[0])
++        before_packets = suite["sample"](call, width, "admin-before-return-preflight")
++        proof = runtime_executor("check-return", str(return_id))
++        assert (proof["deployment_id"], proof["status"], proof["local_status"]) == (
++            return_id, "applying", "preflight_ready")
++        identity = proof["source_identity"]
++        received_sip = identity["sip"].copy()
++        assert received_sip.pop("socket_inode").isdigit()
++        assert received_sip == before["sip"] and identity["media"] == before["media"]
++        assert backend.open_identity(generation, base, rows) == before
++        after_packets = suite["sample"](call, width, "admin-after-return-preflight")
++        suite["end_call"](call, origins)
++    assert backend.open_identity(generation, base, rows) == before
++    assert deployment_status(return_id) == "applying"
++    claim("close-return-preflight", return_id)
++    assert deployment_status(return_id) == "failed"
++    assert sql("""
++        SELECT expected_active_deployment_id, target_deployment_id, (receipt_sha256 IS NULL)
++        FROM luminor.configuration_rc1_generic_returns WHERE deployment_id=:'id';
++    """, id=return_id).split("|") == [str(active_id), str(target_id), "t"]
++    assert int(sql("""
++        SELECT id FROM luminor.configuration_deployments WHERE status='applied' ORDER BY id DESC LIMIT 1;
++    """)) == active_id
++    return {"deployment_id": return_id, "status": "PASS", "source_identity": identity,
++            "active_deployment_unchanged": active_id,
++            "same_dialogue": {"ng_port": rows[0]["ng_port"], "before_rtp": before_packets, "after_rtp": after_packets}}
++
++
+ def cdr_spool_projection():
+     from p4_cdr import parse_journal, read_limited, spool_drain, verify_snapshot
+
+@@ -353,6 +393,9 @@ def main():
+         assert applied["deployment_id"] == rollback["id"] and applied["status"] == "applied"
+         assert deployment_status(rollback["id"]) == "applied" and backend.selected() == ids["1"]
+         suite["smoke"]("admin-rollback", backend.validate(ids["1"])[1], origins)
++        if RETURN_PREFLIGHT:
++            runtime_result["return_preflight"] = verify_return_preflight(
++                backend, suite, origins, ids["1"], rollback["id"], baseline["id"])
+         Path("/var/lib/luminor-rc1-lab/managed-by-postgres").unlink()
+         runtime_result["drain"] = backend.quiesce(ids["1"])
+         runtime_result["teardown"] = backend.stop(ids["1"])
+diff --git a/research/performance-lab-v3/candidate/verify-rc1-admin-queue.sh b/research/performance-lab-v3/candidate/verify-rc1-admin-queue.sh
+index fbd4eebb..fe9ad743 100644
+--- a/research/performance-lab-v3/candidate/verify-rc1-admin-queue.sh
++++ b/research/performance-lab-v3/candidate/verify-rc1-admin-queue.sh
+@@ -62,10 +62,11 @@ GRANT UPDATE (revoked_at) ON luminor.sessions TO luminor_rc1_lab_api;
+ GRANT SELECT, INSERT ON luminor.configuration_revisions, luminor.configuration_validations,
+     luminor.configuration_deployments, luminor.configuration_rc1_deployments TO luminor_rc1_lab_api;
+ GRANT SELECT ON luminor.configuration_rc1_generations, luminor.configuration_rc1_baselines TO luminor_rc1_lab_api;
++GRANT SELECT ON luminor.configuration_rc1_generic_returns TO luminor_rc1_lab_api;
+ GRANT USAGE ON SCHEMA luminor TO luminor_rc1_lab_worker;
+ GRANT SELECT ON luminor.configuration_revisions, luminor.configuration_validations,
+     luminor.configuration_deployments, luminor.configuration_rc1_generations,
+-    luminor.configuration_rc1_baselines, luminor.configuration_rc1_deployments,
++    luminor.configuration_rc1_baselines, luminor.configuration_rc1_deployments, luminor.configuration_rc1_generic_returns,
+     luminor.users, luminor.role_permissions TO luminor_rc1_lab_worker;
+ GRANT UPDATE (status, finished_at) ON luminor.configuration_deployments TO luminor_rc1_lab_worker;
+ GRANT INSERT ON luminor.audit_events TO luminor_rc1_lab_worker;
+@@ -106,13 +107,22 @@ SQL
+     cdr_ready
+ fi
+ (cd /runtime/modules && sha256sum tm.so b2b_logic.so rtp_relay.so rtpengine.so) > "$work/module-sha256.txt"
++agent_socket="$work/agent.sock"
++if [[ ${LUMINOR_LAB_RC1_RETURN_PREFLIGHT:-0} == 1 ]]; then
++    [[ ${LUMINOR_LAB_RC1_SYSTEMD:-0} == 1 && $(cat /proc/1/comm) == systemd &&
++        " $(cat /proc/cmdline) " == *' luminor.rc1_fixture=1 '* ]]
++    mountpoint -q /proof
++    install -d -m 0750 /etc/luminor/sbc /run/luminor-sbc-agent
++    agent_socket=/run/luminor-sbc-agent/control.sock
++    [[ ! -e $agent_socket && ! -L $agent_socket ]]
++fi
+ env LD_LIBRARY_PATH=/runtime/lib:/runtime/modules LUMINOR_PATCHED_MODULE_DIR=/usr/lib/luminor/sbc/opensips/modules \
+     LUMINOR_MODULES_MANIFEST="$work/module-sha256.txt" \
+-    /evidence/node-agent --socket "$work/agent.sock" > /evidence/agent.log 2>&1 &
++    /evidence/node-agent --socket "$agent_socket" > /evidence/agent.log 2>&1 &
+ agent=$!
+-for attempt in {1..30}; do [[ ! -S $work/agent.sock ]] || break; kill -0 "$agent"; sleep .1; done
+-[[ -S $work/agent.sock ]]
++for attempt in {1..30}; do [[ ! -S $agent_socket ]] || break; kill -0 "$agent"; sleep .1; done
++[[ -S $agent_socket ]]
+ /evidence/management-api --rc1-lab-deploy --db-url-file "$work/db-url" --totp-key-file "$work/totp-key" \
+-    --agent-socket "$work/agent.sock" > /evidence/api.log 2>&1 &
++    --agent-socket "$agent_socket" > /evidence/api.log 2>&1 &
+ api=$!
+ python3 -B /repo/research/performance-lab-v3/candidate/verify-rc1-admin-queue.py

@@ -1,4 +1,12 @@
-{"g729_c1720_w600_gap_intervals": {
+{"rc1_generic_return_vm_fixture": {
+  "status": "QUEUED_AFTER_G729_OFFLINE_REPLAY",
+  "worktree_commit": "a742df62048091b04678f2078b5975a3df05c193",
+  "fixture_leaf": "luminor-rc1-systemd-input.return-preflight.dJNZhi6j",
+  "queue_session": 12516,
+  "admission": "results/rc1-generic-return-vm-admission.json",
+  "next": "Acompanhar o processo QEMU da fixture descartável e conferir o mesmo diálogo, as invocações, o CDR e o estado ativo da fila."
+},
+"g729_c1720_w600_gap_intervals": {
   "status": "RUNNING_OFFLINE_REPLAY",
   "runtime_and_baseline_auditor": "20f258e134af41146debfe5f9f2414cec8f9d287",
   "wsl_distro": "LuminorP7Debian13",

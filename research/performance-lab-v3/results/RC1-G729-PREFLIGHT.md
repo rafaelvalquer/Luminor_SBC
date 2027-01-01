@@ -223,6 +223,18 @@ ainda precisa ser exercitado com o Node Agent e systemd na VM. Aplique
 primeiro o patch da fila e, em seguida, o patch incremental do preflight.
 [Patch de preflight](../candidate/rc1-generic-return-preflight.patch) · [Evidência](rc1-generic-return-preflight.json)
 
+A fixture Debian com `--return-preflight` prepara o banco com a migração
+00025, disponibiliza o socket do Node Agent no caminho do executor e
+reserva um retorno pela fila descartável. Uma mesma chamada G.729 deve
+entregar RTP bidirecional antes e depois de `check-return`, com as mesmas
+invocações. A fixture encerra essa chamada por SIP, confirma o CDR e fecha
+apenas o pedido de prova, conservando o deployment RC.1 ativo.
+
+O pacote experimental `0.1.0+rc1lab.a742df62` e os insumos selados passaram
+na checagem de integridade. A VM sem NIC ficou na fila para rodar depois do
+replay offline G.729. O ensaio completo na VM permanece pendente.
+[Patch da fixture](../candidate/rc1-generic-return-vm-fixture.patch) · [Admissão](rc1-generic-return-vm-admission.json)
+
 A alternativa em revisão usa uma operação explícita na fila compartilhada,
 reivindicada pelo executor RC.1. O pedido fixa o ID ativo esperado e uma
 revisão genérica aprovada e aplicada anteriormente, com seu vínculo de
