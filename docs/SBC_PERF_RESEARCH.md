@@ -1,5 +1,7 @@
 # SBC_PERF_RESEARCH.md
 
+A revalidação P0 de três execuções G.729 confirmou que a métrica publicada de CPU do RTPengine usa a janela sustentada. No c1640/600 s aprovado, foram 210,321% de um núcleo na sustentação e 170,455% no ciclo completo. No c2000 com a sonda reduzida, foram 271,532% e 193,496%, e no c2000 nice 5 foram 302,794% e 213,885%. Os dois c2000 permanecem inválidos para comparação de capacidade. O recorte nice 5 com descartes usou os mesmos 131.072 KiB de buffer que os outros dois recortes.
+
 O braço G.729 RC.1 4×1 c2000/300 s a 10 CAPS confirmou nice 5 nas dez threads da Management API na partida e no início da sustentação. Concluiu 5.052 chamadas, sem falhas SIP ou resíduos. O primeiro recorte RTP teve p99 de 34,288/34,624 ms, acima de 5 ms, e o segundo teve 299.249 descartes de captura. O tracefs não perdeu eventos. Um QEMU foi observado 290,024 s após a janela sustentada, durante o fechamento, e invalidou a rodada pelo protocolo. O manifesto preservado conferiu. O resultado é inelegível para capacidade e não demonstra redução da cauda com nice 5. A triagem UDP do Bridge saiu da dependência desse replay e aguarda a trava na sessão 59032.
 
 A triagem offline da divergência UDP do Bridge c1000 passou com fixtures sintéticas. O diagnóstico usa o mesmo auditor arquivado da rodada e contabiliza identidade, multiplicidade, guardas, compatibilidade temporal e ordem, sem afrouxar o gate. A sessão 8347 aguarda o manifesto terminal da auditoria G.729 nice 5 e a trava exclusiva.

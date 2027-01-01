@@ -16,6 +16,8 @@ Na prova funcional P3, Debian 13 em QEMU conciliou 520 pacotes PCMA e quatro RTC
 
 A série P4 usa tetos sustentados do mesmo perfil e bancada, com identificação de núcleo físico e SMT demonstrada. O modelo versionado permanece disponível para essa série. [Modelo](mathematical-models/MODEL.md)
 
+A revalidação P0 de três execuções G.729 confirmou que a métrica publicada de CPU do RTPengine usa a janela sustentada. No c1640/600 s aprovado, foram 210,321% de um núcleo na sustentação e 170,455% no ciclo completo. No c2000 com a sonda reduzida, foram 271,532% e 193,496%, e no c2000 nice 5 foram 302,794% e 213,885%. Os dois c2000 permanecem inválidos para comparação de capacidade. O recorte nice 5 com descartes usou os mesmos 131.072 KiB de buffer que os outros dois recortes. `metrics_row.rtpengine_core_avg_pct` usa `system.cpu.rtpengine_process_core_avg_pct`. `system_full` inclui rampa e drenagem. Use a fração do orçamento de CPUs do SBC para avaliar saturação global.
+
 ## Gates para uma candidata final
 
 Nas novas rodadas com o executor atualizado, um p99 direcional acima de 5 ms com os três recortes íntegros recebe `FAIL` de latência. Evidência incompleta de captura, NG, topologia ou drenagem continua em `INVALID_MEASUREMENT`. Ambos os vereditos excluem o braço da comparação. Os arquivos históricos preservam a classificação emitida pela revisão que executou a rodada.
