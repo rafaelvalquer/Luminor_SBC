@@ -1,0 +1,27 @@
+--- a/research/performance-lab-v3/multi-instance/run_bridge.py
++++ b/research/performance-lab-v3/multi-instance/run_bridge.py
+@@ -586,6 +586,11 @@
+         if args.pin_media_pollers:
+             for daemon, proc in zip(layout, daemons, strict=True):
+                 entry = affinity[daemon.set_id]
++                if proc not in active_daemons:
++                    if failure is None or proc is not daemons[0] or proc.returncode != -signal.SIGKILL:
++                        raise RuntimeError(f"Daemon ausente sem falha confirmada no set {daemon.set_id}.")
++                    entry["terminated"] = True
++                    continue
+                 after = poller_snapshot(proc.pid)["pollers"]
+                 if after != entry["initial"]:
+                     raise RuntimeError(f"Afinidade de pollers divergiu após ciclo SIP no set {daemon.set_id}.")
+@@ -719,8 +724,10 @@
+     parser.add_argument("--userns", action="store_true", help="cria também um namespace de usuário")
+     parser.add_argument("--parent-netns", help=argparse.SUPPRESS)
+     args = parser.parse_args()
+-    if args.pin_media_pollers and (args.arm != "2x2" or not (args.lifecycle or args.rfc4733)):
+-        parser.error("--pin-media-pollers exige --arm 2x2 com --lifecycle ou --rfc4733")
++    if args.pin_media_pollers and (args.arm != "2x2" or not (
++        args.lifecycle or args.rfc4733 or args.daemon_failure
++    )):
++        parser.error("--pin-media-pollers exige uma prova funcional com --arm 2x2")
+     if args.inventory_cli is not None and not args.lifecycle:
+         parser.error("--inventory-cli exige --lifecycle")
+     if args.inventory_agent is not None and (args.inventory_cli is None or not args.lifecycle):

@@ -1,0 +1,54 @@
+{
+  "status": "PASS_FUNCTIONAL_ONLY",
+  "capacity_eligible": false,
+  "scope": "Isolamento após perda de um RTPengine no Bridge 2×2 com afinidade por poller",
+  "environment": "Ryzen, WSL2 nativo, namespaces isolados, trava compartilhada",
+  "patch": "research/performance-lab-v3/candidate/bridge-poller-pin-daemon-failure.patch",
+  "patch_sha256": "93257a4fd040567f73011bbb4cbf2fc25aae5c594a191330da86167aade2bd11",
+  "patch_order": [
+    "bridge-c1000-poller-pin.patch",
+    "bridge-poller-pin-lifecycle.patch",
+    "bridge-poller-pin-daemon-failure.patch"
+  ],
+  "mode": "run_bridge.py --arm 2x2 --pin-media-pollers --daemon-failure --daemon-failure-mi-module CAMINHO_MI",
+  "preflight_mi_module_sha256": "e69da45f00689508dcab569fc2888eebcd2a66a5e2a05a50e7a030adc42a67b2",
+  "offline_regressions_passed": 118,
+  "result_sha256": "459c1ef408e937cffe472e09b4ff27ec25caa4cf058f2a1946bf937cfa35efd9",
+  "checked_artifacts_sha256": {
+    "opensips.cfg": "f63a7fdf1c0fbfe65e3f53ac026c5383331794310877f73b9ecb5ba6e30e69ad",
+    "profile.json": "beb51c7cb926768fc6b401417996ff2a58979cfb608058316544c26acad897bf",
+    "media-affinity.json": "390ef07b7f7cb80caf40a5720c081ce2953387a4398a9518aee34db42b057de6",
+    "ng.json": "197e9c52fde65f69773033520673a36be488aaa4698f47eb77fbed94bcc10fc6",
+    "bridge.pcap": "e42b845a1f9bb2dfbad467e3c26894e383a74bdae1b2e9bc1ac7398f117e7b41",
+    "opensips": "29f2d909bf0d4443dd74f71d53913f2881d7866cae97d4376575114327534087",
+    "rtpengine": "702e6f7fd98f1827bcea8fa7256316cd95bd05b7c9be1dbebc9282506a0356f8",
+    "mi_datagram.so": "e69da45f00689508dcab569fc2888eebcd2a66a5e2a05a50e7a030adc42a67b2",
+    "sip-cleanup.json": "7b8aaca4f7dc332e95fdb3405fc3e503dcd447ace3ea284ff30af532fe51a3e5"
+  },
+  "lost_ng": 22230,
+  "isolated_owned_daemon_exit": -9,
+  "sip_status_in_failed_set": 503,
+  "sip_bye_status_both_legs": [
+    [
+      200
+    ],
+    [
+      200
+    ]
+  ],
+  "sip_mi_cleanup_status": "PASS",
+  "survivor_ng": 22231,
+  "new_call_ng": 22231,
+  "healthy_flow_media_checkpoints": [
+    "antes-da-falha",
+    "apos-a-falha",
+    "apos-a-nova-chamada"
+  ],
+  "healthy_poller_masks_preserved": true,
+  "residual_ng_sessions": 0,
+  "namespace_teardown": "namespace_empty",
+  "capture_records": 349,
+  "capture_drops": 0,
+  "khomp_paused": false,
+  "limits": "A suíte confirma isolamento entre sets, encerramento e continuidade no set saudável. Não mede migração de diálogo entre sets nem capacidade."
+}
