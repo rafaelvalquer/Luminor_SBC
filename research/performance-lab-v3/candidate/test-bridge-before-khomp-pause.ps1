@@ -1,13 +1,15 @@
 param(
     [Parameter(Mandatory)][string]$NativeCommandHelper,
-    [ValidatePattern('^khomp-lab-vsbc-[A-Za-z0-9_.-]+$')][string]$Khomp = 'khomp-lab-vsbc-1'
+    [ValidatePattern('^khomp-lab-vsbc-[A-Za-z0-9_.-]+$')][string]$Khomp = 'khomp-lab-vsbc-1',
+    [ValidateRange(0, [long]::MaxValue - 256MB)][long]$PlannedCaptureBytes = 0
 )
 $ErrorActionPreference = 'Stop'
 . $NativeCommandHelper
 
 $free = (Get-PSDrive -Name C).Free
-if ($null -eq $free -or $free -lt 256MB) {
-    throw 'C: já está abaixo do limite de proteção do ensaio.'
+$minimum = $PlannedCaptureBytes + 256MB
+if ($null -eq $free -or $free -lt $minimum) {
+    throw "C: dispõe de $free bytes. A captura planejada e a reserva do ensaio exigem pelo menos $minimum bytes."
 }
 $windows = Get-LabWindowsProcesses
 if ($windows.Status -ne 1) {
@@ -32,6 +34,8 @@ if ($state.TimedOut -or $state.ExitCode -ne 0 -or $state.Lines.Count -ne 1 -or $
 [ordered]@{
     status = 'PASS'
     free_c_bytes = $free
+    planned_capture_bytes = $PlannedCaptureBytes
+    minimum_free_c_bytes = $minimum
     windows_contenders = $windows.Pids.Count
     wsl_contenders_excluding_docker_desktop = $wsl.Pids.Count
     docker_desktop_scope = 'verified_after_pause_by_external_observer'

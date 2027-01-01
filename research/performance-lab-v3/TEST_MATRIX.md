@@ -1,5 +1,7 @@
 # Matriz de verificação 3.0
 
+Ryzen Bridge 2×2 c1000/120 s a 10 CAPS | BLOCKED no preflight de disco com a captura anterior e a reserva de segurança contabilizadas. O Khomp ficou em execução. [Evidência](results/ryzen-bridge-c1000-disk-admission.json)
+
 RC.1 transferência real ao executor ordinário | PASS funcional na VM. Unidades reais, fila e recibo, quatro chamadas G.729, zero sessões NG residuais e revisão ordinária posterior com hash efetivo distinto. CDR conferido durante a RC.1. [Evidência](results/rc1-generic-return-installed-vm.json)
 
 RC.1 worker da transferência e ACK local | PASS nos testes Go, 57 testes Python e PostgreSQL 17.12 com role restrita. Sem ACK, o executor ordinário permanece bloqueado. O teste do Store entregou uma revisão posterior distinta. Transferência do runtime com systemd pendente. [Evidência](results/rc1-generic-return-worker.json)

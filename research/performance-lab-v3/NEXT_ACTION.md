@@ -1,5 +1,7 @@
 # Próxima ação
 
+O novo preflight Bridge recusou a pausa com 923 MiB livres no C:. Revalide o disco e a exclusividade com `-PlannedCaptureBytes 1035641947` antes da próxima janela autorizada. O valor reproduz o tamanho da captura contínua anterior e conserva a reserva de 256 MiB durante a carga. [Evidência](results/ryzen-bridge-c1000-disk-admission.json)
+
 Concluir a VM que mantém um mesmo diálogo G.729 durante a reconciliação. Conservar as contagens e hashes da rodada aprovada. O próximo teste de capacidade segue sendo o Bridge 2×2 c1000/120 s a 10 CAPS, após nova janela autorizada e preflight de disco e concorrência. [Evidência](results/rc1-generic-return-installed-vm.json)
 
 Na próxima janela autorizada, preserve o controle Bridge 2×2 c1000/120 s como primeira carga. Para a confirmação G.729 c1720/600 s, use a evidência do evento em 589,3 s para posicionar um recorte tardio sincronizado entre oferta, entrada, egresso e escalonamento. A releitura dos 49 hiatos foi concluída. [Evidência](results/ryzen-g729-c1720-w600-gap-intervals.json)

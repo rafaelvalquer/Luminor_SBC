@@ -1,0 +1,21 @@
+{
+  "status": "BLOCKED_DISK_BEFORE_PAUSE",
+  "planned": {
+    "calls": 1000,
+    "caps": 10,
+    "window_s": 120,
+    "rtpengine": "2x2",
+    "trace_windows": 2
+  },
+  "capture_reference": {
+    "run": "2d20dd9366",
+    "file": "rtp-headers.pcap.gz",
+    "capture_bytes": 1035641947
+  },
+  "c_free_bytes": 967933952,
+  "live_guard_reserve_bytes": 268435456,
+  "required_minimum_bytes": 1304077403,
+  "guard_scope": "O mínimo cobre a captura contínua observada e a reserva do guardião, antes de outros artefatos.",
+  "launch_started": false,
+  "khomp_paused": false
+}
