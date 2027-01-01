@@ -1,4 +1,35 @@
 {
+    "g729_prospective_sustained_pair": {
+      "classification": "OFFLINE_READY_NO_LOAD",
+      "revision": "ce6b60f9941d0be1fa25084769c72ff9c797312b",
+      "parent_revision": "dc0ebfa6168886a380b5b2294c7263a748486a67",
+      "patch_sha256": "6772b6d5deb5842354a8794b7986a2b9d306c760391e1abd199dafda981a2958",
+      "linux_tests_passed": 82,
+      "window_s": 600,
+      "console_delay_s": 298,
+      "caps": 10,
+      "workers_layout": "4x1",
+      "preflight_calls": [
+        1720,
+        2000
+      ],
+      "preflight_arms": [
+        "shared",
+        "cpu6"
+      ],
+      "capture_reserve_bytes": {
+        "1720": 38682112000,
+        "2000": 47488000000
+      },
+      "dependent_short_replay_session": 30942,
+      "dependent_c2000_queue_session": 79033,
+      "approved_reference": {
+        "calls": 1640,
+        "window_s": 600,
+        "caps": 10,
+        "rtp_p99_max_ms": 1.213
+      }
+    },
   "g729_prospective_api_pair": {
     "classification": "BOTH_LOADS_COMPLETE_STRICT_REPLAYS_RUNNING",
     "profile": "api-affinity-v1",

@@ -1,0 +1,339 @@
+diff --git a/benchmarks/capacity-cps10/generator/experiment.py b/benchmarks/capacity-cps10/generator/experiment.py
+index 40c5cebc..052fc10c 100644
+--- a/benchmarks/capacity-cps10/generator/experiment.py
++++ b/benchmarks/capacity-cps10/generator/experiment.py
+@@ -711,7 +711,7 @@ def main() -> int:
+         or globals().get("CLOCK_CONTROL_PROFILE") or args.p4_management_api_nice is not None
+         or args.machine != "ryzen-wsl2-native" or mode != "passthrough_g729"
+         or args.calls not in (1720, 2000)
+-        or (args.window, args.caps, args.p4_instances, args.shards) != (300, 10, 4, 4)
++        or args.window not in (300, 600) or (args.caps, args.p4_instances, args.shards) != (10, 4, 4)
+         or not args.p4_full_services or not args.p4_rc1_ports or args.p4_rc1_mi_module is None
+         or args.p4_cdr_nice != 5 or not args.p4_rtp_quiet or not args.p4_sample_guard
+         or args.bridge_engine_sched or args.bridge_sched_slice or args.p4_rotate_relay_cpus
+@@ -722,7 +722,8 @@ def main() -> int:
+         or args.uac_cpus is not None or args.uas_cpus is not None or args.tcpdump_cpu != 14
+         or args.p4_port_reserve_pct != 25 or args.settle != 5 or args.repeat != 1 or not args.strict_measurement
+     ):
+-        parser.error("O par de afinidade da Management API exige G.729 RC.1 c1720 ou c2000/300 s selado")
++        parser.error("O par de afinidade da Management API exige G.729 RC.1 c1720 ou c2000 por 300 ou 600 s selado")
++    console_delay_s = int(args.window) // 2 - 2 if api_pair else P4_CONSOLE_DELAY_S
+     if args.p4_management_api_nice is not None and not g729_sched:
+         parser.error("--p4-management-api-nice exige o tracefs G.729 c2000.")
+     if sched_profile is not None and (
+@@ -809,13 +810,15 @@ def main() -> int:
+     if args.p4_rc1_mi_module is not None:
+         canary = (args.calls, args.window) == (32, 30)
+         confirmation = ((args.calls in (1500, 1640) and args.window in (300, 1800))
+-                        or (args.calls in (1720, 2000) and args.window == 300 and args.rtp_sample_packets == 2_000_000))
++                        or (args.calls in (1720, 2000) and args.rtp_sample_packets == 2_000_000
++                            and (args.window == 300 or (api_pair and args.window == 600))))
+         confirmation = confirmation and args.p4_cdr_nice == 5
+         if (not args.p4_rc1_ports or not (canary or confirmation)
+                 or args.p4_rc1_mi_module != Path("/scratch/mi_datagram.so")
+                 or not args.p4_rc1_mi_module.is_file()):
+             parser.error("--p4-rc1-mi-module exige MI privado e c32/30 s, c1500/c1640 por 300/1800 s "
+-                         "ou c1720/c2000 por 300 s com teto de dois milhões por recorte e CDR nice 5 nas cargas")
++                         "ou c1720/c2000 por 300 s (600 s no par de afinidade) com teto de dois milhões "
++                         "por recorte e CDR nice 5 nas cargas")
+     if args.p4_rc1_ports:
+         if args.calls > 1500 and args.p4_rc1_mi_module is None:
+             parser.error("o perfil RC.1 expandido exige admissão selada")
+@@ -993,7 +996,7 @@ def main() -> int:
+     if args.p4_g729_c1720_swap_relay_cpus:
+         result["p4_relay_cpu_rotation"] = 2
+     if timed_console:
+-        result["p4_console_delay_s"] = P4_CONSOLE_DELAY_S
++        result["p4_console_delay_s"] = console_delay_s
+     if isolated_api:
+         result["p4_management_api_cpu"] = 6
+     if api_pair:
+@@ -1647,7 +1650,7 @@ def main() -> int:
+             measurement_start = first_invite + window_offset
+             wire_window = {"start_epoch": measurement_start, "end_epoch": measurement_start + args.window}
+             save_json(out / "veth-window.json", wire_window)
+-        console_at = measurement_start + (P4_CONSOLE_DELAY_S if timed_console else 0)
++        console_at = measurement_start + (console_delay_s if timed_console else 0)
+         topology_at = measurement_start + args.window / 2
+         topology = result.get("rtpengine_topology")
+         rtp_schedule = [measurement_start + offset for offset in rtp_offsets]
+diff --git a/research/performance-lab-v3/candidate/audit_docker_pair.py b/research/performance-lab-v3/candidate/audit_docker_pair.py
+index 40a28cf6..653b4274 100644
+--- a/research/performance-lab-v3/candidate/audit_docker_pair.py
++++ b/research/performance-lab-v3/candidate/audit_docker_pair.py
+@@ -38,8 +38,10 @@ def inspect_rc1_revision(bridge, result):
+         raise ValueError("selo ou configuração efetiva RC.1 ausente ou incompatível com o perfil")
+     if calls in (1720, 2000):
+         samples = result.get("rtp_samples", [])
++        window_s = result.get("window", {}).get("duration_s")
++        expected_duration = (300, 600) if result.get("p4_capacity_pair_profile") == "api-affinity-v1" else (300,)
+         if (result.get("machine") != NATIVE_MACHINE or result["parameters"].get("caps") != 10
+-                or result.get("window", {}).get("duration_s") != 300 or len(samples) != 3
++                or window_s not in expected_duration or result["parameters"].get("window_s") != window_s or len(samples) != 3
+                 or any(sample.get("packet_cap") != 2_000_000 for sample in samples)):
+             raise ValueError(f"parâmetros observados incompatíveis com o perfil RC.1 c{calls}")
+     sys.path.insert(0, str(REPO / "research/performance-lab-v3/multi-instance"))
+diff --git a/research/performance-lab-v3/candidate/compare_g729_capacity_pair.py b/research/performance-lab-v3/candidate/compare_g729_capacity_pair.py
+index 54ef8409..99b82477 100644
+--- a/research/performance-lab-v3/candidate/compare_g729_capacity_pair.py
++++ b/research/performance-lab-v3/candidate/compare_g729_capacity_pair.py
+@@ -33,6 +33,25 @@ def recorded_arm(result, inputs, expected_arm):
+         raise ValueError("Perfil ou braço prospectivo divergente")
+ 
+ 
++def prospective_window(result, inputs):
++    duration = result["window"]["duration_s"]
++    phase = {300: 148, 600: 298}.get(duration)
++    if (phase is None or result["parameters"]["window_s"] != duration
++            or result.get("p4_console_delay_s") != phase or inputs.get("p4_console_delay_s") != str(phase)):
++        raise ValueError("Duração e fase do Console não correspondem ao perfil prospectivo")
++    return duration
++
++
++def console_login_is_sampled(result):
++    timing = result["p4_full_services"]["console"]["phase_timing"]
++    attempts = timing["login"]
++    anchor = timing["epoch_ms"] / 1_000
++    start = anchor + attempts[0]["request_us"] / 1_000_000
++    end = anchor + attempts[-1]["response_us"] / 1_000_000
++    sample = result["rtp_samples"][1]
++    return attempts[-1]["status"] == 200 and sample["start_epoch"] + 0.001 <= start < end <= sample["end_epoch"] - 0.001
++
++
+ def check_api_affinity(result, arm):
+     services = result["p4_full_services"]
+     checks = services["management_api_cpu_checks"]
+@@ -237,6 +256,7 @@ def arm_result(run, replay_bytes, arm):
+     replay = json.loads(replay_bytes)
+     inputs = dict(line.split(maxsplit=1) for line in (run / "native-inputs.txt").read_text(encoding="utf-8").splitlines())
+     recorded_arm(result, inputs, arm)
++    duration = prospective_window(result, inputs)
+     report = evaluate(run, replay_bytes)
+     recorder_hash = recorder_inputs(run, result, replay, report["result_sha256"])
+     actual_budget = budget(result)
+@@ -259,6 +279,7 @@ def arm_result(run, replay_bytes, arm):
+     report["criteria"].update(
+         raw_order_reconciliable="PASS" if raw_scope else "FAIL",
+         p95_consistent_across_recuts="PASS",
++        console_login_sampled="PASS" if console_login_is_sampled(result) else "FAIL",
+         sip_p99_sustained="PASS" if all(0 < value <= 200 for value in (*sip.values(), stats["setup_p99_ms"])) else "FAIL",
+     )
+     report["status"] = "PASS" if all(status == "PASS" for status in report["criteria"].values()) else "FAIL"
+@@ -270,7 +291,7 @@ def arm_result(run, replay_bytes, arm):
+         packets_per_s=stats["ng_relayedpackets_delta"] / actual_budget["measurement_wall_s"],
+         completed_calls=stats["successful_calls"],
+         requested_calls=result["parameters"]["target_calls"],
+-        duration_s=result["window"]["duration_s"],
++        duration_s=duration,
+         requested_caps=result["parameters"]["caps"],
+         sbc_rss_peak_mib=stats["sbc_rss_peak_mb"],
+         generator_cpu_pct_of_allocation=stats["gen_sipp_cpu_avg_pct"],
+diff --git a/research/performance-lab-v3/candidate/docker-isolated.sh b/research/performance-lab-v3/candidate/docker-isolated.sh
+index 8b99d372..4809f143 100644
+--- a/research/performance-lab-v3/candidate/docker-isolated.sh
++++ b/research/performance-lab-v3/candidate/docker-isolated.sh
+@@ -124,13 +124,13 @@ fi
+ if [[ -n $api_pair ]]; then
+     if [[ ! ( $api_pair == shared || $api_pair == cpu6 ) || $machine != ryzen-wsl2-native ||
+         $profile != passthrough_g729 || ! ( $calls == 1720 || $calls == 2000 ) ||
+-        $window != 300 || $instances != 4 || $caps != 10 || $shard_count != 4 ||
++        ( $window != 300 && $window != 600 ) || $instances != 4 || $caps != 10 || $shard_count != 4 ||
+         $full != 1 || $rc1_ports != 1 || $rc1_mi != /scratch/mi_datagram.so || $cdr_nice != 5 ||
+         $rtp_sample_packets != 2000000 || $sample_guard != 1 || $quiet != 1 || -n $port_reserve ||
+         $swap_relay_cpus != 0 || $console_delay != 0 || $api_cpu6 != 0 || -n $management_api_nice ||
+         $sip_order != 0 || $early_ingress != 0 || $sched_diagnostic != 0 || $udp_stage_diagnostic != 0 ||
+         ${LUMINOR_DOCKER_NG_DIAGNOSTIC:-0} != 0 || ${LUMINOR_DOCKER_CLOCK_CONTROL:-0} != 1 ]]; then
+-        printf '%s\n' 'O par de afinidade da Management API exige G.729 RC.1 c1720 ou c2000/300 s 4×1 a 10 CAPS, sem outros diagnósticos.' >&2
++        printf '%s\n' 'O par de afinidade da Management API exige G.729 RC.1 c1720 ou c2000 por 300 ou 600 s 4×1 a 10 CAPS, sem outros diagnósticos.' >&2
+         exit 2
+     fi
+     mode_args+=(--p4-g729-api-pair "$api_pair")
+diff --git a/research/performance-lab-v3/candidate/docker-run.py b/research/performance-lab-v3/candidate/docker-run.py
+index 47a0304c..f8fecc4b 100644
+--- a/research/performance-lab-v3/candidate/docker-run.py
++++ b/research/performance-lab-v3/candidate/docker-run.py
+@@ -203,13 +203,13 @@ def validate_g729_c1720_diagnostic(argv, clock_enabled, ng_enabled, early_ingres
+ 
+ 
+ def valid_sealed_g729_args(argv, clock_enabled, ng_enabled, early_ingress, sched_profile, calls, *,
+-                           diag_flags=(), pair_arm=""):
++                           diag_flags=(), pair_arm="", window="300"):
+     values = {
+         "--machine": "ryzen-wsl2-native",
+         "--mode": "passthrough_g729",
+         "--calls": calls,
+         "--caps": "10",
+-        "--window": "300",
++        "--window": window,
+         "--settle": "5",
+         "--sbc-cpus": "16,18,20,22",
+         "--gen-cpus": "24,26,28,30",
+@@ -257,18 +257,20 @@ def validate_g729_api_pair(argv, clock_enabled, ng_enabled, early_ingress, sched
+         if any(G729_API_PAIR_OPTION.startswith(option) for option in options):
+             raise SystemExit("O par de afinidade da Management API exige opt-in nativo.")
+         return
+-    calls = dict(zip(argv, argv[1:])).get("--calls")
++    arguments = dict(zip(argv, argv[1:]))
++    calls, window = arguments.get("--calls"), arguments.get("--window")
+     probes = ("UDP_STAGE_DIAGNOSTIC", "SCHED_DIAGNOSTIC", "SCHED_CPU_OCCUPANCY", "SCHED_RTP_SAMPLE",
+               "ROTATE_RELAY_CPUS", "SIP_PROCESS_ORDER")
+     if (
+-        arm not in {"shared", "cpu6"} or calls not in {"1720", "2000"} or any(legacy_settings)
++        arm not in {"shared", "cpu6"} or calls not in {"1720", "2000"}
++        or window not in {"300", "600"} or any(legacy_settings)
+         or any(os.environ.get(f"LUMINOR_DOCKER_{probe}", "0") != "0" for probe in probes)
+         or os.environ.get("LUMINOR_DOCKER_UDP_STAGE_RECORDS")
+         or not valid_sealed_g729_args(argv, clock_enabled, ng_enabled, early_ingress, sched_profile,
+-                                      calls, pair_arm=arm)
++                                      calls, pair_arm=arm, window=window)
+     ):
+         raise SystemExit("O par de afinidade da Management API exige o perfil nativo "
+-                         "G.729 RC.1 c1720 ou c2000/300 s selado, sem outros diagnósticos.")
++                         "G.729 RC.1 c1720 ou c2000 por 300 ou 600 s selado, sem outros diagnósticos.")
+ 
+ 
+ def validate_passive_clock_profile(argv, clock_enabled, ng_enabled, sched_profile, management_api_nice):
+diff --git a/research/performance-lab-v3/candidate/run-full-sbc-native.sh b/research/performance-lab-v3/candidate/run-full-sbc-native.sh
+index 0723d78f..07f2ec18 100644
+--- a/research/performance-lab-v3/candidate/run-full-sbc-native.sh
++++ b/research/performance-lab-v3/candidate/run-full-sbc-native.sh
+@@ -52,10 +52,11 @@ if [[ -n $rc1_mi ]]; then
+         ( $2 == 32 && $3 == 30 ) ||
+         ( $cdr_nice == 5 && (
+             ( ( $2 == 1500 || $2 == 1640 ) && ( $3 == 300 || $3 == 1800 ) ) ||
+-            ( ( $2 == 1720 || $2 == 2000 ) && $3 == 300 && ${LUMINOR_DOCKER_RTP_SAMPLE_PACKETS:-} == 2000000 )
++            ( ( $2 == 1720 || $2 == 2000 ) && ( $3 == 300 || ( $3 == 600 && -n $api_pair ) ) &&
++              ${LUMINOR_DOCKER_RTP_SAMPLE_PACKETS:-} == 2000000 )
+         ) )
+     ) ]]; then
+-        printf '%s\n' 'MI RC.1: c32/30 s, c1500/c1640 por 300/1800 s ou c1720/c2000 por 300 s com teto de dois milhões; cargas com CDR nice 5.' >&2
++        printf '%s\n' 'MI RC.1: c32/30 s, c1500/c1640 por 300/1800 s ou c1720/c2000 por 300 s (600 s no par de afinidade) com teto de dois milhões; cargas com CDR nice 5.' >&2
+         exit 2
+     fi
+     rc1_mi=$(realpath -e -- "$rc1_mi")
+@@ -95,13 +96,13 @@ if [[ $swap_relay_cpus != 0 || $console_delay != 0 ]]; then
+ fi
+ if [[ -n $api_pair ]]; then
+     if [[ ! ( $api_pair == shared || $api_pair == cpu6 ) || $1 != passthrough_g729 ||
+-        ! ( $2 == 1720 || $2 == 2000 ) || $3 != 300 || $4 != 4 || $5 != 10 ||
++        ! ( $2 == 1720 || $2 == 2000 ) || ( $3 != 300 && $3 != 600 ) || $4 != 4 || $5 != 10 ||
+         $rc1_ports != 1 || -z $rc1_mi || -z $external || $shard_count != 4 || $cdr_nice != 5 ||
+         $swap_relay_cpus != 0 || $console_delay != 0 || $api_cpu6 != 0 ||
+         $sip_order != 0 || $early_ingress != 0 || $sched_diagnostic != 0 || $udp_diagnostic != 0 ||
+         -n $management_api_nice || -n ${LUMINOR_DOCKER_P4_PORT_RESERVE_PCT:-} ||
+         ${LUMINOR_DOCKER_RTP_SAMPLE_PACKETS:-} != 2000000 ]]; then
+-        printf '%s\n' 'O par de afinidade da Management API exige G.729 RC.1 c1720 ou c2000/300 s 4×1 a 10 CAPS, sem outros diagnósticos.' >&2
++        printf '%s\n' 'O par de afinidade da Management API exige G.729 RC.1 c1720 ou c2000 por 300 ou 600 s 4×1 a 10 CAPS, sem outros diagnósticos.' >&2
+         exit 2
+     fi
+ fi
+@@ -182,7 +183,11 @@ cp -- "${root%/*}/packages.tsv" "$evidence/native-rootfs-packages.tsv"
+     printf 'rootfs_packages_sha256 %s\n' "$(sha256sum "$evidence/native-rootfs-packages.tsv" | cut -d ' ' -f 1)"
+     printf 'udp_stage_diagnostic %s\n' "$udp_diagnostic"
+     if [[ $swap_relay_cpus == 1 ]]; then printf 'p4_relay_cpu_rotation 2\n'; fi
+-    if [[ $console_delay == 1 || -n $api_pair ]]; then printf 'p4_console_delay_s 148\n'; fi
++    if [[ -n $api_pair ]]; then
++        printf 'p4_console_delay_s %d\n' "$(( $3 / 2 - 2 ))"
++    elif [[ $console_delay == 1 ]]; then
++        printf 'p4_console_delay_s 148\n'
++    fi
+     if [[ $api_cpu6 == 1 || $api_pair == cpu6 ]]; then printf 'p4_management_api_cpu 6\n'; fi
+     if [[ -n $api_pair ]]; then
+         printf 'p4_capacity_pair_profile api-affinity-v1\np4_management_api_arm %s\n' "$api_pair"
+diff --git a/research/performance-lab-v3/candidate/test_compare_g729_capacity_pair.py b/research/performance-lab-v3/candidate/test_compare_g729_capacity_pair.py
+index f0cab1db..3c026376 100644
+--- a/research/performance-lab-v3/candidate/test_compare_g729_capacity_pair.py
++++ b/research/performance-lab-v3/candidate/test_compare_g729_capacity_pair.py
+@@ -5,7 +5,7 @@ from unittest.mock import patch
+ 
+ from compare_g729_capacity_pair import (
+     END, MARKER_PORT, PROFILE, SBC_CPUSET, TAIL_PORT, budget, check_api_affinity,
+-    compare, prove_ng_ack_clock_inversion, recorded_arm,
++    compare, console_login_is_sampled, prospective_window, prove_ng_ack_clock_inversion, recorded_arm,
+ )
+ from protocol_canary import Datagram
+ 
+@@ -98,6 +98,25 @@ class ProspectiveCapacityPairTest(unittest.TestCase):
+         with self.assertRaisesRegex(ValueError, "não se limita"):
+             prove_ng_ack_clock_inversion(Path("unused"), result)
+ 
++    def test_retains_window_and_console_phase_contract(self):
++        for duration, phase in ((300, 148), (600, 298)):
++            with self.subTest(duration=duration):
++                result = {"window": {"duration_s": duration}, "parameters": {"window_s": duration},
++                          "p4_console_delay_s": phase}
++                self.assertEqual(prospective_window(result, {"p4_console_delay_s": str(phase)}), duration)
++                with self.assertRaisesRegex(ValueError, "Duração e fase"):
++                    prospective_window(result, {"p4_console_delay_s": str(phase + 1)})
++
++    def test_rejects_login_that_falls_outside_second_rtp_capture(self):
++        timing = {"epoch_ms": 1298000, "login": [
++            {"request_us": 1800000, "response_us": 2170000, "status": 200},
++        ]}
++        result = {"p4_full_services": {"console": {"phase_timing": timing}},
++                  "rtp_samples": [{}, {"start_epoch": 1299.4, "end_epoch": 1300.6}, {}]}
++        self.assertTrue(console_login_is_sampled(result))
++        timing["login"][0]["response_us"] = 2650000
++        self.assertFalse(console_login_is_sampled(result))
++
+     def pair(self):
+         report = {"active_calls": 1720, "caps_observed": 10, "packets_per_s": 172000, "status": "PASS"}
+         control = ({"start_epoch": 1000, "end_epoch": 1300}, {"cpuset": "6-30"}, dict(report, status="FAIL"))
+diff --git a/research/performance-lab-v3/candidate/test_docker_run.py b/research/performance-lab-v3/candidate/test_docker_run.py
+index 2576572c..cfac808f 100644
+--- a/research/performance-lab-v3/candidate/test_docker_run.py
++++ b/research/performance-lab-v3/candidate/test_docker_run.py
+@@ -2,6 +2,7 @@
+ 
+ from contextlib import nullcontext
+ from importlib.util import module_from_spec, spec_from_file_location
++from itertools import product
+ from pathlib import Path
+ import os
+ import sys
+@@ -190,20 +191,20 @@ class ClockLaunchTest(unittest.TestCase):
+                 experiment.assert_not_called()
+ 
+     def test_api_pair_reuses_console_arm_capture_contract_at_both_call_levels(self):
+-        for calls in ("1720", "2000"):
+-            for arm in ("shared", "cpu6"):
+-                with self.subTest(calls=calls, arm=arm):
+-                    args = replace_option(C1720_ARGS, "--calls", calls)
+-                    args = replace_option(args, "--run-id", f"passthrough_g729-c{calls}")
+-                    args.extend([docker_run.G729_API_PAIR_OPTION, arm])
+-                    env = dict(C1720_ENV, LUMINOR_DOCKER_G729_API_PAIR=arm)
+-                    code, clock, wire, experiment = self.run_wrapper(args, env)
+-                    self.assertEqual(code, 0)
+-                    clock.assert_called_once_with(4, docker_run.MARKER_PORT, immediate=False, early_ingress=False)
+-                    wire.assert_called_once_with(int(calls), 300, True, True, 131072)
+-                    experiment.assert_called_once_with(
+-                        "experiment.py", init_globals={"P4_G729_API_PAIR": arm}, run_name="__main__",
+-                    )
++        for calls, arm, window in product(("1720", "2000"), ("shared", "cpu6"), ("300", "600")):
++            with self.subTest(calls=calls, arm=arm, window=window):
++                args = replace_option(C1720_ARGS, "--calls", calls)
++                args = replace_option(args, "--run-id", f"passthrough_g729-c{calls}")
++                args = replace_option(args, "--window", window)
++                args.extend([docker_run.G729_API_PAIR_OPTION, arm])
++                env = dict(C1720_ENV, LUMINOR_DOCKER_G729_API_PAIR=arm)
++                code, clock, wire, experiment = self.run_wrapper(args, env)
++                self.assertEqual(code, 0)
++                clock.assert_called_once_with(4, docker_run.MARKER_PORT, immediate=False, early_ingress=False)
++                wire.assert_called_once_with(int(calls), int(window), True, True, 131072)
++                experiment.assert_called_once_with(
++                    "experiment.py", init_globals={"P4_G729_API_PAIR": arm}, run_name="__main__",
++                )
+ 
+     def test_api_pair_requires_matching_native_opt_in_without_other_diagnostics(self):
+         option = docker_run.G729_API_PAIR_OPTION
+@@ -219,7 +220,9 @@ class ClockLaunchTest(unittest.TestCase):
+             ([*C1720_ARGS, f"{option}=shared"], env),
+             (replace_option(args, "--calls", "1640"), env),
+             (replace_option(args, "--calls", "2000"), env),
+-            (replace_option(args, "--window", "600"), env),
++            (replace_option(args, "--window", "599"), env),
++            (replace_option(args, "--window", "601"), env),
++            (replace_option(args, "--window", "600"), C1720_ENV),
+             (replace_option(args, "--sbc-cpus", "6,18,20,22"), env),
+             ([*args, "--p4-port-reserve-pct", "25"], env),
+             ([*args, "--p4-g729-c1720-api-cpu6"], env),

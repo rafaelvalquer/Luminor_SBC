@@ -734,3 +734,23 @@ Aplique [as métricas de mídia do laudo](g729-prospective-media-metrics.patch) 
 SHA-256 `df95ec2105aeddc416b7c96c1d73eb18403af9ec1875ded81d96039645eaef89`. Na revisão `dc0ebfa6`, o comparador confere o p99 por direção com o
 replay e publica percentis, jitter por perna, perdas, CPU e memória de ambos os braços.
 A revisão da carga permanece `115bf0fb`.
+
+### Janela prospectiva de 600 s
+
+Em um checkout limpo de `dc0ebfa6168886a380b5b2294c7263a748486a67`, use
+`git apply --check /caminho/g729-prospective-sustained-600.patch` e aplique
+[o patch da confirmação sustentada](g729-prospective-sustained-600.patch). O SHA-256 é
+`6772b6d5deb5842354a8794b7986a2b9d306c760391e1abd199dafda981a2958`. A revisão verificada foi `ce6b60f9941d0be1fa25084769c72ff9c797312b`.
+
+Reutilize o executor nativo e os insumos selados do par prospectivo. Fixe a revisão nova,
+selecione `LUMINOR_NATIVE_G729_API_PAIR=shared` ou `cpu6` e passe 600 como
+janela no lugar de 300. São aceitos c1720 e c2000 em 4×1 a 10 CAPS. Reserve pelo
+menos 38.682.112.000 bytes para c1720 ou 47.488.000.000 para c2000, além da
+margem da bancada. Execute os braços em série, no mesmo orçamento e com o mesmo
+gerador. O canário instrumentado fica em +298 s e a captura RTP intermediária
+precisa cobrir o login. O perfil de 300 s conserva +148 s.
+
+Produza os replays estritos e execute o mesmo comparador prospectivo da seção
+anterior na revisão nova. Os manifestos e resultados precisam registrar a mesma
+janela e fase. A elegibilidade vem do laudo pareado. Passaram 82 testes Linux e
+o preflight de insumos dos quatro braços. A confirmação em carga segue pendente.
