@@ -431,6 +431,8 @@ O maior p99 de ida ocorreu na NG 22252. Na NG 22250 coincidiram o maior p99 de v
 
 Os três intervalos do sampler que abrangem o primeiro recorte mediram até 81,967% de ocupação por vCPU no passivo e 80,165% na referência. Os maiores percentuais de softirq foram 15,254% e 18,898%, respectivamente. O guest registrou zero steal. O maior percentual de ocupação no passivo foi na vCPU 18, da NG 22251. Nessa NG, os p99 de ida e volta ficaram abaixo de 5 ms. A granularidade de aproximadamente 1 s exige correlacionar o tracefs com a captura para atribuir cada pausa. [Contadores](../EXECUTION_STATE.json)
 
+A retomada confirmou o replay arquivado de G.729 c2000. Na NG 22250, a pausa de egresso durou 6,465 ms. Os 300 ingressos da direção de ida do shard 0 reapareceram com o payload íntegro. O p95 de drenagem foi de 4,461 ms a partir do primeiro egresso após a pausa. As outras três instâncias encaminharam 1.070 pacotes no mesmo intervalo. [Hashes](../EXECUTION_STATE.json)
+
 ### Ordem SIP/NG no G.729 c2000 passivo
 
 O diagnóstico da revisão bb5622e8 vinculou cada captura do sidecar ao PCAP original. O braço ETH_P_IP repetiu a falha de correlação de um ciclo NG com as duas pernas SIP. O braço ETH_P_ALL aprovou 15.156 operações NG, 10.104 pernas SIP com BYE confirmado e 1.263 chamadas por porta NG. A auditoria convencional da mídia contínua passou com 202.080.002 registros e 9.962 direções estáveis. A primeira janela teve p99 RTP direcional de 5,834 ms frente ao gate de 5 ms. A carga continua inelegível. A origem da falha do controle exige reprodução pareada. [Manifesto](../EXECUTION_STATE.json)

@@ -8218,7 +8218,9 @@
   "completion_criteria": "../performance-lab-v2/COMPLETION_CRITERIA.md",
   "g729_rc1_c2000_first_rtp_scheduler_diagnostic": {
     "revision": "0398a633ca3c3aabdd672a0053bdcde5791b726f",
-    "status": "QUEUED_AFTER_ARCHIVAL_DRAIN",
+    "status": "LIVE_DIAGNOSTIC_STARTED",
+    "executor_session": 21338,
+    "run_id": "g729-c2000-w300-4x1-rc1-sched-20270101-024532",
     "local_queue_session": 43597,
     "local_waiter_sha256": "b160f3d80ff9f030f1aa25b0db1033c579c7fcec693f87546d612ba541038c16",
     "wsl_unit_tests_passed": 81,
@@ -8235,7 +8237,15 @@
       "synthetic_windows": "PASS",
       "synthetic_wsl": "PASS",
       "tests": 2,
-      "archival_replay": "QUEUED_AFTER_RC2_VOICE",
+      "archival_replay": "PASS",
+      "private_evidence": "LuminorP7Recovery:/var/tmp/luminor-g729-pause-drain.ySW0ZWdP",
+      "reports_sha256": "bd64ed990a7f9881ccff2d571999cf6eb5ad60b7a598d6cb9fee87df979e207b",
+      "drain_report_sha256": "9889121909d6dec025868da74b449e3ded5da47106f7106b6321636af26854b4",
+      "rtp_sample_sha256": "aa653b033e3130d69d51a9f5c39dadfe47c4e9afc6d9058a64525e25a21ab170",
+      "egress_gap_ms": 6.465,
+      "verified_ingress_and_egress_matches": 300,
+      "other_instances_egress": 1070,
+      "drain_since_first_egress_p95_ms": 4.461,
       "local_queue_session": 31435,
       "local_waiter_sha256": "003defc5e5e379fa27cc1cc5adf05a168a80b91bd1a8117b81be30d09475cd27",
       "ng_port": 22250,
@@ -8245,6 +8255,19 @@
       "native",
       "external"
     ],
-    "next": "Run after the existing exclusive Ryzen queue. Bind the observed pause and compare poller ready wait on NG 22250 and 22252."
+    "next": "After terminal evidence, bind the observed pause and compare poller ready wait on NG 22250 and 22252."
+  },
+  "bridge_native_udp_c1000_interrupted_ramp": {
+    "classification": "INVALID_MEASUREMENT_INTERRUPTED_BEFORE_SUSTAINED_WINDOW",
+    "revision": "98ad6411",
+    "run_id": "bridge-c1000-w120-4x1-native-udp-20261229-230009-972",
+    "target_calls": 1000,
+    "maximum_sampled_active_in_each_leg": 728,
+    "wire_records": 5371264,
+    "wire_capture_drops_reported": 0,
+    "terminal_evidence": false,
+    "cause": "undetermined",
+    "sampler_sha256": "ac1f0482918ed438ebc5b08bf9168546ba41524ec582b43dab5fc9beb29e0ea1",
+    "wire_capture_log_sha256": "fff6ada45cd10a45b8811f81c6f3f665875d82a01e61be2bab7cd1b11a676806"
   }
 }
