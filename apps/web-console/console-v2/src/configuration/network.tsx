@@ -708,10 +708,31 @@ export function Network({ access, refresh, canEdit }: { access: Access; refresh:
           const addresses = base.addresses.filter((entry) => entry.interface !== item.interface ||
             (entry.address !== editor.original?.address && (!item.replaces || entry.replaces !== item.replaces)));
           if (item.address !== item.replaces) addresses.push(item);
-          const defaults = nextDefault ? [...base.defaults.filter((route) => route.interface !== item.interface ||
-            route.destination !== nextDefault.destination), nextDefault] : base.defaults;
-          update({ ...proposed, base: { ...base, addresses, defaults } });
+          if (!nextDefault) {
+            update({ ...proposed, base: { ...base, addresses } });
+            return;
+          }
+          const occupied = new Set(activeDefaults.filter((route) => route.destination === nextDefault.destination).map((route) => route.metric));
+          let metric = 1;
+          while (occupied.has(metric)) metric++;
+          const preferred = { ...nextDefault, metric };
+          const outranks = (route: Route | ObservedRoute) =>
+            route.destination === preferred.destination && route.metric <= preferred.metric;
+          const controlled = new Set(knownDefaults.map(routeKey));
+          const external = observedRoutes.filter((route) =>
+            outranks(route) && route.interface && !controlled.has(routeKey(route)) &&
+            !base.removed_defaults.some((original) => routeKey(original) === routeKey(route)));
+          const removals = external.map(defaultFromObserved);
+          if (removals.some((route) => !route || !inventory.some((link) => link.name === route.interface && eligibleBase(link)))) {
+            setWriteError("O gateway atual é protegido. Revise sua configuração antes de eleger um novo gateway padrão.");
+            return;
+          }
+          const defaults = [...base.defaults.filter((route) =>
+            !outranks(route) && (route.interface !== item.interface || route.destination !== preferred.destination)), preferred];
+          const removed_defaults = [...base.removed_defaults, ...removals.filter((route): route is DefaultRoute => !!route)];
+          update({ ...proposed, routes: proposed.routes.filter((route) => !outranks(route)), base: { addresses, defaults, removed_defaults } });
         }} />
+      {writeError && <Notice tone="danger">{writeError}</Notice>}
     </Modal>}
     {editor?.type === "route" && <Modal drawer title={editor.original ? "Editar rota IP" : editor.gateway ? "Nova rota padrão" : "Nova rota estática"}
       close={() => setEditor(undefined)}>

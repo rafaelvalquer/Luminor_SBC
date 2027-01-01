@@ -284,6 +284,10 @@ func newConsoleHTTPServer(handler http.Handler) *http.Server {
 }
 
 func serve(ctx context.Context, socket string, store auth.Store, webDirectory string, collectors scrapeCredentials, management managementTLS) error {
+	transition, err := loadNetworkTransitionTLS(management, os.Getenv("LUMINOR_ALPHA_MANAGEMENT_TRANSITION_ADDRESS"))
+	if err != nil {
+		return err
+	}
 	transport := &http.Transport{
 		DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
 			return (&net.Dialer{Timeout: time.Second}).DialContext(ctx, "unix", socket)
@@ -301,6 +305,14 @@ func serve(ctx context.Context, socket string, store auth.Store, webDirectory st
 	}
 	collectors.overview = &overviewHistory{}
 	handler := routes(client, store, ctx, collectors)
+	if transition.address != "" {
+		serveRoutes := handler
+		oldIP, _, _ := net.SplitHostPort(management.address)
+		newIP, _, _ := net.SplitHostPort(transition.address)
+		handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			serveRoutes.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), networkManagementTargetsKey{}, oldIP+" "+newIP)))
+		})
+	}
 	if webDirectory != "" {
 		root, err := openWebConsole(webDirectory)
 		if err != nil {
@@ -316,11 +328,23 @@ func serve(ctx context.Context, socket string, store auth.Store, webDirectory st
 	defer listener.Close()
 	var tlsListener net.Listener
 	if management.address != "" {
-		tlsListener, err = net.Listen("tcp4", management.address)
+		if transition.address != "" {
+			tlsListener, err = listenNetworkTransition(ctx, management.address)
+		} else {
+			tlsListener, err = net.Listen("tcp4", management.address)
+		}
 		if err != nil {
 			return err
 		}
 		defer tlsListener.Close()
+	}
+	var transitionListener net.Listener
+	if transition.address != "" {
+		transitionListener, err = listenNetworkTransition(ctx, transition.address)
+		if err != nil {
+			return err
+		}
+		defer transitionListener.Close()
 	}
 	server := newConsoleHTTPServer(handler)
 	overviewCtx, stopOverview := context.WithCancel(ctx)
@@ -333,7 +357,7 @@ func serve(ctx context.Context, socket string, store auth.Store, webDirectory st
 		stopOverview()
 		<-overviewDone
 	}()
-	done := make(chan error, 2)
+	done := make(chan error, 3)
 	go func() { done <- server.Serve(listener) }()
 	slog.Info("management API listening", "address", listenAddress)
 	listeners := 1
@@ -341,6 +365,11 @@ func serve(ctx context.Context, socket string, store auth.Store, webDirectory st
 		listeners++
 		go func() { done <- server.ServeTLS(tlsListener, management.cert, management.key) }()
 		slog.Info("management HTTPS enabled", "address", management.address)
+	}
+	if transitionListener != nil {
+		listeners++
+		go func() { done <- server.ServeTLS(transitionListener, transition.cert, transition.key) }()
+		slog.Info("listener HTTPS de transição de rede habilitado", "address", transition.address)
 	}
 	select {
 	case err := <-done:

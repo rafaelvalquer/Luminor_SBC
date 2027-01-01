@@ -42,3 +42,15 @@ Antes de um retorno de versão do Alpha, consulte a operação em andamento e ag
 Após autorização explícita do proprietário, o executor do Alpha `62bc47ef` foi habilitado com `CAP_NET_ADMIN` e perfil vazio. O socket ficou restrito ao grupo `luminor-network-api`. A Management API reiniciou para obter a permissão do socket. O executor ficou ativo e habilitado para os próximos boots. O Chrome confirmou o editor de VLAN, incluindo a interface pai elegível, e a presença dos controles de gateways e rotas. A criação de rotas depende de uma interface gerenciada habilitada no rascunho.
 
 As verificações no navegador não enviaram requisições de escrita. O inventário e o perfil gerenciado conferiram antes e depois. IPs, rotas, Netplan, WireGuard, firewall e PIDs das engines SIP/RTP também conferiram. O registro privado da ativação está em `/root/luminor-network-enable.4fCU6aqG`.
+
+## Rotas estáticas por interfaces existentes
+
+Uma rota estática administrada pode usar um enlace Ethernet observado ou um WireGuard existente. Preencha destino CIDR, interface de saída, gateway ou rota direta e métrica. No WireGuard, deixe o gateway em branco e use um destino coberto pelos `AllowedIPs` de um peer existente. O executor recusa conflito com rotas externas, prefixos conectados e endereços protegidos, inclusive endereços da tabela local. O protocolo reservado pelo executor é conferido junto com a identidade exata da rota. A edição e a retirada dessas rotas preservam o enlace e suas configurações. Rotas preexistentes administradas por outras ferramentas continuam apresentadas com sua origem.
+
+## Endereços e gateways de base
+
+O formulário de IP separa endereço, máscara ou prefixo e gateway. O gateway do formulário só cria ou substitui uma rota padrão quando a caixa **Usar como gateway padrão** está marcada. A interface apresenta a mudança no rascunho. Se a última rota padrão IPv4 ou IPv6 for retirada, o backend exige uma alternativa válida da mesma família no mesmo conjunto de alterações.
+
+O executor salva antes da aplicação o IP original, seu broadcast quando presente e a identidade das rotas padrão estáticas simples removidas. As alterações confirmadas são reaplicadas depois da rede de base no boot. O retorno de 90 segundos restaura os recursos anteriores mesmo sem a Management API. O executor recusa endereços dinâmicos e rotas ou endereços de base com atributos que não consegue restaurar. A troca de um IPv4 primário dentro do mesmo prefixo depende de a interface estar preparada para promover endereços secundários sem removê-los.
+
+A escrita em endereços e gateways externos depende da qualificação local. O executor só oferece a edição de links Ethernet incluídos no inventário aprovado da instalação. Para a troca do IP de gestão, a API precisa ter dois listeners HTTPS concretos e um certificado válido para os dois endereços. A confirmação precisa chegar pelo novo endereço local TLS e pelo mesmo administrador. O executor arma o retorno antes da alteração. A habilitação de rotas estáticas sobre a eth0 e o WireGuard é independente dessa qualificação.

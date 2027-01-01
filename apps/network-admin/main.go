@@ -15,6 +15,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -168,7 +169,8 @@ func (ex *executor) rollback() {
 	}
 	ex.mu.Unlock()
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-	err := reconcile(ctx, before.Confirmed, before.Confirmed, *before.Proposal, true)
+	err := errors.Join(reconcileBase(ctx, before.Confirmed.Base, before.Proposal.Base),
+		reconcile(ctx, before.Confirmed, before.Confirmed, *before.Proposal, true))
 	cancel()
 	ex.mu.Lock()
 	defer ex.mu.Unlock()
@@ -213,7 +215,10 @@ func (ex *executor) check() {
 	}
 	ex.mu.Unlock()
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-	err := reconcile(ctx, *record.Proposal, record.Confirmed, *record.Proposal, false)
+	err := reconcileBase(ctx, record.Proposal.Base, record.Confirmed.Base)
+	if err == nil {
+		err = reconcile(ctx, *record.Proposal, record.Confirmed, *record.Proposal, false)
+	}
 	cancel()
 	ex.mu.Lock()
 	if err == nil {
@@ -241,7 +246,25 @@ func (ex *executor) worker() {
 		case <-ticker.C:
 		}
 		ex.check()
+		ex.retryStartup()
 	}
+}
+
+func (ex *executor) retryStartup() {
+	ex.mu.Lock()
+	if ex.ready || ex.record.Proposal != nil {
+		ex.mu.Unlock()
+		return
+	}
+	confirmed := ex.record.Confirmed
+	ex.mu.Unlock()
+	if err := restoreConfirmed(confirmed); err != nil {
+		return
+	}
+	ex.mu.Lock()
+	defer ex.mu.Unlock()
+	ex.ready = true
+	ex.reason = ""
 }
 
 func respond(w http.ResponseWriter, code int, value any) {
@@ -259,14 +282,26 @@ func receive(w http.ResponseWriter, r *http.Request, input any) bool {
 	return decoder.Decode(input) == nil && errors.Is(decoder.Decode(&struct{}{}), io.EOF)
 }
 func (ex *executor) snapshot(w http.ResponseWriter, code int) {
+	policy := qualifiedBase()
+	baseReason := ""
+	if policy == nil {
+		baseReason = "IP e gateway principais protegidos. A troca do acesso de gestão ainda não foi qualificada neste nó."
+	}
 	respond(w, code, struct {
-		Writable      bool                         `json:"writable"`
-		Reason        string                       `json:"reason,omitempty"`
-		Revision      string                       `json:"revision"`
-		Configuration networkconfig.Configuration  `json:"configuration"`
-		Proposal      *networkconfig.Configuration `json:"proposal,omitempty"`
-		Operation     *networkconfig.Operation     `json:"operation,omitempty"`
-	}{ex.ready, ex.reason, networkconfig.Revision(ex.record.Confirmed), ex.record.Confirmed, ex.record.Proposal, ex.record.Operation})
+		Writable       bool                         `json:"writable"`
+		Reason         string                       `json:"reason,omitempty"`
+		Revision       string                       `json:"revision"`
+		Configuration  networkconfig.Configuration  `json:"configuration"`
+		Proposal       *networkconfig.Configuration `json:"proposal,omitempty"`
+		Operation      *networkconfig.Operation     `json:"operation,omitempty"`
+		BaseWritable   bool                         `json:"base_writable"`
+		BaseReason     string                       `json:"base_reason,omitempty"`
+		BaseInterfaces []string                     `json:"base_interfaces,omitempty"`
+	}{
+		Writable: ex.ready, Reason: ex.reason, Revision: networkconfig.Revision(ex.record.Confirmed),
+		Configuration: ex.record.Confirmed, Proposal: ex.record.Proposal, Operation: ex.record.Operation,
+		BaseWritable: ex.ready && policy != nil, BaseReason: baseReason, BaseInterfaces: qualifiedBaseInterfaces(policy),
+	})
 }
 
 func (ex *executor) handler(w http.ResponseWriter, r *http.Request) {
@@ -322,11 +357,28 @@ func (ex *executor) handler(w http.ResponseWriter, r *http.Request) {
 		failure(w, http.StatusServiceUnavailable, "Não foi possível verificar o inventário do Linux.")
 		return
 	}
-	if err = validateLive(config, ex.record.Confirmed, inventory); err != nil {
+	if err = validateLiveContext(ctx, config, ex.record.Confirmed, projectBaseInventory(inventory, config.Base, ex.record.Confirmed.Base)); err != nil {
 		failure(w, http.StatusUnprocessableEntity, err.Error())
 		return
 	}
-	if err = verifyLive(ctx, ex.record.Confirmed); err != nil {
+	if err = validateBase(qualifiedBase(), config.Base, ex.record.Confirmed.Base, inventory); err != nil {
+		failure(w, http.StatusUnprocessableEntity, err.Error())
+		return
+	}
+	if err = captureBaseOrigins(ctx, config.Base, ex.record.Confirmed.Base); err != nil {
+		failure(w, http.StatusUnprocessableEntity, err.Error())
+		return
+	}
+	if err = validateDefaultContinuity(ex.record.Confirmed, config, inventory); err != nil {
+		failure(w, http.StatusUnprocessableEntity, err.Error())
+		return
+	}
+	targetAddress := confirmationAddress(config.Base, ex.record.Confirmed.Base)
+	if targetAddress != "" && !strings.Contains(" "+r.Header.Get("X-Luminor-Network-Management-Targets")+" ", " "+targetAddress+" ") {
+		failure(w, http.StatusUnprocessableEntity, "Prepare o acesso HTTPS direto e o certificado para o novo IP de gestão antes de aplicar.")
+		return
+	}
+	if err = errors.Join(verifyLive(ctx, ex.record.Confirmed), verifyBase(ctx, ex.record.Confirmed.Base)); err != nil {
 		failure(w, http.StatusConflict, "O Linux diverge da configuração confirmada. O rascunho foi preservado.")
 		return
 	}
@@ -344,7 +396,8 @@ func (ex *executor) handler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	deadline := time.Now().Add(confirmationWindow)
-	op := &networkconfig.Operation{ID: hex.EncodeToString(entropy[:]), Status: networkconfig.StatusApplying, Deadline: &deadline}
+	op := &networkconfig.Operation{ID: hex.EncodeToString(entropy[:]), Status: networkconfig.StatusApplying, Deadline: &deadline,
+		ConfirmationURL: confirmationURL(targetAddress)}
 	next := journal{Confirmed: ex.record.Confirmed, Proposal: &config, Operation: op, Actor: actor}
 	if err = ex.audit("proposta_recebida", next, &config); err != nil {
 		failure(w, http.StatusServiceUnavailable, "Não foi possível registrar a proposta na auditoria local.")
@@ -382,9 +435,13 @@ func (ex *executor) confirm(w http.ResponseWriter, r *http.Request, actor int64)
 		failure(w, http.StatusConflict, "A operação não pode ser confirmada neste estado ou o prazo expirou.")
 		return
 	}
+	if next := confirmationAddress(record.Proposal.Base, record.Confirmed.Base); next != "" && r.Header.Get("X-Luminor-Network-Local-Address") != next {
+		failure(w, http.StatusConflict, "A confirmação precisa chegar por HTTPS no novo IP de gestão.")
+		return
+	}
 	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
 	defer cancel()
-	if err := verifyLive(ctx, *record.Proposal); err != nil || !time.Now().Before(*record.Operation.Deadline) {
+	if err := errors.Join(verifyLive(ctx, *record.Proposal), verifyBase(ctx, record.Proposal.Base)); err != nil || !time.Now().Before(*record.Operation.Deadline) {
 		failure(w, http.StatusConflict, "A configuração no Linux divergiu ou o prazo expirou.")
 		return
 	}
@@ -442,8 +499,11 @@ func main() {
 func restoreConfirmed(profile networkconfig.Configuration) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	if verifyLive(ctx, profile) == nil {
+	if verifyLive(ctx, profile) == nil && verifyBase(ctx, profile.Base) == nil {
 		return nil
+	}
+	if err := reconcileBase(ctx, profile.Base, profile.Base); err != nil {
+		return err
 	}
 	return reconcile(ctx, profile, profile, profile, true)
 }

@@ -5,7 +5,9 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"net"
 	"net/http"
+	"net/netip"
 	"strconv"
 
 	"github.com/go-chi/chi/v5"
@@ -17,13 +19,18 @@ import (
 const networkConfigurationPath = "/api/v1/network/configuration"
 const networkExecutorSocket = "/run/luminor-network-admin/control.sock"
 
+type networkManagementTargetsKey struct{}
+
 type networkState struct {
-	Writable      bool                         `json:"writable"`
-	Reason        string                       `json:"reason,omitempty"`
-	Revision      string                       `json:"revision"`
-	Configuration networkconfig.Configuration  `json:"configuration"`
-	Proposal      *networkconfig.Configuration `json:"proposal,omitempty"`
-	Operation     *networkconfig.Operation     `json:"operation,omitempty"`
+	Writable       bool                         `json:"writable"`
+	Reason         string                       `json:"reason,omitempty"`
+	Revision       string                       `json:"revision"`
+	Configuration  networkconfig.Configuration  `json:"configuration"`
+	Proposal       *networkconfig.Configuration `json:"proposal,omitempty"`
+	Operation      *networkconfig.Operation     `json:"operation,omitempty"`
+	BaseWritable   bool                         `json:"base_writable"`
+	BaseReason     string                       `json:"base_reason,omitempty"`
+	BaseInterfaces []string                     `json:"base_interfaces,omitempty"`
 }
 
 func registerNetworkConfiguration(router chi.Router, agent, local *http.Client, authorize func(http.Handler) http.Handler) {
@@ -49,6 +56,7 @@ func registerNetworkConfiguration(router chi.Router, agent, local *http.Client, 
 		}
 		if r.Context().Value(principalKey{}).(auth.Principal).Role != "admin" {
 			state.Writable = false
+			state.BaseWritable = false
 			state.Reason = "Somente administradores podem alterar a configuração de rede."
 		}
 		jsonResponse(w, http.StatusOK, struct {
@@ -100,6 +108,17 @@ func networkExecutorRequest(client *http.Client, incoming *http.Request, method,
 	request.Header.Set("Content-Type", "application/json")
 	if actor > 0 {
 		request.Header.Set("X-Luminor-Network-Actor", strconv.FormatInt(actor, 10))
+	}
+	if targets, ok := incoming.Context().Value(networkManagementTargetsKey{}).(string); ok && incoming.TLS != nil {
+		request.Header.Set("X-Luminor-Network-Management-Targets", targets)
+	}
+	if path == "/confirm" && incoming.TLS != nil {
+		if addr, ok := incoming.Context().Value(http.LocalAddrContextKey).(net.Addr); ok {
+			host, _, err := net.SplitHostPort(addr.String())
+			if ip, parseErr := netip.ParseAddr(host); err == nil && parseErr == nil {
+				request.Header.Set("X-Luminor-Network-Local-Address", ip.Unmap().String())
+			}
+		}
 	}
 	return client.Do(request)
 }

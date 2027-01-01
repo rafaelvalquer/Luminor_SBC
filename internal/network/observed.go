@@ -27,6 +27,7 @@ type ObservedRoute struct {
 	Protocol    string `json:"protocol,omitempty"`
 	Type        string `json:"type,omitempty"`
 	Multipath   bool   `json:"-"`
+	Advanced    bool   `json:"-"`
 }
 
 type ObservedInventory struct {
@@ -110,6 +111,13 @@ func observeRoutes(ctx context.Context, family int) ([]ObservedRoute, error) {
 		Table       json.RawMessage `json:"table"`
 		Metric      uint32          `json:"metric"`
 		Nexthops    []hop           `json:"nexthops"`
+		Flags       []string        `json:"flags"`
+		Preference  string          `json:"pref"`
+		Source      string          `json:"prefsrc"`
+		NexthopID   uint32          `json:"nhid"`
+		Metrics     json.RawMessage `json:"metrics"`
+		Expires     json.RawMessage `json:"expires"`
+		Scope       string          `json:"scope"`
 		hop
 	}
 	if err := ipJSON(ctx, &raw, "-j", "-"+strconv.Itoa(family), "route", "show", "table", "all"); err != nil {
@@ -145,7 +153,9 @@ func observeRoutes(ctx context.Context, family int) ([]ObservedRoute, error) {
 		}
 		for _, h := range hops {
 			out = append(out, ObservedRoute{Destination: dst, Gateway: h.Gateway, Interface: h.Device,
-				Metric: entry.Metric, Table: table, Protocol: entry.Protocol, Type: entry.Type, Multipath: len(entry.Nexthops) != 0})
+				Metric: entry.Metric, Table: table, Protocol: entry.Protocol, Type: entry.Type, Multipath: len(entry.Nexthops) != 0,
+				Advanced: len(entry.Flags) > 0 || entry.Source != "" || entry.NexthopID != 0 || len(entry.Metrics) > 0 || len(entry.Expires) > 0 ||
+					(entry.Preference != "" && entry.Preference != "medium") || (entry.Scope != "" && entry.Scope != "global")})
 		}
 	}
 	return out, nil

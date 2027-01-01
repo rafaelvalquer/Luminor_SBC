@@ -2,6 +2,8 @@ package main
 
 import (
 	"context"
+	"crypto/tls"
+	"crypto/x509"
 	"encoding/json"
 	"errors"
 	"io"
@@ -33,6 +35,33 @@ func loadManagementTLS(directory, address string) (managementTLS, error) {
 		cert:    filepath.Join(directory, "management_cert"),
 		key:     filepath.Join(directory, "management_key"),
 	}, nil
+}
+
+func loadNetworkTransitionTLS(management managementTLS, address string) (managementTLS, error) {
+	if address == "" {
+		return managementTLS{}, nil
+	}
+	ip, err := netip.ParseAddr(address)
+	if err != nil || !ip.IsGlobalUnicast() || ip.Is4In6() || ip.Zone() != "" || management.address == "" {
+		return managementTLS{}, errors.New("a transição de rede exige um endereço HTTPS adicional concreto")
+	}
+	additional := net.JoinHostPort(ip.String(), "8080")
+	if management.address == additional {
+		return managementTLS{}, errors.New("os endereços HTTPS da transição devem ser distintos")
+	}
+	certificate, err := tls.LoadX509KeyPair(management.cert, management.key)
+	if err != nil {
+		return managementTLS{}, err
+	}
+	leaf, err := x509.ParseCertificate(certificate.Certificate[0])
+	if err != nil {
+		return managementTLS{}, err
+	}
+	primary, _, _ := net.SplitHostPort(management.address)
+	if leaf.VerifyHostname(ip.String()) != nil || leaf.VerifyHostname(primary) != nil {
+		return managementTLS{}, errors.New("o certificado HTTPS não cobre os dois endereços da transição de rede")
+	}
+	return managementTLS{address: additional, cert: management.cert, key: management.key}, nil
 }
 
 func initialPasswordHandler(store auth.Store) http.HandlerFunc {

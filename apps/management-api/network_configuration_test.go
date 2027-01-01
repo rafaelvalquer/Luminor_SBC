@@ -2,7 +2,9 @@ package main
 
 import (
 	"context"
+	"crypto/tls"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -11,6 +13,36 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/rafaelvalquer/Luminor_SBC/internal/auth"
 )
+
+func TestNetworkConfirmationUsesActualTLSListener(t *testing.T) {
+	for _, secure := range []bool{true, false} {
+		r := httptest.NewRequest(http.MethodPost, "/api/v1/network/configuration/confirm", nil)
+		r.Host = "203.0.113.44:8080"
+		r.Header.Set("X-Luminor-Network-Local-Address", "203.0.113.44")
+		r.Header.Set("X-Luminor-Network-Management-Targets", "203.0.113.44")
+		if secure {
+			r.TLS = &tls.ConnectionState{}
+		}
+		ctx := context.WithValue(r.Context(), http.LocalAddrContextKey, &net.TCPAddr{IP: net.ParseIP("192.0.2.5"), Port: 8080})
+		ctx = context.WithValue(ctx, networkManagementTargetsKey{}, "192.0.2.4 192.0.2.5")
+		client := &http.Client{Transport: compilerTestTransport(func(forwarded *http.Request) (*http.Response, error) {
+			address, targets := "", ""
+			if secure {
+				address, targets = "192.0.2.5", "192.0.2.4 192.0.2.5"
+			}
+			if forwarded.Header.Get("X-Luminor-Network-Local-Address") != address ||
+				forwarded.Header.Get("X-Luminor-Network-Management-Targets") != targets {
+				t.Errorf("metadados de confirmação incorretos para HTTPS=%v", secure)
+			}
+			return &http.Response{StatusCode: 204, Body: http.NoBody}, nil
+		})}
+		response, err := networkExecutorRequest(client, r.WithContext(ctx), http.MethodPost, "/confirm", nil, 42)
+		if err != nil {
+			t.Fatal(err)
+		}
+		response.Body.Close()
+	}
+}
 
 func TestNetworkAdministrationRBACAndExecutorBoundary(t *testing.T) {
 	forwards := 0

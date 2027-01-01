@@ -31,8 +31,9 @@ const (
 )
 
 type Configuration struct {
-	Interfaces []Interface `json:"interfaces"`
-	Routes     []Route     `json:"routes"`
+	Interfaces []Interface        `json:"interfaces"`
+	Routes     []Route            `json:"routes"`
+	Base       *BaseConfiguration `json:"base,omitempty"`
 }
 
 type Interface struct {
@@ -61,10 +62,11 @@ type ConfirmRequest struct {
 }
 
 type Operation struct {
-	ID       string     `json:"id"`
-	Status   string     `json:"status"`
-	Deadline *time.Time `json:"deadline,omitempty"`
-	Error    string     `json:"error,omitempty"`
+	ID              string     `json:"id"`
+	Status          string     `json:"status"`
+	Deadline        *time.Time `json:"deadline,omitempty"`
+	Error           string     `json:"error,omitempty"`
+	ConfirmationURL string     `json:"confirmation_url,omitempty"`
 }
 
 var (
@@ -95,9 +97,14 @@ func Normalize(configuration Configuration) (Configuration, error) {
 	if len(configuration.Interfaces) > maxInterfaces || len(configuration.Routes) > maxRoutes {
 		return Configuration{}, fmt.Errorf("limite de %d interfaces e %d rotas por configuração", maxInterfaces, maxRoutes)
 	}
+	base, err := CanonicalBase(configuration.Base)
+	if err != nil {
+		return Configuration{}, err
+	}
 	normalized := Configuration{
 		Interfaces: make([]Interface, 0, len(configuration.Interfaces)),
 		Routes:     make([]Route, 0, len(configuration.Routes)),
+		Base:       base,
 	}
 	interfaces := make(map[string]Interface, len(configuration.Interfaces))
 	vlans := make(map[struct {
