@@ -476,3 +476,5 @@ Bridge histórico 1×4 c1000/120 s | PASS de integridade do arquivo de evidênci
 A admissão de um único contêiner já congelado passou em quatro casos offline adicionais, totalizando 12. O observador recusou o Khomp ativo real e aceitou o estado congelado simulado. A preparação não suspendeu o serviço nem iniciou carga.
 
 Bridge 2×2 c1000/120 s a 10 CAPS | BLOCKED no preflight | Volume destacado da campanha G.729 c600. Zero chamadas. O Khomp foi retomado em 8,87 s e o volume ficou preservado. [Preflight](results/ryzen-bridge-c1000-i2-preflight-old-volume.json)
+
+A restauração do volume de benchmark antigo passou em tmpfs. As 20 entradas persistentes conferiram com a origem montada somente para leitura. O socket Unix abandonado foi o único item omitido. O volume original permanece presente. [Evidência](results/ryzen-bridge-c1000-i2-preflight-old-volume.json)

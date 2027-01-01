@@ -7,7 +7,7 @@
   "historical_revision": "0b9acc60569177a1876ccb5e27100c6293b3ed57",
   "actual_calls": 0,
   "khomp_paused_utc": "2027-01-01T17:50:03.2279853Z",
-  "khomp_resumed_utc": "2027-01-01T17:50:12.0977860Z",
+  "khomp_resumed_utc": "2027-01-01T17:50:12.097786Z",
   "launch_profile_sha256": "8233fb3723f078f6df448caf22f589539aadc74eedf80f8e7c07b078276f375d",
   "host_preflight_sha256": "59b81d6e5cbb410f97ea5bbf12758668ba984fa6105dfba8f9761d062dc08bf4",
   "blocker": "luminor-p4-db-9b26e0d947",
@@ -16,5 +16,21 @@
   "old_volume_archive_entries": 21,
   "old_volume_archive_digest_agreed_between_two_reads": true,
   "old_volume_removed": false,
-  "omitted_from_archive": "Inactive PostgreSQL Unix socket node"
+  "omitted_from_archive": "Inactive PostgreSQL Unix socket node",
+  "archive_restore_verification": {
+    "status": "PASS",
+    "entries_compared": 20,
+    "archived_entries": 21,
+    "original_stale_sockets": 1,
+    "original_mounted_readonly": true,
+    "restore_target": "ephemeral tmpfs",
+    "checked": [
+      "path",
+      "type",
+      "mode",
+      "owner",
+      "extended_attributes",
+      "contents"
+    ]
+  }
 }

@@ -1,5 +1,7 @@
 # SBC_PERF_RESEARCH.md
 
+O teste de recuperação da cópia do volume antigo restaurou 20 entradas em tmpfs e conferiu tipo, permissões, proprietário, atributos e conteúdo contra o original somente leitura. O único item fora do arquivo é o socket Unix abandonado do PostgreSQL. O Khomp e o volume original continuam intactos. A próxima ação de carga depende da decisão sobre o volume. [Preflight](../research/performance-lab-v3/results/ryzen-bridge-c1000-i2-preflight-old-volume.json)
+
 O usuário autorizou pausar o Khomp para o Bridge 2×2 c1000. O executor bloqueou no preflight pelo volume destacado do G.729 c600, sem abrir chamadas. O Khomp voltou a executar após 8,87 s. O volume antigo tem cópia privada de SHA-256 conferido em duas leituras. A revisão automática preservou o original e exige autorização específica para removê-lo. [Preflight](../research/performance-lab-v3/results/ryzen-bridge-c1000-i2-preflight-old-volume.json)
 
 O Bridge 2×2 c1000/120 s segue pendente. O observador agora pode verificar um Khomp explicitamente indicado e já congelado, com evento de retomada reprovando a cobertura. A verificação recusou o contêiner ativo real e aceitou apenas a consulta de pausa simulada. O verificador passou em 12 cenários offline. Nenhuma pausa ou carga foi executada. A Lightsail respondeu com duas vCPUs, 7.521 MiB livres em disco e 649.428 KiB de memória disponível. O alias Hostinger recusou a autenticação não interativa.
