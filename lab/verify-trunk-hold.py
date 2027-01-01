@@ -87,41 +87,45 @@ def run_case(args, path, blocked_side, permitted_side):
     with ExitStack() as stack:
         sip = SUPPORT["start"](stack, [args.opensips, "-F", "-f", str(path)], path.with_name("sip.log"))
         wait_for_sip(sip)
-        call = SIP["Call"](stack)
-        call.setup()
-        width = SIP["WIDTH"]
-        both = [width, width]
-        call.sample("original")
-        assert call.received["original"] == both
-        if blocked_side is not None:
-            for method, direction, zero_address in (
-                ("INVITE", "sendonly", False), ("INVITE", "inactive", False),
-                ("INVITE", "sendrecv", True), ("UPDATE", "sendonly", False),
-            ):
-                reject_hold(call, blocked_side, method, direction, zero_address=zero_address)
-                sample = f"blocked-{method}-{direction}-{'zero' if zero_address else 'media'}"
-                call.sample(sample)
-                assert call.received[sample] == both
-            for direction in ("sendonly", "inactive"):
-                reject_hold(call, blocked_side, "INVITE", direction, session_level=True)
-                sample = f"blocked-session-{direction}"
-                call.sample(sample)
-                assert call.received[sample] == both
-        if permitted_side is None:
-            call.finish()
-            print(json.dumps({"blocked_side": blocked_side, "rtp": call.received,
-                              "rtcp_bidirectional": True, "sessions_remaining": 0}), flush=True)
-            return
-        negotiate_allowed_offer(call, permitted_side, True)
-        held = [0, width] if permitted_side == 0 else [width, 0]
-        assert call.received["hold-settled"] == held, call.received
-        negotiate_allowed_offer(call, permitted_side, False)
-        assert call.received["resume-settled"] == both, call.received
+        verify_call(stack, blocked_side, permitted_side)
+
+
+def verify_call(stack, blocked_side, permitted_side):
+    call = SIP["Call"](stack)
+    call.setup()
+    width = SIP["WIDTH"]
+    both = [width, width]
+    call.sample("original")
+    assert call.received["original"] == both
+    if blocked_side is not None:
+        for method, direction, zero_address in (
+            ("INVITE", "sendonly", False), ("INVITE", "inactive", False),
+            ("INVITE", "sendrecv", True), ("UPDATE", "sendonly", False),
+        ):
+            reject_hold(call, blocked_side, method, direction, zero_address=zero_address)
+            sample = f"blocked-{method}-{direction}-{'zero' if zero_address else 'media'}"
+            call.sample(sample)
+            assert call.received[sample] == both
+        for direction in ("sendonly", "inactive"):
+            reject_hold(call, blocked_side, "INVITE", direction, session_level=True)
+            sample = f"blocked-session-{direction}"
+            call.sample(sample)
+            assert call.received[sample] == both
+    if permitted_side is None:
         call.finish()
-        print(json.dumps({
-            "blocked_side": blocked_side, "permitted_side": permitted_side,
-            "rtp": call.received, "rtcp_bidirectional": True, "sessions_remaining": 0,
-        }), flush=True)
+        print(json.dumps({"blocked_side": blocked_side, "rtp": call.received,
+                          "rtcp_bidirectional": True, "sessions_remaining": 0}), flush=True)
+        return
+    negotiate_allowed_offer(call, permitted_side, True)
+    held = [0, width] if permitted_side == 0 else [width, 0]
+    assert call.received["hold-settled"] == held, call.received
+    negotiate_allowed_offer(call, permitted_side, False)
+    assert call.received["resume-settled"] == both, call.received
+    call.finish()
+    print(json.dumps({
+        "blocked_side": blocked_side, "permitted_side": permitted_side,
+        "rtp": call.received, "rtcp_bidirectional": True, "sessions_remaining": 0,
+    }), flush=True)
 
 
 def main():

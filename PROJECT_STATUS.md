@@ -1,6 +1,6 @@
 # Estado do projeto
 
-O controle de HOLD por perna passou no laboratório com o OpenSIPS 3.6.11 empacotado e os relays Standard e W2 da distribuição. O bloqueio retornou SIP 488 na origem e preservou RTP e RTCP. O HOLD permitido e a retomada passaram nos dois sentidos. O trio Debian pareado foi gerado com hashes conferidos. A instalação e a atualização da Hostinger seguem pendentes. [Contrato e evidências](docs/development/console-v2/sip-trunks.md#encaminhamento-de-hold-por-perna)
+O controle de HOLD por perna passou no laboratório com o OpenSIPS 3.6.11 empacotado e os relays Standard e W2 da distribuição. O bloqueio retornou SIP 488 na origem e preservou RTP e RTCP. O HOLD permitido e a retomada passaram nos dois sentidos. O bundle de laboratório instalou via systemd em Debian 13 com REGISTER inicialmente vazio. O reteste da chamada instalada e a atualização da Hostinger seguem pendentes. [Contrato e evidências](docs/development/console-v2/sip-trunks.md#encaminhamento-de-hold-por-perna)
 
 A Hostinger recebeu o Alpha `8bfa2e76` com leitura do estado SIP OPTIONS por NAP. O controle foi conferido pelo HTTPS público em desktop e celular com a revisão SIP 4 e o REGISTER preservados. O ensaio isolado confirmou estado inicial, SIP 200, SIP 503, falta de resposta e recuperação, além de preservar o artefato legado. [Contratos e evidências](docs/development/console-v2/sip-trunks.md#implantação-do-keep-alive-na-hostinger)
 
