@@ -1,5 +1,7 @@
 # Matriz de verificação 3.0
 
+Diagnóstico c2000 G.729: entre 318 direções com hiato acima de 250 ms, 262 excederam o limite só no egresso e 56 no ingresso e egresso. O c1720 aprovado teve zero violações. O gerador será qualificado em comparação separada de 50 e 25 tarefas RTP por worker. [Análise](results/CONSOLIDACAO-FINAL.md#g729-c2000-com-api-na-cpu-6)
+
 G.729 4×1 CPU 6: c2000/300 s FAIL nos replays de mídia e recepção, com 318 direções reprovadas por hiato e três insuficiências na prova pré-BYE. c1860/300 s iniciou após laudo c2000 e preflight. [Hashes e sessões](EXECUTION_STATE.json)
 
 G.729 c1860 a 10 CAPS, API CPU 6 e recepção SIPp: PASS em 132 regressões e no preflight de 300 e 600 s. O ensaio de 300 s está condicionado ao replay c2000 e à bancada exclusiva. [Perfil](candidate/README.md#refinamento-g729-c1860)

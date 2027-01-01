@@ -6,6 +6,9 @@
       "c2000_adjudication_sha256": "7f070292e719b92f5e4bc5b8214ceefc8d689a532d41dc89c2251a6a55b66a04",
       "recorder_header_records": 202080002,
       "long_media_gap_directions": 318,
+      "long_media_gap_egress_only_directions": 262,
+      "long_media_gap_ingress_and_egress_directions": 56,
+      "long_media_gap_directions_at_approved_c1720": 0,
       "pre_bye_quiet_failed_directions": 3,
       "c2000_sip_inbound_monotonic_p99_ms": 116.619877,
       "affected_legs_rtp_wire_replay": [

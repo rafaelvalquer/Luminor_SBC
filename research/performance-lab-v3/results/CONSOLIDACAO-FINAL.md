@@ -936,6 +936,15 @@ máximas de ingresso foram 184,662 e 167,928 ms. Na perna UAC shard 3,
 com BYE durante drenagem, a janela sustentada cobriu 9.909 ingressos
 e 9.909 egressos. Essa perna ficou fora do cálculo da folga pré-BYE.
 
+Em 262 das 318 direções com hiato acima de 250 ms, apenas o
+egresso passou desse limite. As outras 56 excederam o limite também
+no ingresso. O c1720 com API na CPU 6 teve zero direções reprovadas
+por hiato. A terceira reprovação pré-BYE no fio foi na NG 22252,
+ida, com último RTP 3,334 ms após o primeiro BYE. A qualificação do
+gerador fica separada da prova de desempenho do SBC. A comparação
+proposta mantém o mesmo SIPp, a oferta de 10 CAPS, a guarda de 160 ms
+e varia somente o limite de tarefas por worker RTP de 50 para 25.
+
 Reproduza o vínculo com [audit_g729_sipp_delete_binding.py](../profiling/audit_g729_sipp_delete_binding.py),
 usando o diretório da rodada c2000 e `PYTHONPATH` apontando para
 `research/performance-lab-v3/candidate` do checkout `2fd4106b`.
