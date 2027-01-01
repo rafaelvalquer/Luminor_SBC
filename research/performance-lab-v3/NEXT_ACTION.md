@@ -1,5 +1,7 @@
 # Próxima ação
 
+Aguardar a liberação do Khomp vSBC e abrir o Bridge 2×2 c1000/120 s pelo wrapper histórico. Verificar o observador externo ao concluir, com o resultado e o launch-profile vinculados por SHA-256. O comparador histórico mantém seus gates.
+
 Aguardar a janela exclusiva do Ryzen. As 17 fontes históricas e todos os insumos do Bridge 2×2 c1000/120 s estão conferidos. Execute o preflight antes da carga e valide os gates individuais, preservando o controle 1×4 arquivado.
 
 Se os 17 hashes de fonte do Bridge histórico forem reconstituídos, usar o 2×2 c1000/120 s como qualificação individual sem repetir o 1×4. Antes de iniciar, confirmar a liberação da bancada pelo Khomp vSBC e validar o gerador e o observador do Docker. Preservar o benchmark de controle histórico.

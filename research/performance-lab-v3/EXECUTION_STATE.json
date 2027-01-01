@@ -1,4 +1,13 @@
 {
+    "bridge_external_contender_observer_preflight": {
+      "historical_source_hashes_preserved": 17,
+      "observer": "candidate/observe-bridge-external-contention.ps1",
+      "docker_stream_quiet_with_mocked_probes": "PASS",
+      "real_khomp_detection": "PASS",
+      "real_other_wsl_probe_no_competitors": "PASS",
+      "actual_full_run_coverage": "PENDING",
+      "load_started": false
+    },
     "bridge_c1000_2x2_preflight_completed": {
       "historical_revision": "0b9acc60569177a1876ccb5e27100c6293b3ed57",
       "historical_source_hashes_verified": 17,

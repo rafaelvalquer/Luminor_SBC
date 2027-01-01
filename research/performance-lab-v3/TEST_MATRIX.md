@@ -1,5 +1,7 @@
 # Matriz de verificação 3.0
 
+Bridge Docker, observador adicional de concorrência | PASS de fixture quieta e detecção real do Khomp. Cobertura de uma execução completa permanece pendente. Os 17 hashes históricos continuam conferidos.
+
 Bridge 2×2 c1000/120 s, Docker Ryzen | PASS de insumos e 17 hashes de fontes. BLOCKED para carga enquanto o Khomp vSBC usar a mesma bancada. Sem execução ou comparação nova.
 
 Bridge 2×2 c1000/120 s no Docker Ryzen | PREPARAÇÃO. Imagens e binários selados conferidos. Recuperação de fontes auxiliares pendente e bancada sem exclusividade devido ao Khomp vSBC. O controle c1000 1×4 continua com adjudicação derivada auditável.

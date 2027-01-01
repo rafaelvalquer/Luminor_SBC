@@ -142,6 +142,14 @@ histórica 1×4 sustenta a escolha do patamar. O braço 2×2 passa
 pelos critérios de SIP/NG, RTP, CDR, captura, drenagem e cobertura
 do host como qualificação individual.
 
+O [observador externo](observe-bridge-external-contention.ps1) mantém
+os 17 arquivos históricos intactos. Ele consulta as outras distros WSL
+em execução e acompanha o Khomp vSBC por amostras do Docker e eventos
+de início, reinício, retomada e renomeação. No Ryzen, o wrapper local
+`run-bridge-c1000-2x2-historical.ps1` usa a opção `-Execute` após o
+preflight e vincula os registros aos hashes do resultado e do perfil.
+Concorrência ou lacuna de cobertura gera `invalidated-host-observation.txt`.
+
 ## Qualificação direta do gerador G.729
 
 No Ryzen, a retomada usa `run-direct-g729-worker-pacing-c2000.ps1
