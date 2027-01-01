@@ -29,7 +29,7 @@ func (s Store) WithRegistrantWrite(ctx context.Context, actor int64, action func
 	}
 	if _, err = tx.Exec(ctx, `
 		INSERT INTO luminor.audit_events (actor_id, event_type, configuration_revision_id)
-		VALUES ($1, 'config.registrant.update', $2)
+		VALUES ($1, 'config.registrant.write_requested', $2)
 	`, actor, revision); err != nil {
 		return err
 	}

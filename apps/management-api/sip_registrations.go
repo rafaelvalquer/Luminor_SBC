@@ -87,6 +87,11 @@ func registrationHandler(broker *http.Client, write registrantWrite) http.Handle
 			authError(w, auth.ErrUnauthorized)
 			return
 		}
+		// A registration write can include a compensating database and MI update.
+		if err := http.NewResponseController(w).SetWriteDeadline(time.Now().Add(35 * time.Second)); err != nil && !errors.Is(err, http.ErrNotSupported) {
+			jsonResponse(w, http.StatusServiceUnavailable, map[string]string{"error": "Não foi possível preparar a gravação do REGISTER."})
+			return
+		}
 		// Keep the deployment guard until the local write finishes even if the browser disconnects.
 		ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), 30*time.Second)
 		defer cancel()
