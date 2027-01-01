@@ -667,3 +667,19 @@ por conteúdo e endpoints ficaram na ordem causal, separados por 688,607 e 377,9
 respectivamente. Ordenar o PCAP pelo relógio civil ainda reprova o vínculo. A correção deve
 usar o relógio monotônico para a ordem do ciclo SIP/NG, vinculada à íntegra dos datagramas
 originais. O relógio dos recortes RTP continua submetido aos critérios atuais de mídia.
+
+## Reconciliação monotônica do G.729 RC.1
+
+O novo modo vincula o ciclo SIP/NG monotônico ao conteúdo capturado pelo executor. O mesmo
+gate de deltas dos daemons verifica as sessões gerenciadas e encerradas e os erros
+e timeouts envolvidos na coleta. Nos dois braços c1720 os contadores coincidiram com
+as sessões por porta identificadas pelo replay monotônico. O teste que somou um erro
+de relay em memória continuou reprovando o gate. As capturas originais foram preservadas.
+
+O recálculo no segundo recorte encontrou 216 de 3.449 fluxos acima de 5 ms de p95 no controle
+e um de 3.448 no braço API CPU 6. Esse fluxo do shard 1 tinha 32 pares. Dois ingressos
+ultrapassaram 5 ms de atraso, a +150,488145 s e +150,508168 s. Ambos vieram depois da
+resposta do login (+150,434597 s) e do último retorno NG statistics observado (+150,481635 s).
+Ainda estavam dentro do intervalo entre a requisição SSE e os headers recebidos pelo navegador.
+A proximidade temporal não atribui o atraso à telemetria. O gate do fluxo reprova o braço
+mesmo com p99 agregado abaixo de 5 ms. O replay integral segue em execução. [Estado e revisão](../EXECUTION_STATE.json)

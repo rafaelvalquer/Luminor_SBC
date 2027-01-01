@@ -2,6 +2,7 @@
 
 | ID | Estado | Evidência e inferência |
 | --- | --- | --- |
+| G.729 RC.1, reconciliação SIP/NG monotônica com gate por fluxo | PASS OFFLINE PARCIAL | 56 testes do auditor, deltas reais de NG e recálculo RTP de ambos os braços. Replays integrais em execução e em fila. [Revisão e evidência](EXECUTION_STATE.json) |
 | G.729 RC.1 c1720, Management API na CPU 6 | INVALID_MEASUREMENT | Segundo p99 passou para 3,884/2,324 ms com login integralmente capturado. Um fluxo p95 de 5,676 ms. Vínculo convencional SIP/NG recusado. [Comparação e evidência](results/CONSOLIDACAO-FINAL.md#management-api-na-cpu-6-g729-c1720) |
 | G.729 RC.1 c1720, horários do canário do Console | INVALID_MEASUREMENT | Quatro pausas verificadas durante o login e antes da telemetria SSE. P99 do segundo recorte 6,058/5,695 ms. Replay SIP/NG e CDR PASS. [Evidência](results/CONSOLIDACAO-FINAL.md#horários-do-login-e-pausas-rtp-g729-c1720) |
 | G.729 RC.1 c1720, fase do Console | INVALID_MEASUREMENT | A cauda acompanhou a fase do canário do primeiro para o segundo recorte. P99 RTP de 14,005/11,829 ms no segundo recorte. SIP/NG e CDR passaram. [Evidência](results/CONSOLIDACAO-FINAL.md#contraprova-da-fase-do-console-g729-c1720) |

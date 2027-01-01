@@ -673,3 +673,20 @@ de CPU da API ao SBC mesmo fora das quatro vCPUs dos relays.
 Com os manifestos fechados, produza os replays SIP/NG e CDR vinculados para ambos os braços. Execute
 `audit_g729_console_timing` com `--api-cpu6 --control-sip-ng-replay CONTROLE.json --sip-ng-replay API_CPU6.json`.
 O controle usa o mesmo canário instrumentado. O laudo preserva as classificações dos braços.
+
+### Reconciliação monotônica do G.729 RC.1
+
+Aplique [o patch de reconciliação](g729-monotonic-adjudication.patch) após o patch da API CPU 6.
+SHA-256 `c32335cee54b59c616ec57a9965682a6711e62fd2ac8a30271a15f82f1dcbca5`. Use a revisão resultante para reauditar o diretório imutável da rodada.
+Execute com a trava exclusiva da bancada:
+
+```bash
+python3 -B audit_clock_lifecycle.py "$RUN" --reconcile-wall-sip-ng --bind-original --media --validate-payload --verify-cdr --allow-independent-sip-ties > "$REPLAY"
+python3 -B qualify_g729_monotonic.py "$RUN" "$REPLAY"
+```
+
+O replay estrito produz JSON e encerra com código 1 quando um critério de qualidade reprova.
+Use um caminho novo em armazenamento privado e preserve esse JSON para o qualificador mesmo
+quando a qualidade reprovar. O qualificador verifica a identidade do resultado original, o selo RC.1,
+a admissão, os observadores, a topologia e os mesmos deltas NG usados pelo executor.
+Preserva no relatório o veredito bruto e a inelegibilidade do diagnóstico.

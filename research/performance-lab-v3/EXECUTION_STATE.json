@@ -1,4 +1,34 @@
 {
+  "g729_monotonic_adjudication": {
+    "classification": "OFFLINE_PARTIAL_PASS_REPLAYS_RUNNING_OR_QUEUED",
+    "capacity_eligible": false,
+    "tested_revision": "14037f4ef6fa7dd93aac51bf7117d95f5fb8bc32",
+    "parent_revision": "7d5c7ce962d4859e1f3221cb84a4e9283e8841fe",
+    "patch_sha256": "c32335cee54b59c616ec57a9965682a6711e62fd2ac8a30271a15f82f1dcbca5",
+    "full_replay_session": 75359,
+    "strict_replay_session": 82946,
+    "linux_tests_passed": 56,
+    "second_capture_p95_above_5ms": {
+      "control": 216,
+      "api_cpu6": 1,
+      "api_cpu6_shard_1_forward_packet_ingress_offsets_s": [
+        150.488145,
+        150.508168
+      ],
+      "api_cpu6_shard_1_forward_packet_delays_ms": [
+        5.807,
+        5.676
+      ],
+      "api_cpu6_ng_statistics_last_reply_offset_s": 150.481635
+    },
+    "shared_port_counters": {
+      "control_raw": false,
+      "control_with_monotonic": true,
+      "api_cpu6_raw": false,
+      "api_cpu6_with_monotonic": true,
+      "injected_relay_error_rejected": true
+    }
+  },
   "g729_c1720_management_api_cpu6": {
     "classification": "INVALID_MEASUREMENT",
     "capacity_eligible": false,

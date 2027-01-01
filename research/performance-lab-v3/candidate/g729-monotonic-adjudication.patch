@@ -1,0 +1,520 @@
+diff --git a/benchmarks/capacity-cps10/generator/experiment.py b/benchmarks/capacity-cps10/generator/experiment.py
+index 608328c3..b9e34b7c 100644
+--- a/benchmarks/capacity-cps10/generator/experiment.py
++++ b/benchmarks/capacity-cps10/generator/experiment.py
+@@ -834,7 +834,7 @@ def main() -> int:
+         sys.path.insert(0, str(p4_dir))
+         from capacity_config import capacity_layout, socket_inode
+         from capacity_media import verify_flow_bindings
+-        from capacity_wire import TAIL_PORT, audit as audit_p4_wire
++        from capacity_wire import TAIL_PORT, audit as audit_p4_wire, verify_port_counters
+         from run_bridge import capture_barrier
+         sys.path.insert(0, str(p4_dir.parent / "regression-tests"))
+         from audit_pcma_payload import audit as audit_p4_payload
+@@ -2372,31 +2372,7 @@ def main() -> int:
+             reasons.append("encerramento ou relatório do observador epoll indisponível")
+     if p4_layout:
+         proof = result["p4"]
+-        wire = proof.get("wire", {})
+-        counters_ok = bool(wire.get("complete"))
+-        known_errors = []
+-        for port, planned in p4_layout.targets.items():
+-            stats = proof.get("drain_by_port", {}).get(port, {}).get("statistics", {}).get("totalstatistics", {})
+-            before = proof.get("initial_statistics", {}).get(port, {}).get("totalstatistics", {})
+-            received = result.get("system", {}).get("rtpengine_instances", {}).get("ports", {}).get(str(port), {})
+-            expected_for_port = wire.get("calls_by_port", {}).get(port)
+-            counters = {
+-                "managedsessions": expected_for_port, "regularterminatedsessions": expected_for_port,
+-                "relayedpacketerrors": 0, "timeoutsessions": 0, "silenttimeoutsessions": 0,
+-                "offertimeoutsessions": 0, "finaltimeoutsessions": 0,
+-            }
+-            counters_ok &= all(type(stats.get(key)) is int and type(before.get(key)) is int
+-                               and stats[key] - before[key] == value for key, value in counters.items())
+-            for key in counters.keys() - {"managedsessions", "regularterminatedsessions"}:
+-                if type(stats.get(key)) is int and type(before.get(key)) is int and stats[key] > before[key]:
+-                    known_errors.append(f"NG {port} {key} +{stats[key] - before[key]}")
+-            minimum = 1 if p4_layout.native else math.ceil(0.9 * planned)
+-            counters_ok &= (received.get("ng_sessions_samples", 0) >= 3
+-                            and received.get("ng_sessions_samples") == received.get("samples")
+-                            and (received.get("ng_sessions_min") or 0) >= minimum)
+-        if p4_layout.native:
+-            observed_min = result.get("system", {}).get("ng_max", {}).get("sessions_min") or 0
+-            counters_ok &= observed_min >= math.ceil(0.9 * args.calls)
++        counters_ok, known_errors = verify_port_counters(result, p4_layout, proof.get("wire", {}))
+         proof["counters_verified"] = counters_ok
+         positive = any(row.get("count", 0) > 0 or
+                        (row.get("statistics", {}).get("currentstatistics", {}).get("sessionsown") or 0) > 0
+diff --git a/research/performance-lab-v3/candidate/audit_clock_lifecycle.py b/research/performance-lab-v3/candidate/audit_clock_lifecycle.py
+index 603586c6..a2b17393 100644
+--- a/research/performance-lab-v3/candidate/audit_clock_lifecycle.py
++++ b/research/performance-lab-v3/candidate/audit_clock_lifecycle.py
+@@ -138,7 +138,24 @@ def sip_setup(records, expected_calls, *, invite_ticks=None):
+     return statistics
+ 
+ 
+-def payload_replay(bridge, result, sessions, codec):
++def payload_flow_p95(rows):
++    violations = [
++        {"shard": row["shard"], "direction": row["direction"],
++         "ssrcs_with_p95_above_5ms": row["stream_delays"]["ssrcs_with_p95_above_5ms"]}
++        for row in rows if row["stream_delays"]["ssrcs_with_p95_above_5ms"]
++    ]
++    proof = {
++        "status": "FAIL" if violations else "PASS", "threshold_ms": 5,
++        "evaluated_ssrcs": sum(row["stream_delays"]["evaluated_ssrcs"] for row in rows),
++        "ssrcs_with_p95_above_5ms": sum(row["ssrcs_with_p95_above_5ms"] for row in violations),
++        "violations": violations,
++    }
++    if violations:
++        proof["failure_reason"] = "p95 RTP superior a 5 ms em fluxo avaliado"
++    return proof
++
++
++def payload_replay(bridge, result, sessions, codec, *, require_flow_p95=False):
+     sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "regression-tests"))
+     from audit_pcma_payload import audit as audit_payload
+ 
+@@ -171,8 +188,11 @@ def payload_replay(bridge, result, sessions, codec):
+         bound = verify_flow_bindings(path, sessions, payload_type=CODEC_PROFILE[codec]["pt"], window=active)
+         delay = sample["forwarding_delay_by_direction_ms"]
+         passed = sample_complete(rows, bound["same_dialogue_pairs"], delay, minimum, len(shards))
+-        proof.append({"capture": name, "sha256": fingerprint, "complete": passed, "bindings": bound,
+-                      "delay_p99_ms": {name: delay[name]["p99"] for name in ("forward", "reverse")}})
++        sample_proof = {"capture": name, "sha256": fingerprint, "complete": passed, "bindings": bound,
++                        "delay_p99_ms": {name: delay[name]["p99"] for name in ("forward", "reverse")}}
++        if require_flow_p95:
++            sample_proof["flow_p95"] = payload_flow_p95(rows)
++        proof.append(sample_proof)
+     return proof
+ 
+ 
+@@ -206,7 +226,8 @@ def epoch_from_pcap_ns(timestamp):
+     return seconds + nanoseconds / 1_000_000_000
+ 
+ 
+-def media_replay(run, result, sidecar, records, origin, media_sessions, codec, *, validate_payload=False, wire_report=None):
++def media_replay(run, result, sidecar, records, origin, media_sessions, codec, *, validate_payload=False,
++                 wire_report=None, require_flow_p95=False):
+     # Use the original wall timestamp of each matched control packet for RTP association.
+     # NG and SIP causality have already been verified on the monotonic timeline.
+     wall = {frame: epoch_from_pcap_ns(timestamp) for timestamp, frame in pcap_records(
+@@ -254,8 +275,10 @@ def media_replay(run, result, sidecar, records, origin, media_sessions, codec, *
+               "recorder_sha256": hashes,
+               "status": "PASS" if not counters["differences"] and headers["status"] == "PASS" else "FAIL"}
+     if validate_payload:
+-        report["payload_samples"] = payload_replay(run / "bridge", result, list(captured.values()), codec)
+-        if not all(sample["complete"] for sample in report["payload_samples"]):
++        report["payload_samples"] = payload_replay(run / "bridge", result, list(captured.values()), codec,
++                                                   require_flow_p95=require_flow_p95)
++        if not all(sample["complete"] and (not require_flow_p95 or sample["flow_p95"]["status"] == "PASS")
++                   for sample in report["payload_samples"]):
+             report["status"] = "FAIL"
+     if reused is not None:
+         report["reused_wire_sha256"] = wire_sha256
+@@ -316,8 +339,55 @@ def passive_clock_profile(run, result):
+     return True
+ 
+ 
++def recorded_drain_complete(result, ng_ports):
++    drain = result.get("drain", {})
++    p4 = result["p4"]
++    per_port = p4.get("drain_by_port", {})
++    count = drain.get("ng_calls_after_bye")
++    return (
++        drain.get("ng_calls_after_bye_list_complete") is True and type(count) is int and count == 0
++        and p4.get("residual_groups_after_stop") == [] and p4.get("listeners_after_stop") == []
++        and bool(ng_ports) and per_port.keys() == {str(port) for port in ng_ports}
++        and all(
++            "error" not in row and row.get("limit_reached") is False
++            and type(row.get("count")) is int and row["count"] == 0
++            and type(sessions := row.get("statistics", {}).get("currentstatistics", {}).get("sessionsown")) is int
++            and sessions == 0
++            for row in per_port.values()
++        )
++    )
++
++
++def reconciliation_proof(result, output, ng_ports):
++    media = output["supplemental_media"]
++    counters = media["counters"]
++    lifecycle = output["lifecycle"]
++    samples = media["payload_samples"]
++    checks = {
++        "original_capture_binding": output["original_capture_binding"]["status"] == "PASS",
++        "sip_ng_order": lifecycle["complete"] is True,
++        "cdr_origins": output["cdr_origins"]["status"] == "PASS",
++        "drain": recorded_drain_complete(result, ng_ports),
++        "delete_counters": (
++            not counters["differences"] and counters["errors"] == 0
++            and counters["ingress"] == counters["egress"] > 0
++            and counters["calls_by_ng_port"] == lifecycle["calls_by_port"]
++            and set(counters["calls_by_ng_port"]) == ng_ports
++        ),
++        "rtp_headers": media["headers"]["status"] == "PASS" and media["markers_equal_across_recorders"] is True,
++        "rtp_payload_samples": len(samples) == 3 and all(sample["complete"] for sample in samples),
++        "rtp_payload_flow_p95": len(samples) == 3 and all(sample["flow_p95"]["status"] == "PASS" for sample in samples),
++    }
++    return {"status": "PASS" if all(checks.values()) else "FAIL", "clock": "monotonic", "capacity_eligible": False,
++            "criteria": {name: "PASS" if passed else "FAIL" for name, passed in checks.items()}}
++
++
+ def replay(run, *, include_media=False, allow_independent_sip_ties=False, bind_original=False, validate_payload=False,
+-           wire_report=None, verify_cdr=False, control_diagnostic=False):
++           wire_report=None, verify_cdr=False, control_diagnostic=False, reconcile_wall_sip_ng=False):
++    full_replay = include_media and bind_original and validate_payload and verify_cdr
++    if reconcile_wall_sip_ng and (not full_replay or control_diagnostic):
++        raise ValueError("--reconcile-wall-sip-ng exige --bind-original --media --validate-payload --verify-cdr "
++                         "e veda --control-diagnostic")
+     if control_diagnostic and (not bind_original or include_media or validate_payload or verify_cdr or wire_report):
+         raise ValueError("diagnóstico de controle exige vínculo original e uso exclusivo de SIP/NG")
+     if verify_cdr and not bind_original:
+@@ -328,11 +398,14 @@ def replay(run, *, include_media=False, allow_independent_sip_ties=False, bind_o
+     if f"{fingerprint}  result.json" not in (bridge.parent / "manifest.sha256").read_text().splitlines():
+         raise ValueError("Resultado Bridge com hash divergente do manifesto.")
+     passive = passive_clock_profile(run, result)
+-    if passive and not control_diagnostic and not (include_media and bind_original and validate_payload and verify_cdr):
++    if passive and not control_diagnostic and not full_replay:
+         raise ValueError("diagnóstico passivo exige replay integral de SIP/NG, RTP, áudio e CDR")
+     control = run / "clock-control"
+     p4 = result["p4"]
++    if reconcile_wall_sip_ng and wire_report is not None and not (p4.get("wire") or {}).get("media_sessions"):
++        raise ValueError("--reuse-wire-report exige mapa wire no resultado bruto")
+     daemons = tuple(Daemon(**row) for row in p4["daemons"])
++    ng_ports = {daemon.ng_port for daemon in daemons}
+     layout = CapacityLayout(daemons, p4["ingress_trunk_sets"],
+                             {int(port): count for port, count in p4["calls_target_by_ng_port"].items()},
+                             p4["selection"] == "opensips_native")
+@@ -346,7 +419,7 @@ def replay(run, *, include_media=False, allow_independent_sip_ties=False, bind_o
+     if len(peers) != 2 * len(shards):
+         raise ValueError("Endereços dos peers SIP repetidos entre os shards.")
+     report = verify_control(control, sbc_ip=SBC_IP, sip_port=5060,
+-                            ng_ports={daemon.ng_port for daemon in daemons}, rtp_pt=media["pt"],
++                            ng_ports=ng_ports, rtp_pt=media["pt"],
+                             control_only=True, marker_ports={MARKER_PORT},
+                             independent_sip_peers=peers if allow_independent_sip_ties else None)
+     collector_identity = passive_clock_proof(run, result, report["inputs_sha256"]) if passive else None
+@@ -356,11 +429,11 @@ def replay(run, *, include_media=False, allow_independent_sip_ties=False, bind_o
+         if not bind_original or result["mode"] != "passthrough_g729":
+             raise ValueError("prova de arranque RC.1 exige vínculo com a captura original G.729")
+         records, admission = split_rc1_startup(
+-            records, {daemon.ng_port for daemon in daemons}, shards[0].uac_ip, shards[0].called_number
++            records, ng_ports, shards[0].uac_ip, shards[0].called_number
+         )
+     expected_records = report["packets"] - (admission["sip_datagrams"] if admission else 0)
+     if bind_original:
+-        binding = bind_original_capture(bridge, result, records, {daemon.ng_port for daemon in daemons})
++        binding = bind_original_capture(bridge, result, records, ng_ports)
+     first = parse_udp(records[0][1])
+     last = parse_udp(records[-1][1])
+     if (report["markers"][str(MARKER_PORT)]["count"] != 2
+@@ -397,7 +470,8 @@ def replay(run, *, include_media=False, allow_independent_sip_ties=False, bind_o
+         output["cdr_origins"] = reconcile_origins(bridge.parent, result, cdr_packets, len(sessions), hashes)
+     if include_media:
+         output["supplemental_media"] = media_replay(run, result, control, records, origin, sessions, codec,
+-                                                    validate_payload=validate_payload, wire_report=wire_report)
++                                                    validate_payload=validate_payload, wire_report=wire_report,
++                                                    require_flow_p95=reconcile_wall_sip_ng)
+     if bind_original:
+         output["original_capture_binding"] = binding
+         window = result["window"]
+@@ -406,6 +480,10 @@ def replay(run, *, include_media=False, allow_independent_sip_ties=False, bind_o
+         sustained_ticks = {timestamp for timestamp, frame in records
+                            if window["start_epoch"] <= wall[frame] < window["end_epoch"]}
+         output["sip_invite_to_200_monotonic_sustained"] = sip_setup(records, sum(expected), invite_ticks=sustained_ticks)
++    if reconcile_wall_sip_ng:
++        output["reconciliation"] = reconciliation_proof(result, output, ng_ports)
++        output["status"] = output["reconciliation"]["status"]
++        output["capacity_eligible"] = False
+     if allow_independent_sip_ties:
+         output["independent_sip_ties"] = report["independent_sip_ties"]
+     return output
+@@ -427,6 +505,8 @@ def main():
+                         help="concilia as origens do journal CDR com as pernas SIP monotônicas")
+     parser.add_argument("--control-diagnostic", action="store_true",
+                         help="diagnostica apenas a ordem SIP/NG, sem produzir elegibilidade de capacidade")
++    parser.add_argument("--reconcile-wall-sip-ng", action="store_true",
++                        help="reproduz a ordem SIP/NG monotônica com vínculo original e critérios completos de mídia e CDR")
+     args = parser.parse_args()
+     if args.validate_payload and not (args.media and args.bind_original):
+         parser.error("--validate-payload exige --media e --bind-original")
+@@ -438,12 +518,12 @@ def main():
+         report = replay(args.run, include_media=args.media, allow_independent_sip_ties=args.allow_independent_sip_ties,
+                         bind_original=args.bind_original, validate_payload=args.validate_payload,
+                         wire_report=args.reuse_wire_report, verify_cdr=args.verify_cdr,
+-                        control_diagnostic=args.control_diagnostic)
++                        control_diagnostic=args.control_diagnostic, reconcile_wall_sip_ng=args.reconcile_wall_sip_ng)
+         print(json.dumps(report, indent=2))
+     except (OSError, EOFError, ValueError, KeyError, TypeError, zlib.error) as error:
+         print(str(error), file=sys.stderr)
+         return 1
+-    return int(args.media and report["supplemental_media"]["status"] != "PASS")
++    return int(report["status"] != "PASS" or (args.media and report["supplemental_media"]["status"] != "PASS"))
+ 
+ 
+ if __name__ == "__main__":
+diff --git a/research/performance-lab-v3/candidate/qualify_g729_monotonic.py b/research/performance-lab-v3/candidate/qualify_g729_monotonic.py
+new file mode 100644
+index 00000000..b1214f65
+--- /dev/null
++++ b/research/performance-lab-v3/candidate/qualify_g729_monotonic.py
+@@ -0,0 +1,104 @@
++#!/usr/bin/env python3
++"""Avalia a rodada RC.1 com a prova monotônica sem alterar a classificação bruta."""
++
++import argparse
++from hashlib import sha256
++import json
++from pathlib import Path
++
++from audit_clock_lifecycle import CapacityLayout, Daemon
++from audit_docker_pair import NATIVE_MACHINE, inspect_rc1_revision, reject_observed_host_contention
++from capacity_wire import verify_port_counters
++from experiment import measurement_classification
++from run import digest
++
++
++RECONCILIATION_GATES = {
++    "original_capture_binding", "sip_ng_order", "cdr_origins", "drain",
++    "delete_counters", "rtp_headers", "rtp_payload_samples", "rtp_payload_flow_p95",
++}
++
++
++def verify_bound_replay(run, result, result_hash, report):
++    reconciliation = report["reconciliation"]
++    binding = report["original_capture_binding"]
++    startup = report["rc1_startup_refusal"]
++    if (report.get("status") != reconciliation["status"] or report.get("capacity_eligible") is not False
++            or report.get("result_sha256") != result_hash
++            or report.get("recorded_classification") != result["classification"] or report.get("mode") != result["mode"]
++            or reconciliation["clock"] != "monotonic" or reconciliation["capacity_eligible"] is not False
++            or binding["status"] != "PASS" or binding["capture_sha256"] != result["capture_file"]["sha256"]
++            or startup.get("status") != "PASS" or startup.get("final_status") != 503
++            or startup.get("sip_datagrams") != 3):
++        raise ValueError("Replay monotônico não vinculado à rodada e à admissão RC.1")
++    gates = reconciliation["criteria"]
++    if (gates.keys() != RECONCILIATION_GATES or any(gate not in ("PASS", "FAIL") for gate in gates.values())
++            or reconciliation["status"] != ("PASS" if all(gate == "PASS" for gate in gates.values()) else "FAIL")
++            or any(gates[name] != "PASS" for name in ("original_capture_binding", "sip_ng_order", "cdr_origins"))):
++        raise ValueError("Critérios de reconciliação incompletos ou inconsistentes")
++    directory = run / "clock-control"
++    expected = {name: digest(directory / name) for name in ("monotonic.bin", "wall.pcap", "tcpdump.log")}
++    protocol = json.loads((directory / "protocol-report.json").read_bytes())
++    if (report["control_sha256"] != expected or protocol.get("status") != "PASS"
++            or protocol.get("inputs_sha256") != expected):
++        raise ValueError("Identidade dos coletores SIP/NG divergente")
++
++
++def evaluate(run, report_bytes):
++    bridge = run / "bridge"
++    raw = (bridge / "result.json").read_bytes()
++    result_hash = sha256(raw).hexdigest()
++    if f"{result_hash}  result.json" not in (bridge / "manifest.sha256").read_text().splitlines():
++        raise ValueError("Resultado bruto não confere com o manifesto")
++    result = json.loads(raw)
++    report = json.loads(report_bytes)
++    params, p4 = result["parameters"], result["p4"]
++    if (result.get("machine") != NATIVE_MACHINE or result.get("mode") != "passthrough_g729"
++            or params["target_calls"] not in (1720, 2000) or len(p4["daemons"]) != 4
++            or p4.get("selection") != "opensips_native"):
++        raise ValueError("Perfil fora do escopo G.729 RC.1 4×1")
++    if any((run / marker).exists() for marker in ("invalidated-host-observation.txt", "docker-control-interrupted.json")):
++        raise ValueError("Execução invalidada pelo lançador")
++    if not inspect_rc1_revision(bridge, result):
++        raise ValueError("Selo da revisão RC.1 ausente")
++    for external, name in ((False, "native-host-observations.tsv"), (True, "native-external-host-observations.tsv")):
++        reject_observed_host_contention(run / name, result["window"], require_coverage=True, native=True, external=external)
++    verify_bound_replay(run, result, result_hash, report)
++
++    layout = CapacityLayout(tuple(Daemon(**daemon) for daemon in p4["daemons"]), p4["ingress_trunk_sets"],
++                            {int(port): calls for port, calls in p4["calls_target_by_ng_port"].items()}, True)
++    counters_ok, counter_errors = verify_port_counters(result, layout, report["lifecycle"])
++    measurement, reason = measurement_classification(result, result["legacy_classification"],
++                                                       expected_topology=False, require_sip=True, require_rtp=True)
++    health = {
++        "measurement": measurement,
++        "topology": "PASS" if p4.get("topology_verified") is True else "FAIL",
++        "daemon_counters": "PASS" if counters_ok else "FAIL",
++        **report["reconciliation"]["criteria"],
++    }
++    return {
++        "status": "PASS" if all(value == "PASS" for value in health.values()) else "FAIL",
++        "scope": "p4_rc1_monotonic_diagnostic_adjudication",
++        "capacity_eligible": False,
++        "recorded_classification": result["classification"],
++        "raw_wall_counters_verified": p4["counters_verified"],
++        "result_sha256": result_hash,
++        "replay_sha256": sha256(report_bytes).hexdigest(),
++        "measurement_reason": reason,
++        "ng_counter_errors": counter_errors,
++        "criteria": health,
++    }
++
++
++def main():
++    parser = argparse.ArgumentParser(description=__doc__)
++    parser.add_argument("run", type=Path)
++    parser.add_argument("replay", type=Path)
++    args = parser.parse_args()
++    report = evaluate(args.run, args.replay.read_bytes())
++    print(json.dumps(report, ensure_ascii=False, indent=2))
++    return int(report["status"] != "PASS")
++
++
++if __name__ == "__main__":
++    raise SystemExit(main())
+diff --git a/research/performance-lab-v3/candidate/test_audit_clock_lifecycle.py b/research/performance-lab-v3/candidate/test_audit_clock_lifecycle.py
+index 64ea17b6..250e3fad 100644
+--- a/research/performance-lab-v3/candidate/test_audit_clock_lifecycle.py
++++ b/research/performance-lab-v3/candidate/test_audit_clock_lifecycle.py
+@@ -6,7 +6,9 @@ import unittest
+ from unittest.mock import patch
+ 
+ from audit_clock_lifecycle import BEGIN, END, epoch_from_pcap_ns, lifecycle_datagrams, media_replay, replay, reuse_wire_report, sip_setup, split_rc1_startup
+-from audit_clock_lifecycle import passive_clock_profile, passive_clock_proof
++from audit_clock_lifecycle import (
++    bind_original_capture, passive_clock_profile, passive_clock_proof, payload_flow_p95, reconciliation_proof,
++)
+ from protocol_canary import Datagram
+ 
+ 
+@@ -79,6 +81,82 @@ class ClockLifecycleTest(unittest.TestCase):
+             with self.subTest(options=options), self.assertRaisesRegex(ValueError, "uso exclusivo de SIP/NG"):
+                 replay(Path("inexistente"), control_diagnostic=True, **options)
+ 
++    def test_reconciliation_requires_every_gate_and_excludes_control_diagnostic(self):
++        required = {"bind_original", "include_media", "verify_cdr", "validate_payload"}
++        for missing in required:
++            with self.subTest(missing=missing), self.assertRaisesRegex(ValueError, "--reconcile-wall-sip-ng exige"):
++                replay(Path("inexistente"), reconcile_wall_sip_ng=True, **dict.fromkeys(required - {missing}, True))
++        with self.assertRaisesRegex(ValueError, "veda --control-diagnostic"):
++            replay(Path("inexistente"), reconcile_wall_sip_ng=True, control_diagnostic=True,
++                   **dict.fromkeys(required, True))
++
++    def test_reconciliation_rejects_wire_reuse_without_original_map(self):
++        with TemporaryDirectory() as directory:
++            run = Path(directory)
++            bridge = run / "bridge"
++            bridge.mkdir()
++            raw = b'{"p4":{"wire_error":"ordem SIP/NG"}}'
++            (bridge / "result.json").write_bytes(raw)
++            (bridge / "manifest.sha256").write_text(f"{sha256(raw).hexdigest()}  result.json\n")
++            with self.assertRaisesRegex(ValueError, "mapa wire no resultado bruto"):
++                replay(run, reconcile_wall_sip_ng=True, bind_original=True, include_media=True,
++                       validate_payload=True, verify_cdr=True, wire_report=Path("wire.out"))
++
++    def test_original_capture_binding_rejects_changed_packet_at_equal_count(self):
++        sip = Datagram("192.168.56.10", "192.168.56.20", 5060, 5060, b"INVITE")
++        request = Datagram("127.0.0.1", "127.0.0.1", 33333, 22250, b"abc d7:command5:offere")
++        reply = Datagram("127.0.0.1", "127.0.0.1", 22250, 33333, b"abc d6:result2:oke")
++        original = [(1, sip), (2, request), (3, reply)]
++        replayed = [(1, sip), (2, request), (3, Datagram(reply.src, reply.dst, reply.sport, reply.dport, b"abc d6:result5:errore"))]
++        with TemporaryDirectory() as directory:
++            bridge = Path(directory)
++            data = b"original"
++            (bridge / "capture.pcap").write_bytes(data)
++            fingerprint = sha256(data).hexdigest()
++            (bridge / "manifest.sha256").write_text(f"{fingerprint}  capture.pcap\n")
++            result = {"capture_file": {"path": "capture.pcap", "bytes": len(data), "sha256": fingerprint},
++                      "sip_capture_dropped": "0 packets dropped by kernel"}
++            with (patch("audit_clock_lifecycle.pcap_records", return_value=original),
++                  patch("audit_clock_lifecycle.parse_udp", side_effect=lambda frame: frame)):
++                proof = bind_original_capture(bridge / "result.json", result, original, {22250})
++                self.assertEqual(proof, {"status": "PASS", "capture_sha256": fingerprint,
++                                         "counts": {"sip": 1, "ng_requests": 1, "ng_replies": 1}})
++                with self.assertRaisesRegex(ValueError, "datagramas relevantes"):
++                    bind_original_capture(bridge / "result.json", result, replayed, {22250})
++
++    def test_reconciliation_keeps_flow_p95_separate_from_p99_and_preserves_drain(self):
++        row = {"shard": 1, "direction": "forward",
++               "stream_delays": {"evaluated_ssrcs": 10, "ssrcs_with_p95_above_5ms": 1}}
++        flow = payload_flow_p95([row])
++        self.assertEqual(flow["evaluated_ssrcs"], 10)
++        self.assertEqual(flow["violations"],
++                         [{"shard": 1, "direction": "forward", "ssrcs_with_p95_above_5ms": 1}])
++        self.assertIn("failure_reason", flow)
++        samples = [{"complete": True, "flow_p95": flow} for _ in range(3)]
++        port = {"count": 0, "limit_reached": False, "statistics": {"currentstatistics": {"sessionsown": 0}}}
++        result = {"drain": {"ng_calls_after_bye_list_complete": True, "ng_calls_after_bye": 0},
++                  "p4": {"residual_groups_after_stop": [], "listeners_after_stop": [],
++                         "drain_by_port": {"22250": port}}}
++        output = {"original_capture_binding": {"status": "PASS"}, "cdr_origins": {"status": "PASS"},
++                  "lifecycle": {"complete": True, "calls_by_port": {22250: 1}},
++                  "supplemental_media": {"headers": {"status": "PASS"}, "markers_equal_across_recorders": True,
++                                         "payload_samples": samples,
++                                         "counters": {"ingress": 24, "egress": 24, "errors": 0,
++                                                      "differences": [], "calls_by_ng_port": {22250: 1}}}}
++        proof = reconciliation_proof(result, output, {22250})
++        self.assertEqual(proof["status"], "FAIL")
++        self.assertEqual({name for name, status in proof["criteria"].items() if status == "FAIL"},
++                         {"rtp_payload_flow_p95"})
++        self.assertFalse(proof["capacity_eligible"])
++        row["stream_delays"]["ssrcs_with_p95_above_5ms"] = 0
++        for sample in samples:
++            sample["flow_p95"] = payload_flow_p95([row])
++        self.assertEqual(reconciliation_proof(result, output, {22250})["status"], "PASS")
++        del port["statistics"]["currentstatistics"]["sessionsown"]
++        self.assertEqual(reconciliation_proof(result, output, {22250})["criteria"]["drain"], "FAIL")
++        output["supplemental_media"]["counters"]["egress"] = 23
++        self.assertEqual(reconciliation_proof(result, output, {22250})["criteria"]["delete_counters"], "FAIL")
++
+     def test_cdr_replay_requires_binding_to_original_capture(self):
+         with self.assertRaisesRegex(ValueError, "vínculo com o PCAP original"):
+             replay(Path("inexistente"), verify_cdr=True)
+diff --git a/research/performance-lab-v3/multi-instance/capacity_wire.py b/research/performance-lab-v3/multi-instance/capacity_wire.py
+index 8547d84f..08004e76 100644
+--- a/research/performance-lab-v3/multi-instance/capacity_wire.py
++++ b/research/performance-lab-v3/multi-instance/capacity_wire.py
+@@ -1,6 +1,7 @@
+ """Audita o ciclo offer, answer e delete observado na carga P4."""
+ from collections import Counter, defaultdict
+ from functools import partial
++from math import ceil
+ from pathlib import Path
+ import sys
+ 
+@@ -15,6 +16,45 @@ TAIL_PORT = 31999
+ COMMANDS = (b"offer", b"answer", b"delete")
+ 
+ 
++def verify_port_counters(result, layout, lifecycle):
++    """Compara contadores do daemon com as sessões provadas pelo auditor SIP/NG."""
++    proof = result["p4"]
++    system = result.get("system", {})
++    ng_ports = system.get("rtpengine_instances", {}).get("ports", {})
++    observed_calls = lifecycle.get("calls_by_port", {})
++    verified = lifecycle.get("complete") is True
++    errors = []
++    for port, planned in layout.targets.items():
++        port_key = str(port)
++        drain = proof.get("drain_by_port", {})
++        initial = proof.get("initial_statistics", {})
++        after = drain.get(port, drain.get(port_key, {})).get("statistics", {}).get("totalstatistics", {})
++        before = initial.get(port, initial.get(port_key, {})).get("totalstatistics", {})
++        expected = observed_calls.get(port, observed_calls.get(port_key))
++        for name, value in (
++            ("managedsessions", expected), ("regularterminatedsessions", expected),
++            ("relayedpacketerrors", 0), ("timeoutsessions", 0), ("silenttimeoutsessions", 0),
++            ("offertimeoutsessions", 0), ("finaltimeoutsessions", 0),
++        ):
++            start, end = before.get(name), after.get(name)
++            if type(start) is not int or type(end) is not int:
++                verified = False
++                continue
++            delta = end - start
++            verified &= delta == value
++            if name not in ("managedsessions", "regularterminatedsessions") and delta > 0:
++                errors.append(f"NG {port} {name} +{delta}")
++        received = ng_ports.get(port_key, {})
++        sample_count = received.get("ng_sessions_samples", 0)
++        minimum = 1 if layout.native else ceil(0.9 * planned)
++        verified &= (sample_count >= 3 and sample_count == received.get("samples")
++                     and (received.get("ng_sessions_min") or 0) >= minimum)
++    if layout.native:
++        minimum_active = ceil(0.9 * result["parameters"]["target_calls"])
++        verified &= (system.get("ng_max", {}).get("sessions_min") or 0) >= minimum_active
++    return verified, errors
++
++
+ def audit(path: Path, layout, shards, expected_by_shard: list[int], marker: bytes,
+           *, expected_packets: int, payload_type=8, rtpmap=None) -> dict:
+     return audit_records(_iter_pcap(path, strict_records=True), layout, shards, expected_by_shard, marker,
