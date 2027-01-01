@@ -80,6 +80,7 @@ func TestExistingStaticRoutesNamespace(t *testing.T) {
 	ip("link", "set", "dev", "eth0", "up")
 	ip("link", "set", "dev", "peer0", "up")
 	ip("address", "add", "192.168.186.2/24", "dev", "eth0")
+	ip("address", "add", "172.26.145.2/32", "dev", "lo")
 	ip("route", "add", "default", "via", "192.168.186.1", "dev", "eth0")
 	ip("route", "add", "10.111.0.0/16", "via", "192.168.186.1", "dev", "eth0", "metric", "50", "proto", "static")
 	ip("route", "add", "10.112.0.0/16", "via", "192.168.186.1", "dev", "eth0", "metric", "50", "proto", routeProtocol)
@@ -96,6 +97,7 @@ func TestExistingStaticRoutesNamespace(t *testing.T) {
 		}
 		for _, conflicting := range []networkconfig.Route{
 			{Destination: "192.168.186.1/32", Interface: "eth0", Metric: 91},
+			{Destination: "172.26.145.0/24", Interface: "eth0", Metric: 91},
 			{Destination: "10.111.0.0/24", Interface: "eth0", Metric: 91},
 			{Destination: "10.112.0.0/16", Interface: "eth0", Gateway: first.Gateway, Metric: 50},
 			{Destination: first.Destination, Interface: "eth0", Gateway: "192.168.186.2", Metric: 91},

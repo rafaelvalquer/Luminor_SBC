@@ -120,6 +120,19 @@ func validateLive(config, prior networkconfig.Configuration, observed network.Ob
 				return err
 			}
 		}
+		if destination.Bits() != 0 {
+			for _, link := range observed.Interfaces {
+				if owns(link, owned) {
+					continue
+				}
+				for _, address := range link.Addresses {
+					prefix, err := netip.ParsePrefix(fmt.Sprintf("%s/%d", address.Address, address.PrefixLength))
+					if err == nil && destination.Overlaps(prefix) {
+						return fmt.Errorf("rota %s conflita com o endereço protegido %s em %s", destination, prefix, link.Name)
+					}
+				}
+			}
+		}
 		for _, existing := range observed.Routes {
 			if owns(links[existing.Interface], owned) || hasManagedRoute(prior.Routes, existing) {
 				continue
