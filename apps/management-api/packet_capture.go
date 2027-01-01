@@ -105,6 +105,10 @@ func packetCaptureNeedsFull(profile string) bool {
 }
 
 func newPacketCaptureClient(socket string) *http.Client {
+	return newControlSocketClient(socket, 4*time.Second)
+}
+
+func newControlSocketClient(socket string, responseTimeout time.Duration) *http.Client {
 	return &http.Client{
 		Transport: &http.Transport{
 			DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
@@ -113,7 +117,7 @@ func newPacketCaptureClient(socket string) *http.Client {
 			DisableCompression:     true,
 			MaxConnsPerHost:        8,
 			IdleConnTimeout:        10 * time.Second,
-			ResponseHeaderTimeout:  4 * time.Second,
+			ResponseHeaderTimeout:  responseTimeout,
 			MaxResponseHeaderBytes: 8 << 10,
 		},
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },

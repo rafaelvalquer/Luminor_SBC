@@ -75,6 +75,18 @@ elif [[ $mode == --check || $mode == --prepare || $mode == --start || $mode == -
     fi
 fi
 
+registrant_force_log=0
+if [[ ${LUMINOR_REGISTRANT_ADMIN:-0} == 1 ]]; then
+    log_count=$(grep -Ec '^[[:space:]]*log_level([^[:alnum:]_]|$)' "$config" || :)
+    safe_log_count=$(grep -Ec '^[[:space:]]*log_level[[:space:]]*=[[:space:]]*[0-2][[:space:]]*$' "$config" || :)
+    if (( ! registrant_enabled || ! registrant_artifact || log_count > 1 || log_count != safe_log_count )) ||
+       grep -Eq '^[[:space:]]*debug_mode([^[:alnum:]_]|$)|mi_fifo[.]so|modparam[[:space:]]*[(][[:space:]]*"mi_fifo"' "$config"; then
+        echo 'REGISTER administration requires a qualified SIP artifact with debug logging disabled' >&2
+        exit 69
+    fi
+    if ((log_count == 0)); then registrant_force_log=1; fi
+fi
+
 ladder_collector_can_receive_context() {
     local pid= marker_pid= capability= extra= attempt
     local expected=$1
@@ -1007,7 +1019,17 @@ fi
 trap 'rm -f -- "$temporary"' EXIT
 {
     printf 'mpath="%s/"\nmpath="%s/"\n' "${patched%/}" "$stock"
+    if ((registrant_force_log)); then printf 'log_level=2\n'; fi
     write_artifact | render_ladder_bind_context
+    if [[ ${LUMINOR_REGISTRANT_ADMIN:-0} == 1 ]]; then
+        cat <<EOF
+
+loadmodule "$stock/mi_fifo.so"
+modparam("mi_fifo", "fifo_name", "/run/luminor-sbc-signaling/registrant-mi.fifo")
+modparam("mi_fifo", "fifo_mode", 384)
+modparam("mi_fifo", "reply_dir", "/run/luminor-sbc-signaling/")
+EOF
+    fi
     if ((sip_inventory)); then
         cat <<EOF
 

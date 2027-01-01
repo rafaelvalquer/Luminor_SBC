@@ -15,7 +15,6 @@ A página usa a revisão aplicada como referência. A edição cria um rascunho 
 
 ## Configurações com integração pendente
 
-- O REGISTER em execução usa o provisionamento privilegiado do instalador e o banco isolado de registrantes. O formulário de trunks ainda precisa de um fluxo próprio de alteração de credenciais e de leitura do estado operacional. As credenciais permanecem fora do perfil de roteamento e das respostas da GUI.
 - O transporte de mídia é definido pelos perfis de mídia das rotas. RTP sobre TCP e RTCP mux por trunk exigem negociação e suporte da composição Standard/W2. Os transportes e perfis TLS/SRTP existentes continuam sujeitos às políticas configuradas.
 - Interfaces de mídia, STUN, endereços externos, seleção de proxies e balanceamento precisam de contrato e prova próprios para configuração por trunk. O roteamento por grupos, a escolha de perfis de mídia e o NAT já existente mantêm seus fluxos próprios.
 - Regras de identificação por usuário de From, To ou URI, alterações de Contact, P-Asserted-Identity, HOLD, REFER, temporizadores e sobrescritas de User-Agent e From precisam de semântica e ensaios específicos para controle por trunk. A configuração existente de identidade, HMR e temporizadores continua em vigor.
@@ -35,3 +34,17 @@ O Alpha `ad73f32d` foi instalado a partir do pacote com SHA-256 `ac2c36fde0abc6d
 O reteste de controle com a rota existente do laboratório recebeu 200 no INVITE e no BYE pelo WireGuard. A busca autenticada confirmou um CDR encerrado. O teste não aplicou alterações aos trunks. A prova de qualidade do áudio do cenário bidirecional permanece pendente.
 
 O pacote unificado `luminor-sbc-ad73f32d-debian13.tar.gz` inclui o SIP Trunks e o utilitário de inicialização do HTTPS legado. O SHA-256 do arquivo é `e2cec190ea0cf6b71cd74f08382b564547b31010af48886cfd165d55afdc2cc4`. O SHA-256 do manifesto raiz é `343e3427a3bd23ff231eaec25d1ebe16a9739bfab542f7b69848a1a6706117bb`.
+
+## REGISTER gerenciado no Console
+
+Em **SIP Trunks**, abra **Registro SIP** em um trunk UDP de saída já aplicado. Para um trunk bidirecional, a tela usa a perna de saída. Cadastre o usuário SIP, o usuário de autorização, a senha e a expiração entre 60 e 3600 segundos. A senha aparece apenas como entrada e o campo vazio preserva a senha atual. O usuário que identifica uma inscrição ativa permanece vinculado ao AOR existente.
+
+A alteração exige administrador e HTTPS. A API valida o pedido, serializa a gravação com as publicações SIP e envia o corpo a um serviço local por socket Unix. A senha fica na base dedicada do registrante, com acesso por identidade Unix e permissões do PostgreSQL. As revisões, a auditoria e as respostas do Console não incluem a senha. A engine consulta o registro real pelo UAC Registrant e a tela distingue cadastro, autenticação, registro e falhas.
+
+Para uma instalação já habilitada com o provisionamento de REGISTER por PostgreSQL Unix, o pacote Alpha traz o instalador do serviço local.
+
+```bash
+sudo bash /opt/luminor/sbc/alpha/current/registrant-admin/install.sh
+```
+
+O comando verifica os arquivos do release e valida o runtime antes de preparar o serviço. A API e a sinalização adotam a integração em uma reinicialização planejada dos serviços. Faça o retorno ou a atualização sem chamada ativa, preserve o banco de registros e o contrato de endpoints e mantenha a sinalização fora do nível de depuração. A tela informa a indisponibilidade quando o serviço ou o runtime ainda não está provisionado.

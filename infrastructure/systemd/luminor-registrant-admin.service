@@ -1,0 +1,34 @@
+[Unit]
+Description=Luminor SBC local registration administration
+Requires=postgresql@17-main.service
+BindsTo=luminor-sbc-signaling.service
+PartOf=luminor-sbc-signaling.service
+After=postgresql@17-main.service luminor-sbc-signaling.service
+ConditionPathExists=/etc/luminor/sbc/registrant.enabled
+
+[Service]
+Type=exec
+User=root
+Group=luminor-registrant-api
+RuntimeDirectory=luminor-registrant-admin
+RuntimeDirectoryMode=0750
+StateDirectory=luminor-registrant-admin
+StateDirectoryMode=0700
+ExecStart=/usr/bin/python3 -IB -c "import sys; sys.path.insert(0, '/opt/luminor/sbc/alpha/current/registrant-admin'); from broker import main; main()"
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_UNIX
+CapabilityBoundingSet=CAP_CHOWN CAP_DAC_OVERRIDE CAP_FOWNER CAP_SETGID CAP_SETUID CAP_AUDIT_WRITE
+ReadWritePaths=/run/luminor-sbc-signaling /etc/luminor/sbc
+TasksMax=16
+MemoryMax=96M
+UMask=0077
+
+[Install]
+WantedBy=luminor-sbc-signaling.service

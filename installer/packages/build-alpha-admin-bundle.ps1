@@ -31,6 +31,8 @@ if ($LASTEXITCODE -ne 0) { throw 'Falha ao inspecionar a revisão do console' }
 $packetCapture = git -C $repo ls-tree --name-only $commit -- apps/packet-capture
 if ($LASTEXITCODE -ne 0) { throw 'Falha ao inspecionar o executor de captura' }
 if ($packetCapture) { $units += 'luminor-packet-capture.service' }
+$registrantAdmin = git -C $repo ls-tree --name-only $commit -- installer/registrant-admin.py
+if ($LASTEXITCODE -ne 0) { throw 'Falha ao inspecionar o broker REGISTER' }
 $externalWebRepair = git -C $repo ls-tree --name-only $commit -- installer/repair-external-web-boot.sh
 if ($LASTEXITCODE -ne 0) { throw 'Falha ao inspecionar o reparo do HTTPS legado' }
 $networkAdmin = git -C $repo ls-tree --name-only $commit -- apps/network-admin
@@ -43,6 +45,7 @@ if ($firstAccess) {
     $sourcePaths += 'installer/first-access-https-v2', 'installer/upgrade-alpha.sh', 'lab/install-alpha-console.sh'
 }
 $sourcePaths += $units | ForEach-Object { "infrastructure/systemd/$_" }
+if ($registrantAdmin) { $sourcePaths += 'installer/registrant-admin.py', 'installer/registrant.py', 'installer/install-registrant-admin.sh', 'infrastructure/systemd/luminor-registrant-admin.service' }
 if ($externalWebRepair) { $sourcePaths += 'installer/repair-external-web-boot.sh' }
 if ($packetCapture) { $sourcePaths += 'infrastructure/sysusers/luminor-packet-capture.conf' }
 if ($networkAdmin) { $sourcePaths += 'infrastructure/systemd/luminor-network-admin.service', 'installer/install-network-admin.sh' }
@@ -140,6 +143,18 @@ if ($networkAdmin) {
     Copy-Item "$source/infrastructure/systemd/luminor-network-admin.service" "$release/network-admin/"
     $networkInstaller = [IO.File]::ReadAllText("$source/installer/install-network-admin.sh") -replace "`r`n", "`n"
     [IO.File]::WriteAllText("$release/network-admin/install.sh", $networkInstaller)
+}
+if ($registrantAdmin) {
+    $directory = New-Item -ItemType Directory -Path (Join-Path $release 'registrant-admin')
+    foreach ($file in @(
+        @{ source = 'installer/registrant-admin.py'; target = 'broker.py' },
+        @{ source = 'installer/registrant.py'; target = 'registrant.py' },
+        @{ source = 'installer/install-registrant-admin.sh'; target = 'install.sh' },
+        @{ source = 'infrastructure/systemd/luminor-registrant-admin.service'; target = 'luminor-registrant-admin.service' }
+    )) {
+        $content = [IO.File]::ReadAllText((Join-Path $source $file.source)) -replace "`r`n", "`n"
+        [IO.File]::WriteAllText((Join-Path $directory.FullName $file.target), $content)
+    }
 }
 [IO.File]::WriteAllText("$release/COMMIT", "$commit`n")
 $entries = Get-ChildItem -LiteralPath $release -File -Recurse | Sort-Object FullName | ForEach-Object {

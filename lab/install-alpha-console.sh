@@ -455,24 +455,26 @@ ng_identity_smoke() (
     compiler_env=/etc/luminor/sbc/observability-compiler.env
     # Keep the smoke profile compatible with the Agent's media observation mode.
     if ((registrant)); then
-        if [[ -f $registrant_profile ]]; then
-            profile=$registrant_profile
-        else
-            local active_digest profile_hex
-            active_digest=$(sha256sum -- /etc/luminor/sbc/opensips.cfg | cut -d' ' -f1) || exit 1
-            [[ $active_digest =~ ^[0-9a-f]{64}$ ]] || exit 1
-            profile_hex=$(psql -At --dbname="$db" -c "SELECT encode(r.profile, 'hex')
-                FROM luminor.configuration_deployments d
-                JOIN luminor.configuration_revisions r ON r.id = d.revision_id
-                WHERE d.id = (SELECT max(id) FROM luminor.configuration_deployments WHERE status = 'applied')
-                  AND r.opensips_sha256 = '$active_digest'") || exit 1
-            if [[ ! $profile_hex ]]; then
-                echo 'Publique uma revisão compatível com o REGISTER para validar a atualização Alpha.' >&2
-                exit 1
-            fi
+        local active_digest profile_hex
+        active_digest=$(sha256sum -- /etc/luminor/sbc/opensips.cfg | cut -d' ' -f1) || exit 1
+        [[ $active_digest =~ ^[0-9a-f]{64}$ ]] || exit 1
+        profile_hex=$(psql -At --dbname="$db" -c "SELECT
+              CASE WHEN r.opensips_sha256 = '$active_digest' THEN encode(r.profile, 'hex') ELSE 'mismatch' END
+            FROM luminor.configuration_deployments d
+            JOIN luminor.configuration_revisions r ON r.id = d.revision_id
+            WHERE d.status = 'applied' ORDER BY d.id DESC LIMIT 1") || exit 1
+        if [[ $profile_hex == mismatch ]]; then
+            echo 'A revisão aplicada diverge do artefato SIP usado pelo REGISTER.' >&2
+            exit 1
+        elif [[ $profile_hex ]]; then
             printf '%s\n' "$profile_hex" | python3 -B -c \
                 'import sys; sys.stdout.buffer.write(bytes.fromhex(sys.stdin.read()))' >"$workspace/profile.json" || exit 1
             profile=$workspace/profile.json
+        elif [[ -f $registrant_profile ]]; then
+            profile=$registrant_profile
+        else
+            echo 'Publique uma revisão compatível com o REGISTER para validar a atualização Alpha.' >&2
+            exit 1
         fi
     elif [[ -f $compiler_env ]] &&
         grep -q '^LUMINOR_OBSERVABILITY_RTCP_WINDOW_JOURNAL=.' "$compiler_env"; then
