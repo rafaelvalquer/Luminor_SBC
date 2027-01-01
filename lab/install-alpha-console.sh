@@ -57,6 +57,10 @@ if [[ -e $management_env || -L $management_env ]]; then
     management_address=$retained_address
 fi
 previous=$(readlink "$root/current" || :)
+if [[ $previous && $management_address && ! -f $management_env ]]; then
+    echo 'Configure a interface HTTPS durante a instalação. A troca Alpha preserva os listeners existentes.' >&2
+    exit 69
+fi
 discover_management=0
 if [[ ! $management_address && ! $previous &&
       ! -e $management_env && ! -e $config/db-url && ! ${LUMINOR_ALPHA_EXPECT_CURRENT+x} ]]; then
