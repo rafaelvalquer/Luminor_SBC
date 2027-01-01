@@ -607,3 +607,7 @@ O auditor exige zero eventos sobrescritos. O campo `softirq` será `null` nessa
 contraprova. O tempo atribuído pelo escalonador pode incluir softirq executada
 no contexto de uma tarefa e a espera pronta mede apenas o intervalo até o
 despacho da tarefa. A coleta permanece diagnóstica.
+
+## Prioridade experimental da Management API
+
+Aplique [g729-c2000-management-api-nice.patch](g729-c2000-management-api-nice.patch) após o patch da sonda sem softirq na base cddaec02. O patch inclui a seleção de qualquer NG da mesma rodada selada. O lançador local aceita `LUMINOR_NATIVE_MANAGEMENT_API_NICE=0|5` e registra o valor. Use 0 no controle e 5 na contraprova. O auditor verifica as duas amostras de prioridade e os gates RTP, SIP, CDR e Console permanecem ativos. As amostras não cobrem toda a janela.

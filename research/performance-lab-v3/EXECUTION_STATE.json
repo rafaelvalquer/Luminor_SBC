@@ -8343,5 +8343,18 @@
     "audit_session": 65982,
     "previous_interrupted_run": "bridge-c1000-w120-4x1-native-udp-20261229-230009-972",
     "capacity_eligible": false
+  },
+  "g729_c2000_management_api_nice_experiment": {
+    "status": "OFFLINE_PREFLIGHT_PASS_WAITING_BRIDGE",
+    "local_execution_revision": "2523cbb7520e50d87cdeb2e1c588525274be46a7",
+    "source_base": "cddaec022cf7ab7481954437207942d6ab61ab21",
+    "patch_sha256": "f2cfc5dc376fe49bf843c181f2104e90fd7f8bb06ffd262a51dc2c566aa04c64",
+    "candidate_tests_passed": 69,
+    "priority_tests_passed": 3,
+    "scheduler_audit_tests_passed": 15,
+    "launcher_admission_cases_passed": 14,
+    "baseline_occupants_switch_events": 430,
+    "baseline_occupants_event_priority": 120,
+    "capacity_eligible": false
   }
 }

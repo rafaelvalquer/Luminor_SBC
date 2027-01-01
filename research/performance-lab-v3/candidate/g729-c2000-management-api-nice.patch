@@ -1,0 +1,478 @@
+diff --git a/benchmarks/capacity-cps10/generator/experiment.py b/benchmarks/capacity-cps10/generator/experiment.py
+index 6b7fbdd5..1da9b718 100644
+--- a/benchmarks/capacity-cps10/generator/experiment.py
++++ b/benchmarks/capacity-cps10/generator/experiment.py
+@@ -609,6 +609,8 @@ def main() -> int:
+                         help="triagem Bridge P4 com quatro ou oito shards e reserva fixa de mídia")
+     parser.add_argument("--p4-cdr-nice", type=int, choices=(0, 5), default=0,
+                         help="Prioridade nice do CDR spool no G.729 completo 4×1.")
++    parser.add_argument("--p4-management-api-nice", type=int, choices=(0, 5),
++                        help="Prioridade nice da Management API no diagnóstico G.729 c2000.")
+     parser.add_argument("--p4-full-services", action="store_true",
+                         help="ativa CDR, Node Agent, Management API e Console no P4 Docker sem transcodificação")
+     parser.add_argument("--sip-process-order", type=Path,
+@@ -677,6 +679,8 @@ def main() -> int:
+     )
+     sched_profile = globals().get("SCHED_DIAGNOSTIC_PROFILE")
+     g729_sched = sched_profile == "g729-c2000"
++    if args.p4_management_api_nice is not None and not g729_sched:
++        parser.error("--p4-management-api-nice exige o tracefs G.729 c2000.")
+     if sched_profile is not None and (
+         not g729_sched or globals().get("CLOCK_CONTROL_PROFILE") != "passive-c2000"
+         or args.machine != "ryzen-wsl2-native" or mode != "passthrough_g729"
+@@ -1230,7 +1234,8 @@ def main() -> int:
+             arm = f"{args.p4_instances}x{4 // args.p4_instances}"
+             sbc_cpus = parse_cpus(args.sbc_cpus)
+             services = CapacityServices(p4_layout, out, arm, sbc_cpus, browser_cpu=6,
+-                                        cdr_nice=args.p4_cdr_nice)
++                                        cdr_nice=args.p4_cdr_nice,
++                                        management_api_nice=args.p4_management_api_nice)
+             services.configure(out / "opensips.cfg", rc1_mi_module=args.p4_rc1_mi_module)
+             cdr_reader = trace_stack.enter_context(ThreadPoolExecutor(max_workers=1, thread_name_prefix="p4-cdr"))
+ 
+diff --git a/research/performance-lab-v3/candidate/docker-isolated.sh b/research/performance-lab-v3/candidate/docker-isolated.sh
+index 357be013..c7a15c02 100644
+--- a/research/performance-lab-v3/candidate/docker-isolated.sh
++++ b/research/performance-lab-v3/candidate/docker-isolated.sh
+@@ -18,6 +18,7 @@ full=${LUMINOR_DOCKER_P4_FULL:-0}
+ sipp_sha256=${LUMINOR_DOCKER_SIPP_SHA256:-}
+ sched_diagnostic=${LUMINOR_DOCKER_SCHED_DIAGNOSTIC:-0}
+ sched_profile=${LUMINOR_DOCKER_SCHED_PROFILE:-}
++management_api_nice=${LUMINOR_DOCKER_P4_MANAGEMENT_API_NICE:-}
+ rotate_relay_cpus=${LUMINOR_DOCKER_ROTATE_RELAY_CPUS:-0}
+ cpu_occupancy=${LUMINOR_DOCKER_SCHED_CPU_OCCUPANCY:-0}
+ sched_rtp_sample=${LUMINOR_DOCKER_SCHED_RTP_SAMPLE:-0}
+@@ -51,6 +52,11 @@ if [[ -n $sched_profile ]] &&
+     printf '%s\n' 'O tracefs G.729 c2000 exige o tap passivo, ocupação de CPU e o primeiro recorte na afinidade padrão.' >&2
+     exit 2
+ fi
++if [[ -n $management_api_nice ]] &&
++   [[ $sched_profile != g729-c2000 || ( $management_api_nice != 0 && $management_api_nice != 5 ) ]]; then
++    printf '%s\n' 'A prioridade da Management API aceita 0 ou 5 e exige o tracefs G.729 c2000.' >&2
++    exit 2
++fi
+ if [[ $profile == standard-c16 && $# == 1 ]]; then
+     calls=16
+     caps=4
+@@ -72,6 +78,9 @@ elif [[ ( $# == 4 || $# == 5 ) && ( $profile == bridge || $profile == passthroug
+             $caps == 10 && ( $sched_diagnostic == 0 || $sched_profile == g729-c2000 ) ]]
+         mode_args+=(--p4-cdr-nice "$cdr_nice")
+     fi
++    if [[ -n $management_api_nice ]]; then
++        mode_args+=(--p4-management-api-nice "$management_api_nice")
++    fi
+     if [[ $rc1_ports == 1 ]]; then mode_args+=(--p4-rc1-ports); fi
+     if [[ -n $rc1_mi ]]; then
+         [[ $rc1_ports == 1 && $rc1_mi == /scratch/mi_datagram.so ]]
+diff --git a/research/performance-lab-v3/candidate/docker-run.py b/research/performance-lab-v3/candidate/docker-run.py
+index 1943cd58..7cd9183b 100644
+--- a/research/performance-lab-v3/candidate/docker-run.py
++++ b/research/performance-lab-v3/candidate/docker-run.py
+@@ -186,7 +186,7 @@ def record_ng_diagnostic(instances):
+             time.sleep(0.25)
+ 
+ 
+-def validate_passive_clock_profile(argv, clock_enabled, ng_enabled, sched_profile):
++def validate_passive_clock_profile(argv, clock_enabled, ng_enabled, sched_profile, management_api_nice):
+     values = {
+         "--machine": "ryzen-wsl2-native",
+         "--mode": "passthrough_g729",
+@@ -224,6 +224,10 @@ def validate_passive_clock_profile(argv, clock_enabled, ng_enabled, sched_profil
+         flags.update({"--bridge-engine-sched", "--bridge-sched-cpu-occupancy"})
+     else:
+         excluded |= scheduler_options
++    if management_api_nice:
++        values["--p4-management-api-nice"] = management_api_nice
++    else:
++        excluded.add("--p4-management-api-nice")
+     required = values.keys() | flags
+     guarded = required | excluded
+     options = [argument.partition("=")[0] for argument in argv if argument.startswith("--")]
+@@ -265,8 +269,11 @@ def main():
+     sched_profile = os.environ.get("LUMINOR_DOCKER_SCHED_PROFILE", "")
+     if sched_profile and (sched_profile != "g729-c2000" or early_ingress != PASSIVE_CLOCK_PROFILE):
+         raise SystemExit("O tracefs G.729 c2000 exige o tap passivo nativo selado.")
++    management_api_nice = os.environ.get("LUMINOR_DOCKER_P4_MANAGEMENT_API_NICE", "")
++    if management_api_nice and (not sched_profile or management_api_nice not in {"0", "5"}):
++        raise SystemExit("A prioridade da Management API aceita 0 ou 5 e exige o tracefs G.729 c2000.")
+     if early_ingress == PASSIVE_CLOCK_PROFILE:
+-        validate_passive_clock_profile(sys.argv[1:], clock_enabled, ng_enabled, sched_profile)
++        validate_passive_clock_profile(sys.argv[1:], clock_enabled, ng_enabled, sched_profile, management_api_nice)
+     elif early_ingress not in {"0", "1"} or (early_ingress == "1" and (
+             clock_enabled != "1" or ng_enabled != "0" or "--sip-process-order" not in sys.argv
+             or sys.argv[sys.argv.index("--mode") + 1] != "passthrough_g729"
+diff --git a/research/performance-lab-v3/candidate/run-full-sbc-native.sh b/research/performance-lab-v3/candidate/run-full-sbc-native.sh
+index faf1a025..bb5155b3 100644
+--- a/research/performance-lab-v3/candidate/run-full-sbc-native.sh
++++ b/research/performance-lab-v3/candidate/run-full-sbc-native.sh
+@@ -30,6 +30,7 @@ if [[ ! $2 =~ ^[1-9][0-9]{0,3}$ ]] || (( $2 % shard_count != 0 )); then
+ fi
+ udp_diagnostic=${LUMINOR_NATIVE_UDP_STAGE_DIAGNOSTIC:-0}
+ cdr_nice=${LUMINOR_NATIVE_CDR_NICE:-0}
++management_api_nice=${LUMINOR_NATIVE_MANAGEMENT_API_NICE:-}
+ rc1_ports=${LUMINOR_NATIVE_RC1_PORTS:-0}
+ rc1_mi=${LUMINOR_NATIVE_RC1_MI_MODULE:-}
+ sip_order=${LUMINOR_NATIVE_SIP_PROCESS_ORDER_DIAGNOSTIC:-0}
+@@ -96,6 +97,11 @@ if [[ $sched_diagnostic != 0 ]]; then
+     fi
+     sched_profile=g729-c2000
+ fi
++if [[ -n $management_api_nice ]] &&
++   [[ $sched_profile != g729-c2000 || ( $management_api_nice != 0 && $management_api_nice != 5 ) ]]; then
++    printf '%s\n' 'A prioridade da Management API aceita 0 ou 5 e exige o tracefs G.729 c2000.' >&2
++    exit 2
++fi
+ diagnostic_env=(LUMINOR_DOCKER_UDP_STAGE_DIAGNOSTIC=0 LUMINOR_DOCKER_UDP_STAGE_RECORDS=
+     LUMINOR_DOCKER_SCHED_DIAGNOSTIC=0 LUMINOR_DOCKER_SCHED_RTP_SAMPLE=0 LUMINOR_DOCKER_SCHED_CPU_OCCUPANCY=0)
+ if [[ $udp_diagnostic == 1 ]]; then
+@@ -155,6 +161,7 @@ cp -- "${root%/*}/packages.tsv" "$evidence/native-rootfs-packages.tsv"
+     fi
+     if [[ $shard_count != 8 ]]; then printf 'shard_count %s\n' "$shard_count"; fi
+     if [[ $cdr_nice != 0 ]]; then printf 'cdr_nice %s\n' "$cdr_nice"; fi
++    if [[ -n $management_api_nice ]]; then printf 'management_api_nice %s\n' "$management_api_nice"; fi
+     if [[ $rc1_ports == 1 ]]; then
+         printf 'rc1_ports %s–%s\n' "$rc1_first_port" "$rc1_last_port"
+         printf 'rc1_ephemeral_port_range %s–%s\n' "$ephemeral_min" "$ephemeral_max"
+@@ -322,6 +329,7 @@ enter sbc "$sbc_cpus" \
+     env LUMINOR_LAB_MACHINE=ryzen-wsl2-native LUMINOR_DOCKER_WIRE=1 LUMINOR_DOCKER_WIRE_FORMAT=gzip \
+     LUMINOR_DOCKER_CLOCK_CONTROL=1 LUMINOR_DOCKER_CLOCK_EARLY_INGRESS="$early_ingress" \
+     LUMINOR_DOCKER_SCHED_PROFILE="$sched_profile" \
++    LUMINOR_DOCKER_P4_MANAGEMENT_API_NICE="$management_api_nice" \
+     LUMINOR_DOCKER_P4_FULL=1 LUMINOR_DOCKER_P4_SHARD_COUNT="$shard_count" \
+     LUMINOR_DOCKER_P4_RTP_QUIET=1 LUMINOR_DOCKER_P4_SAMPLE_GUARD=1 LUMINOR_DOCKER_WIRE_BUFFER_KIB=131072 \
+     LUMINOR_DOCKER_ROTATE_RELAY_CPUS=0 LUMINOR_DOCKER_SIP_PROCESS_ORDER="$sip_order" LUMINOR_DOCKER_NG_DIAGNOSTIC=0 \
+diff --git a/research/performance-lab-v3/candidate/test_docker_run.py b/research/performance-lab-v3/candidate/test_docker_run.py
+index 527c9a2b..982f7e4c 100644
+--- a/research/performance-lab-v3/candidate/test_docker_run.py
++++ b/research/performance-lab-v3/candidate/test_docker_run.py
+@@ -83,6 +83,43 @@ class ClockLaunchTest(unittest.TestCase):
+             run_name="__main__",
+         )
+ 
++    def test_management_api_priority_arms_keep_identical_recorders(self):
++        for priority in ("0", "5"):
++            with self.subTest(priority=priority):
++                env = dict(SCHED_ENV, LUMINOR_DOCKER_P4_MANAGEMENT_API_NICE=priority)
++                args = [*SCHED_ARGS, "--p4-management-api-nice", priority]
++                code, clock, wire, experiment = self.run_wrapper(args, env)
++                self.assertEqual(code, 0)
++                clock.assert_called_once_with(4, docker_run.MARKER_PORT, immediate=False, early_ingress=True)
++                wire.assert_called_once_with(2000, 300, True, True, 131072)
++                experiment.assert_called_once_with(
++                    "experiment.py",
++                    init_globals={"CLOCK_CONTROL_PROFILE": "passive-c2000",
++                                  "SCHED_DIAGNOSTIC_PROFILE": "g729-c2000"},
++                    run_name="__main__",
++                )
++
++    def test_management_api_priority_requires_matching_sealed_arm(self):
++        option = ["--p4-management-api-nice", "5"]
++        selected = dict(SCHED_ENV, LUMINOR_DOCKER_P4_MANAGEMENT_API_NICE="5")
++        cases = (
++            ([*ARGS, *option], ENV),
++            ([*ARGS, *option], dict(ENV, LUMINOR_DOCKER_P4_MANAGEMENT_API_NICE="5")),
++            ([*SCHED_ARGS, *option], SCHED_ENV),
++            (SCHED_ARGS, selected),
++            ([*SCHED_ARGS, "--p4-management-api-nice", "0"], selected),
++            ([*SCHED_ARGS, *option, *option], selected),
++            ([*SCHED_ARGS, "--p4-management-api", "5"], selected),
++            ([*SCHED_ARGS, *option], dict(SCHED_ENV, LUMINOR_DOCKER_P4_MANAGEMENT_API_NICE="15")),
++        )
++        for args, env in cases:
++            with self.subTest(args=args, env=env):
++                code, clock, wire, experiment = self.run_wrapper(args, env)
++                self.assertRegex(code, "tracefs|tap passivo")
++                clock.assert_not_called()
++                wire.assert_not_called()
++                experiment.assert_not_called()
++
+     def test_sched_profile_rejects_drift_before_recorders(self):
+         cases = [
+             (SCHED_ARGS, ENV),
+diff --git a/research/performance-lab-v3/capacity/audit_bridge_engine_sched.py b/research/performance-lab-v3/capacity/audit_bridge_engine_sched.py
+index a8a39471..1decd01d 100644
+--- a/research/performance-lab-v3/capacity/audit_bridge_engine_sched.py
++++ b/research/performance-lab-v3/capacity/audit_bridge_engine_sched.py
+@@ -108,6 +108,30 @@ def anchors_covering_capture(anchors, capture):
+     return anchors[first:last + 1]
+ 
+ 
++G729_SCHED_PORTS = (22250, 22251, 22252, 22253)
++
++
++def verify_management_api_priority(declarations, result):
++    marker = [line for line in declarations if line.startswith("management_api_nice ")]
++    full = result.get("p4_full_services", {})
++    expected = full.get("management_api_nice")
++    checks = full.get("management_api_nice_checks")
++    if not marker and expected is None and checks is None:
++        return
++    if (type(expected) is not int or expected not in (0, 5)
++            or marker != [f"management_api_nice {expected}"]
++            or not isinstance(checks, dict) or set(checks) != {"startup", "sustained"}):
++        raise ValueError("Prioridade da Management API diverge do selo ou das fases esperadas.")
++    for record in checks.values():
++        if (type(record["nice"]) is not int or record["nice"] != expected
++                or type(record["threads"]) is not int or record["threads"] < 1
++                or type(record["epoch"]) not in (int, float)):
++            raise ValueError("Prioridade efetiva da Management API sem evidência válida nas threads.")
++    window = result["window"]
++    if not checks["startup"]["epoch"] <= window["start_epoch"] <= checks["sustained"]["epoch"] <= window["end_epoch"]:
++        raise ValueError("As amostras de prioridade da API não correspondem às fases da rodada.")
++
++
+ def g729_c2000_focus(run, result, meta, expected_ports, rtp_sample, ready_ng_port):
+     profile = result.get("sched_diagnostic_profile")
+     if profile is None and ready_ng_port is None:
+@@ -115,12 +139,12 @@ def g729_c2000_focus(run, result, meta, expected_ports, rtp_sample, ready_ng_por
+     if (profile != "g729-c2000" or result.get("clock_control_profile") != "passive-c2000"
+             or result.get("machine") != "ryzen-wsl2-native" or result.get("mode") != "passthrough_g729"
+             or result.get("bridge_sched_rtp_sample") != 1 or rtp_sample != 1
+-            or ready_ng_port not in {22250, 22252} or ready_ng_port not in expected_ports):
++            or ready_ng_port not in G729_SCHED_PORTS or ready_ng_port not in expected_ports):
+         raise ValueError("A seleção da NG exige o diagnóstico G.729 c2000 no primeiro recorte.")
+     parameters = result["parameters"]
+     if (parameters["target_calls"], parameters["window_s"], parameters["caps"], parameters["shard_count"]) != (2000, 300, 10, 4):
+         raise ValueError("O diagnóstico de escalonamento diverge do perfil G.729 c2000 selado.")
+-    if (expected_ports != {22250, 22251, 22252, 22253}
++    if (expected_ports != set(G729_SCHED_PORTS)
+             or parameters["sbc_cpus"] != [16, 18, 20, 22]
+             or sorted(meta.get("occupancy_cpus", [])) != parameters["sbc_cpus"]):
+         raise ValueError("O diagnóstico G.729 c2000 exige ocupação das quatro CPUs e os quatro daemons previstos.")
+@@ -138,6 +162,8 @@ def g729_c2000_focus(run, result, meta, expected_ports, rtp_sample, ready_ng_por
+         reject_observed_host_contention(parent / name, result["window"], require_coverage=True,
+                                         native=True, external=external)
+ 
++    verify_management_api_priority(declarations, result)
++
+     ledger = (run / "manifest.sha256").read_text().splitlines()
+     for name in ("result.json", "bridge-sched-meta.json", "bridge-sched-trace.txt"):
+         entries = [line for line in ledger if line.endswith(f"  {name}")]
+@@ -287,7 +313,7 @@ def main():
+     scope.add_argument("--rtp-sample", type=int, metavar="N",
+                        help="Valida somente o recorte RTP N (numeração a partir de 1) e suas guardas.")
+     parser.add_argument("--pause-report", type=Path, help="Relatório da pausa no mesmo PCAP do recorte selecionado.")
+-    parser.add_argument("--ready-ng-port", type=int, choices=(22250, 22252),
++    parser.add_argument("--ready-ng-port", type=int, choices=G729_SCHED_PORTS,
+                         help="Seleciona os intervalos de espera do poller no diagnóstico G.729 c2000.")
+     parser.add_argument("--lab-tids", type=Path, help="Inventário de TIDs dos serviços da rodada G.729 c2000.")
+     args = parser.parse_args()
+diff --git a/research/performance-lab-v3/capacity/test_audit_bridge_engine_sched.py b/research/performance-lab-v3/capacity/test_audit_bridge_engine_sched.py
+index 3b0229bd..877404e7 100644
+--- a/research/performance-lab-v3/capacity/test_audit_bridge_engine_sched.py
++++ b/research/performance-lab-v3/capacity/test_audit_bridge_engine_sched.py
+@@ -7,7 +7,30 @@ from tempfile import TemporaryDirectory
+ import unittest
+ from unittest.mock import patch
+ 
+-from audit_bridge_engine_sched import anchors_covering_capture, audit, bounded_coverage, correlate_trial_services, first_rtp_window, verify_roster
++from audit_bridge_engine_sched import anchors_covering_capture, audit, bounded_coverage, correlate_trial_services, first_rtp_window, verify_management_api_priority, verify_roster
++
++
++class ManagementApiPriorityEvidenceTest(unittest.TestCase):
++    def test_requires_matching_effective_priority_and_sustained_window(self):
++        base = {"window": {"start_epoch": 100, "end_epoch": 400}}
++        verify_management_api_priority([], base)
++        for priority in (0, 5):
++            declared = [f"management_api_nice {priority}"]
++            full = {"management_api_nice": priority,
++                    "management_api_nice_checks": {
++                        "startup": {"epoch": 60, "threads": 2, "nice": priority},
++                        "sustained": {"epoch": 101, "threads": 4, "nice": priority},
++                    }}
++            result = {**base, "p4_full_services": full}
++            verify_management_api_priority(declared, result)
++            with self.assertRaisesRegex(ValueError, "diverge do selo"):
++                verify_management_api_priority([f"management_api_nice {5 - priority}"], result)
++            full["management_api_nice_checks"]["sustained"]["nice"] = 5 - priority
++            with self.assertRaisesRegex(ValueError, "sem evidência válida"):
++                verify_management_api_priority(declared, result)
++            full["management_api_nice_checks"]["sustained"].update(nice=priority, epoch=401)
++            with self.assertRaisesRegex(ValueError, "fases da rodada"):
++                verify_management_api_priority(declared, result)
+ 
+ 
+ class BridgeEngineSchedAuditTest(unittest.TestCase):
+@@ -193,8 +216,10 @@ class BridgeRTPSampleSelectionTest(unittest.TestCase):
+         pause.write_text(json.dumps(data), encoding="utf-8")
+         with self.assertRaisesRegex(ValueError, "outra instância, captura ou rodada"):
+             audit(self.root, rtp_sample=1, pause=pause, ready_ng_port=22252)
++        for port in (22251, 22253):
++            self.assertEqual(audit(self.root, rtp_sample=1, ready_ng_port=port)["ready_ng_port"], port)
+         with self.assertRaisesRegex(ValueError, "seleção da NG exige"):
+-            audit(self.root, rtp_sample=1, ready_ng_port=22253)
++            audit(self.root, rtp_sample=1, ready_ng_port=22254)
+         with self.assertRaisesRegex(ValueError, "inventário de TIDs deve pertencer"):
+             audit(self.root, rtp_sample=1, ready_ng_port=22252, lab_tids=self.root/"external.jsonl")
+         (self.root / "bridge-sched-trace.txt").write_text("trilha divergente")
+diff --git a/research/performance-lab-v3/multi-instance/capacity_services.py b/research/performance-lab-v3/multi-instance/capacity_services.py
+index 05eb0cae..d2e2cf2c 100644
+--- a/research/performance-lab-v3/multi-instance/capacity_services.py
++++ b/research/performance-lab-v3/multi-instance/capacity_services.py
+@@ -47,14 +47,22 @@ class CapacityServices:
+     """Mantém a fixture privada. O executor é responsável pelos processos registrados."""
+ 
+     def __init__(self, layout, out, arm, sbc_cpus, browser_cpu, assets_dir=Path("/bin-lab"),
+-                 credentials_root=Path("/shared"), web=Path("/web"), *, cdr_nice=0):
++                 credentials_root=Path("/shared"), web=Path("/web"), *, cdr_nice=0, management_api_nice=None):
+         self.daemons = tuple(getattr(layout, "daemons", layout))
+         self.out = Path(out)
+         self.sbc_cpus = list(sbc_cpus)
+         self.browser_cpu = browser_cpu
+-        self.cdr_nice = cdr_nice
+-        if cdr_nice and (os.getpriority(os.PRIO_PROCESS, 0) != 0 or not os.access("/usr/bin/nice", os.X_OK)):
+-            raise ValueError("O perfil CDR experimental exige nice inicial zero e /usr/bin/nice.")
++        if management_api_nice not in (None, 0, 5):
++            raise ValueError("A prioridade da Management API aceita 0 ou 5.")
++        self.nice_targets = {}
++        if cdr_nice:
++            self.nice_targets["cdr_spool"] = ("cdr_nice", cdr_nice)
++        if management_api_nice is not None:
++            self.nice_targets["management_api"] = ("management_api_nice", management_api_nice)
++        if self.nice_targets and (
++            os.getpriority(os.PRIO_PROCESS, 0) != 0 or not os.access("/usr/bin/nice", os.X_OK)
++        ):
++            raise ValueError("O perfil de prioridade experimental exige nice inicial zero e /usr/bin/nice.")
+         self.credentials = Path(credentials_root) / arm
+         self.web = Path(web).resolve()
+         self.cdr_dsn = validate_cdr_credentials(self.credentials, arm)
+@@ -170,25 +178,24 @@ class CapacityServices:
+         verify_health(health, self.daemons)
+         self.evidence["health"] = health
+         self.check_live()
+-        self.check_cdr_priority("startup")
++        self._check_priorities("startup")
+ 
+-    def check_cdr_priority(self, phase):
+-        if not self.cdr_nice:
+-            return
+-        proc = self.processes["cdr_spool"]
+-        tids = Path(f"/proc/{proc.pid}/task")
+-        priorities = []
+-        for tid in tids.iterdir():
+-            try:
+-                priorities.append(os.getpriority(os.PRIO_PROCESS, int(tid.name)))
+-            except ProcessLookupError:
+-                continue
+-        if set(priorities) != {self.cdr_nice}:
+-            raise RuntimeError("Prioridade efetiva das threads CDR diverge do perfil experimental.")
+-        self.evidence["cdr_nice"] = self.cdr_nice
+-        self.evidence.setdefault("cdr_nice_checks", {})[phase] = {
+-            "epoch": time.time(), "threads": len(priorities), "nice": self.cdr_nice,
+-        }
++    def _check_priorities(self, phase):
++        for name, (key, expected) in self.nice_targets.items():
++            proc = self.processes[name]
++            tids = Path(f"/proc/{proc.pid}/task")
++            priorities = []
++            for tid in tids.iterdir():
++                try:
++                    priorities.append(os.getpriority(os.PRIO_PROCESS, int(tid.name)))
++                except ProcessLookupError:
++                    continue
++            if set(priorities) != {expected}:
++                raise RuntimeError(f"Prioridade efetiva das threads de {name} diverge do perfil experimental.")
++            self.evidence[key] = expected
++            self.evidence.setdefault(f"{key}_checks", {})[phase] = {
++                "epoch": time.time(), "threads": len(priorities), "nice": expected,
++            }
+ 
+     def start_console(self, spawn, expect_sessions):
+         if self.console is not None or type(expect_sessions) is not int or expect_sessions < 1:
+@@ -196,7 +203,7 @@ class CapacityServices:
+         if "health" not in self.evidence:
+             raise RuntimeError("O perfil completo precisa passar pelo preflight antes do Console.")
+         self.check_live()
+-        self.check_cdr_priority("sustained")
++        self._check_priorities("sustained")
+         argv = ["--expect-sessions", str(expect_sessions), "--minimum-sessions"]
+         browser_env = {"NODE_PATH": "/modules", "HOME": "/tmp", "TMPDIR": "/tmp", "XDG_CONFIG_HOME": "/tmp"}
+         with (self.credentials / "password").open("rb") as password:
+@@ -243,8 +250,10 @@ class CapacityServices:
+ 
+     def _spawn(self, spawn, name, argv, *, cpus=None, **kwargs):
+         cmd = [str(self.executables[name]), *argv]
+-        if name == "cdr_spool" and self.cdr_nice:
+-            cmd = ["/usr/bin/nice", "-n", str(self.cdr_nice), *cmd]
++        if name in self.nice_targets:
++            _, priority = self.nice_targets[name]
++            if priority:
++                cmd = ["/usr/bin/nice", "-n", str(priority), *cmd]
+         proc = spawn(name, cmd, f"{name}.log",
+                      self.sbc_cpus if cpus is None else cpus, clean_libs=True, **kwargs)
+         self.processes[name] = proc
+diff --git a/research/performance-lab-v3/multi-instance/test_capacity_services_priority.py b/research/performance-lab-v3/multi-instance/test_capacity_services_priority.py
+new file mode 100644
+index 00000000..7fc6e21f
+--- /dev/null
++++ b/research/performance-lab-v3/multi-instance/test_capacity_services_priority.py
+@@ -0,0 +1,69 @@
++"""Contrato de prioridade dos serviços sem sinalização ou tráfego de mídia."""
++
++import os
++from pathlib import Path
++from types import SimpleNamespace
++import unittest
++from unittest.mock import Mock, patch
++
++from capacity_services import CapacityServices
++
++
++class CapacityServicesPriorityTest(unittest.TestCase):
++    def setUp(self):
++        self.services = CapacityServices.__new__(CapacityServices)
++        self.services.executables = {
++            "cdr_spool": Path("/bin-lab/cdr-spool"),
++            "management_api": Path("/bin-lab/management-api"),
++            "node_agent": Path("/bin-lab/node-agent"),
++        }
++        self.services.processes = {}
++        self.services.evidence = {}
++        self.services.sbc_cpus = [16, 18, 20, 22]
++
++    def test_only_requested_services_change_priority_and_keep_affinity(self):
++        cases = (
++            ({}, ["/bin-lab/management-api", "--web"]),
++            ({"management_api": ("management_api_nice", 0)}, ["/bin-lab/management-api", "--web"]),
++            ({"management_api": ("management_api_nice", 5)},
++             ["/usr/bin/nice", "-n", "5", "/bin-lab/management-api", "--web"]),
++        )
++        for api, command in cases:
++            with self.subTest(api=api):
++                self.services.nice_targets = {"cdr_spool": ("cdr_nice", 5), **api}
++                spawn = Mock()
++                self.services._spawn(spawn, "management_api", ["--web"])
++                spawn.assert_called_once_with("management_api", command, "management_api.log",
++                                              [16, 18, 20, 22], clean_libs=True)
++                spawn.reset_mock()
++                self.services._spawn(spawn, "node_agent", [])
++                spawn.assert_called_once_with("node_agent", ["/bin-lab/node-agent"], "node_agent.log",
++                                              [16, 18, 20, 22], clean_libs=True)
++                spawn.reset_mock()
++                self.services._spawn(spawn, "cdr_spool", [])
++                spawn.assert_called_once_with("cdr_spool", ["/usr/bin/nice", "-n", "5", "/bin-lab/cdr-spool"],
++                                              "cdr_spool.log", [16, 18, 20, 22], clean_libs=True)
++
++    def test_priority_samples_include_control_and_reject_drift(self):
++        self.services.nice_targets = {"management_api": ("management_api_nice", 0)}
++        self.services.processes["management_api"] = SimpleNamespace(pid=71)
++        with (patch.object(Path, "iterdir", return_value=[Path("71"), Path("72")]),
++              patch.object(os, "getpriority", side_effect=[0, 0, 0, 0, 0, 5]) as getpriority):
++            self.services._check_priorities("startup")
++            self.services._check_priorities("sustained")
++            with self.assertRaisesRegex(RuntimeError, "management_api"):
++                self.services._check_priorities("sustained")
++        self.assertEqual(getpriority.call_count, 6)
++        self.assertEqual(self.services.evidence["management_api_nice"], 0)
++        checks = self.services.evidence["management_api_nice_checks"]
++        self.assertEqual({name: (record["threads"], record["nice"]) for name, record in checks.items()},
++                         {"startup": (2, 0), "sustained": (2, 0)})
++
++    def test_priority_check_requires_an_observed_thread(self):
++        self.services.nice_targets = {"management_api": ("management_api_nice", 5)}
++        self.services.processes["management_api"] = SimpleNamespace(pid=71)
++        with (patch.object(Path, "iterdir", return_value=[Path("71")]),
++              patch.object(os, "getpriority", side_effect=ProcessLookupError)):
++            with self.assertRaisesRegex(RuntimeError, "management_api"):
++                self.services._check_priorities("startup")
++        self.assertFalse(self.services.evidence)
