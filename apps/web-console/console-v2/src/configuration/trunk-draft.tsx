@@ -598,7 +598,7 @@ export function TrunkDraft({ access, revision, trunk, logicalID, pair, registrat
         <p className="muted">Ao desmarcar, o SBC recusa pedidos de HOLD iniciados nessa perna durante a chamada.
           O bloqueio exige um runtime OpenSIPS com suporte à política por perna.</p>
         {hasEgress && outboundOptions}
-        <p className="muted">Controles individuais de uso do endereço de origem do pacote, proxy de entrada, destino de requisições no lugar de Contact, número chamado da URI, Route, balanceamento, transferência, Refer-To e P-Asserted-Identity ainda indisponíveis.</p>
+        <p className="muted">Controles individuais de uso do endereço de origem do pacote, proxy de entrada, destino de requisições no lugar de Contact, número chamado da URI, Route, balanceamento, transferência e Refer-To ainda indisponíveis.</p>
       </TrunkSection>}
       {hasIngress && <TrunkSection name="limits">
         <Field label="Timeout de fallback (ms)" name="fallback_timeout_ms" form={form} type="number"

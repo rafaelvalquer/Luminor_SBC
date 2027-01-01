@@ -1,4 +1,4 @@
-"""Verify the first-response timeout and normal ringing on a disposable SIP bench."""
+"""Verify the first-response timeout and provisional responses on a disposable SIP bench."""
 
 import argparse
 from contextlib import ExitStack
@@ -31,16 +31,17 @@ def compile_profile(out, modules):
     return config
 
 
-def verify(stack, ringing):
+def verify(stack, provisional):
     call = SIP["Call"](stack)
     caller, alternative = call.legs
     primary = SIP["Leg"](stack, 1, (caller.address, PRIMARY))
     cseq, _ = caller.send_request("INVITE", body=caller.sdp("sendrecv"))
     first = SIP["forwarded_invite"](caller, primary)
     started = time.monotonic()
-    if ringing:
-        primary.send_reply(first, "180 Ringing")
-        SIP["expect"](caller.sip, "SIP/2.0", status=180, call_id=caller.call_id, cseq=f"{cseq} INVITE")
+    if provisional:
+        primary.send_reply(first, provisional)
+        if provisional.startswith("180"):
+            SIP["expect"](caller.sip, "SIP/2.0", status=180, call_id=caller.call_id, cseq=f"{cseq} INVITE")
         assert not select.select([alternative.sip], [], [], (TIMEOUT_MS + 600) / 1000)[0]
         selected, invite = primary, first
     else:
@@ -64,8 +65,8 @@ def verify(stack, ringing):
     call.sample("answered")
     assert call.received["answered"] == [SIP["WIDTH"], SIP["WIDTH"]]
     call.finish()
-    return {"case": "ringing" if ringing else "silent-peer", "rtp_rtcp_bidirectional": True, "drained": True,
-            "elapsed_ms": round((time.monotonic() - started) * 1000 if ringing else elapsed_ms)}
+    return {"case": provisional or "silent-peer", "rtp_rtcp_bidirectional": True, "drained": True,
+            "elapsed_ms": round((time.monotonic() - started) * 1000 if provisional else elapsed_ms)}
 
 
 def main():
@@ -92,9 +93,9 @@ def main():
         config = compile_profile(args.out, args.modules)
         sip = SUPPORT["start"](stack, [args.opensips, "-F", "-f", config], args.out / "sip.log")
         HOLD["wait_for_sip"](sip)
-        for ringing in (False, True):
+        for provisional in (None, "100 Trying", "180 Ringing"):
             with ExitStack() as call:
-                print(json.dumps(verify(call, ringing)), flush=True)
+                print(json.dumps(verify(call, provisional)), flush=True)
 
 
 if __name__ == "__main__":

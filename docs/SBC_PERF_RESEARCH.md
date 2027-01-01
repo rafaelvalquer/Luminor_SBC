@@ -1024,3 +1024,5 @@ A prova de User-Agent por perna usou chamadas funcionais em namespaces isolados.
 As provas de identidade afirmada e o reteste instalado de RTCP mux e SIP OPTIONS foram funcionais. Os baselines históricos, a hipótese e o próximo passo de pesquisa permanecem acima.
 
 O ensaio de fallback temporizado em Standard e W2 foi funcional. A hipótese, os baselines históricos e o próximo passo da pesquisa continuam registrados acima.
+
+O reteste de fallback confirmou a resposta 100 Trying nos dois relays sem medir capacidade. Hipótese, baselines e próximo passo da pesquisa continuam acima.
