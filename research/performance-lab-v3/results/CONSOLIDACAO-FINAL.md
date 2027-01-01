@@ -886,12 +886,20 @@ entrada e saída por shard, direção, SSRC, sequência, timestamp e
 payload. Foram 241.589 pares no primeiro recorte, com p99 agregado de
 50,080 ms e até 7.469 pacotes observados na entrada antes da respectiva
 saída. No segundo e terceiro recortes, os máximos foram 767 e 1.279.
-O pico de entradas por milissegundo foi de 370, 347 e 343. No primeiro
+O pico de entradas vinculadas por milissegundo foi de 370, 347 e 343. No primeiro
 recorte, o maior intervalo individual sem egresso enquanto entravam
 pacotes foi de 2,248 ms no shard 0, entre os quadros 453920 e 454970.
 Os outros relays emitiram 453 pacotes nesse intervalo. A contagem de
 7.469 descreve o acúmulo de pares entre as fronteiras capturadas,
 sem atribuir o ponto de espera ao RTPengine, ao socket ou ao scheduler.
+
+O [controle diagnóstico c1720](ryzen-g729-c1720-rtp-backlog.json) usou
+os mesmos critérios de pareamento. Os picos de pares em trânsito foram
+564, 1.060 e 428. No primeiro recorte, o pico de entradas vinculadas
+foi de 397 por milissegundo e o p99 de 363, acima de 370 e 314 no
+c2000. O maior pico de entrada por milissegundo não acompanha o
+aumento observado na espera. A comparação não isola a causa dessa
+espera, pois as cargas e as janelas são diferentes.
 
 O SIPp ficou sete quadros abaixo do esperado em três pernas. Nos
 relays afetados, os registros finais indicaram 10.000 pacotes por

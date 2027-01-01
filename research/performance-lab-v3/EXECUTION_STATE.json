@@ -2,6 +2,11 @@
     "g729_c2000_rtp_backlog_and_c1860_refinement": {
       "diagnostic": "results/ryzen-g729-c2000-rtp-backlog.json",
       "diagnostic_sha256": "7a235d2cb628c23d2aa915a437ac2a0251e5c917569841feb547c4c92668e891",
+      "c1720_diagnostic": "results/ryzen-g729-c1720-rtp-backlog.json",
+      "c1720_diagnostic_sha256": "16286bc99df0fabc84c13c5ff0632b64d228c78079f6d94ea89b8d93479d8d26",
+      "c1720_recut_peak_pending_matches": [564, 1060, 428],
+      "c1720_first_recut_ingress_peak_and_p99_per_ms": [397, 363],
+      "c2000_first_recut_ingress_peak_and_p99_per_ms": [370, 314],
       "recut_peak_pending_matches": [7469, 767, 1279],
       "recut_peak_ingress_per_ms": [370, 347, 343],
       "first_recut_max_single_relay_egress_gap_ms": 2.248,
