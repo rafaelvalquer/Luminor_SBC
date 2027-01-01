@@ -1,5 +1,7 @@
 # Matriz de verificação 3.0
 
+G.729 4×1 c1720/600 s, Ryzen e API na CPU 6 | INVALID_MEASUREMENT bruto, 7.772 concluídas, zero falhas SIP e zero resíduos. SIPp exato. Gate RTP excedido no primeiro recorte. Replay integral pendente. [Métricas](results/ryzen-g729-c1720-w600-raw-summary.json)
+
 G.729 4×1 c1720/600 s a 10 CAPS: janela de chamadas encerrada, 7.772 registros por ponta e recepção SIPp observada de 8.600 quadros em todos. Veredito integral pendente. [Estado](EXECUTION_STATE.json)
 
 Diagnóstico c2000 CPU 6: PASS em 122 regressões e no preflight nativo, com tracefs opt-in e sampler UDP sintético. Coleta real e sobrecarga pendentes. Confirmação c1720/600 s ativa, com 4.089 registros parciais por lado e zero divergências na recepção. Comparação direta do gerador na fila 99431.

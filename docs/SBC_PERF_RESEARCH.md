@@ -1,5 +1,7 @@
 # SBC_PERF_RESEARCH.md
 
+G.729 4×1 c1720/600 s manteve pelo menos 1.720 chamadas em ambas as pernas a 10,0017 CAPS, com 7.772 concluídas, recepção SIPp exata e zero sessões residuais. O resultado bruto ficou INVALID_MEASUREMENT. O primeiro recorte teve p99 RTP de 7,787 ms na ida e 5,483 ms na volta, com 332 direções acima do p95 de 5 ms. O replay integral segue na sessão 71634. A aprovação experimental de c1720/300 s continua sendo a maior com recepção exata. O pico de RTP em trânsito no primeiro recorte foi 1.178 pares, próximo de +2,798 s, contra 511 no centro e 342 no fim. A análise não mede filas internas. A prioridade é fechar o replay e qualificar o gerador em separado.
+
 A janela G.729 4×1 c1720/600 s a 10 CAPS terminou e o gerador encerrou 7.772 chamadas em cada ponta. Cada uma teve 8.600 quadros G.729 no SIPp. A sessão 71634 ainda consolida o resultado e o replay integral. A fila 99431 permanece condicionada ao laudo e à liberação da bancada.
 
 No recorte central c1860, o pico de RTP em trânsito do shard 0 ocorreu em +149,999 s na ida e +150,005 s na volta. A consulta CDR começou em +150,197 s e o login do Console em +150,665 s. O pico antecede as duas operações. A hipótese do login como início da cauda requer outra evidência. O próximo diagnóstico cruza o recorte com a captura contínua e mede espera por CPU e filas com instrumentos limitados.

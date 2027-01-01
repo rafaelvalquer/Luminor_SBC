@@ -1,4 +1,14 @@
 {
+    "g729_c1720_w600_raw_and_replay": {
+      "classification": "INVALID_MEASUREMENT",
+      "raw_result_sha256": "4caefbb9ce984faa460d42fb180debb6221ac86acda9211c018827b1c8bf39d3",
+      "raw_summary": "results/ryzen-g729-c1720-w600-raw-summary.json",
+      "matched_rtp_backlog": "results/ryzen-g729-c1720-w600-rtp-backlog.json",
+      "replay_session": 71634,
+      "replay_status": "RUNNING",
+      "generator_queue_session": 99431,
+      "generator_pair_started": false
+    },
     "g729_c1720_w600_traffic_ended": {
       "session": 71634,
       "tag": "20270101-101000",

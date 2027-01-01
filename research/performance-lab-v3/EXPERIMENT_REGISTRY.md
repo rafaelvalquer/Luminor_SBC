@@ -3,7 +3,7 @@
 | ID | Estado | Evidência e inferência |
 | --- | --- | --- |
 | SIPp G.729 direto c24/10 s, 50 tarefas por worker | PASS FUNCIONAL | 176 chamadas, 120 quadros por ponta e zero RcvbufErrors. Correção do fechamento da captura e do TSV validada na segunda tentativa. [Manifesto](EXECUTION_STATE.json) |
-| G.729 4×1 c1720/600 s a 10 CAPS com recepção SIPp | CHAMADAS ENCERRADAS | 7.772 chamadas por ponta, 8.600 quadros nas duas pontas de cada chamada. Veredito integral pendente na sessão 71634. [Estado](EXECUTION_STATE.json) |
+| G.729 4×1 c1720/600 s a 10 CAPS com recepção SIPp | INVALID_MEASUREMENT BRUTO | 7.772 concluídas, SIPp exato e zero sessões residuais. p99 RTP de até 7,787 ms no primeiro recorte. Replay integral na sessão 71634. [Resumo](results/ryzen-g729-c1720-w600-raw-summary.json) |
 | G.729 c1860/300 s, API CPU 6 a 10 CAPS | INVALID_MEASUREMENT | Recepção SIPp exata em 4.912 chamadas. RTP p99 central de 5,796 ms; o replay integral parou na correlação SIP/NG. [Evidências](EXECUTION_STATE.json) |
 | G.729 c1860/300 s, 4×1 CPU 6, 10 CAPS | EM EXECUÇÃO | Gate de reprovação c2000 abriu o refinamento. Sessão 42192, rodada `20270101-094929`. |
 | G.729 c2000/300 s, 4×1 CPU 6, 10 CAPS | FAIL DE MÍDIA | 5.052 concluídas, 318 direções com hiatos e três pernas SIPp com déficit. SIP/NG, CDR, DELETE e drenagem PASS. [Laudo agregado](results/CONSOLIDACAO-FINAL.md#g729-c2000-com-api-na-cpu-6) |

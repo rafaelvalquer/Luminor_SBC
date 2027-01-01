@@ -1,0 +1,79 @@
+{
+  "tag": "20270101-101000",
+  "scope": "full_sbc_g729_4x1_api_cpu6_raw_result_before_integral_replay",
+  "raw_result_sha256": "4caefbb9ce984faa460d42fb180debb6221ac86acda9211c018827b1c8bf39d3",
+  "raw_classification": "INVALID_MEASUREMENT",
+  "raw_reasons": [
+    "processo do SBC ocupado (247.21% de um nucleo)",
+    "evidência incompleta de NG, drenagem ou mídia por shard"
+  ],
+  "target_calls": 1720,
+  "sustain_window_s": 600.0,
+  "min_active_uac": 1720,
+  "min_active_uas": 1720,
+  "avg_active": 1721.888,
+  "attempted_calls": 7772,
+  "completed_calls": 7772,
+  "failed_calls": 0,
+  "observed_caps": 10.0017,
+  "sbc_percent_of_four_cpus": 63.494,
+  "generator_percent_of_four_cpus": 47.646,
+  "sbc_rss_peak_mib": 525.22,
+  "sip_p99_uac_ms": 42.391,
+  "sip_p99_uas_ms": 0.614,
+  "receive_proof": "PASS",
+  "frames_per_application_leg": 8600,
+  "udp_receive_buffer_errors": 0,
+  "ng_sessions_after_bye": 0,
+  "samples": [
+    {
+      "recut": 1,
+      "start_after_sustained_ms": 1623.885,
+      "p99_forward_ms": 7.787,
+      "p99_reverse_ms": 5.483,
+      "directions_above_p95_limit": 332.0,
+      "violations_by_shard_direction": [
+        {
+          "shard": 1,
+          "direction": "forward",
+          "flows": 2
+        },
+        {
+          "shard": 3,
+          "direction": "forward",
+          "flows": 299
+        },
+        {
+          "shard": 3,
+          "direction": "reverse",
+          "flows": 31
+        }
+      ],
+      "capture_drop_summary": "0 packets dropped by kernel",
+      "packet_cap_hit": false,
+      "media_audit_complete": false
+    },
+    {
+      "recut": 2,
+      "start_after_sustained_ms": 299929.754,
+      "p99_forward_ms": 4.082,
+      "p99_reverse_ms": 2.817,
+      "directions_above_p95_limit": 0.0,
+      "violations_by_shard_direction": [],
+      "capture_drop_summary": "0 packets dropped by kernel",
+      "packet_cap_hit": false,
+      "media_audit_complete": true
+    },
+    {
+      "recut": 3,
+      "start_after_sustained_ms": 597004.054,
+      "p99_forward_ms": 1.945,
+      "p99_reverse_ms": 1.562,
+      "directions_above_p95_limit": 0.0,
+      "violations_by_shard_direction": [],
+      "capture_drop_summary": "0 packets dropped by kernel",
+      "packet_cap_hit": false,
+      "media_audit_complete": true
+    }
+  ]
+}

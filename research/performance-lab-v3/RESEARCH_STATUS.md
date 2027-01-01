@@ -1,5 +1,7 @@
 # Estado da pesquisa 3.0
 
+G.729 4×1 c1720/600 s manteve pelo menos 1.720 chamadas em ambas as pernas a 10,0017 CAPS, com 7.772 concluídas, recepção SIPp exata e zero sessões residuais. O resultado bruto ficou INVALID_MEASUREMENT. O primeiro recorte teve p99 RTP de 7,787 ms na ida e 5,483 ms na volta, com 332 direções acima do p95 de 5 ms. O replay integral segue na sessão 71634. A aprovação experimental de c1720/300 s continua sendo a maior com recepção exata. [Resumo bruto](results/ryzen-g729-c1720-w600-raw-summary.json)
+
 A janela G.729 4×1 c1720/600 s a 10 CAPS terminou e o gerador encerrou 7.772 chamadas em cada ponta. Cada uma teve 8.600 quadros G.729 no SIPp. A sessão 71634 ainda consolida o resultado e o replay integral. A fila 99431 permanece condicionada ao laudo e à liberação da bancada. [Artefatos e sessões](EXECUTION_STATE.json)
 
 Canário do gerador direto aprovado após corrigir o fechamento da evidência. A confirmação G.729 c1720/600 s com recepção por aplicação iniciou na sessão 71634. C1860 permanece inelegível por mídia e correlação SIP/NG. [Vínculos e hashes](EXECUTION_STATE.json)

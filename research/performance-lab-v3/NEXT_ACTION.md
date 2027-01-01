@@ -1,5 +1,7 @@
 # Próxima ação
 
+Fechar o replay c1720/600 s na sessão 71634. Recolher e vincular o laudo ao hash bruto. Se houver interrupção causal, preservar o log e comprovar o estado terminal antes de reavaliar a fila do gerador 99431. Manter o c1720/300 s como referência experimental e o c2400 fora da campanha até aprovação com qualidade em c2000.
+
 Recolher o resultado bruto e o replay integral da sessão 71634, após o fim das chamadas. Verificar RTP por direção, SIP/NG, CDR e drenagem. A sessão 99431 aguarda o laudo e a trava livre.
 
 Concluir a sessão 71634 e recolher o replay integral da confirmação G.729 c1720/600 s. A sessão 99431 aguarda o laudo terminal vinculado e a liberação da bancada para comparar o gerador direto com 50 e 25 tarefas por worker. O tracefs c2000 CPU 6 e o coletor de filas UDP estão preparados offline para diagnóstico separado.
