@@ -187,6 +187,8 @@ O ensaio real usou 2000 ms. Standard e W2 iniciaram a alternativa após 1958 ms 
 
 Os logs ficam em `LuminorP7Recovery:/var/tmp/luminor-nap-fallback-proof.NBDt8Ahy/result.log` (Standard, SHA-256 `c5cd52d30c02ca0a489176d2931a4a36205660b9f8d03aa69a916a151b45d47d`) e `LuminorP7Recovery:/var/tmp/luminor-nap-fallback-proof.iJjCtqdj/result.log` (W2, SHA-256 `ff4d290da9d2ae667a4f44e7472ca277c1964037c8d0c7834aece92f9afade55`).
 
+O Alpha `402b1c82` consolida Keep Alive, PAI e timeout de fallback com o trio Debian nap4. O instalador offline verificou o bundle, o par Standard/W2 e o perfil integrado, preservando o inventário de pacotes. O SHA-256 do Alpha é `1f37394fcc5596c7b5b736928ffe4a1279702a8afcc6096304a0413db19317ee` e o do manifesto é `1d51833eba3f73e6b64cfb6da813e2b50efc80b8af58df8c48b66ff7a2cc6409`. A evidência está em `LuminorP7Recovery:/var/tmp/luminor-w2-ua-package.60AGpKdm/installer-preflight.gTLvtm4D`. A instalação dessa composição ainda exige teste próprio.
+
 ## Estado operacional do Keep Alive
 
 Em **SIP Trunks → Editar → Keep Alive**, selecione **SIP OPTIONS** e marque **Mostrar estado das sondas no Console**. A preferência de exibição pertence à revisão e abrange todos os trunks com SIP OPTIONS. A mudança segue o fluxo de rascunho, validação e publicação. Os intervalos e as pernas das NAPs continuam definidos pela configuração do Keep Alive.

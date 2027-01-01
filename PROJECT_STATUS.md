@@ -1,5 +1,7 @@
 # Estado do projeto
 
+O instalador offline validou o Alpha `402b1c82` com o trio nap4 e perfil integrado de Keep Alive, PAI e fallback. A Hostinger segue pendente. [Bundle e hashes](docs/development/console-v2/sip-trunks.md#timeout-de-fallback-por-trunk)
+
 O timeout de fallback por trunk de Entrada ou Bidirecional aciona a alternativa de uma rota configurada para SIP 408 quando o destino inicial permanece silencioso. Standard e W2 passaram chamadas PCMA com RTP e RTCP nos dois sentidos e drenagem. Uma resposta 180 preservou a tentativa em curso. [Contrato e evidências](docs/development/console-v2/sip-trunks.md#timeout-de-fallback-por-trunk)
 
 O P-Asserted-Identity por trunk passou com Digest e TLS mútuo, incluindo a recusa de números não autorizados e a seleção de rota V2 pelo número efetivo. O reteste na VM Debian 13 confirmou RTCP mux e Keep Alive de Entrada com o Alpha `5c03be67` e trio nap2. A prova instalada do nap4 segue em andamento. [Regras de PAI](docs/development/console-v2/sip-trunks.md#p-asserted-identity-na-entrada) · [VM](docs/development/console-v2/sip-trunks.md#estado-operacional-do-keep-alive)
