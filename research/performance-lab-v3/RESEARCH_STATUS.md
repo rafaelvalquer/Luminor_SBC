@@ -1,5 +1,9 @@
 # Estado da pesquisa 3.0
 
+A compactação de oito cópias duplicadas, verificadas por árvore Git e SHA-256, recuperou a margem para o preflight Bridge. Nenhum arquivo foi removido. O Khomp está ativo e a rodada permanece aguardando a próxima janela autorizada. [Evidência](results/ryzen-bridge-c1000-disk-preflight-after-compression.json)
+
+O retorno RC.1 foi recuperado na VM após commit PostgreSQL sem ACK local. A revisão seguinte permaneceu pendente até a reconciliação e o diálogo permaneceu associado à mesma sessão RTP. A checagem de observabilidade e do supervisor SIP do destino passou nas regressões Go e Python. [VM](results/rc1-generic-return-ack-gap.json) · [Contratos](results/rc1-generic-return-observability.json)
+
 A VM corrigida aprovou o retorno com o mesmo diálogo G.729 durante a reconciliação. A captura da fixture verificou oito quadros por direção antes e depois, com invocações preservadas, BYE e drenagem NG. A fila registrou o retorno 7 e a revisão ordinária distinta 8. O CDR da RC.1 conciliou 45 eventos e 45 marcos de nove chamadas. [Evidência](results/rc1-generic-return-live-reconcile.json)
 
 A prova com um diálogo G.729 vivo chegou à reconciliação e foi recusada pela guarda de exclusividade SIP. A fixture usava a mesma porta local nos dois geradores. Os trunks e os dois geradores agora usam 15060, e o listener do SBC permanece em 5060. O compilador confirmou os quatro destinos. A repetição isolada aguarda o fim da regressão NAP em execução. [Evidência](results/rc1-generic-return-live-reconcile.json)

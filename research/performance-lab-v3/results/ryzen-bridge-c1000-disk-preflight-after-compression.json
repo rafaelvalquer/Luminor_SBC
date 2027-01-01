@@ -1,0 +1,66 @@
+{
+  "reference_tree": "964ff29633642f9f43ce02ae5df297f0448ac326",
+  "free_before_bytes": 305610752,
+  "free_after_bytes": 1761169408,
+  "files_deleted": 0,
+  "copies": [
+    {
+      "worktree": "rc1-g729-sustained",
+      "git_tree": "964ff29633642f9f43ce02ae5df297f0448ac326",
+      "verified_sha256": 1028,
+      "free_delta_bytes": 176738304
+    },
+    {
+      "worktree": "rc1-g729-c2400",
+      "git_tree": "964ff29633642f9f43ce02ae5df297f0448ac326",
+      "verified_sha256": 1028,
+      "free_delta_bytes": 79253504
+    },
+    {
+      "worktree": "rc1-g729-c2000-sched",
+      "git_tree": "964ff29633642f9f43ce02ae5df297f0448ac326",
+      "verified_sha256": 1028,
+      "free_delta_bytes": 104943616
+    },
+    {
+      "worktree": "rc1-g729-c2000-poller16",
+      "git_tree": "964ff29633642f9f43ce02ae5df297f0448ac326",
+      "verified_sha256": 1028,
+      "free_delta_bytes": 177221632
+    },
+    {
+      "worktree": "rc1-g729-c2000",
+      "git_tree": "964ff29633642f9f43ce02ae5df297f0448ac326",
+      "verified_sha256": 1028,
+      "free_delta_bytes": 177418240
+    },
+    {
+      "worktree": "rc1-g729-api-pair",
+      "git_tree": "964ff29633642f9f43ce02ae5df297f0448ac326",
+      "verified_sha256": 1028,
+      "free_delta_bytes": 126357504
+    },
+    {
+      "worktree": "rc1-g729-api-evidence",
+      "git_tree": "964ff29633642f9f43ce02ae5df297f0448ac326",
+      "verified_sha256": 1028,
+      "free_delta_bytes": 93405184
+    },
+    {
+      "worktree": "bridge-c1000-2x2-historical",
+      "git_tree": "964ff29633642f9f43ce02ae5df297f0448ac326",
+      "verified_sha256": 1028,
+      "free_delta_bytes": 134897664
+    }
+  ],
+  "status": "PASS_PREFLIGHT_ONLY",
+  "required_minimum_bytes": 1304077403,
+  "preflight_free_c_bytes": 1759887360,
+  "benchmark_started": false,
+  "khomp_paused": false,
+  "khomp_running": true,
+  "windows_contenders": 0,
+  "wsl_contenders_excluding_docker_desktop": 0,
+  "images_and_executables_verified": true,
+  "next": "Revalidar espaço e concorrência imediatamente antes da próxima pausa autorizada."
+}

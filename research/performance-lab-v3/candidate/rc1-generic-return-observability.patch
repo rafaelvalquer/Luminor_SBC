@@ -1,0 +1,383 @@
+diff --git a/apps/config-deploy/observability_test.go b/apps/config-deploy/observability_test.go
+index 6af33f37..31d477d3 100644
+--- a/apps/config-deploy/observability_test.go
++++ b/apps/config-deploy/observability_test.go
+@@ -12,6 +12,8 @@ import (
+ 	"strings"
+ 	"testing"
+ 	"time"
++
++	"github.com/rafaelvalquer/Luminor_SBC/internal/configuration"
+ )
+ 
+ const (
+@@ -359,3 +361,21 @@ func TestDeclaredRoutingR2RequiresMatchingArtifact(t *testing.T) {
+ 		}
+ 	}
+ }
++
++func TestRC1ReturnObservability(t *testing.T) {
++	t.Setenv("LUMINOR_OBSERVABILITY_RTCP_WINDOW_JOURNAL", "")
++	t.Setenv("LUMINOR_RTCP_W2_DEFERRED", "")
++	const profile = `{"observability":{"level":"essential"}}`
++	if err := checkRC1ReturnObservability(configuration.Draft{Profile: []byte("{}")}); err != nil {
++		t.Fatalf("legacy deployment with no declared policy: %v", err)
++	}
++	target := configuration.Draft{Profile: []byte(profile), OpenSIPS: "# " + testCdrSubscription}
++	if err := checkRC1ReturnObservability(target); err == nil || !strings.Contains(err.Error(), "subscriptions") {
++		t.Fatalf("return with a missing declared subscription: %v", err)
++	}
++	target.OpenSIPS = "    subscribe_event(\"E_LUMINOR_CDR_JOURNAL\", \"flatstore:" +
++		filepath.Join(t.TempDir(), "absent.log") + "\");"
++	if err := checkRC1ReturnObservability(target); err == nil || !strings.Contains(err.Error(), "CDR journal replay is unavailable") {
++		t.Fatalf("return with unavailable declared journal: %v", err)
++	}
++}
+diff --git a/apps/config-deploy/rc1_generic_return.go b/apps/config-deploy/rc1_generic_return.go
+index 1c979f4e..5d41db11 100644
+--- a/apps/config-deploy/rc1_generic_return.go
++++ b/apps/config-deploy/rc1_generic_return.go
+@@ -5,6 +5,7 @@ package main
+ import (
+ 	"bytes"
+ 	"context"
++	"crypto/sha256"
+ 	"encoding/json"
+ 	"errors"
+ 	"fmt"
+@@ -84,6 +85,9 @@ func applyRC1ReturnPayload(store configuration.Store, execution configuration.RC
+ 	if err != nil {
+ 		return requireRC1ReturnRecovery(store, execution, err)
+ 	}
++	if err := checkRC1ReturnObservability(execution.Target); err != nil {
++		return requireRC1ReturnRecovery(store, execution, err)
++	}
+ 	if leaveApplying {
+ 		return emitRC1Result(execution.ID, "applying", receipt.Status)
+ 	}
+@@ -95,7 +99,7 @@ func reconcileRC1GenericReturn(store configuration.Store, id int64, rc1Lock, ord
+ 	receipt, err := store.ActiveRC1GenericReturnReceipt(ctx, id)
+ 	cancel()
+ 	if err == nil {
+-		return acknowledgeRC1Return(id, receipt, rc1Lock, ordinaryLock)
++		return acknowledgeRC1Return(store, id, receipt, rc1Lock, ordinaryLock)
+ 	}
+ 	if !errors.Is(err, configuration.ErrNotFound) {
+ 		return fmt.Errorf("could not determine whether RC.1 return %d was applied: %w", id, err)
+@@ -114,9 +118,25 @@ func reconcileRC1GenericReturn(store configuration.Store, id int64, rc1Lock, ord
+ 	if err != nil {
+ 		return requireRC1ReturnRecovery(store, execution, err)
+ 	}
++	if err := checkRC1ReturnObservability(execution.Target); err != nil {
++		return requireRC1ReturnRecovery(store, execution, err)
++	}
+ 	return commitRC1ReturnReceipt(store, id, local.ReceiptSHA256, rc1Lock, ordinaryLock)
+ }
+ 
++func checkRC1ReturnObservability(target configuration.Draft) error {
++	policy, err := observabilityRequirements(target.Profile, target.OpenSIPS)
++	if err != nil {
++		return fmt.Errorf("invalid ordinary return observability policy: %w", err)
++	}
++	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
++	defer cancel()
++	if err := policy.activeReady(ctx); err != nil {
++		return fmt.Errorf("ordinary return observability is not active: %w", err)
++	}
++	return nil
++}
++
+ func getRC1ReturnRuntimeReceipt(id int64, action string, payload []byte, deadline time.Duration, locks ...*os.File) (rc1Receipt, error) {
+ 	ctx, cancel := context.WithTimeout(context.Background(), deadline)
+ 	defer cancel()
+@@ -158,7 +178,7 @@ func commitRC1ReturnReceipt(store configuration.Store, id int64, receipt string,
+ 	active, err := store.ActiveRC1GenericReturnReceipt(ctx, id)
+ 	cancel()
+ 	if err == nil && active == receipt {
+-		return acknowledgeRC1Return(id, active, locks...)
++		return acknowledgeRC1Return(store, id, active, locks...)
+ 	}
+ 	if errors.Is(commitErr, configuration.ErrDeploymentState) && errors.Is(err, configuration.ErrNotFound) {
+ 		ctx, cancel = context.WithTimeout(context.Background(), rc1DBTimeout)
+@@ -178,7 +198,31 @@ func commitRC1ReturnReceipt(store configuration.Store, id int64, receipt string,
+ 	return fmt.Errorf("RC.1 return %d verified locally; PostgreSQL acknowledgement is pending: %w", id, cause)
+ }
+ 
+-func acknowledgeRC1Return(id int64, receipt string, locks ...*os.File) error {
++func checkAppliedRC1ReturnObservability(store configuration.Store, id int64) error {
++	ctx, cancel := context.WithTimeout(context.Background(), rc1DBTimeout)
++	defer cancel()
++	request, err := store.GetDeployment(ctx, id)
++	if err != nil {
++		return fmt.Errorf("cannot read the applied RC.1 return for acknowledgement: %w", err)
++	}
++	if request.Operation != "rc1_return_to_generic" || request.Status != "applied" {
++		return errors.New("RC.1 return acknowledgement no longer identifies an applied return")
++	}
++	target, err := store.Get(ctx, request.RevisionID)
++	if err != nil {
++		return fmt.Errorf("cannot read the active configuration for RC.1 return acknowledgement: %w", err)
++	}
++	if fmt.Sprintf("%x", sha256.Sum256(target.Profile)) != target.ProfileSHA256 ||
++		fmt.Sprintf("%x", sha256.Sum256([]byte(target.OpenSIPS))) != target.OpenSIPSSHA256 {
++		return errors.New("active configuration diverges from the stored return revision")
++	}
++	return checkRC1ReturnObservability(target)
++}
++
++func acknowledgeRC1Return(store configuration.Store, id int64, receipt string, locks ...*os.File) error {
++	if err := checkAppliedRC1ReturnObservability(store, id); err != nil {
++		return fmt.Errorf("RC.1 return %d applied in PostgreSQL; local acknowledgement pending: %w", id, err)
++	}
+ 	payload, err := json.Marshal(struct {
+ 		DeploymentID int64  `json:"deployment_id"`
+ 		Receipt      string `json:"receipt_sha256"`
+diff --git a/apps/config-deploy/rc1_lab.go b/apps/config-deploy/rc1_lab.go
+index 4320a3b6..96385b9a 100644
+--- a/apps/config-deploy/rc1_lab.go
++++ b/apps/config-deploy/rc1_lab.go
+@@ -171,6 +171,13 @@ func readRC1GenericReturnPreflight(store configuration.Store, id int64, rc1Lock
+ 	if err != nil {
+ 		return empty, rc1Receipt{}, errors.New("RC.1 return authorization or revision binding unavailable")
+ 	}
++	policy, err := observabilityRequirements(execution.Target.Profile, execution.Target.OpenSIPS)
++	if err != nil {
++		return empty, rc1Receipt{}, fmt.Errorf("invalid ordinary return observability policy: %w", err)
++	}
++	if err := policy.consumersReady(ctx); err != nil {
++		return empty, rc1Receipt{}, fmt.Errorf("ordinary return observability preflight: %w", err)
++	}
+ 	if err := validate(ctx, execution.Target); err != nil {
+ 		return empty, rc1Receipt{}, fmt.Errorf("ordinary return target failed Node Agent validation: %w", err)
+ 	}
+diff --git a/research/performance-lab-v3/multi-instance/rc1_systemd.py b/research/performance-lab-v3/multi-instance/rc1_systemd.py
+index cb3a1c77..4b61e6df 100644
+--- a/research/performance-lab-v3/multi-instance/rc1_systemd.py
++++ b/research/performance-lab-v3/multi-instance/rc1_systemd.py
+@@ -56,6 +56,9 @@ ORDINARY_MEDIA_BIN = Path("/usr/lib/luminor/sbc/rtpengine/rtpengine")
+ ORDINARY_MANIFEST = Path("/opt/luminor-rc1/return-runtime.json")
+ ORDINARY_UNITS = Path("/etc/systemd/system")
+ ORDINARY_DROPIN = "rc1-return.conf"
++ORDINARY_OBSERVABILITY_DROPIN = "integrated.conf"
++ORDINARY_WRITER_LOCK = "/run/lock/luminor-sbc-journal-writer.lock"
++FLOCK = Path("/usr/bin/flock")
+ ORDINARY_RENDER_ENV = {"PATH": "/usr/sbin:/usr/bin:/sbin:/bin", "LC_ALL": "C",
+                        "LD_LIBRARY_PATH": f"{RUNTIME}/lib:{RUNTIME}/modules",
+                        "LUMINOR_MODULES_MANIFEST": str(ORDINARY_SIP_BIN.parent / "modules/module-sha256.txt")}
+@@ -115,16 +118,21 @@ def unit_status(unit):
+     return values["ActiveState"], int(values["MainPID"]), values["InvocationID"], "" if job == "0" else job
+ 
+ 
+-def process_identity(unit, argv, *, port=None, cpus=None):
+-    state, pid, invocation, job = unit_status(unit)
+-    if state != "active" or not pid or not invocation or job:
+-        raise RuntimeError(f"unidade {unit} sem invocação ativa estável")
++def process_start_identity(pid, argv, *, cpus=None):
+     start = process_start_ticks(pid)
+     process = Path("/proc") / str(pid)
+     actual = process.joinpath("cmdline").read_bytes().rstrip(b"\0").decode().split("\0")
+     if (start is None or process.joinpath("exe").resolve(strict=True) != Path(argv[0]).resolve(strict=True)
+             or actual != argv or cpus is not None and os.sched_getaffinity(pid) != set(cpus)):
+-        raise RuntimeError(f"executável, argumentos ou afinidade divergentes em {unit}")
++        raise RuntimeError(f"executável, argumentos ou afinidade divergentes no PID {pid}")
++    return start
++
++
++def process_identity(unit, argv, *, port=None, cpus=None):
++    state, pid, invocation, job = unit_status(unit)
++    if state != "active" or not pid or not invocation or job:
++        raise RuntimeError(f"unidade {unit} sem invocação ativa estável")
++    start = process_start_identity(pid, argv, cpus=cpus)
+     proof = {"pid": pid, "invocation": invocation, "start_ticks": start}
+     if port is not None:
+         proof["socket_inode"] = socket_inode(pid, port)
+@@ -558,8 +566,24 @@ def generic_dropin_path(unit):
+     return ORDINARY_UNITS / f"{unit}.d" / ORDINARY_DROPIN
+ 
+ 
++def generic_observability_dropin():
++    path = generic_dropin_path(ORDINARY_SIP).with_name(ORDINARY_OBSERVABILITY_DROPIN)
++    if path.is_symlink():
++        raise RuntimeError("override de observabilidade genérica deve ser um arquivo regular")
++    if path.exists():
++        if not path.is_file():
++            raise RuntimeError("override de observabilidade genérica deve ser um arquivo regular")
++        return path
++    return None
++
++
++def generic_writer_lock_configured(integrated):
++    entry = f"Environment=LUMINOR_OBSERVABILITY_WRITER_LOCK={ORDINARY_WRITER_LOCK}"
++    return integrated is not None and entry in integrated.read_text().splitlines()
++
++
+ def generic_runtime_paths():
+-    return {
++    paths = {
+         "sip_binary": ORDINARY_SIP_BIN, "media_binary": ORDINARY_MEDIA_BIN, "media_config": ORDINARY_MEDIA_CONFIG,
+         "render": ORDINARY_RENDER, "sip_unit": generic_unit_path(ORDINARY_SIP),
+         "media_unit": generic_unit_path(ORDINARY_MEDIA), "sip_dropin": generic_dropin_path(ORDINARY_SIP),
+@@ -571,6 +595,12 @@ def generic_runtime_paths():
+         "media_probe": ORDINARY_RENDER.with_name("rtpengine_ng.py"),
+         "media_binary_manifest": ORDINARY_MEDIA_BIN.with_name("SHA256SUMS"),
+     }
++    integrated = generic_observability_dropin()
++    if integrated is not None:
++        paths["sip_observability_dropin"] = integrated
++        if generic_writer_lock_configured(integrated):
++            paths["sip_lock_supervisor"] = FLOCK
++    return paths
+ 
+ 
+ def validate_generic_manifest():
+@@ -586,7 +616,10 @@ def validate_generic_manifest():
+     for unit in (ORDINARY_SIP, ORDINARY_MEDIA):
+         fields = dict(line.split("=", 1) for line in systemctl(
+             "show", "--property=FragmentPath,DropInPaths,UnitFileState,NeedDaemonReload,Restart", unit).splitlines())
+-        if fields != {"FragmentPath": str(generic_unit_path(unit)), "DropInPaths": str(generic_dropin_path(unit)),
++        dropins = [str(generic_dropin_path(unit))]
++        if unit == ORDINARY_SIP and "sip_observability_dropin" in paths:
++            dropins.append(str(paths["sip_observability_dropin"]))
++        if fields != {"FragmentPath": str(generic_unit_path(unit)), "DropInPaths": " ".join(sorted(dropins)),
+                       "UnitFileState": "disabled", "NeedDaemonReload": "no", "Restart": "no"}:
+             raise RuntimeError(f"unidade genérica fora da fixture selada: {unit}")
+     return expected["effective_sha256"]
+@@ -624,6 +657,34 @@ def verify_generic_start():
+     assert_rc1_units_stopped()
+ 
+ 
++def ordinary_sip_identity():
++    argv = [str(ORDINARY_SIP_BIN), "-F", "-f", str(ORDINARY_EFFECTIVE)]
++    if not generic_writer_lock_configured(generic_observability_dropin()):
++        return process_identity(ORDINARY_SIP, argv)
++    # The durable launcher retains its flock in the systemd MainPID and
++    # passes the SIP listener to its foreground OpenSIPS child.
++    supervisor_argv = [str(FLOCK), "--shared", "--nonblock", "--conflict-exit-code", "69", "--close",
++                       ORDINARY_WRITER_LOCK, *argv]
++    supervisor = process_identity(ORDINARY_SIP, supervisor_argv)
++    main_pid = supervisor["pid"]
++    directory = Path("/proc") / str(main_pid)
++    children_path = directory / "task" / str(main_pid) / "children"
++    children = children_path.read_text().split()
++    if len(children) != 1 or not children[0].isdigit() or int(children[0]) <= 0:
++        raise RuntimeError("supervisor SIP sem um único filho OpenSIPS")
++    child = int(children[0])
++    group = systemctl("show", "--property=ControlGroup", "--value", ORDINARY_SIP)
++    if not group.startswith("/") or group == "/" or ".." in Path(group).parts:
++        raise RuntimeError("unidade SIP genérica sem cgroup dedicado")
++    for proc in (directory, Path("/proc") / str(child)):
++        if (proc / "cgroup").read_text().splitlines() != [f"0::{group}"]:
++            raise RuntimeError("supervisor e filho SIP fora do cgroup da unidade")
++    start = process_start_identity(child, argv)
++    if children_path.read_text().split() != children or process_identity(ORDINARY_SIP, supervisor_argv) != supervisor:
++        raise RuntimeError("supervisor SIP mudou durante a verificação")
++    return {"pid": child, "invocation": supervisor["invocation"], "start_ticks": start, "supervisor": supervisor}
++
++
+ class SystemdGenericReturn:
+     def __init__(self, source, artifact):
+         self.source = source
+@@ -689,7 +750,7 @@ class SystemdGenericReturn:
+             if (not generic_config_present(binding) or ORDINARY_EFFECTIVE.is_symlink()
+                     or digest(ORDINARY_EFFECTIVE) != expected_effective):
+                 raise RuntimeError("os arquivos SIP efetivos divergem do artefato autorizado")
+-            sip = process_identity(ORDINARY_SIP, [str(ORDINARY_SIP_BIN), "-F", "-f", str(ORDINARY_EFFECTIVE)])
++            sip = ordinary_sip_identity()
+             sip["socket_inode"] = socket_inode(sip["pid"], 5060, host="192.168.56.20", role="SIP", strict_port=True)
+             media = process_identity(ORDINARY_MEDIA, [
+                 str(ORDINARY_MEDIA_BIN), f"--config-file={ORDINARY_MEDIA_CONFIG}", "--foreground", "--log-stderr",
+diff --git a/research/performance-lab-v3/multi-instance/test_rc1_generic_systemd.py b/research/performance-lab-v3/multi-instance/test_rc1_generic_systemd.py
+index 047c17bc..11ac8d29 100644
+--- a/research/performance-lab-v3/multi-instance/test_rc1_generic_systemd.py
++++ b/research/performance-lab-v3/multi-instance/test_rc1_generic_systemd.py
+@@ -12,7 +12,7 @@ from unittest.mock import Mock, patch
+ if sys.platform == "win32":
+     raise unittest.SkipTest("o backend systemd usa o ambiente Linux")
+ 
+-from rc1_systemd import (ORDINARY_LOCK, SystemdGenericReturn, SystemdLab, generic_dropin_path, generic_unit_path,
++from rc1_systemd import (ORDINARY_LOCK, SystemdGenericReturn, SystemdLab, generic_dropin_path, generic_runtime_paths, generic_unit_path, ordinary_sip_identity,
+                          run_generic_return, validate_generic_manifest, verify_generic_ownership, verify_generic_start)
+ from rc1_transition import GENERIC_RETURN, GenericReturnBinding, generic_receipt_digest
+ 
+@@ -97,6 +97,7 @@ class SystemdGenericReturnTest(unittest.TestCase):
+         identity = {"pid": 16, "invocation": "stable", "start_ticks": 100}
+ 
+         with (patch("rc1_systemd.ORDINARY_EFFECTIVE", effective),
++              patch("rc1_systemd.generic_observability_dropin", return_value=None),
+               patch("rc1_systemd.process_identity", side_effect=lambda *args, **kwargs: identity.copy()) as inspect,
+               patch("rc1_systemd.socket_inode", return_value="42") as listener,
+               patch("rc1_systemd.ng.ping", return_value=True) as ping):
+@@ -157,6 +158,73 @@ class SystemdGenericReturnTest(unittest.TestCase):
+             with self.assertRaisesRegex(RuntimeError, "artefatos do runtime"):
+                 validate_generic_manifest()
+ 
++    def test_observability_manifest_seals_supervisor_and_ordered_dropins(self):
++        manifest = self.root / "manifest.json"
++        integrated = self.root / "integrated.conf"
++        integrated.write_text("[Service]\n"
++                              "Environment=LUMINOR_OBSERVABILITY_WRITER_LOCK=/run/lock/luminor-sbc-journal-writer.lock\n")
++        with (patch("rc1_systemd.ORDINARY_MANIFEST", manifest),
++              patch("rc1_systemd.generic_observability_dropin", return_value=integrated),
++              patch("rc1_systemd.digest", return_value="f" * 64),
++              patch("rc1_systemd.systemctl") as show):
++            hashes = {name: "f" * 64 for name in generic_runtime_paths()}
++            self.assertTrue({"sip_observability_dropin", "sip_lock_supervisor"} <= hashes.keys())
++            manifest.write_text(json.dumps({"files": hashes, "effective_sha256": "a" * 64}))
++
++            def unit_fields(*args):
++                unit = args[-1]
++                paths = [str(generic_dropin_path(unit))]
++                if unit == "luminor-sbc-signaling.service":
++                    paths.append(str(integrated))
++                return "\n".join((f"FragmentPath={generic_unit_path(unit)}",
++                                   f"DropInPaths={' '.join(sorted(paths))}", "Restart=no",
++                                   "UnitFileState=disabled", "NeedDaemonReload=no"))
++
++            show.side_effect = unit_fields
++            self.assertEqual(validate_generic_manifest(), "a" * 64)
++            show.side_effect = lambda *args: unit_fields(*args).replace(" " + str(integrated), "").replace(str(integrated) + " ", "")
++            with self.assertRaisesRegex(RuntimeError, "fora da fixture selada"):
++                validate_generic_manifest()
++
++    def test_observability_without_writer_lock_keeps_direct_signaling_identity(self):
++        integrated = self.root / "integrated.conf"
++        integrated.write_text("[Service]\nUser=opensips\n")
++        with (patch("rc1_systemd.generic_observability_dropin", return_value=integrated),
++              patch("rc1_systemd.process_identity", return_value={"pid": 10}) as direct):
++            self.assertEqual(ordinary_sip_identity(), {"pid": 10})
++            self.assertTrue(direct.call_args.args[1][0].endswith("/opensips"))
++            self.assertNotIn("sip_lock_supervisor", generic_runtime_paths())
++
++    def test_observability_listener_identity_is_bound_to_flock_child(self):
++        supervisor = {"pid": 10, "invocation": "sig", "start_ticks": 100}
++        group = "/system.slice/luminor-sbc-signaling.service"
++        proc = {"/proc/10/task/10/children": "11 ",
++                "/proc/10/cgroup": f"0::{group}\n", "/proc/11/cgroup": f"0::{group}\n"}
++        with (patch("rc1_systemd.generic_writer_lock_configured", return_value=True),
++              patch("rc1_systemd.generic_observability_dropin", return_value=self.root / "integrated.conf"),
++              patch("rc1_systemd.process_identity", return_value=supervisor) as parent,
++              patch("rc1_systemd.process_start_identity", return_value=101) as child,
++              patch("rc1_systemd.systemctl", return_value=group),
++              patch.object(Path, "read_text", autospec=True, side_effect=lambda path: proc[str(path)])):
++            identity = ordinary_sip_identity()
++            self.assertEqual(identity, {"pid": 11, "invocation": "sig", "start_ticks": 101, "supervisor": supervisor})
++            launcher_argv = parent.call_args.args[1]
++            self.assertEqual(launcher_argv[:7], ["/usr/bin/flock", "--shared", "--nonblock",
++                                                "--conflict-exit-code", "69", "--close",
++                                                "/run/lock/luminor-sbc-journal-writer.lock"])
++            child.assert_called_once_with(11, launcher_argv[7:])
++            proc["/proc/11/cgroup"] = "0::/unrelated\n"
++            with self.assertRaisesRegex(RuntimeError, "fora do cgroup"):
++                ordinary_sip_identity()
++            proc["/proc/10/task/10/children"] = "11 12 "
++            with self.assertRaisesRegex(RuntimeError, "único filho"):
++                ordinary_sip_identity()
++            proc["/proc/10/task/10/children"] = "11 "
++            proc["/proc/11/cgroup"] = f"0::{group}\n"
++            parent.side_effect = [supervisor, {**supervisor, "invocation": "different"}]
++            with self.assertRaisesRegex(RuntimeError, "mudou durante"):
++                ordinary_sip_identity()
++
+     def test_controller_requires_both_locks_before_reading_authorization(self):
+         with (patch("rc1_systemd.MANAGED", self.active),
+               patch("rc1_systemd.os.geteuid", return_value=0),

@@ -1,5 +1,9 @@
 # Matriz de verificação 3.0
 
+Ryzen Bridge 2×2 c1000/120 s a 10 CAPS | PASS do preflight após compactação reversível. Captura e reserva cobertas, entradas verificadas e zero concorrentes na amostra. Benchmark e pausa aguardam janela autorizada. [Evidência](results/ryzen-bridge-c1000-disk-preflight-after-compression.json)
+
+RC.1 commit PostgreSQL sem ACK local | PASS na VM Debian com diálogo G.729 ativo e revisão genérica sucessora pendente até o ACK. Verificação de observabilidade e supervisor | PASS de componentes Go e 60 Python. CDR v1 genérico durável ainda exige prova integrada. [VM](results/rc1-generic-return-ack-gap.json) · [Contratos](results/rc1-generic-return-observability.json)
+
 RC.1 reconciliação com diálogo genérico ativo | PASS na VM sem NIC. Mesmo Call-ID e sessão de mídia, oito quadros RTP por direção antes e depois, zero resíduos NG, revisão posterior aplicada e recibo conciliado. CDR conferido nas chamadas RC.1. [Evidência](results/rc1-generic-return-live-reconcile.json)
 
 RC.1 diálogo G.729 vivo na confirmação | Reteste pendente. A rodada com geradores locais em 5060 falhou na checagem da identidade SIP. O perfil corrigido compilou os quatro destinos em 15060, preservando o listener 5060. [Evidência](results/rc1-generic-return-live-reconcile.json)

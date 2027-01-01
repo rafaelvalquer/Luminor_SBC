@@ -1,0 +1,164 @@
+diff --git a/internal/configuration/deployment_rc1_lab_integration_test.go b/internal/configuration/deployment_rc1_lab_integration_test.go
+index 2ea04ca5..200776ee 100644
+--- a/internal/configuration/deployment_rc1_lab_integration_test.go
++++ b/internal/configuration/deployment_rc1_lab_integration_test.go
+@@ -15,6 +15,13 @@ import (
+ // The dedicated HTTP fixture leaves exactly one appropriate pending request.
+ func TestRC1LabQueueClaim(t *testing.T) {
+ 	dsn := os.Getenv("LUMINOR_LAB_RC1_QUEUE_DSN")
++	phase := os.Getenv("LUMINOR_LAB_RC1_QUEUE_PHASE")
++	if phase == "commit-return-before-ack" {
++		dsn = os.Getenv("LUMINOR_LAB_RC1_WORKER_DSN")
++		if dsn == "" {
++			t.Fatal("missing restricted worker DSN for ACK fault fixture")
++		}
++	}
+ 	if dsn == "" {
+ 		t.Skip("requires the disposable RC.1 HTTP fixture")
+ 	}
+@@ -26,7 +33,7 @@ func TestRC1LabQueueClaim(t *testing.T) {
+ 	}
+ 	defer pool.Close()
+ 	store := Store{Pool: pool}
+-	switch os.Getenv("LUMINOR_LAB_RC1_QUEUE_PHASE") {
++	switch phase {
+ 	case "baseline":
+ 		claim, err := store.ClaimDeployment(ctx)
+ 		if err != nil || claim.Operation != "publish" {
+@@ -101,13 +108,30 @@ func TestRC1LabQueueClaim(t *testing.T) {
+ 		if err != nil {
+ 			t.Fatal(err)
+ 		}
+-		if os.Getenv("LUMINOR_LAB_RC1_QUEUE_PHASE") == "request-return" {
++		if phase == "request-return" {
+ 			break
+ 		}
+ 		claim, err := store.ClaimRC1GenericReturn(ctx)
+ 		if err != nil || claim.ID != item.ID {
+ 			t.Fatalf("failed to claim the return preflight: %+v %v", claim, err)
+ 		}
++	case "commit-return-before-ack":
++		id, err := strconv.ParseInt(os.Getenv("LUMINOR_LAB_RC1_DEPLOYMENT_ID"), 10, 64)
++		if err != nil || id <= 0 {
++			t.Fatal("missing claimed return ID")
++		}
++		var role string
++		if err := pool.QueryRow(ctx, "SELECT current_user").Scan(&role); err != nil || role != "luminor_rc1_lab_worker" {
++			t.Fatalf("ACK fault must commit with the restricted worker's role: %q %v", role, err)
++		}
++		digest := os.Getenv("LUMINOR_LAB_RC1_RETURN_RECEIPT")
++		if err := store.CompleteRC1GenericReturn(ctx, id, "applied", digest); err != nil {
++			t.Fatal(err)
++		}
++		active, err := store.ActiveRC1GenericReturnReceipt(ctx, id)
++		if err != nil || active != digest {
++			t.Fatal("database did not activate the return with the actual receipt")
++		}
+ 	case "close-return-preflight":
+ 		id, err := strconv.ParseInt(os.Getenv("LUMINOR_LAB_RC1_DEPLOYMENT_ID"), 10, 64)
+ 		if err != nil || id <= 0 {
+diff --git a/research/performance-lab-v3/candidate/systemd/ordinary-return-fixture.py b/research/performance-lab-v3/candidate/systemd/ordinary-return-fixture.py
+index 83c5d937..47a070a0 100644
+--- a/research/performance-lab-v3/candidate/systemd/ordinary-return-fixture.py
++++ b/research/performance-lab-v3/candidate/systemd/ordinary-return-fixture.py
+@@ -93,14 +93,14 @@ class OrdinaryFixture:
+ 
+         self.runtime.wait_runtime(drained)
+ 
+-    def deploy(self, name, expect_fenced=False):
++    def deploy(self, name, expected_block=None):
+         result = subprocess.run(
+             [str(self.evidence / "config-deploy")],
+             env={**os.environ, "CREDENTIALS_DIRECTORY": str(self.credentials)},
+             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=100)
+         (self.evidence / f"{name}.log").write_bytes(result.stdout)
+-        if expect_fenced:
+-            assert result.returncode != 0 and b"blocked while RC.1 owns the active revision" in result.stdout
++        if expected_block is not None:
++            assert result.returncode != 0 and expected_block in result.stdout
+         else:
+             result.check_returncode()
+ 
+@@ -144,13 +144,32 @@ class OrdinaryFixture:
+         assert (transfer["deployment_id"], transfer["status"], transfer["local_status"]) == (
+             return_id, "applying", "generic_ready")
+         assert deployment_status(return_id) == "applying"
+-        self.deploy("ordinary-fenced", expect_fenced=True)
++        self.deploy("ordinary-fenced", b"blocked while RC.1 owns the active revision")
+         before = self.identity()
+         assert before["artifact_sha256"] == artifact_hash
+         call_factory, width = self.suite["g729_calls"]()
+         with ExitStack() as stack:
+             call = self.suite["start_call"](call_factory, stack, 0, {"ng_port": 2223})
+             before_media = self.suite["sample"](call, width, "ordinary-before-reconcile")
++            journal_path = STATE / self.runtime.GENERIC_RETURN
++            pending_ack = journal_path.read_bytes()
++            journal = json.loads(pending_ack)
++            assert journal["phase"] == "generic_ready" and journal["binding"]["deployment_id"] == return_id
++            # Inject process loss after the exact Store commit, before local ACK.
++            claim("commit-return-before-ack", return_id, receipt=journal["receipt_sha256"])
++            assert deployment_status(return_id) == "applied"
++            changed = deepcopy(profile)
++            # The fourth route is unused by the first ingress in media().
++            changed["routes"][-1]["number"] = "989781"
++            draft = post("config/drafts", {"profile": changed, "description": "Revisão após retorno RC.1"}, 201, admin)
++            assert draft["opensips_sha256"] != artifact_hash
++            approval = post("config/validate", {"revision_id": draft["id"]}, 200, admin)
++            assert approval["result"] == "approved"
++            deployment = post("config/publish", {"revision_id": draft["id"], "restart_authorized": True,
++                              "expected_active_deployment_id": return_id}, 202, admin)
++            self.deploy("ordinary-fenced-after-db-commit", b"blocked until the RC.1 return is acknowledged")
++            assert deployment_status(deployment["id"]) == "pending"
++            assert journal_path.read_bytes() == pending_ack and self.identity() == before
+             receipt = execute("return-reconcile", str(return_id), timeout=330)
+             assert receipt["deployment_id"] == return_id and receipt["status"] == "applied"
+             assert deployment_status(return_id) == "applied" and self.identity() == before
+@@ -161,17 +180,9 @@ class OrdinaryFixture:
+             SELECT receipt_sha256 FROM luminor.configuration_rc1_generic_returns WHERE deployment_id=:'id';
+         """, id=return_id)
+         assert len(receipt_hash) == 64
++        assert receipt_hash == journal["receipt_sha256"]
+         committed = self.verify_committed(return_id, receipt_hash)
+ 
+-        changed = deepcopy(profile)
+-        # The fourth route is unused by the first ingress in media().
+-        changed["routes"][-1]["number"] = "989781"
+-        draft = post("config/drafts", {"profile": changed, "description": "Revisão após retorno RC.1"}, 201, admin)
+-        assert draft["opensips_sha256"] != artifact_hash
+-        approval = post("config/validate", {"revision_id": draft["id"]}, 200, admin)
+-        assert approval["result"] == "approved"
+-        deployment = post("config/publish", {"revision_id": draft["id"], "restart_authorized": True,
+-                          "expected_active_deployment_id": return_id}, 202, admin)
+         self.deploy("ordinary-subsequent")
+         assert deployment_status(deployment["id"]) == "applied"
+         after = self.identity()
+@@ -184,6 +195,8 @@ class OrdinaryFixture:
+         return {"status": "PASS", "return_deployment_id": return_id, "previous_rc1_deployment_id": source_id,
+                 "target_deployment_id": target_id, "receipt_sha256": receipt_hash,
+                 "same_invocations_after_reconcile": True, "ordinary_worker_fenced_before_commit": True,
++                "ordinary_worker_fenced_after_db_commit_before_local_ack": True,
++                "successor_remained_pending_until_local_ack": True,
+                 "ordinary_initial_media": self.baseline_media, "before_reconcile_media": before_media,
+                 "after_reconcile_media": after_media, "same_dialogue_during_reconcile": True,
+                 "subsequent_media": subsequent,
+diff --git a/research/performance-lab-v3/candidate/verify-rc1-admin-queue.py b/research/performance-lab-v3/candidate/verify-rc1-admin-queue.py
+index 7e595bc3..79bdee37 100644
+--- a/research/performance-lab-v3/candidate/verify-rc1-admin-queue.py
++++ b/research/performance-lab-v3/candidate/verify-rc1-admin-queue.py
+@@ -59,11 +59,14 @@ def sql(statement, **parameters):
+     ).strip()
+ 
+ 
+-def claim(phase, deployment_id=0, target_id=0):
++def claim(phase, deployment_id=0, target_id=0, receipt=''):
+     subprocess.run(["/evidence/queue-test", "-test.run", "^TestRC1LabQueueClaim$", "-test.v"], check=True,
+                    env={**os.environ, "LUMINOR_LAB_RC1_QUEUE_PHASE": phase,
+                         "LUMINOR_LAB_RC1_DEPLOYMENT_ID": str(deployment_id),
+-                        "LUMINOR_LAB_RC1_RETURN_TARGET_ID": str(target_id)}, timeout=15)
++                        "LUMINOR_LAB_RC1_RETURN_TARGET_ID": str(target_id),
++                        "LUMINOR_LAB_RC1_RETURN_RECEIPT": receipt,
++                        **({"LUMINOR_LAB_RC1_WORKER_DSN": (WORK / "postgres-dsn").read_text().strip()}
++                           if phase == "commit-return-before-ack" else {})}, timeout=15)
+ 
+ 
+ def digest(content):

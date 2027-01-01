@@ -1,0 +1,33 @@
+{
+  "status": "PASS_COMPONENT_OBSERVABILITY_AND_SUPERVISOR_GATES",
+  "source_commit": "ef4e1aaaea78265a460d78da0d8431377de9a14a",
+  "patch_sha256": "27e7e27e1eb3590e23872cdda1c13716daad64dec8825ffd52ef9cc1eb5d0622",
+  "verified": {
+    "go_packages": [
+      "apps/config-deploy",
+      "internal/configuration"
+    ],
+    "python_rc1_tests": 60,
+    "missing_declared_journal_refused": true,
+    "legacy_without_observability_accepted": true,
+    "evi_integrated_without_writer_lock_keeps_direct_pid": true,
+    "unsealed_dropin_refused": true,
+    "supervisor_child_outside_unit_cgroup_refused": true
+  },
+  "implementation": {
+    "consumer_check": "Antes de efeito de runtime",
+    "active_check": "Antes do commit e antes de confirmar ACK de retorno aplicado",
+    "post_commit_binding": "Reconfere perfil e artefato pelos SHA-256 persistidos",
+    "systemd": "Vincula integrated.conf e, no modo com lock, o binário flock e a identidade de seu filho OpenSIPS."
+  },
+  "limits": {
+    "component_scope": true,
+    "durable_v1_full_sbc": false,
+    "durable_v2_full_sbc": false,
+    "capacity_eligible": false,
+    "further_protocols": [
+      "Routing r2",
+      "RTCP W2"
+    ]
+  }
+}

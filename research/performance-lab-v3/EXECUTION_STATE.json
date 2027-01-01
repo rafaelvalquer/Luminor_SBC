@@ -1,4 +1,10 @@
-{"rc1_generic_return_live_reconcile": {
+{"rc1_generic_return_ack_gap": {
+  "status": "PASS_VM_DB_COMMITTED_LOCAL_ACK_PENDING",
+  "worktree_commit": "2f30a8d4db04bd61966c2f244fbcd279e37c2b52",
+  "evidence": "results/rc1-generic-return-ack-gap.json",
+  "observability_component_evidence": "results/rc1-generic-return-observability.json"
+},
+"rc1_generic_return_live_reconcile": {
   "status": "PASS_SAME_G729_DIALOGUE_DURING_ORDINARY_RECONCILIATION",
   "worktree_commit": "af87ac2e5bc002f11cee7c2319f86d410ffc862c",
   "evidence": "results/rc1-generic-return-live-reconcile.json",

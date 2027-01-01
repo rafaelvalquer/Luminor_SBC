@@ -386,6 +386,39 @@ Use o mesmo runner Debian sem NIC e conserve as provas privadas.
 [Patch complementar](../candidate/rc1-generic-return-live-reconcile.patch) ·
 [Laudo](rc1-generic-return-live-reconcile.json)
 
+### Commit no banco antes do ACK local
+
+A fixture aplicou o recebimento real pelo mesmo método do Store e com a
+role restrita do worker, deixando o diário local em `generic_ready`.
+Uma revisão ordinária distinta entrou na fila e permaneceu pendente
+quando o worker foi chamado. A reconciliação confirmou o recibo local,
+preservou a invocação SIP e entregou os oito quadros RTP esperados por
+direção no mesmo diálogo antes e depois do ACK. O BYE drenou o NG e a
+revisão seguinte só foi aplicada após a confirmação. A injeção representa
+a interrupção lógica no ponto de commit. Reinício do host e interrupção
+por energia permanecem fora da prova.
+
+A checagem Go do retorno reutiliza a política de observabilidade do
+executor ordinário. Confirma os consumidores antes dos efeitos e o
+runtime efetivo antes do commit e do ACK. A releitura pós-commit confere
+os hashes do perfil e do artefato. O controlador sela o drop-in
+`integrated.conf` quando presente e verifica o OpenSIPS filho do
+supervisor `flock` no mesmo cgroup quando o lock foi configurado. O
+perfil integrado EVI direto conserva a verificação do MainPID.
+Os gates de componentes estão separados da prova funcional da fila.
+
+Para o ensaio do CDR durável v1, o histórico deve ter um alvo ordinário
+aprovado com observabilidade `essential` e uma base distinta para selar a
+RC.1. A captura de hash efetivo deve partir do launcher `--activate` do
+destino com mount, journal v1 e spool próprios. As chamadas no destino
+genérico devem ser conciliadas no PostgreSQL pela origem SIP, mantendo a
+instância do spool durante a troca. V2, Routing r2 e RTCP W2 têm gates
+separados.
+[Patch da falha entre commit e ACK](../candidate/rc1-generic-return-ack-gap.patch) ·
+[Laudo da VM](rc1-generic-return-ack-gap.json) ·
+[Patch de observabilidade](../candidate/rc1-generic-return-observability.patch) ·
+[Regressões de componentes](rc1-generic-return-observability.json)
+
 ## Confirmação nativa c1500 com admissão selada
 
 A primeira execução G.729 4×1 a 10 CAPS abriu a admissão somente após os quatro NG prontos e registrou SIP 503 no arranque fechado. Estabeleceu 1.626 chamadas, das quais 124 concluíram antes do encerramento. A observação externa marcou `unknown` no começo da janela e o guardião encerrou a carga. A classificação é `INVALID_MEASUREMENT`. A revisão seguinte dá até oito segundos por consulta do WSL e registra separadamente qual consulta falhou. O limite de 15 segundos de cobertura e a invalidação por qualquer observação desconhecida continuam aplicados. [Manifesto](../EXECUTION_STATE.json) · [Monitor](https://github.com/rafaelvalquer/Luminor_SBC/commit/f9671e11)

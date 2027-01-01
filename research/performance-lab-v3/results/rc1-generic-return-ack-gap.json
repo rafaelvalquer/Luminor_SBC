@@ -1,0 +1,38 @@
+{
+  "status": "PASS_VM_DB_COMMITTED_LOCAL_ACK_PENDING",
+  "source_commit": "2f30a8d4db04bd61966c2f244fbcd279e37c2b52",
+  "patch_sha256": "b08d7a5e3dda60eb3f4892de9425a37b2886b518dbe12ea3ca2b6ee04f3eb8e4",
+  "fixture_manifest_sha256": "96449aef589bee5216a1d04f71142589f7690f862720a9364787ce2f3534b79c",
+  "package_sha256": "0ce4ef7fb86686c3683d1b988513bdce7d9a7f55ec6e1fe3d63c482f12c612b6",
+  "queue_result_sha256": "46fe9521fee163e2f4029228a727fbf2770ca3c6149e427c9d3ab69905cb473e",
+  "worker_refusal_sha256": "ec56a0c1ec168d2e0713d79f2b2938114d5061ea4983ddbfe413a256abe6ecb8",
+  "receipt_sha256": "1ff77fa159d8460d26f37fcc9d0b90bd3228056c42a96b4b33198537f38ddc21",
+  "guest_exit": 0,
+  "exercise": "Falha injetada pela fixture ao persistir o recibo real com a mesma rotina Store e a role restrita, sem chamar ACK local.",
+  "return_deployment_id": 7,
+  "successor_deployment_id": 8,
+  "ordinary_worker_fenced_before_commit": true,
+  "ordinary_worker_fenced_after_db_commit_before_local_ack": true,
+  "successor_remained_pending_until_local_ack": true,
+  "same_dialogue_rtp_before_and_after": [
+    [
+      8,
+      8
+    ],
+    [
+      8,
+      8
+    ]
+  ],
+  "ordinary_ng_zero_after_bye": true,
+  "rc1_cdr_postgres": {
+    "events": 45,
+    "milestones": 45,
+    "sessions": 9
+  },
+  "limits": {
+    "real_kill_or_power_loss_injected": false,
+    "ordinary_cdr_covered": false,
+    "capacity_eligible": false
+  }
+}
