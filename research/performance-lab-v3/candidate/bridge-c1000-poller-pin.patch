@@ -1,0 +1,135 @@
+--- a/benchmarks/capacity-cps10/generator/experiment.py
++++ b/benchmarks/capacity-cps10/generator/experiment.py
+@@ -407,6 +407,37 @@
+         if len(fields) == 6 and fields[5].startswith("/") and ".so" in fields[5]:
+             libraries.add(fields[5])
+     return sorted(libraries)
++
++
++def pin_bridge_media_pollers(pid: int, start_ticks: int, cpus: tuple[int, ...], snapshot: dict) -> dict:
++    """Estreita apenas a afinidade dos pollers do filho de laboratório."""
++    pollers = snapshot["pollers"]
++    expected = sorted(cpus)
++    if (len(expected) != 2 or len(set(expected)) != 2 or len(pollers) != 2
++            or len({poller["tid"] for poller in pollers}) != 2
++            or any(poller["cpus"] != expected for poller in pollers)):
++        raise RuntimeError("Topologia inicial incompatível com afinidade individual dos pollers.")
++    tasks = Path(f"/proc/{pid}/task")
++    planned = []
++    for poller, cpu in zip(sorted(pollers, key=lambda row: row["tid"]), expected, strict=True):
++        tid = poller["tid"]
++        task = tasks / str(tid)
++        stat = (task / "stat").read_text().rsplit(")", 1)[1].split()
++        planned.append((tid, cpu, stat[19]))
++    for tid, cpu, task_start in planned:
++        task = tasks / str(tid)
++        stat = (task / "stat").read_text().rsplit(")", 1)[1].split()
++        if (system_sampler.process_start_ticks(pid) != start_ticks or stat[19] != task_start
++                or (task / "comm").read_text().strip() != "poller"
++                or os.sched_getaffinity(tid) != set(expected)):
++            raise RuntimeError("Identidade ou afinidade do poller mudou antes da aplicação.")
++        os.sched_setaffinity(tid, {cpu})
++    observed = poller_snapshot(pid)
++    if (system_sampler.process_start_ticks(pid) != start_ticks
++            or observed["pollers"] != [{"tid": tid, "cpus": [cpu]} for tid, cpu, _ in planned]
++            or observed["auxiliary_threads"] != snapshot["auxiliary_threads"]):
++        raise RuntimeError("Afinidade individual ou topologia auxiliar divergiu após aplicação.")
++    return observed
+ 
+ 
+ def poller_snapshot(pid: int, descriptors: list[str] | None = None) -> dict:
+@@ -585,6 +616,8 @@
+     parser.add_argument("--rtpengine-p6-recv-batch", action="store_true")
+     parser.add_argument("--rtpengine-p6-tracefs", nargs=2, type=Path, metavar=("TRACEFS", "TID_HELPER"),
+                         help="histograma de recvmmsg no diagnóstico Bridge veth P6")
++    parser.add_argument("--bridge-pin-media-pollers", action="store_true",
++                        help="fixa um poller de mídia por vCPU no diagnóstico Bridge 2×2")
+     parser.add_argument("--bridge-engine-sched", nargs=3, metavar=("TRACEFS", "TID_HELPER", "INSTANCE"),
+                         help="diagnóstico isolado de escalonamento das duas engines")
+     parser.add_argument("--bridge-sched-slice", nargs=2, type=float, metavar=("OFFSET", "DURATION"),
+@@ -687,6 +720,8 @@
+         and not args.p4_rotate_relay_cpus and not args.bridge_sched_cpu_occupancy
+         and args.bridge_udp_stage_so is None and not args.sip_process_order
+     )
++    if args.bridge_pin_media_pollers and not (bridge_c1000_trace and args.bridge_sched_first_and_central):
++        parser.error("--bridge-pin-media-pollers exige o Bridge 2×2 c1000 com dois recortes")
+     if args.bridge_engine_sched and args.p4_instances and not bridge_c1000_trace and (
+         not args.p4_full_services or args.calls > 752 or args.window > 120 or args.caps != 10
+     ):
+@@ -1218,7 +1253,7 @@
+             initial_stats = {}
+             loaded_runtime = {}
+             for daemon in p4_layout.daemons:
+-                pid, _ = relay_instances[daemon.ng_port]
++                pid, start_ticks = relay_instances[daemon.ng_port]
+                 executable_sha256 = digest(Path(f"/proc/{pid}/exe"))
+                 if executable_sha256 != hashes_inputs.get("rtpengine"):
+                     raise RuntimeError(f"executável do RTPengine divergente no NG {daemon.ng_port}")
+@@ -1233,6 +1268,10 @@
+                 if (len(startup["pollers"]) != len(daemon.cpus) or startup["io_uring_fds"]
+                         or any(poller["cpus"] != list(daemon.cpus) for poller in startup["pollers"])):
+                     raise RuntimeError(f"topologia inicial divergente no NG {daemon.ng_port}")
++                if args.bridge_pin_media_pollers:
++                    result["p4"]["startup"][daemon.ng_port] = pin_bridge_media_pollers(
++                        pid, start_ticks, daemon.cpus, startup)
++                    result["p4"]["media_poller_affinity"] = "one_per_vcpu"
+                 inventory = ng.list_calls(port=daemon.ng_port)
+                 if inventory["count"] or inventory["limit_reached"]:
+                     raise RuntimeError(f"inventário inicial NG não vazio ou truncado na porta {daemon.ng_port}")
+--- a/research/performance-lab-v3/candidate/docker-isolated.sh
++++ b/research/performance-lab-v3/candidate/docker-isolated.sh
+@@ -17,6 +17,8 @@
+ cpu_occupancy=${LUMINOR_DOCKER_SCHED_CPU_OCCUPANCY:-0}
+ sched_rtp_sample=${LUMINOR_DOCKER_SCHED_RTP_SAMPLE:-0}
+ sched_both=${LUMINOR_DOCKER_SCHED_FIRST_AND_CENTRAL:-0}
++pin_media_pollers=${LUMINOR_DOCKER_PIN_MEDIA_POLLERS:-0}
++[[ $pin_media_pollers == 0 || ( $pin_media_pollers == 1 && $sched_both == 1 ) ]]
+ udp_stage_diagnostic=${LUMINOR_DOCKER_UDP_STAGE_DIAGNOSTIC:-0}
+ sip_order=${LUMINOR_DOCKER_SIP_PROCESS_ORDER:-0}
+ [[ $sip_order == 0 || $sip_order == 1 ]]
+@@ -125,6 +127,9 @@
+     fi
+     if [[ $sched_both == 1 ]]; then
+         mode_args+=(--bridge-sched-first-and-central)
++        if [[ $pin_media_pollers == 1 ]]; then
++            mode_args+=(--bridge-pin-media-pollers)
++        fi
+     fi
+     if [[ $sched_rtp_sample != 0 ]]; then
+         mode_args+=(--bridge-sched-rtp-sample "$sched_rtp_sample")
+--- a/research/performance-lab-v3/candidate/run-full-sbc-docker.ps1
++++ b/research/performance-lab-v3/candidate/run-full-sbc-docker.ps1
+@@ -22,6 +22,7 @@
+     [switch]$SchedCpuOccupancy,
+     [ValidateRange(1,3)][int]$SchedRtpSample,
+     [switch]$SchedFirstAndCentral,
++    [switch]$PinMediaPollers,
+     [switch]$UdpStageDiagnostic,
+     [switch]$SipProcessOrder
+ )
+@@ -72,6 +73,9 @@
+ }
+ if ($SchedFirstAndCentral -and (!$bridgeC1000Trace -or $SchedRtpSample)) {
+     throw 'Os dois recortes exigem tracefs Bridge 2×2 c1000 a 10 CAPS por 120 s, sem recorte único.'
++}
++if ($PinMediaPollers -and (!$bridgeC1000Trace -or !$SchedFirstAndCentral)) {
++    throw 'A afinidade individual exige o diagnóstico Bridge 2×2 c1000 com dois recortes.'
+ }
+ if ($SchedRtpSample -and !$SchedDiagnostic) {
+     throw 'A seleção de recorte RTP exige diagnóstico de escalonamento.'
+@@ -181,6 +185,7 @@
+     sipp_override_sha256 = $sippOverrideHash
+     ng_diagnostic = [bool]$NgDiagnostic
+     sched_diagnostic = [bool]$SchedDiagnostic
++    pin_media_pollers = [bool]$PinMediaPollers
+     rotate_relay_cpus = [bool]$RotateRelayCpus
+     sched_cpu_occupancy = [bool]$SchedCpuOccupancy
+     sched_rtp_sample = $SchedRtpSample
+@@ -266,6 +271,7 @@
+         '-e',"LUMINOR_DOCKER_RTP_SAMPLE_PACKETS=$RtpSamplePackets",'-e',"LUMINOR_DOCKER_WIRE_BUFFER_KIB=$WireBufferKiB",
+         '-e','NODE_PATH=/modules','-e',"LUMINOR_DOCKER_NG_DIAGNOSTIC=$([int]$NgDiagnostic.IsPresent)",
+         '-e',"LUMINOR_DOCKER_SCHED_DIAGNOSTIC=$([int]$SchedDiagnostic.IsPresent)",
++        '-e',"LUMINOR_DOCKER_PIN_MEDIA_POLLERS=$([int]$PinMediaPollers.IsPresent)",
+         '-e',"LUMINOR_DOCKER_ROTATE_RELAY_CPUS=$([int]$RotateRelayCpus.IsPresent)",
+         '-e',"LUMINOR_DOCKER_SCHED_CPU_OCCUPANCY=$([int]$SchedCpuOccupancy.IsPresent)",
+         '-e',"LUMINOR_DOCKER_SCHED_RTP_SAMPLE=$SchedRtpSample",

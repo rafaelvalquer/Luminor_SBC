@@ -1,0 +1,37 @@
+{
+  "scope": "Bridge 2×2 c1000/120 s a 10 CAPS, com dois recortes",
+  "disposition": "PREPARADO, validação SIP/RTP e comparação de carga pendentes",
+  "flag": "-PinMediaPollers",
+  "patch": "research/performance-lab-v3/candidate/bridge-c1000-poller-pin.patch",
+  "patch_sha256": "ff7d62d72b5f96b7371c32ccffff24ad248c3f11010deff4159adadda8642791",
+  "inputs": {
+    "benchmarks/capacity-cps10/generator/experiment.py": {
+      "two_recut_control_sha256": "1ddda0d05b0b82c34cf1b35ab49da45904ea53e690b170fe210aa8101faa6b1b",
+      "patched_sha256": "9ff4afe6bda7ce320b717daed8772bd9d9b04f4502af81762aff334f569c3148"
+    },
+    "research/performance-lab-v3/candidate/docker-isolated.sh": {
+      "two_recut_control_sha256": "7fe815633ffe070e19fcea2e7511de43880f5f5b94c0837b591a7ea67ee45079",
+      "patched_sha256": "0abf402af9afadffb502c731f29fe5fddeedfc5eb35e5789924cbb8232e6f4e9"
+    },
+    "research/performance-lab-v3/candidate/run-full-sbc-docker.ps1": {
+      "two_recut_control_sha256": "b5f15b2be5157516941d21d5cc96feff4120c0e0ad0dfadaacd71cf2dcd006a2",
+      "patched_sha256": "af1083de573855470b47808bd5b9c4c81d6203a86eca4b7c62fa92610d71200e"
+    }
+  },
+  "tests": [
+    "git apply --check no controle de dois recortes",
+    "parser PowerShell",
+    "AST Python",
+    "bash -n com normalização CRLF",
+    "identidade de processo divergente rejeitada",
+    "conjunto inválido de vCPUs rejeitado",
+    "dois TIDs reais fixados e lidos novamente; afinidade auxiliar preservada"
+  ],
+  "guard": "Ajuste aplicado após confirmação de NG e antes de iniciar OpenSIPS ou a oferta. O coletor existente compara os mesmos TIDs e máscaras durante a sustentação. Uma falha impede a progressão do executor e aciona a limpeza dos filhos.",
+  "runtime_test": "Contêiner descartável, sem rede, somente leitura e sem capabilities. Threads sintéticas.",
+  "activation": "Aplicar primeiro o patch dos dois recortes e conferir os hashes de controle. Aplicar este patch em cópia independente e acrescentar -PinMediaPollers à invocação do runner de pesquisa, junto de -SchedDiagnostic -SchedFirstAndCentral.",
+  "rollback": "Retomar o runner selado dos dois recortes em uma nova execução sem o switch.",
+  "baseline": "O recorte central arquivado teve RTP p99 de 3,269/1,661 ms, quatro esperas prontas entre 5,696 e 6,206 ms e nenhuma conclusão causal sobre a falha do primeiro recorte.",
+  "new_load": false,
+  "khomp_paused": false
+}

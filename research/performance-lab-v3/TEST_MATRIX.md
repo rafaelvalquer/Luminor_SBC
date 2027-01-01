@@ -1,5 +1,7 @@
 # Matriz de verificação 3.0
 
+Bridge Docker Ryzen 2×2 c1000, afinidade individual opt-in | PASS de aplicação, sintaxe, máscaras de TIDs reais e negativos. SBC completo e comparação de qualidade pendentes. [Admissão](results/ryzen-bridge-c1000-poller-pin-admission.json)
+
 Bridge Docker Ryzen 2×2 c1000, replay central de escalonamento | PASS de integridade e reprodução de contadores. Quatro esperas prontas de pelo menos 5 ms com 99,85% a 100% de sobreposição ao outro poller na CPU de despacho. Efeito na capacidade INCONCLUSIVE. [Evidência](results/ryzen-bridge-c1000-central-poller-overlap.json)
 
 Bridge Docker Ryzen, identidade do QEMU do Khomp | PASS de cgroup e namespaces, seis cenários simulados, recusa real com Khomp ativo. Verificação do congelamento real pendente da próxima janela autorizada. [Evidência](results/ryzen-bridge-khomp-qemu-ownership.json)
