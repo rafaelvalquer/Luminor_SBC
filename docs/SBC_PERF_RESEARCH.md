@@ -1,5 +1,7 @@
 # SBC_PERF_RESEARCH.md
 
+A regressão funcional Debian da RC.1 confirmou instalação, ativação e remoção do pacote 0.1.0+rc1lab.2c57e292 em VM sem NIC. O QEMU e o exercício interno encerraram com código 0. O controlador passou em duas gerações com publicação e rollback via systemd. O resultado encerra a prova funcional do pacote e não mede capacidade. O WSL respondeu após um timeout ao iniciar a preparação E:. A primeira tentativa não criou o arquivo. A sessão 63744 aguarda a bancada para criar o volume de evidências.
+
 O refinamento G.729 RC.1 c1720/300 s a 10 CAPS passou em 41 testes WSL e nas guardas dos lançadores. São quatro instâncias, com 430 chamadas e reserva de 108 por instância, em pools disjuntos de 24000 a 32607. O perfil usa a captura convencional, o mesmo SIPp e as duas auditorias do c1640, sem tracefs. O preflight interrompeu antes de qualquer chamada porque a reserva de 34.048.000.000 bytes excedia o espaço em C:. A preparação de um novo volume de evidências em E: aguarda o fim das VMs na sessão 65153.
 
 A triagem do Bridge 4×1 c1000 consolidou 377.124 registros RTP no PCAP e 84.707 slots da sonda UDP, sem overflow. Na NG 22252, os únicos 28 grupos que reprovaram o pareamento estrito foram de recepção. Entraram de 1,709 a 2,273 ms antes do fim do interior e retornaram de recvmsg de 0,010 a 0,408 ms depois dessa borda. Os pares eram compatíveis em identidade e relógio, com atrasos de 2,095 a 2,283 ms que excederam a guarda de pareamento de 1 ms. Os 29.547 pares interiores de envio passaram. O p99 RTP de 5,824 ms permanece acima de 5 ms.

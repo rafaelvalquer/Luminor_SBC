@@ -8412,7 +8412,14 @@
     "capacity_eligible": false
   },
   "rc1_debian_c1640_transition_rerun": {
-    "status": "RUNNING_FUNCTIONAL_VM",
+    "status": "PASS_FUNCTIONAL_INSTALL_TRANSITION_ROLLBACK_PURGE",
+    "qemu_exit": 0,
+    "guest_exercise_exit": 0,
+    "admin_queue_generations": 2,
+    "inputs_manifest_sha256": "d2b72f49b047e171a54c1c02a32347ae440cf13268771050dbbd483c1bb18f87",
+    "package_result_sha256": "ffaf79ec90fd7fd837fc1c5951b1cc3c74744bf38dd4a96f349efae12da3b669",
+    "queue_proof_sha256": "a83ee2d59833c49db900e89784145a323f6c80159e786294a802e18671a6d2d8",
+    "exercise_log_sha256": "c99d253285b7523d4f805fe406609a18bf58791392d66df65d1b753f23d5a828",
     "revision": "2c57e292cae0a75cfe34d4eeca802625835ac7f2",
     "local_session": 90340,
     "private_evidence": "LuminorP7Recovery:/var/tmp/luminor-rc1-systemd-transition.c1640-20270101-035050-22515",
@@ -8438,7 +8445,9 @@
     "per_instance_calls": 430,
     "per_instance_reserve_calls": 108,
     "media_capture_reserve_bytes": 34048000000,
-    "local_capture_volume_setup_session": 65153,
+    "previous_capture_volume_setup_session": 65153,
+    "previous_capture_volume_setup_status": "WSL_SERVICE_TIMEOUT_NO_FILE_CREATED",
+    "local_capture_volume_setup_session": 63744,
     "live_evidence": false
   }
 }
