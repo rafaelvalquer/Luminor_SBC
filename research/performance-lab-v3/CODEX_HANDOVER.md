@@ -1,5 +1,7 @@
 # Retomada da pesquisa no Ryzen
 
+A retomada de 1º de janeiro de 2027 parte da branch de pesquisa sincronizada em b6f0f9ad. O melhor patamar G.729 confirmado é 4×1 c1640/600 s a 10 CAPS. A recolha c2000 localizou espera de 11,611 ms do poller em uma pausa de 11,666 ms na NG 22253, com CPU atribuída a threads da Management API e payload íntegro. A prova não aprovou capacidade. O braço G.729 nice 5 está com executor 10184 e auditoria 12896. Os únicos testes de carga devem usar a trava nativa compartilhada. A repetição Bridge c1000 falhou no p99 RTP e na vinculação da sonda UDP. Consulte o [manifesto](EXECUTION_STATE.json) para distinguir as execuções atuais dos registros históricos abaixo.
+
 Leia [estado persistente](EXECUTION_STATE.json), [próxima ação](NEXT_ACTION.md), [estado da pesquisa](RESEARCH_STATUS.md) e [critérios de conclusão](COMPLETION_CRITERIA.md) antes de gerar carga. O status da execução e cada diretório bruto ficam vinculados na matriz da respectiva branch.
 
 | Frente | Branch e checkpoint publicado | Worktree |
