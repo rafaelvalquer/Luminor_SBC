@@ -851,3 +851,13 @@ nos dois braços. O replay vinculado de SIP/NG, CDR e RTP está ativo.
 A comparação registra o efeito observado nesse par, com o mesmo
 orçamento e a mesma configuração SIPp. O c2000 aguarda o laudo
 completo. [Hashes e configuração](../EXECUTION_STATE.json)
+
+A medição de CPU inclui a Management API nas duas configurações. A CPU
+do SBC foi de 773,21 s com API compartilhada e 763,64 s na CPU 6, com
+51.427.868 e 51.428.007 pacotes NG, respectivamente. O custo normalizado
+foi de 15,035 e 14,849 µs de CPU por pacote, diferença de 1,24%. O cgroup
+do ensaio consumiu 1.486,586 e 1.468,936 s, diferença de 1,19%. O RSS
+do SBC caiu 0,45 MiB. A economia observada ficou abaixo do filtro
+inicial de 5%. A fase do Console teve a maior diferença de latência RTP.
+
+[Gráfico de p99 RTP por direção e recorte](ryzen-g729-rtp-p99-recepcao-sipp.svg)

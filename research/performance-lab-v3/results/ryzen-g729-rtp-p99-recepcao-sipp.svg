@@ -1,0 +1,65 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="940" height="732" viewBox="0 0 940 732" role="img" aria-labelledby="title description">
+<title id="title">G.729 no Ryzen · RTP p99 por recorte</title>
+<desc id="description">SBC completo 4×1 · 1.720 chamadas · 10 CAPS · 300 s · recepção SIPp verificada Linha tracejada em 5 ms. Três recortes da rodada, com replay integral pendente.</desc>
+<rect width="940" height="732" fill="#f7f9fc"/>
+<g font-family="Inter, Segoe UI, sans-serif">
+<text x="34" y="54" font-size="30" fill="#172a47" font-weight="700" text-anchor="start">G.729 no Ryzen · RTP p99 por recorte</text>
+<text x="35" y="86" font-size="16" fill="#475870" font-weight="400" text-anchor="start">SBC completo 4×1 · 1.720 chamadas · 10 CAPS · 300 s · recepção SIPp verificada</text>
+<line x1="367" x2="367" y1="120" y2="648" stroke="#d9e1ec"/>
+<text x="367" y="672" font-size="13" fill="#475870" font-weight="400" text-anchor="middle">0 ms</text>
+<line x1="425" x2="425" y1="120" y2="648" stroke="#d9e1ec"/>
+<text x="425" y="672" font-size="13" fill="#475870" font-weight="400" text-anchor="middle">5 ms</text>
+<line x1="483" x2="483" y1="120" y2="648" stroke="#d9e1ec"/>
+<text x="483" y="672" font-size="13" fill="#475870" font-weight="400" text-anchor="middle">10 ms</text>
+<line x1="542" x2="542" y1="120" y2="648" stroke="#d9e1ec"/>
+<text x="542" y="672" font-size="13" fill="#475870" font-weight="400" text-anchor="middle">15 ms</text>
+<line x1="600" x2="600" y1="120" y2="648" stroke="#d9e1ec"/>
+<text x="600" y="672" font-size="13" fill="#475870" font-weight="400" text-anchor="middle">20 ms</text>
+<line x1="658" x2="658" y1="120" y2="648" stroke="#d9e1ec"/>
+<text x="658" y="672" font-size="13" fill="#475870" font-weight="400" text-anchor="middle">25 ms</text>
+<line x1="717" x2="717" y1="120" y2="648" stroke="#d9e1ec"/>
+<text x="717" y="672" font-size="13" fill="#475870" font-weight="400" text-anchor="middle">30 ms</text>
+<line x1="775" x2="775" y1="120" y2="648" stroke="#d9e1ec"/>
+<text x="775" y="672" font-size="13" fill="#475870" font-weight="400" text-anchor="middle">35 ms</text>
+<line x1="833" x2="833" y1="120" y2="648" stroke="#d9e1ec"/>
+<text x="833" y="672" font-size="13" fill="#475870" font-weight="400" text-anchor="middle">40 ms</text>
+<text x="35" y="150" font-size="15" fill="#172a47" font-weight="400" text-anchor="start">Inicial · ida · API compartilhada</text>
+<rect x="367" y="132" width="36" height="25" rx="4" fill="#52729b"/>
+<text x="412" y="150" font-size="15" fill="#172a47" font-weight="650" text-anchor="start">3,08 ms</text>
+<text x="35" y="193" font-size="15" fill="#172a47" font-weight="400" text-anchor="start">Inicial · ida · API na CPU 6</text>
+<rect x="367" y="175" width="35" height="25" rx="4" fill="#06756f"/>
+<text x="411" y="193" font-size="15" fill="#172a47" font-weight="650" text-anchor="start">3,03 ms</text>
+<text x="35" y="236" font-size="15" fill="#172a47" font-weight="400" text-anchor="start">Inicial · volta · API compartilhada</text>
+<rect x="367" y="218" width="24" height="25" rx="4" fill="#52729b"/>
+<text x="400" y="236" font-size="15" fill="#172a47" font-weight="650" text-anchor="start">2,07 ms</text>
+<text x="35" y="279" font-size="15" fill="#172a47" font-weight="400" text-anchor="start">Inicial · volta · API na CPU 6</text>
+<rect x="367" y="261" width="26" height="25" rx="4" fill="#06756f"/>
+<text x="402" y="279" font-size="15" fill="#172a47" font-weight="650" text-anchor="start">2,20 ms</text>
+<text x="35" y="322" font-size="15" fill="#172a47" font-weight="400" text-anchor="start">Console · ida · API compartilhada</text>
+<rect x="367" y="304" width="415" height="25" rx="4" fill="#52729b"/>
+<text x="791" y="322" font-size="15" fill="#172a47" font-weight="650" text-anchor="start">35,59 ms</text>
+<text x="35" y="365" font-size="15" fill="#172a47" font-weight="400" text-anchor="start">Console · ida · API na CPU 6</text>
+<rect x="367" y="347" width="49" height="25" rx="4" fill="#06756f"/>
+<text x="425" y="365" font-size="15" fill="#172a47" font-weight="650" text-anchor="start">4,23 ms</text>
+<text x="35" y="408" font-size="15" fill="#172a47" font-weight="400" text-anchor="start">Console · volta · API compartilhada</text>
+<rect x="367" y="390" width="451" height="25" rx="4" fill="#52729b"/>
+<text x="827" y="408" font-size="15" fill="#172a47" font-weight="650" text-anchor="start">38,71 ms</text>
+<text x="35" y="451" font-size="15" fill="#172a47" font-weight="400" text-anchor="start">Console · volta · API na CPU 6</text>
+<rect x="367" y="433" width="34" height="25" rx="4" fill="#06756f"/>
+<text x="410" y="451" font-size="15" fill="#172a47" font-weight="650" text-anchor="start">2,90 ms</text>
+<text x="35" y="494" font-size="15" fill="#172a47" font-weight="400" text-anchor="start">Final · ida · API compartilhada</text>
+<rect x="367" y="476" width="29" height="25" rx="4" fill="#52729b"/>
+<text x="405" y="494" font-size="15" fill="#172a47" font-weight="650" text-anchor="start">2,52 ms</text>
+<text x="35" y="537" font-size="15" fill="#172a47" font-weight="400" text-anchor="start">Final · ida · API na CPU 6</text>
+<rect x="367" y="519" width="30" height="25" rx="4" fill="#06756f"/>
+<text x="406" y="537" font-size="15" fill="#172a47" font-weight="650" text-anchor="start">2,56 ms</text>
+<text x="35" y="580" font-size="15" fill="#172a47" font-weight="400" text-anchor="start">Final · volta · API compartilhada</text>
+<rect x="367" y="562" width="24" height="25" rx="4" fill="#52729b"/>
+<text x="400" y="580" font-size="15" fill="#172a47" font-weight="650" text-anchor="start">2,09 ms</text>
+<text x="35" y="623" font-size="15" fill="#172a47" font-weight="400" text-anchor="start">Final · volta · API na CPU 6</text>
+<rect x="367" y="605" width="26" height="25" rx="4" fill="#06756f"/>
+<text x="402" y="623" font-size="15" fill="#172a47" font-weight="650" text-anchor="start">2,19 ms</text>
+<line x1="425" x2="425" y1="120" y2="648" stroke="#833c2a" stroke-width="2" stroke-dasharray="5 5"/>
+<text x="35" y="710" font-size="14" fill="#475870" font-weight="400" text-anchor="start">Linha tracejada em 5 ms. Três recortes da rodada, com replay integral pendente.</text>
+</g>
+</svg>

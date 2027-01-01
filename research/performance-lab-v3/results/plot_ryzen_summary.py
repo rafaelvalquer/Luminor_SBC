@@ -19,7 +19,7 @@ def label(x, y, value, *, size=16, color="#172a47", weight=400, anchor="start"):
     )
 
 
-def draw(filename, title, subtitle, rows, maximum, step, *, suffix="", footnote):
+def draw(filename, title, subtitle, rows, maximum, step, *, suffix="", footnote, reference=None):
     top, row_height = 132, 43
     baseline = top + row_height * len(rows)
     height = baseline + 84
@@ -46,6 +46,10 @@ def draw(filename, title, subtitle, rows, maximum, step, *, suffix="", footnote)
         formatted = str(value) if isinstance(value, int) else f"{value:.2f}".replace(".", ",")
         graphic.append(label(PLOT_X + width + 9, y + 18, f"{formatted}{suffix}", size=15, weight=650))
 
+    if reference is not None:
+        x = PLOT_X + round(reference * PLOT_WIDTH / maximum)
+        graphic.append(f'<line x1="{x}" x2="{x}" y1="{top - 12}" y2="{baseline}" '
+                       'stroke="#833c2a" stroke-width="2" stroke-dasharray="5 5"/>')
     graphic.extend([label(35, baseline + 62, footnote, size=14, color="#475870"), "</g>", "</svg>"])
     (RESULTS / filename).write_text("\n".join(graphic) + "\n", encoding="utf-8", newline="\n")
 
@@ -242,11 +246,34 @@ def draw_approved_calls_per_vcpu(state):
     )
 
 
+def draw_g729_application_pair(state):
+    pair = state["g729_sipp_rx_both_arms_complete"]
+    rows = []
+    for sample, phase in enumerate(("Inicial", "Console", "Final")):
+        for direction, direction_name in enumerate(("ida", "volta")):
+            for arm, label_text, color in (("shared", "API compartilhada", "#52729b"),
+                                            ("cpu6", "API na CPU 6", "#06756f")):
+                rows.append((f"{phase} · {direction_name} · {label_text}",
+                             pair[arm]["rtp_p99_by_sample_ms"][sample][direction], color))
+    draw(
+        "ryzen-g729-rtp-p99-recepcao-sipp.svg",
+        "G.729 no Ryzen · RTP p99 por recorte",
+        "SBC completo 4×1 · 1.720 chamadas · 10 CAPS · 300 s · recepção SIPp verificada",
+        rows, 40, 5, suffix=" ms", reference=5,
+        footnote="Linha tracejada em 5 ms. Três recortes da rodada, com replay integral pendente.",
+    )
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--g729-only", action="store_true", help="atualiza somente o gráfico de capacidade G.729")
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument("--g729-only", action="store_true", help="atualiza somente o gráfico de capacidade G.729")
+    modes.add_argument("--g729-application-pair", action="store_true", help="atualiza os recortes RTP do par com recepção SIPp")
     args = parser.parse_args()
     state = json.loads((RESULTS.parent / "EXECUTION_STATE.json").read_text(encoding="utf-8"))
+    if args.g729_application_pair:
+        draw_g729_application_pair(state)
+        return
     draw_g729_capacity(state)
     if args.g729_only:
         return

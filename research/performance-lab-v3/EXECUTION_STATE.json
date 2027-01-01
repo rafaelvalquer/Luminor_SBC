@@ -1,5 +1,36 @@
 {
-    "g729_sipp_rx_both_arms_complete": {
+      "g729_sipp_rx_pair_costs": {
+      "sbc_cpu_s": [
+        773.21,
+        763.64
+      ],
+      "relay_packets": [
+        51427868,
+        51428007
+      ],
+      "sbc_cpu_us_per_ng_packet": [
+        15.034845,
+        14.848719
+      ],
+      "sbc_cpu_per_packet_reduction_pct": 1.237964,
+      "cgroup_cpu_s": [
+        1486.585617,
+        1468.935559
+      ],
+      "cgroup_cpu_reduction_pct": 1.187288,
+      "sbc_rss_delta_mib": -0.45,
+      "generator_cpu_delta_percentage_points": -0.762,
+      "browser_admin_cpu": [
+        6
+      ],
+      "comparison_order": [
+        "shared",
+        "cpu6"
+      ],
+      "manifests_and_budgets_equal": true,
+      "stage": "paired_measurements_replay_pending"
+    },
+  "g729_sipp_rx_both_arms_complete": {
       "classification": "BOTH_RECEIVERS_COMPLETE_REPLAYS_RUNNING",
       "run_tag": "20270101-080503",
       "calls": 1720,
