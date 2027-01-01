@@ -10,6 +10,8 @@ A implantação do Console `bd1ebaf5` na Hostinger verificou a renderização de
 
 O ensaio da página Rede usou apenas aplicação funcional no Debian isolado e leitura na Hostinger. Os baselines e a hipótese de desempenho permanecem vigentes. [Administração de rede](development/console-v2/network-administration.md)
 
+Na Hostinger, a revisão visual da Health Intelligence conferiu a renovação de 15 segundos com dados reais e preservou os processos de mídia e sinalização. A hipótese, os baselines e o próximo passo da pesquisa permanecem registrados abaixo.
+
 Em 31/12/2026, o Console 2.0 de `2887dc71` passou nos testes locais de navegador e integração da API. Não houve pesquisa ou carga. Hipótese de contenção no epoll e baselines de CPS, latência, jitter, CPU e RAM inalterados. O próximo passo funcional permanece a verificação da recuperação da composição e da topologia externa. Para a interface, conferir as pernas em chamada de controle no laboratório. [Registro](development/console-v2/operacao.md)
 
 O banner de login foi validado funcionalmente no instalador 96c86f9. A hipótese de contenção e as referências de CPS, latência, jitter, CPU e RAM seguem vigentes. O próximo passo da pesquisa continua registrado nesta página.

@@ -146,6 +146,16 @@ Na Hostinger, o Alpha `bd1ebaf5` passou pelo HTTPS público em 1440 e 390 px. A 
 
 O pacote usado teve SHA-256 `37069bd930d51bf5909c203b157544cee55ae2d0592aad715f32edfbfa1b2ab0`. Os PIDs de sinalização e mídia, as configurações, as rotas e o firewall conferiram entre o início e o fim da instalação. O JavaScript servido pelo HTTPS conferiu com o pacote instalado.
 
+## Health Intelligence — layout operacional revisado
+
+A revisão `9a4c3256` apresenta faixa de estado, quatro cartões, tabelas compactas e linha do tempo com recortes de uma hora, 24 horas, sete e 30 dias. Uma única consulta de histórico alimenta a linha do tempo e o diagnóstico detalhado. O painel distingue ausência de medição, coleta desatualizada, cobertura parcial e retenção limitada. A coluna **Desde** só recebe o horário de um incidente aberto quando o componente e a janela de observação correspondem. A coluna **Última observação** mostra o horário da coleta de Visão Geral.
+
+TypeScript e Vite passaram. No Chrome, passaram 14 testes, incluindo estados saudáveis, degradação, indisponibilidade, estado desconhecido, cobertura parcial, fonte sem acesso, retenção, ausência de persistência, filtros, tema escuro, tema claro, detalhes por teclado, adaptação móvel e contagem de consultas. O teste de publicação SIP opt-in ficou desabilitado. A comparação lado a lado usou capturas com dados controlados, sinalizadas como ilustrativas.
+
+Na Hostinger, a mesma revisão exibiu seis serviços saudáveis e um incidente histórico aberto, com armazenamento disponível. O Chrome confirmou telas desktop e móvel, detalhes do W2, histórico, atualização manual, avanço automático da coleta em 15 segundos e persistência da habilitação da página Rede com o perfil vazio. Os endpoints de saúde responderam 401 sem sessão.
+
+O pacote tem SHA-256 `479eb6aec16fafbcafbdaf760ee0cd2537ca5f8e8f05191ee75d99c2aa6b63a5`. O checkpoint da instalação é `/root/luminor-health-console-9a4c3256.5MqMiwDz`, com retorno para `62bc47ef`. O procedimento comparou o binário e o PID do executor de Rede, os PIDs SIP/RTP, endereços, rotas, firewall, Netplan e WireGuard.
+
 ## Administração de rede
 
 A página **Rede** mostra interfaces, gateways e rotas IP realmente observados pelo Node Agent. Quando o executor foi qualificado e habilitado, administradores podem revisar e aplicar rascunhos de recursos virtuais gerenciados. Na Hostinger, a ativação autorizada conferiu os controles com o perfil vazio e sem enviar mudanças de rede. [Escopo, recuperação e evidências](network-administration.md)

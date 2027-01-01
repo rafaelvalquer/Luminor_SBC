@@ -1591,3 +1591,12 @@ Os 46 itens reproduzem a seção 50 do plano mestre. ISOLADO indica evidência f
 | API real e permissões | PostgreSQL 17 descartável e namespace isolado. Administrador validou e aplicou, operador leu e recebeu 403 na escrita. O reinício da API preservou a sessão e a operação. O executor desfez a mudança com a API desligada e o inventário restaurado conferiu ao religá-la. |
 | Hostinger | Consulta pelo HTTPS na versão 62bc47ef. Interfaces e rotas coincidiram com o estado observado. A API recusou leitura e validação anônimas. Rede, firewall e engines foram preservados. Ativação do executor privilegiado bloqueada pela revisão automática. |
 | Habilitação autorizada na Hostinger | Em 62bc47ef, o executor ficou habilitado com CAP_NET_ADMIN e socket restrito. O Chrome confirmou os controles para o administrador, e o perfil e inventário permaneceram iguais. Nenhuma escrita foi enviada. |
+
+## Console 2.0 · Health Intelligence revisada
+
+| Verificação | Evidência |
+| --- | --- |
+| Estado, incidentes e cobertura | Chrome com dados controlados verificou saudável, atenção, indisponibilidade, desconhecido, parcial, serviço desabilitado, coleta vencida, ausência de incidentes e indisponibilidade da fonte. |
+| Histórico e acessibilidade | A linha do tempo preservou lacunas, eliminou duplicatas, respeitou o período e informou retenção e persistência. Detalhes abriram pelo teclado e devolveram o foco. O diagnóstico reutilizou a consulta de histórico, e os recortes não fizeram novos pedidos. |
+| Layout | Capturas em tema claro, escuro e viewport de 390 px. A comparação lado a lado verificou cabeçalho, faixa, cartões, tabelas e linha do tempo. |
+| Hostinger | Alpha 9a4c3256. O painel refletiu seis serviços saudáveis, um incidente aberto, atualização manual e automática, detalhes W2 e perfil de rede vazio com escrita habilitada. As duas APIs recusaram acesso anônimo. |

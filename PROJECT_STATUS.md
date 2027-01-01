@@ -1,6 +1,8 @@
 # Estado do projeto
 
-A Hostinger executa o Alpha `62bc47ef` com a escrita gerenciada da página Rede habilitada após autorização explícita. O Chrome confirmou o editor de VLAN e os controles para o administrador, sem envio de escrita. A configuração gerenciada segue vazia e o inventário real, as rotas, o firewall, o WireGuard e os processos SIP/RTP conferiram antes e depois. [Administração de rede](docs/development/console-v2/network-administration.md#ativação-do-executor-na-hostinger)
+A Hostinger executa o Alpha `9a4c3256` com a Health Intelligence redesenhada. O Chrome confirmou seis serviços saudáveis, histórico atualizado com um incidente aberto, atualização automática em 15 segundos, atualização manual e detalhes do W2. A implantação preservou os processos SIP/RTP e o executor de Rede. [Validação do painel](docs/development/console-v2/operacao.md#health-intelligence--layout-operacional-revisado)
+
+A escrita gerenciada da página Rede segue habilitada na Hostinger após autorização explícita. O Chrome confirmou o editor de VLAN e os controles para o administrador, sem envio de escrita. A configuração gerenciada segue vazia e o inventário real, as rotas, o firewall, o WireGuard e os processos SIP/RTP conferiram antes e depois. [Administração de rede](docs/development/console-v2/network-administration.md#ativação-do-executor-na-hostinger)
 
 O Alpha `bd1ebaf5` introduziu a nova Health Intelligence na Hostinger. Pelo HTTPS público, o Chrome conferiu seis componentes saudáveis, detalhes do W2, histórico real e renovação automática da coleta. Naquele ensaio, o histórico persistente mostrava um incidente de sinalização aberto desde 31/12/2026, apesar da sonda atual saudável. [Detalhes](docs/development/console-v2/operacao.md#health-intelligence--painel-operacional)
 
