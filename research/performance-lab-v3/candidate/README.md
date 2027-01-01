@@ -786,3 +786,20 @@ em 300 e 600 s. Conserva três recortes de 1,2 s, a guarda e o cronograma do
 Console. Registre os horários efetivos e aceite o braço somente se o login
 inteiro couber no segundo recorte. Compare os braços da mesma revisão.
 Passaram 33 testes offline. A carga de confirmação segue em fila.
+
+### Admissão da exploração c2000
+
+Use o diretório CPU 6 do par corrigido c1720/300 s como `ISOLATED` e o
+diretório de auditoria da revisão corrigida como `AUDITOR`. O controle da
+mesma execução é resolvido pelo identificador de rodada.
+
+```sh
+PYTHONPATH="$AUDITOR" python3 -B \
+  research/performance-lab-v3/capacity/check_g729_c2000_readiness.py \
+  "$ISOLATED" 5e33f1c747915d581e1a2a6975cd806c1e50a034
+```
+
+A abertura exige os hashes do resultado e do replay dos dois braços,
+captura do login inteiro nos dois e todos os critérios aprovados no
+braço CPU 6. Use a mesma revisão e o mesmo orçamento no c2000 exploratório.
+O laudo de um braço individual mantém `capacity_eligible: false`.

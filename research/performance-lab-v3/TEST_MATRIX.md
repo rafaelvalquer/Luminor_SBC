@@ -1,5 +1,7 @@
 # Matriz de verificação 3.0
 
+Admissão do c2000 G.729 após o novo c1720: três testes offline passaram para revisão, hashes, gates e cobertura do login nos dois braços. A verificação em laudo real aguarda o par corrigido. [Reprodução](candidate/README.md#admissão-da-exploração-c2000)
+
 G.729 4×1 c1720/300 s, API CPU 6: PASS no replay estrito, inelegível no laudo do braço por cobertura incompleta do login. Recorte central deslocado em +700 ms, PASS offline em 33 testes e no preflight de duas janelas. Novo par em fila. [Reprodução](candidate/README.md#recorte-do-login-do-console)
 
 Laudo individual G.729 c2000/300 s a 10 CAPS: dois testes offline aprovados. O laudo conserva a reprovação de qualquer critério e não confere elegibilidade a uma rodada isolada. [Reprodução](candidate/README.md#laudo-exploratório-c2000)
