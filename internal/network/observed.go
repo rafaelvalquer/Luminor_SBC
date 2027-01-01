@@ -1,9 +1,13 @@
 package network
 
 import (
+	"bufio"
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
+	"net/netip"
+	"os"
 	"os/exec"
 	"strconv"
 	"strings"
@@ -33,6 +37,7 @@ type ObservedRoute struct {
 type ObservedInventory struct {
 	Interfaces []ObservedInterface `json:"interfaces"`
 	Routes     []ObservedRoute     `json:"routes"`
+	DNS        []string            `json:"dns,omitempty"`
 }
 
 func ipJSON(ctx context.Context, target any, args ...string) error {
@@ -63,7 +68,7 @@ func Observe(ctx context.Context) (ObservedInventory, error) {
 	if err := ipJSON(ctx, &details, "-j", "-d", "link", "show"); err != nil {
 		return ObservedInventory{}, err
 	}
-	out := ObservedInventory{Interfaces: []ObservedInterface{}, Routes: []ObservedRoute{}}
+	out := ObservedInventory{Interfaces: []ObservedInterface{}, Routes: []ObservedRoute{}, DNS: observedDNS()}
 	for _, link := range links.Interfaces {
 		for _, detail := range details {
 			if detail.Name != link.Name {
@@ -159,4 +164,27 @@ func observeRoutes(ctx context.Context, family int) ([]ObservedRoute, error) {
 		}
 	}
 	return out, nil
+}
+
+func observedDNS() []string {
+	file, err := os.Open("/etc/resolv.conf")
+	if err != nil {
+		return nil
+	}
+	defer file.Close()
+	var servers []string
+	scanner := bufio.NewScanner(io.LimitReader(file, 64<<10))
+	for scanner.Scan() {
+		fields := strings.Fields(scanner.Text())
+		if len(fields) < 2 || fields[0] != "nameserver" {
+			continue
+		}
+		if ip, err := netip.ParseAddr(fields[1]); err == nil {
+			servers = append(servers, ip.String())
+		}
+		if len(servers) == 3 {
+			break
+		}
+	}
+	return servers
 }

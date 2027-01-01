@@ -44,6 +44,7 @@ type executor struct {
 	ready    bool
 	reason   string
 	wake     chan struct{}
+	dns      dnsSystem
 }
 
 func emptyConfiguration() networkconfig.Configuration {
@@ -170,7 +171,8 @@ func (ex *executor) rollback() {
 	ex.mu.Unlock()
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	err := errors.Join(reconcileBase(ctx, before.Confirmed.Base, before.Proposal.Base),
-		reconcile(ctx, before.Confirmed, before.Confirmed, *before.Proposal, true))
+		reconcile(ctx, before.Confirmed, before.Confirmed, *before.Proposal, true),
+		ex.dns.reconcile(before.Confirmed.DNS, before.Proposal.DNS))
 	cancel()
 	ex.mu.Lock()
 	defer ex.mu.Unlock()
@@ -219,6 +221,9 @@ func (ex *executor) check() {
 	if err == nil {
 		err = reconcile(ctx, *record.Proposal, record.Confirmed, *record.Proposal, false)
 	}
+	if err == nil {
+		err = ex.dns.reconcile(record.Proposal.DNS, record.Confirmed.DNS)
+	}
 	cancel()
 	ex.mu.Lock()
 	if err == nil {
@@ -256,9 +261,9 @@ func (ex *executor) retryStartup() {
 		ex.mu.Unlock()
 		return
 	}
-	confirmed := ex.record.Confirmed
+	record := ex.record
 	ex.mu.Unlock()
-	if err := restoreConfirmed(confirmed); err != nil {
+	if err := ex.restoreConfirmed(record); err != nil {
 		return
 	}
 	ex.mu.Lock()
@@ -297,10 +302,12 @@ func (ex *executor) snapshot(w http.ResponseWriter, code int) {
 		BaseWritable   bool                         `json:"base_writable"`
 		BaseReason     string                       `json:"base_reason,omitempty"`
 		BaseInterfaces []string                     `json:"base_interfaces,omitempty"`
+		DNS            networkconfig.DNSStatus      `json:"dns"`
 	}{
 		Writable: ex.ready, Reason: ex.reason, Revision: networkconfig.Revision(ex.record.Confirmed),
 		Configuration: ex.record.Confirmed, Proposal: ex.record.Proposal, Operation: ex.record.Operation,
 		BaseWritable: ex.ready && policy != nil, BaseReason: baseReason, BaseInterfaces: qualifiedBaseInterfaces(policy),
+		DNS: ex.dns.status(ex.ready),
 	})
 }
 
@@ -345,6 +352,10 @@ func (ex *executor) handler(w http.ResponseWriter, r *http.Request) {
 		failure(w, http.StatusConflict, "A rede mudou desde a revisão do rascunho.")
 		return
 	}
+	// Clients that predate DNS preserve its setting unless they explicitly edit it.
+	if input.Configuration.DNS == nil {
+		input.Configuration.DNS = ex.record.Confirmed.DNS
+	}
 	config, err := networkconfig.Normalize(input.Configuration)
 	if err != nil {
 		failure(w, http.StatusUnprocessableEntity, err.Error())
@@ -373,12 +384,17 @@ func (ex *executor) handler(w http.ResponseWriter, r *http.Request) {
 		failure(w, http.StatusUnprocessableEntity, err.Error())
 		return
 	}
+	if err = ex.dns.prepare(config.DNS, ex.record.Confirmed.DNS); err != nil {
+		failure(w, http.StatusUnprocessableEntity, err.Error())
+		return
+	}
 	targetAddress := confirmationAddress(config.Base, ex.record.Confirmed.Base)
 	if targetAddress != "" && !strings.Contains(" "+r.Header.Get("X-Luminor-Network-Management-Targets")+" ", " "+targetAddress+" ") {
 		failure(w, http.StatusUnprocessableEntity, "Prepare o acesso HTTPS direto e o certificado para o novo IP de gestão antes de aplicar.")
 		return
 	}
-	if err = errors.Join(verifyLive(ctx, ex.record.Confirmed), verifyBase(ctx, ex.record.Confirmed.Base)); err != nil {
+	if err = errors.Join(verifyLive(ctx, ex.record.Confirmed), verifyBase(ctx, ex.record.Confirmed.Base),
+		ex.dns.verify(ex.record.Confirmed.DNS, config.DNS)); err != nil {
 		failure(w, http.StatusConflict, "O Linux diverge da configuração confirmada. O rascunho foi preservado.")
 		return
 	}
@@ -441,7 +457,8 @@ func (ex *executor) confirm(w http.ResponseWriter, r *http.Request, actor int64)
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
 	defer cancel()
-	if err := errors.Join(verifyLive(ctx, *record.Proposal), verifyBase(ctx, record.Proposal.Base)); err != nil || !time.Now().Before(*record.Operation.Deadline) {
+	if err := errors.Join(verifyLive(ctx, *record.Proposal), verifyBase(ctx, record.Proposal.Base),
+		ex.dns.verify(record.Proposal.DNS, record.Confirmed.DNS)); err != nil || !time.Now().Before(*record.Operation.Deadline) {
 		failure(w, http.StatusConflict, "A configuração no Linux divergiu ou o prazo expirou.")
 		return
 	}
@@ -467,11 +484,11 @@ func main() {
 		slog.Error("registro de recuperação indisponível", "error", err)
 		os.Exit(1)
 	}
-	ex := &executor{record: record, filename: file, wake: make(chan struct{}, 1)}
+	ex := &executor{record: record, filename: file, wake: make(chan struct{}, 1), dns: machineDNS()}
 	// Reentrada após crash ou reboot nunca mantém uma mudança sem confirmação.
 	if record.Proposal != nil {
 		ex.rollback()
-	} else if err := restoreConfirmed(record.Confirmed); err != nil {
+	} else if err := ex.restoreConfirmed(record); err != nil {
 		ex.reason = "A configuração persistida não pôde ser verificada neste nó."
 		slog.Error("configuração confirmada indisponível", "error", err)
 	}
@@ -494,6 +511,10 @@ func main() {
 		ReadTimeout: 4 * time.Second, WriteTimeout: 8 * time.Second, IdleTimeout: 10 * time.Second, MaxHeaderBytes: 8 << 10}
 	slog.Error("executor de rede encerrado", "error", server.Serve(listener))
 	os.Exit(1)
+}
+
+func (ex *executor) restoreConfirmed(record journal) error {
+	return errors.Join(restoreConfirmed(record.Confirmed), ex.dns.recover(record.Confirmed.DNS))
 }
 
 func restoreConfirmed(profile networkconfig.Configuration) error {

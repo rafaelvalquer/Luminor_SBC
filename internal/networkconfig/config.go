@@ -34,6 +34,7 @@ type Configuration struct {
 	Interfaces []Interface        `json:"interfaces"`
 	Routes     []Route            `json:"routes"`
 	Base       *BaseConfiguration `json:"base,omitempty"`
+	DNS        *DNSConfiguration  `json:"dns,omitempty"`
 }
 
 type Interface struct {
@@ -101,10 +102,15 @@ func Normalize(configuration Configuration) (Configuration, error) {
 	if err != nil {
 		return Configuration{}, err
 	}
+	dns, err := canonicalDNS(configuration.DNS)
+	if err != nil {
+		return Configuration{}, err
+	}
 	normalized := Configuration{
 		Interfaces: make([]Interface, 0, len(configuration.Interfaces)),
 		Routes:     make([]Route, 0, len(configuration.Routes)),
 		Base:       base,
+		DNS:        dns,
 	}
 	interfaces := make(map[string]Interface, len(configuration.Interfaces))
 	vlans := make(map[struct {

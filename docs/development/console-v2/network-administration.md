@@ -62,3 +62,19 @@ A escrita de rotas estáticas pelas interfaces `eth0` e `lum-v010` ficou dispon�
 Em Debian 13 isolado, os testes verificaram criação, edição, exclusão e retorno de rotas via Ethernet e WireGuard. A API confirmou a troca do IP principal pelo novo endereço HTTPS e recusou confirmação pelo endereço anterior. Passaram a preservação de IP secundário, a substituição de defaults IPv4/IPv6, a persistência após reboot e a restauração após timeout com a API desligada ou reboot com alteração pendente.
 
 O pacote é `luminor-alpha-89d566fb5791d8777ab80da3c94b8f4d734712f9.tar.gz`, SHA-256 `824cd53751a6129ff16396906cf8206c74ad6a13e64551e61b91e3fa2d5f81f7`. O ponto de retorno na VPS é `/root/luminor-network-routes-89d566fb.GrForYo0`, para o Alpha `9a4c3256`.
+
+## Edição de interfaces, DNS e rotas estáticas
+
+Em **Interfaces → Ações → Editar**, a página apresenta IP, máscara, gateway e **Usar como gateway padrão** para endereços elegíveis. O seletor de endereço permite atuar sobre o IP escolhido. Os demais endereços são preservados. A tabela de rotas mostra **Endereço IP** com o prefixo da rede. Os botões **Editar** e **Excluir** operam sobre rotas estáticas gerenciadas pelo Console. Rotas externas continuam disponíveis para consulta.
+
+Em **DNS da máquina**, o modo **Manual** recebe de um a três servidores IPv4 ou IPv6 e usa exclusivamente a ordem informada. A aplicação faz parte do rascunho de rede e segue o prazo de confirmação. O modo **Automático** volta à fonte da instalação. Reordenar, editar ou remover servidores altera apenas o rascunho até a aplicação.
+
+### Qualificação do resolvedor
+
+A escrita está disponível em instalações Debian cujo NSS resolve DNS pelo arquivo local e que tenham integrado a fonte automática ao executor. A leitura continua disponível sem essa integração. O Console mostra a configuração observada e o motivo quando a edição estiver indisponível.
+
+- `/etc/resolv.conf` deve apontar para `/var/lib/luminor-network-resolver/resolv.conf`. O diretório deve pertencer ao root, com modo `0755`. O resolvedor precisa estar acessível para consultas de serviços sem privilégios.
+- O mecanismo de rede da instalação publica a lista automática em `/var/lib/luminor-network-resolver/automatic.conf`, arquivo regular do root, legível pelos serviços. Se a origem for dinâmica, a publicação precisa acompanhar as atualizações da origem. O executor não grava nesse arquivo.
+- Em Automático, o `resolv.conf` gerenciado aponta para `automatic.conf`. Em Manual, o executor troca atomicamente o arquivo gerenciado pela lista manual. A instalação deve conferir consultas e rejeitar fontes incompatíveis antes de disponibilizar a escrita.
+- A seleção confirmada fica no journal do executor e é revalidada depois do boot. A seleção anterior é restaurada se o prazo vencer ou se a máquina reiniciar durante uma alteração pendente.
+- Antes de retornar a um Alpha anterior ao suporte de DNS, aplique e confirme o modo Automático, confira a resolução pela fonte da instalação e encerre qualquer operação pendente. O executor antigo não interpreta o modo DNS gravado no journal.

@@ -49,7 +49,7 @@ func TestNetworkAdministrationRBACAndExecutorBoundary(t *testing.T) {
 	executor := &http.Client{Transport: compilerTestTransport(func(request *http.Request) (*http.Response, error) {
 		forwards++
 		if request.URL.Path == "/v1/configuration" {
-			return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader("{\"writable\":true,\"configuration\":{\"interfaces\":[],\"routes\":[]}}"))}, nil
+			return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader("{\"writable\":true,\"dns\":{\"writable\":true,\"servers\":[\"1.1.1.1\"]},\"configuration\":{\"interfaces\":[],\"routes\":[]}}"))}, nil
 		}
 		if request.URL.Path != "/v1/configuration/apply" || request.Header.Get("X-Luminor-Network-Actor") != "42" || request.Header.Get("Authorization") != "" {
 			t.Fatalf("unexpected executor request: %s %v", request.URL.Path, request.Header)
@@ -81,7 +81,8 @@ func TestNetworkAdministrationRBACAndExecutorBoundary(t *testing.T) {
 	}{
 		{"GET", "", "", "", 401, 0, ""},
 		{"POST", "/apply", "", "", 401, 0, ""},
-		{"GET", "", "operator", "", 200, 1, "\"writable\":false"},
+		{"GET", "", "operator", "", 200, 1, "\"dns\":{\"writable\":false"},
+		{"GET", "", "admin", "", 200, 1, "\"dns\":{\"writable\":true"},
 		{"POST", "/apply", "operator", normal, 403, 0, "administradores"},
 		{"POST", "/apply", "admin", normal[:len(normal)-1] + ",\"command\":\"uname\"}", 400, 0, "inválida"},
 		{"POST", "/apply", "admin", normal, 202, 1, ""},

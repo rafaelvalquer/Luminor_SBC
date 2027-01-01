@@ -21,6 +21,7 @@ UMask=0077
 NoNewPrivileges=yes
 CapabilityBoundingSet=CAP_NET_ADMIN
 ProtectSystem=strict
+ReadWritePaths=-/var/lib/luminor-network-resolver
 ProtectHome=yes
 PrivateTmp=yes
 PrivateDevices=yes

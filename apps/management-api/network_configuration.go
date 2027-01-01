@@ -31,6 +31,7 @@ type networkState struct {
 	BaseWritable   bool                         `json:"base_writable"`
 	BaseReason     string                       `json:"base_reason,omitempty"`
 	BaseInterfaces []string                     `json:"base_interfaces,omitempty"`
+	DNS            *networkconfig.DNSStatus     `json:"dns,omitempty"`
 }
 
 func registerNetworkConfiguration(router chi.Router, agent, local *http.Client, authorize func(http.Handler) http.Handler) {
@@ -54,9 +55,17 @@ func registerNetworkConfiguration(router chi.Router, agent, local *http.Client, 
 		if reply != nil {
 			reply.Body.Close()
 		}
+		if state.DNS == nil {
+			state.DNS = &networkconfig.DNSStatus{Reason: "A escrita de DNS depende da qualificação do resolvedor desta instalação.", Servers: inventory.DNS}
+		}
+		if state.DNS.Servers == nil {
+			state.DNS.Servers = []string{}
+		}
 		if r.Context().Value(principalKey{}).(auth.Principal).Role != "admin" {
 			state.Writable = false
 			state.BaseWritable = false
+			state.DNS.Writable = false
+			state.DNS.Reason = "Somente administradores podem alterar a configuração de DNS."
 			state.Reason = "Somente administradores podem alterar a configuração de rede."
 		}
 		jsonResponse(w, http.StatusOK, struct {
