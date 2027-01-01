@@ -2,6 +2,8 @@
 
 | ID | Estado | Evidência e inferência |
 | --- | --- | --- |
+| G.729 4×1 c2000/300 s, API CPU 6, 10 CAPS | EM EXECUÇÃO | Gate e preflight aprovados. Sessão 87813, rodada `20270101-091123`. Recepção exata e replay integral após drenagem. |
+| G.729 4×1 c1720/300 s, API na CPU 6 versus compartilhada | PASS EXPERIMENTAL CPU 6 | CPU 6 elegível; controle FAIL por latência RTP. Ambos os braços tiveram 4.772 chamadas e recepção exata. Custo por pacote −1,24%, sob o mesmo orçamento. [Vínculo e hash do laudo](EXECUTION_STATE.json) |
 | G.729 4×1 c2400/300 ou 600 s, API CPU 6 e SIPp exato | PREPARADO OFFLINE | 130 regressões, 11 testes de admissão e laudo, duas janelas com preflight sem tráfego. Carga condicionada ao c2000 integral. [Reprodução](candidate/README.md#g729-c2400-com-recepção-exata) |
 | Bridge c2000 nativo, 1×4/2×2/4×1, 300 s a 10 CAPS | PREPARADO OFFLINE | Scratch 1.749 MiB, teto de dois milhões e guarda de memória. SIPp 3.7.9 verificado. Carga aguarda bancada após G.729. [Reprodução](candidate/README.md#captura-nativa-bridge-c2000) |
 | G.729 4×1 c1720/300 s, API na CPU 6 | PASS NO REPLAY INTEGRAL | 4.772 ciclos SIP/NG e CDR, 82.078.400 pacotes de entrada e de saída, p99 RTP de até 4,234 ms. Veredito pareado pendente. [Vínculo e SHA-256](EXECUTION_STATE.json) |

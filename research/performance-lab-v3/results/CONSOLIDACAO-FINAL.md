@@ -309,7 +309,7 @@ CPU legada em percentual usa o orçamento de vCPUs do SBC. CPU candidata em segu
 | --- | --- | --- | ---: | ---: | --- | --- |
 | Bridge | c2000/300 s a 10 CAPS, mídia amostral | 4×1 c752/300 s. c832/90 s com outra revisão do SIPp | 81,076% | 331,92 s no c752 | Replay c752 íntegro, RTP p99 4,263 ms | 2×2 reduziu CPU/pacote em 11,13% e 12,95% em c688/90 s. Em c2000/300 s, 2×2 concluiu a carga e os recortes completos ultrapassaram 5 ms. |
 | G.711 pass-through | c500/60 s a 10 CAPS, mídia amostral | 2×2 PCMA c1000/120 s e PCMU c848/90 s a 10 CAPS | 36,953% PCMA e 36,072% PCMU | 37,788% PCMA c1000 e 32,298% PCMU c848 | RTP p99 direcional de até 1,156 ms PCMA c1000 e 2,615 ms PCMU c848. | PCMU c848 passou em replay independente, com zero perdas e RSS de 381,95 MiB. São 6% mais chamadas que no c800 aprovado. PCMU c1000 reprovou latência. RTCP sob carga pendente. |
-| G.729 pass-through | c500/60 s a 10 CAPS, mídia amostral. Controle 1×4 c624/300 s no Perfil F | RC.1 selada 4×1 c1640/600 s a 10 CAPS | 36,165% no legado c500. 17,929 µs/pacote NG no controle c624 | 54,083% e 516,33 MiB no c1640. 13,815 µs/pacote no 4×1 c624 | RTP p99 de 1,213 ms no c1640, zero perdas observadas e folga pré-BYE mínima de 123,084 ms. | RC.1 selada reproduziu c1500 e aprovou mais 9,33% de chamadas nominais no c1640. No par c624, o 4×1 usou 22,95% menos CPU por pacote e 98,28 MiB a mais. |
+| G.729 pass-through | c500/60 s a 10 CAPS, mídia amostral. Controle 1×4 c624/300 s no Perfil F | RC.1 4×1 c1720/300 s a 10 CAPS com recepção SIPp exata. c1640/600 s com encaminhamento auditado. | 36,165% no legado c500. 17,929 µs/pacote NG no controle c624 | 63,849% e 527,21 MiB no c1720. 13,815 µs/pacote no 4×1 c624. | p99 RTP de até 4,234 ms em c1720, recepção integral nas duas pontas e zero erros de buffer UDP. | c1720 aprovado no par de afinidade, com CPU por pacote 1,24% menor e controle compartilhado reprovado em latência. No par c624, o 4×1 usou 22,95% menos CPU por pacote e 98,28 MiB a mais. |
 | Transcoding Standard | c200/60 s a 10 CAPS | 1×4 Reference c600/120 s a 10 CAPS, aprovação exploratória | 33,525% | 54,382% e 436,05 MiB no c600 | RTP p99 direcional de até 49,743 ms. Tons, SIP/NG e CDR passaram. | Referência do par atual c600. Cauda RTP, voz real e RTCP sob carga ainda precisam de avaliação. |
 | Transcoding Luminor | c200/60 s a 10 CAPS | 1×4 Optimized c600/120 s a 10 CAPS, aprovação exploratória | 31,402% | 53,494% e 433,98 MiB no c600 | RTP p99 direcional de até 56,876 ms. Tons, SIP/NG e CDR passaram. | 1,63% menos CPU SBC por pacote frente ao Standard no par c600, abaixo do filtro de 5%, com p99 RTP maior. Standard permanece a referência. |
 
@@ -847,10 +847,14 @@ O login inteiro ficou dentro do recorte RTP central nos dois braços.
 | CPU 6 | 4,234 / 2,905 | 0 | 41,815 | 63,849% | 47,384% | 527,21 | PASS |
 
 Os recortes fora da fase do Console ficaram abaixo do limite de 5 ms
-nos dois braços. O replay vinculado de SIP/NG, CDR e RTP está ativo.
-A comparação registra o efeito observado nesse par, com o mesmo
-orçamento e a mesma configuração SIPp. O c2000 aguarda o laudo
-completo. [Hashes e configuração](../EXECUTION_STATE.json)
+nos dois braços. O replay integral aprovou SIP/NG, CDR, drenagem,
+contadores DELETE e cabeçalhos contínuos nos dois. Com API compartilhada,
+os recortes RTP reprovaram a latência e o p95 por fluxo. O braço CPU 6
+passou em todos os critérios e ficou elegível em caráter experimental.
+As duas pernas SIP registraram mínimo de 1.720 chamadas ativas. O p99
+SIP monotônico da perna de entrada foi 56,270 ms no CPU 6 e 64,873 ms
+no controle. A fila c2000 passou no preflight e iniciou após a decisão
+do laudo. [Hashes e configuração](../EXECUTION_STATE.json)
 
 A medição de CPU inclui a Management API nas duas configurações. A CPU
 do SBC foi de 773,21 s com API compartilhada e 763,64 s na CPU 6, com

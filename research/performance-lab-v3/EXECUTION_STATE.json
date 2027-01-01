@@ -1,4 +1,25 @@
 {
+    "g729_exact_rx_pair_and_c2000_launch": {
+      "classification": "C1720_EXPERIMENTAL_PASS_C2000_RUNNING",
+      "pair_tag": "20270101-080503",
+      "pair_sha256": "6b28a949dfe9f658d8e0ddfc1a7b28dd7edfb4dd328cd3ddb94ff0cd5ae57a5f",
+      "control_replay_sha256": "2a8069cb649f257405a77394392d21836c48ef72ec3f964859746b05ba27e1ba",
+      "isolated_replay_sha256": "b11934d1d2c69a139bb4fb4b1becf78fe49b4c64f78fb055860c9b209b2c9cd3",
+      "cpu6_status": "PASS",
+      "cpu6_capacity_eligible": true,
+      "shared_status": "FAIL",
+      "shared_capacity_eligible": false,
+      "cpu6_active_avg": 1721.493,
+      "cpu6_minimum_active_both_legs": 1720,
+      "cpu6_rtp_p99_max_ms": 4.234,
+      "cpu6_sip_p99_ms": {"inbound": 56.270064, "outbound": 0.643708},
+      "c2000_tag": "20270101-091123",
+      "c2000_session": 87813,
+      "c2000_runtime": "20f258e134af41146debfe5f9f2414cec8f9d287",
+      "c2000_window_s": 300,
+      "c2000_caps": 10,
+      "c2000_expected_rtp_frames_per_application_leg": 10000
+    },
     "g729_c2400_exact_receiver_profile": {
       "classification": "OFFLINE_PASS_LOAD_PENDING",
       "source_base": "e630484ae4544aafd78cb52aad484c864fdc4ef4",

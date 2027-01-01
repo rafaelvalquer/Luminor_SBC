@@ -1,5 +1,7 @@
 # Próxima ação
 
+Acompanhar o G.729 4×1 c2000/300 s a 10 CAPS na sessão 87813, rodada `20270101-091123`. Recolher material bruto, verificar os 10.000 quadros por ponta de cada diálogo e aguardar o replay integral. Usar a janela observada de chamadas ativas e os gates de qualidade para decidir a próxima carga. C2400 depende desse resultado.
+
 Recolher laudo pareado c1720 da sessão 55557 e o resultado da fila c2000. Se as 2.000 chamadas passarem com recepção exata, sem perdas, dentro dos limites e em ambas as pernas durante toda a janela, aplicar o gate `--for-c2400` antes de programar o novo patamar. O c2400 tem preflight offline em 300 e 600 s.
 
 Após a etapa G.729, qualificar Bridge c2000/300 s a 10 CAPS com captura ampliada, orçamento igual e bancada exclusiva. As reprovações anteriores em c2000 incluem latência superior a 5 ms mesmo com a captura contínua íntegra no 2×2. O aumento de scratch atende ao teto dos recortes e a latência continua sujeita ao gate existente.
