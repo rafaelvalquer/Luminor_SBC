@@ -1,6 +1,10 @@
 package configuration
 
-import "context"
+import (
+	"context"
+	"errors"
+	"time"
+)
 
 // WithRegistrantWrite serializes registration updates with configuration
 // publication and audits the applied revision without storing credentials.
@@ -33,8 +37,9 @@ func (s Store) WithRegistrantWrite(ctx context.Context, actor int64, action func
 	`, actor, revision); err != nil {
 		return err
 	}
-	if err := action(); err != nil {
-		return err
-	}
-	return tx.Commit(ctx)
+	actionErr := action()
+	// Preserve the request audit when delivery or the broker's reply is uncertain.
+	finish, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
+	defer cancel()
+	return errors.Join(actionErr, tx.Commit(finish))
 }
