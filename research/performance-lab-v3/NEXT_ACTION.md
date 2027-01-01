@@ -1,5 +1,7 @@
 # Próxima ação
 
+O canário funcional do braço fixado está concluído. Após autorização da nova pausa, faça primeiro o controle Bridge 2×2 c1000/120 s com dois recortes e investigue o vínculo de espera do poller com eventual violação de p99. Preserve a candidata fixada para comparação sob o mesmo orçamento. [Evidência](results/ryzen-bridge-c32-poller-pin-functional.json)
+
 O Ryzen voltou a ter 1.899 MiB livres em C: após compressão reversível e o preflight do controle Bridge passou. Após autorização de pausa do Khomp, confirme o estado atual da bancada, rode c1000/120 s a 10 CAPS com dois recortes e acompanhe o monitor de disco. [Evidência](results/ryzen-bridge-disk-headroom-revalidation.json)
 
 Bancadas remotas rechecadas. A Hostinger precisa recuperar SSH em lote. A Lightsail oferece escopo funcional e mantém duas vCPUs, sem módulo xt_RTPENGINE disponível. Conserve a janela de controle Bridge 2×2 c1000/120 s no Ryzen como próxima carga. [Evidência](results/remote-bench-admission-recheck.json)

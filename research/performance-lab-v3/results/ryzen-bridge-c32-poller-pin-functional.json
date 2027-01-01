@@ -1,0 +1,113 @@
+{
+  "status": "PASS_FUNCTIONAL_ONLY",
+  "capacity_eligible": false,
+  "run_id": "2cf01feec3",
+  "interrupted_run_id": "9b94bd368f",
+  "profile": "Ryzen Docker, Bridge, 2×2, 32 chamadas, 10 CAPS, 30 s",
+  "source_patch": "candidate/bridge-c32-poller-pin-full-smoke.patch",
+  "reproduce": "Aplicar a pilha dos dois recortes, afinidade individual e canário funcional. Usar -Mode bridge -Calls 32 -Window 30 -Instances 2 -Caps 10 -PinMediaPollers no runner completo. Reexecutar candidate/audit-docker-bridge.sh com o diretório da rodada.",
+  "source_revision": "0b9acc60569177a1876ccb5e27100c6293b3ed57",
+  "hashes": {
+    "launch-profile.json": "45fc4b3b459c548af5e5e3473a10e2cebac810acfd01459ad180600efa880313",
+    "bridge/result.json": "148eb4efdf671eca253d7809c26da7b3adaad69de00577da2ae2eaa571d753a2",
+    "host-observations.tsv": "a9ce5a68b59ac513c52117820e54e0e54fc0f46bd3ed4536cf0fe88d49f3cf95",
+    "audit.aGWCHOpc/gates.tsv": "3830d36715712e1c8f8c7a42a58cdb05120008666a3fa7dcc51891466189d055",
+    "audit.aGWCHOpc/wire.out": "672ae180972573bf97af0272a1e2a1b06813860418627e4788d0e9410653e3b7",
+    "audit.aGWCHOpc/delete.out": "f67e16d2f6b8b031ae7f884785edfb60942d60c4d339862f7cf7864d79d04116"
+  },
+  "sip_completed_uac": 384,
+  "sip_completed_uas": 384,
+  "sip_failures": [
+    0,
+    0
+  ],
+  "rtp_startup_pollers_by_ng": {
+    "22250": [
+      {
+        "tid": 61,
+        "cpus": [
+          16
+        ]
+      },
+      {
+        "tid": 62,
+        "cpus": [
+          18
+        ]
+      }
+    ],
+    "22251": [
+      {
+        "tid": 78,
+        "cpus": [
+          20
+        ]
+      },
+      {
+        "tid": 79,
+        "cpus": [
+          22
+        ]
+      }
+    ]
+  },
+  "rtp_sustained_pollers_by_ng": {
+    "22250": [
+      {
+        "tid": 61,
+        "cpus": [
+          16
+        ]
+      },
+      {
+        "tid": 62,
+        "cpus": [
+          18
+        ]
+      }
+    ],
+    "22251": [
+      {
+        "tid": 78,
+        "cpus": [
+          20
+        ]
+      },
+      {
+        "tid": 79,
+        "cpus": [
+          22
+        ]
+      }
+    ]
+  },
+  "rtp_p99_directional_max_ms": 0.155,
+  "rtp_recuts_with_zero_kernel_drops": 3,
+  "wire_records": 245762,
+  "wire_stable_directions": 626,
+  "wire_error_counters": {
+    "ingress_without_egress": 0,
+    "egress_without_ingress": 0,
+    "duplicates": 0,
+    "reordered": 0,
+    "ingress_sequence_gaps": 0,
+    "egress_sequence_gaps": 0,
+    "identity_discrepancies": 0,
+    "no_ingress": 0,
+    "no_egress": 0,
+    "coverage_gaps": 0,
+    "long_media_gap": 0
+  },
+  "sip_ng_delete_audited": 384,
+  "delete_packet_counts": [
+    122880,
+    122880
+  ],
+  "cdr_sessions": 384,
+  "cdr_status": "PASS",
+  "console_status": "PASS",
+  "drained_sessions": 0,
+  "independent_gates_passed": 7,
+  "khomp_state": "running",
+  "capacity_decision": "Aguarda comparação no patamar de 1.000 chamadas. Nenhuma economia de CPU inferida do canário."
+}
