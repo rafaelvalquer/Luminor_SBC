@@ -1020,3 +1020,5 @@ A prova de From por destino conferiu sinalização SIP e limpeza funcional em na
 O reteste do broker REGISTER verificou o launcher instalado em Debian 13. A hipótese, os baselines e o próximo passo de desempenho permanecem nas referências anteriores.
 
 A prova de User-Agent por perna usou chamadas funcionais em namespaces isolados. A hipótese e todas as referências de capacidade permanecem acima.
+
+As provas de identidade afirmada e o reteste instalado de RTCP mux e SIP OPTIONS foram funcionais. Os baselines históricos, a hipótese e o próximo passo de pesquisa permanecem acima.

@@ -247,3 +247,36 @@ class TrunkUserAgentTests(unittest.TestCase):
         self.assertIn('"0&0::4e6f766f&" + "sip:9998"', artifact)
         self.assertIn('$b2b_logic.ctx(nap_ua_egress) = NULL;', artifact)
         self.assertIn('$var(retry_nap_endpoint) = $(var(retry_mux_target){s.select,2,&});', artifact)
+
+
+class TrunkAssertedIdentityTests(unittest.TestCase):
+    def setUp(self):
+        self.profile = deepcopy(routing.EXAMPLE)
+        self.ingress = self.profile["trunks"][0]
+        self.ingress.update(caller_id={"allowed": ["6000", "+55116100"]},
+                            digest={"username": "pbx", "realm": "provider", "secret_env": "LUMINOR_SIP_LAB"})
+
+    def test_engine_uses_asserted_identity_only_after_from_and_digest(self):
+        baseline = compile_profile(self.profile)
+        self.ingress["trust_asserted_identity"] = False
+        self.assertEqual(compile_profile(self.profile), baseline)
+        self.ingress["trust_asserted_identity"] = True
+        rendered = compile_profile(self.profile)
+        self.assertLess(rendered.index('pv_proxy_authorize("provider")'), rendered.index("switch ($fU)"))
+        self.assertLess(rendered.index("switch ($fU)"), rendered.index("$var(nap_pai_uri) = $ai"))
+        self.assertIn('case "+55116100":', rendered)
+        self.assertIn('remove_hf("P-Asserted-Identity");', rendered)
+
+    def test_rejects_untrusted_or_non_ingress_configuration(self):
+        self.ingress["trust_asserted_identity"] = True
+        digest = self.ingress.pop("digest")
+        with self.assertRaisesRegex(ValueError, "Caller ID allowlist and Digest or mutual TLS"):
+            compile_profile(self.profile)
+        self.ingress["digest"] = digest
+        del self.ingress["caller_id"]
+        with self.assertRaisesRegex(ValueError, "Caller ID allowlist and Digest or mutual TLS"):
+            compile_profile(self.profile)
+        self.ingress["trust_asserted_identity"] = False
+        self.profile["trunks"][1]["trust_asserted_identity"] = True
+        with self.assertRaisesRegex(ValueError, "requires an inbound trunk"):
+            compile_profile(self.profile)

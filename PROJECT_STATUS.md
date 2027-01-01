@@ -1,5 +1,7 @@
 # Estado do projeto
 
+O P-Asserted-Identity por trunk passou com Digest e TLS mútuo, incluindo a recusa de números não autorizados e a seleção de rota V2 pelo número efetivo. O reteste na VM Debian 13 confirmou RTCP mux e Keep Alive de Entrada com o Alpha `5c03be67` e trio nap2. A prova instalada do nap4 segue em andamento. [Regras de PAI](docs/development/console-v2/sip-trunks.md#p-asserted-identity-na-entrada) · [VM](docs/development/console-v2/sip-trunks.md#estado-operacional-do-keep-alive)
+
 O User-Agent por perna passou em nove cenários SIP com os pacotes nap4 extraídos em Standard e W2. Foram conferidos HMR, cabeçalho único, tráfego nas duas direções, failover e OPTIONS. O replay Digest de saída foi isolado da âncora de mídia devido a uma falha reproduzida também no nap3 sem a política nova. O bundle do Alpha `1c2804ef` passou no instalador offline em modo de conferência. [Contrato e limites](docs/development/console-v2/sip-trunks.md#user-agent-por-perna)
 
 O reteste em Debian 13 detectou que a implantação do broker REGISTER recusava um launcher Debian com a integração já incorporada. A preparação agora aceita os blocos esperados após conferir o pacote e continua recusando alterações no controle ou no FIFO. Na cópia da VM, a atualização Alpha `5c03be67` preservou o trio nap2 e o broker iniciou com o socket privado pronto. [Fluxo e evidências](docs/development/console-v2/sip-trunks.md#register-gerenciado-no-console)

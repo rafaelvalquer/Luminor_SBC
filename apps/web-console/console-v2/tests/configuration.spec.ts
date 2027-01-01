@@ -693,3 +693,45 @@ test("User-Agent é revisado e configurado separadamente nas duas pernas", async
   await editor.getByRole("button", { name: "Criar rascunho" }).click();
   await expect(editor.getByText(/Rascunho #13 criado/)).toBeVisible();
 });
+
+test("P-Asserted-Identity exige autenticação de ingresso e revisa os números autorizados", async ({ page }) => {
+  await login(page);
+  const digest = { username: "pbx", realm: "trunk-test", secret_env: "LUMINOR_SIP_FIXTURE" };
+  const current = { ...profile, trunks: [{ ...profile.trunks[0], digest }, profile.trunks[1]] };
+  const { digest: _configuredDigest, ...plainIngress } = profile.trunks[0];
+  await page.route("**/api/v1/config/versions/12", (route) => route.fulfill({
+    json: { ...revision, profile: { ...profile, trunks: [plainIngress, profile.trunks[1]] } },
+  }));
+  await page.route("**/api/v1/config/drafts", (route) => {
+    expect(route.request().postDataJSON().profile).toEqual({
+      ...current,
+      trunks: [{
+        ...current.trunks[0],
+        trust_asserted_identity: true,
+        caller_id: { allowed: ["6000", "+55116100"] },
+      }, current.trunks[1]],
+    });
+    return route.fulfill({ status: 201, json: { ...revision, id: 13 } });
+  });
+  await page.getByRole("link", { name: "SIP Trunks", exact: true }).click();
+  await page.getByRole("button", { name: "Editar pbx", exact: true }).click();
+  const editor = page.getByRole("region", { name: "Editar pbx", exact: true });
+  const check = editor.getByLabel("Usar P-Asserted-Identity como número de origem");
+  await expect(check).toBeDisabled();
+  await editor.getByRole("button", { name: "Cancelar", exact: true }).click();
+  await page.route("**/api/v1/config/versions/12", (route) => route.fulfill({ json: { ...revision, profile: current } }));
+  await page.getByRole("button", { name: "Editar pbx", exact: true }).click();
+  await check.check();
+  const numbers = editor.getByLabel("Números de origem autorizados, um por linha");
+  await numbers.fill("6000\n6000");
+  await editor.getByRole("button", { name: "Revisar alterações" }).click();
+  await expect(editor.getByText(/confira a autenticação e informe os números/)).toBeVisible();
+  await numbers.fill("6000\n+55116100");
+  if (process.env.NAP_SCREENSHOTS) {
+    await page.screenshot({ path: process.env.NAP_SCREENSHOTS + "/trunk-editor-pai-desktop.png", fullPage: true });
+  }
+  await editor.getByRole("button", { name: "Revisar alterações" }).click();
+  await expect(editor.locator("dd").getByText("6000, +55116100", { exact: true })).toBeVisible();
+  await editor.getByRole("button", { name: "Criar rascunho" }).click();
+  await expect(editor.getByText(/Rascunho #13 criado/)).toBeVisible();
+});

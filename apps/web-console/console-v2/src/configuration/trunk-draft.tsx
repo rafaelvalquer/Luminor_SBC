@@ -107,7 +107,14 @@ export function TrunkDraft({ access, revision, trunk, logicalID, pair, registrat
   const [group, setGroup] = useState(originalGroup);
   const admissionGroups = record(revision.profile.ip_groups);
   const oldIngress = pair?.ingress ?? (trunk?.direction === "inbound" ? trunk.id : undefined);
-  const originalHoldIn = record(revision.profile.trunks.find(({ id }) => id === oldIngress)).hold_forwarding !== false;
+  const originalIngress = record(revision.profile.trunks.find(({ id }) => id === oldIngress));
+  const originalHoldIn = originalIngress.hold_forwarding !== false;
+  const originalTrustPAI = originalIngress.trust_asserted_identity === true;
+  const originalCallerID = record(originalIngress.caller_id);
+  const originalCallerNumbers = Array.isArray(originalCallerID.allowed) ? originalCallerID.allowed.join("\n") : "";
+  const canTrustPAI = transport === "tls" || Object.keys(record(originalIngress.digest)).length > 0;
+  const [trustPAI, setTrustPAI] = useState(originalTrustPAI);
+  const [callerNumbers, setCallerNumbers] = useState(originalCallerNumbers);
   const originalEgress = record(revision.profile.trunks.find(({ id }) => id === oldEgress));
   const originalHoldOut = originalEgress.hold_forwarding !== false;
   const originalRtcpMux = originalEgress.rtcp_mux === true;
@@ -147,6 +154,7 @@ export function TrunkDraft({ access, revision, trunk, logicalID, pair, registrat
     id: string; changes: Changes; approved?: string; sourceGroup?: SourceGroup | null; probe?: Probe; listenerChange?: ListenerChange; mediaChange?: MediaChange;
     hold: HoldChange; rtcpMux?: boolean; egressFrom?: string; registration?: NewRegistration;
     userAgent: Partial<Record<Trunk["direction"], UserAgentPolicy>>;
+    assertedIdentity?: { enabled: boolean; allowed?: string[] };
   } | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -340,8 +348,22 @@ export function TrunkDraft({ access, revision, trunk, logicalID, pair, registrat
         agentChanges[leg] = { forward, received, sent };
       }
     }
+    let assertedIdentity: { enabled: boolean; allowed?: string[] } | undefined;
+    if (hasIngress && trustPAI) {
+      const allowed = callerNumbers.split(/\r?\n/).map((row) => row.trim()).filter(Boolean);
+      if (!canTrustPAI || !allowed.length || allowed.length > 64 || new Set(allowed).size !== allowed.length ||
+          allowed.some((number) => !/^\+?[0-9]{1,15}$/.test(number)) ||
+          (typeof originalCallerID.replacement === "string" && !allowed.includes(originalCallerID.replacement))) {
+        setError("Para usar P-Asserted-Identity, confira a autenticação e informe os números de origem autorizados, um por linha.");
+        return;
+      }
+      if (!originalTrustPAI || allowed.join("\n") !== originalCallerNumbers) assertedIdentity = { enabled: true, allowed };
+    } else if (hasIngress && originalTrustPAI) {
+      assertedIdentity = { enabled: false };
+    }
     setError("");
     setProposed({ id, changes, approved: approvedIP, sourceGroup, probe, listenerChange, mediaChange, hold, registration,
+      assertedIdentity,
       userAgent: agentChanges,
       egressFrom: hasEgress && nextFrom !== originalEgressFrom ? nextFrom : undefined,
       rtcpMux: hasEgress && rtcpMux !== originalRtcpMux ? rtcpMux : undefined });
@@ -354,7 +376,7 @@ export function TrunkDraft({ access, revision, trunk, logicalID, pair, registrat
     setBusy(true);
     setError("");
     const { id, changes, approved: approvedIP, sourceGroup, probe, listenerChange, mediaChange, hold,
-      rtcpMux: proposedRtcpMux, egressFrom: proposedEgressFrom, registration, userAgent: agentChanges } = proposed;
+      rtcpMux: proposedRtcpMux, egressFrom: proposedEgressFrom, registration, userAgent: agentChanges, assertedIdentity } = proposed;
     const apply = (item: Trunk): Trunk => {
       const holdForwarding = hold[item.direction];
       const updated = { ...record(item), ...item, ...changes,
@@ -379,10 +401,20 @@ export function TrunkDraft({ access, revision, trunk, logicalID, pair, registrat
           if (proposedEgressFrom) (updated as Record<string, unknown>).egress_from = proposedEgressFrom;
           else delete (updated as Record<string, unknown>).egress_from;
         }
-        for (const key of ["max_sessions", "max_caps", "source_group", "reuse_tls_flow", "digest", "caller_id", "source_user_match", "ignore_source_port"]) {
+        for (const key of ["max_sessions", "max_caps", "source_group", "reuse_tls_flow", "digest", "caller_id",
+          "source_user_match", "ignore_source_port", "trust_asserted_identity"]) {
           delete (updated as Record<string, unknown>)[key];
         }
       } else {
+        if (assertedIdentity) {
+          const trunkFields = updated as Record<string, unknown>;
+          if (assertedIdentity.enabled) {
+            trunkFields.trust_asserted_identity = true;
+            trunkFields.caller_id = { ...originalCallerID, allowed: assertedIdentity.allowed };
+          } else {
+            delete trunkFields.trust_asserted_identity;
+          }
+        }
         delete (updated as Record<string, unknown>).rtcp_mux;
         delete (updated as Record<string, unknown>).egress_from;
         if (sourceGroup !== undefined) {
@@ -534,6 +566,12 @@ export function TrunkDraft({ access, revision, trunk, logicalID, pair, registrat
         </> : <p>A autorização da origem é configurada na perna de entrada.</p>}
       </TrunkSection>
       {hasIngress && <TrunkSection name="sip">
+        <Check label="Usar P-Asserted-Identity como número de origem" checked={trustPAI}
+          disabled={!canTrustPAI && !trustPAI} onChange={(event) => setTrustPAI(event.target.checked)} />
+        {canTrustPAI
+          ? <p className="muted">Ative somente para um peer autorizado a afirmar identidades. From e o número afirmado precisam estar na lista.</p>
+          : <p className="muted">A opção requer autenticação Digest de entrada ou TLS mútuo.</p>}
+        {trustPAI && <CodeEditor label="Números de origem autorizados, um por linha" value={callerNumbers} onChange={setCallerNumbers} />}
         {hasIngress && transport === "udp" && <Check label="Ignorar porta de origem" checked={ignorePort}
           onChange={(event) => setIgnorePort(event.target.checked)} />}
         {hasIngress && transport === "udp" &&
@@ -620,6 +658,8 @@ export function TrunkDraft({ access, revision, trunk, logicalID, pair, registrat
           <dd>{proposed.mediaChange.name} · {proposed.mediaChange.route.inbound} → {proposed.mediaChange.route.outbound}</dd></div>}
         {proposed.changes.source_user_match && <div><dt>Identificação de origem</dt>
           <dd>{sources.find(({ value }) => value === proposed.changes.source_user_match)?.label}</dd></div>}
+        {proposed.assertedIdentity && <div><dt>P-Asserted-Identity na entrada</dt>
+          <dd>{proposed.assertedIdentity.enabled ? proposed.assertedIdentity.allowed?.join(", ") : "Desativado"}</dd></div>}
         {admission !== previousAdmission && <div><dt>Grupo de admissão IP</dt><dd>{admission || "Sem grupo de admissão"}</dd></div>}
         {proposed.changes.ignore_source_port !== undefined && <div><dt>Ignorar porta de origem</dt>
           <dd>{proposed.changes.ignore_source_port ? "Sim" : "Não"}</dd></div>}

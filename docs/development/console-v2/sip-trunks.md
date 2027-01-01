@@ -17,7 +17,7 @@ A página usa a revisão aplicada como referência. A edição cria um rascunho 
 
 - O transporte de mídia é definido pelos perfis de mídia das rotas. RTCP mux pode ser negociado no egresso com o conjunto descrito nesta página. RTP sobre TCP permanece indisponível. Os transportes e perfis TLS/SRTP existentes continuam sujeitos às políticas configuradas.
 - Interfaces de mídia, STUN, endereços externos, seleção de proxies e balanceamento precisam de contrato e prova próprios para configuração por trunk. O roteamento por grupos, a escolha de perfis de mídia e o NAT já existente mantêm seus fluxos próprios.
-- Alterações de Contact, P-Asserted-Identity, REFER e temporizadores precisam de semântica e ensaios específicos para controle por trunk. From no destino e User-Agent por perna dependem dos módulos B2BUA compatíveis.
+- Alterações de Contact, REFER e temporizadores precisam de semântica e ensaios específicos para controle por trunk. From no destino e User-Agent por perna dependem dos módulos B2BUA compatíveis.
 
 ## Validação em laboratório
 
@@ -85,7 +85,7 @@ As provas incluem 25 INVITEs de admissão no OpenSIPS 3.6.11, com 403 por falta 
 
 A ativação numa instalação existente depende de provar diferença restrita ao bloco REGISTER, backup, prontidão de OpenSIPS e PostgreSQL, revisão auditada e retorno coordenado. A inspeção atual da Hostinger encontrou o Alpha `4433cd39`, a revisão 2 com seu hash aplicado, OpenSIPS 3.6.11 e seu driver PostgreSQL da mesma versão, PostgreSQL 17.12 e sinalização com usuário estático `opensips`. O banco dedicado, a seleção do runtime e o contrato de vínculos estavam ausentes. O firewall, o HTTPS, o agente e a sinalização responderam. A inspeção não alterou o servidor. A instalação limpa pode passar um JSON privado com `{"registrations":[]}` ao provisionador. Se houver registros armazenados, a proteção continua recusando uma entrada que os omita.
 
-Proxy de ingresso, substituição do destino Contact pela origem IP, Route para proxies, pool de proxies, controles de transferência, identidade por P-Asserted-Identity, temporizadores individuais, STUN e RTP sobre TCP exigem contratos ou validações próprios. A capacidade de SDP, failover, HMR ou re-INVITE em outros fluxos não comprova essas políticas por trunk.
+Proxy de ingresso, substituição do destino Contact pela origem IP, Route para proxies, pool de proxies, controles de transferência, temporizadores individuais, STUN e RTP sobre TCP exigem contratos ou validações próprios. A capacidade de SDP, failover, HMR ou re-INVITE em outros fluxos não comprova essas políticas por trunk.
 
 ## Editor completo do SIP Trunk
 
@@ -128,6 +128,16 @@ No OpenSIPS 3.6.11 de laboratório, `lab/verify-trunk-user-agent.py` passou nove
 Os nove casos passaram novamente com os binários extraídos do trio Debian nap4, em Standard e W2. O resultado de cada relay tem SHA-256 `912c7b9102537627b0ce150399a7ed5bd90f3c4953f2646d87e239097121244c`. Os seis casos de RTCP mux com reoferta diferida reproduziram a evidência nap3. O manifesto pareado está em `LuminorP7Recovery:/var/tmp/luminor-w2-ua-package.60AGpKdm/qualification.i6eu3q61/PAIR.sha256` e tem SHA-256 `b88d8f6b7304aef7437a20bb2b7fcf3ea60270a09083405a9bd8a46be9015e07`.
 
 O Alpha `1c2804ef` tem SHA-256 `811a5100d8ee9a3f2340f994e67de243cfea78b1ffee94bf147f12305cc32416`. O instalador offline conferiu o bundle com User-Agent, From, RTCP mux, Keep Alive de Entrada e REGISTER inicialmente vazio. O SHA-256 do manifesto é `a0fa8e78bdeb42594491f59d50e4399097fca3403cb8fdcdac876a88d031a074`. A evidência está em `LuminorP7Recovery:/var/tmp/luminor-w2-ua-package.60AGpKdm/installer-preflight.2yCW9Xdv`.
+
+### P-Asserted-Identity na entrada
+
+Em **Opções SIP**, habilite **Usar P-Asserted-Identity como número de origem** somente para um peer autorizado a afirmar identidades. O trunk precisa ter Digest de entrada ou TLS mútuo. Preencha a lista de números autorizados, um por linha, incluindo os números permitidos em From e os que o peer pode afirmar. A lista de Caller ID permanece como configuração do trunk se a opção de PAI for desativada. [RFC 3325, seção 5](https://www.rfc-editor.org/rfc/rfc3325.html#section-5)
+
+A ACL, a autenticação e a autorização do From são verificadas primeiro. No INVITE inicial, um PAI com um único valor numérico em URI SIP, SIPS ou TEL pode fornecer o número A após conferência na mesma lista de autorização. Sem PAI, vale o From. Valores múltiplos ou inválidos são recusados. Pedidos de privacidade incompatíveis com a política de Caller ID são recusados antes de escolher um destino. [RFC 3325, seções 7 e 9.1](https://www.rfc-editor.org/rfc/rfc3325.html#section-7)
+
+A normalização, os filtros e a manipulação do plano V2 continuam aplicáveis ao número A efetivo. A substituição explícita de Caller ID e o From configurado no destino mantêm precedência quando previstos pela rota. O cabeçalho PAI de entrada fica fora da mensagem de saída. As mensagens do diálogo de entrada e o CDR de ingresso conservam o From recebido.
+
+O ensaio com Digest passou em doze casos com Standard e W2, incluindo SIP e TEL, recusa de número não autorizado, identidade ambígua, privacidade, desativação, HMR e seleção V2. Ambos os logs têm o SHA-256 `24286d88a613e16ecd4a0cbf19c9c675095dabb1d00abbfbaa892bef49733ebd` em `LuminorP7Recovery:/var/tmp/luminor-nap-pai-proof.9NbsDhhf` e `LuminorP7Recovery:/var/tmp/luminor-nap-pai-proof.iHsHyKaz`. O mTLS rejeitou o cliente sem certificado e o PAI não autorizado. As duas chamadas autorizadas tiveram PCMA bidirecional, BYE confirmado e zero sessões residuais. O SHA-256 do log é `4a99fdb5ed141f38f4f877befa380490f6a896a96f860812ca35cbc18e372476` em `LuminorP7Recovery:/var/tmp/luminor-pai-mtls.c3rrdR`.
 
 ### Recuperação da ativação inicial
 
@@ -183,6 +193,8 @@ O instalador offline validou o bundle do Alpha `fbcbbb6d` com uma sonda de Entra
 
 A VM Debian 13 sem interface de rede instalou o Alpha `fbcbbb6d`, executou as migrações e respondeu HTTP 200. A API, a sinalização e os dois relays estavam ativos. O roteiro inicial parou antes das chamadas ao exigir o broker Console de REGISTER, que requer a etapa de ativação descrita acima. Os registros dessa instalação estão em `LuminorP7Recovery:/var/tmp/luminor-nap-installed.2LEXsxwn`.
 
+No reteste da instalação nap2 com o Alpha `5c03be67`, o broker permaneceu ativo. A chamada comprovou RTCP mux, RTP e RTCP nos dois sentidos, reofertas diferidas e drenagem pelo BYE. Em seguida, o OpenSIPS enviou OPTIONS ao peer de Entrada e publicou o estado UP após SIP 200. As evidências estão em `LuminorP7Recovery:/var/tmp/luminor-nap-installed-retest.iyG6Sube`. Os SHA-256 de `guest.log` e `nap.log` são `d68d59854d3934867e3ce790932246039e2197751d969b5dc170e9d789de9f45` e `26301dddc92e759736c8eaef4e01b3ff7eb954e54f4b33c1750290ee8bcc5f99`.
+
 O coletor consulta o relatório pelo socket de loopback de prontidão do OpenSIPS. Destino fixo, Call-ID da consulta, entradas limitadas às NAPs com sondagem e verificação da última publicação delimitam a leitura. O Console usa somente observações da revisão exibida e mostra **Sem observação** quando falta uma resposta válida. O listener SIP externo e o OPTIONS local de prontidão ordinário omitem os estados.
 
 Os testes com OpenSIPS 3.6.11 confirmaram estado inicial, isolamento do listener externo, resposta e falha em peers distintos, timeout e recuperação isolada. O comando `lab/verify-named-sip-listeners.py --probe-observations` reúne as asserções da engine. Os artefatos sem `report_state` e com `report_state=false` coincidiram com o compilador anterior, SHA-256 `afebd05b7af49883b2e3ebe0afb47578fb586198e06c46a8bd9df2f9379c1b15`. O tipo textual para esse campo foi recusado. A suíte Go passou. A suíte Configuration do Chrome, com API simulada e cobertura desktop e celular, teve 14 aprovações e um cenário opt-in não executado.
@@ -210,7 +222,7 @@ O HTTPS autenticado mostrou a opção de exibição em desktop e celular, os doi
 | Balancear entre proxies ativos | Depende do cadastro de proxies e de evidências de sondagem, seleção, falha e recuperação. A seleção de trunks por grupos permanece no gerenciador de rotas. |
 | Aguardar timeout de desconexão da transferência | Depende de identificar e acompanhar a perna que concluiu a transferência. |
 | Repassar parâmetros de Refer-To | Depende de preservar o destino autorizado, validar os parâmetros aceitos e comprovar o INVITE resultante. |
-| Usar P-Asserted-Identity como número de origem | Depende de confiança explícita por peer autenticado e validação da interação com caller ID e HMR. |
+| Usar P-Asserted-Identity como número de origem | Disponível na perna de entrada com confiança explícita, Digest ou TLS mútuo e números autorizados. |
 
 O prazo atual do B2BUA é o tempo total de estabelecimento em segundos. Uma resposta qualificada pode acionar a próxima tentativa dentro desse prazo. A expiração encerra o estabelecimento. O controle solicitado de 5.000 ms por tentativa exige uma regra própria de disparo da próxima saída. [Flags de inicialização do B2BUA](https://docs.opensips.org/manual/3-6/modules/b2b_logic/#b2b_init_requestid-flags-req_route-reply_route)
 

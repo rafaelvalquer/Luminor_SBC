@@ -652,7 +652,7 @@ def read_trunks(rows, listener, sip_listeners=None, endpoints=None, *, groups=No
         if isinstance(row, dict):
             fields += tuple(field for field in ("max_caps", "max_sessions", "caller_id", "source_group", "source_user_match",
                                                 "ignore_source_port", "hold_forwarding", "rtcp_mux", "egress_from",
-                                                "user_agent") if field in row)
+                                                "user_agent", "trust_asserted_identity") if field in row)
         require_fields(row, fields)
         name = row["id"]
         if not isinstance(name, str) or not re.fullmatch(r"[a-z][a-z0-9_-]{0,31}", name) or name in trunks:
@@ -729,6 +729,12 @@ def read_trunks(rows, listener, sip_listeners=None, endpoints=None, *, groups=No
             if direction != "inbound":
                 raise ValueError(f"{name}: caller_id is supported only on inbound trunks")
             caller_id[name] = read_caller_id_policy(name, row["caller_id"])
+        if "trust_asserted_identity" in row:
+            trust = row["trust_asserted_identity"]
+            if direction != "inbound" or type(trust) is not bool:
+                raise ValueError(f"{name}: trust_asserted_identity requires an inbound trunk and a Boolean value")
+            if trust and (name not in caller_id or (name not in digest and transport != "tls")):
+                raise ValueError(f"{name}: trust_asserted_identity requires a Caller ID allowlist and Digest or mutual TLS")
         if type(port) is not int or not 1024 <= port <= 65535:
             raise ValueError(f"{name}: expected an unprivileged SIP port")
         if ip in listener_addresses:
@@ -847,7 +853,51 @@ def from_identity_checks():
     ]
 
 
-def render_caller_id_policies(policies, listener, v2_ingresses=()):
+def render_asserted_caller_id(policy, listener, v2, transport):
+    lines = ['if (is_present_hf("P-Asserted-Identity")) {']
+    if transport == "tls":
+        lines.extend([
+            '    if (!is_peer_verified()) {',
+            '        send_reply(403, "Unverified TLS Peer");',
+            '        exit;',
+            '    }',
+        ])
+    lines.extend([
+        '    if ($hdrcnt(P-Asserted-Identity) != 1 || $(hdr(P-Asserted-Identity){s.len}) > 512 ||',
+        '        $hdr(P-Asserted-Identity) =~ ",") {',
+        '        send_reply(400, "Ambiguous Asserted Identity");',
+        '        exit;',
+        '    }',
+        '    $var(nap_pai_uri) = $ai;',
+        '    if ($var(nap_pai_uri) == NULL || !($(var(nap_pai_uri){s.tolower}) =~ "^(sip|sips|tel):")) {',
+        '        send_reply(400, "Invalid Asserted Identity");',
+        '        exit;',
+        '    }',
+        '    $var(nap_pai_number) = $(var(nap_pai_uri){uri.user});',
+        '    if ($var(nap_pai_number) == NULL || !($var(nap_pai_number) =~ "^[+]?[0-9]{1,15}$")) {',
+        '        send_reply(400, "Invalid Asserted Number");',
+        '        exit;',
+        '    }',
+        '    switch ($var(nap_pai_number)) {',
+        *(f'    case "{number}":' for number in policy.allowed),
+    ])
+    if v2:
+        lines.append('        $var(routing_v2_a_original) = $var(nap_pai_number);')
+    elif policy.replacement is None:
+        lines.append(f'        $var(caller_id_from) = "<sip:" + $var(nap_pai_number) + "@{listener}>";')
+    lines.extend([
+        '        break;',
+        '    default:',
+        '        send_reply(403, "Asserted Caller ID Not Allowed");',
+        '        exit;',
+        '    }',
+        '    remove_hf("P-Asserted-Identity");',
+        '}',
+    ])
+    return lines
+
+
+def render_caller_id_policies(policies, listener, v2_ingresses=(), asserted_identity=None):
     lines = []
     for trunk, policy in sorted(policies.items()):
         if trunk in v2_ingresses:
@@ -867,8 +917,11 @@ def render_caller_id_policies(policies, listener, v2_ingresses=()):
             '        send_reply(403, "Caller ID Not Allowed");',
             '        exit;',
             '    }',
-            '}',
         ])
+        if asserted_identity and trunk in asserted_identity:
+            lines.extend(f"    {line}" for line in render_asserted_caller_id(
+                policy, listener, trunk in v2_ingresses, asserted_identity[trunk]))
+        lines.append("}")
     return lines
 
 
@@ -1923,7 +1976,7 @@ def nap_hold_policy(route, blocked):
 def render_routes(routes, listener, digest, caller_id, b2b_profiles, domain_proxy, session_policies, direction_caps,
                   number_normalization, capture_hmr, *, source_user_matches=None, sip_inventory=False, routing_trace=False, routing_unmatched=False, routing_availability=False,
                   trace_provenance=False, trace_evaluation=False, advertised_ip=None, setup_timeout=None,
-                  trunk_listeners=None, hold_blocked=None, rtcp_mux=None, nap_from=None, nap_ua=None):
+                  trunk_listeners=None, hold_blocked=None, rtcp_mux=None, nap_from=None, nap_ua=None, asserted_identity=None):
     destination_check = f'$rd != "{listener}"'
     if advertised_ip is not None:
         destination_check += f' && $rd != "{advertised_ip}"'
@@ -1939,7 +1992,7 @@ def render_routes(routes, listener, digest, caller_id, b2b_profiles, domain_prox
     lines.extend(render_digest_policies(digest))
     lines.extend(render_source_user_checks(source_user_matches or {}))
     v2_ingresses = {route.inbound for route in routes if route.v2}
-    lines.extend(render_caller_id_policies(caller_id, listener, v2_ingresses))
+    lines.extend(render_caller_id_policies(caller_id, listener, v2_ingresses, asserted_identity))
     lines.extend(render_number_normalization(
         {name: policy for name, policy in number_normalization.items() if name not in v2_ingresses}, capture_hmr))
     lines.extend(render_v2_ingress(v2_ingresses, number_normalization, capture_hmr))
@@ -3671,6 +3724,8 @@ def compile_profile(profile, config, *, ng_context_identity=False, rc2_affinity=
     nap_from = {row["id"]: row["egress_from"] for row in profile["trunks"] if row.get("egress_from")}
     nap_ua = {row["id"]: policy for row in profile["trunks"] if "user_agent" in row
               if (policy := nap_user_agent_policy(row["user_agent"], row["id"]))}
+    asserted_identity = {row["id"]: trunks[row["id"]][3] for row in profile["trunks"]
+                         if row.get("trust_asserted_identity") is True}
     source_user_matches = {row["id"]: row["source_user_match"] for row in profile["trunks"]
                            if "source_user_match" in row}
     ignore_source_ports = {row["id"] for row in profile["trunks"] if row.get("ignore_source_port")}
@@ -3680,7 +3735,8 @@ def compile_profile(profile, config, *, ng_context_identity=False, rc2_affinity=
                                  routing_unmatched=routing_unmatched, routing_availability=routing_availability,
                                  trace_provenance=trace_provenance, trace_evaluation=trace_evaluation, advertised_ip=advertised_ip,
                                  setup_timeout=setup_timeout, trunk_listeners=trunk_listeners,
-                                 hold_blocked=hold_blocked, rtcp_mux=rtcp_mux, nap_from=nap_from, nap_ua=nap_ua)
+                                 hold_blocked=hold_blocked, rtcp_mux=rtcp_mux, nap_from=nap_from, nap_ua=nap_ua,
+                                 asserted_identity=asserted_identity)
     retry_caller_id = any(route.v2 and route.uses_retry_caller_id for route in routes)
     failover_trunks = {member.trunk for route in routes if route.group and route.group.failover_retries
                        for member in route.group.members[1:]}
