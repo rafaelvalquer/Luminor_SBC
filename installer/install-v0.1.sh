@@ -1048,15 +1048,17 @@ if ! installed_ready; then
 fi
 if [[ $registrant_source ]]; then
     registrant_ready=''
+    registrant_expected='t'
+    if grep -Fxq '{}' -- "$work/registrant-bindings.json"; then registrant_expected='f'; fi
     for _ in {1..20}; do
         if registrant_ready=$(runuser -u "$registrant_user" -- env -i PATH=/usr/bin:/bin \
             psql -XAtqw -h /var/run/postgresql -p 5432 -U luminor_registrant -d luminor_registrant \
-            -c 'SELECT EXISTS (SELECT 1 FROM public.registrant)' 2>/dev/null) && [[ $registrant_ready == t ]]; then
+            -c 'SELECT EXISTS (SELECT 1 FROM public.registrant)' 2>/dev/null) && [[ $registrant_ready == "$registrant_expected" ]]; then
             break
         fi
         sleep .25
     done
-    [[ $registrant_ready == t ]] || die 'SIP signaling identity cannot read its local REGISTER store'
+    [[ $registrant_ready == "$registrant_expected" ]] || die 'SIP signaling identity cannot read its local REGISTER store'
 fi
 if [[ $w2_journal || $registrant_source ]] || ((routing_r2 || ng_context_identity || media_codec_history || media_offer_refusal_history)); then
     curl -fsS --max-time 5 --unix-socket /run/luminor-sbc-agent/control.sock \

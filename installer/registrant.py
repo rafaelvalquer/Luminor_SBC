@@ -78,8 +78,8 @@ def rows_from_profile(settings, profile):
     if not isinstance(settings, dict) or set(settings) != {"registrations"}:
         raise ProvisionError("REGISTER input requires the registrations list")
     records = settings["registrations"]
-    if not isinstance(records, list) or not 1 <= len(records) <= 128:
-        raise ProvisionError("REGISTER requires between 1 and 128 registrations")
+    if not isinstance(records, list) or len(records) > 128:
+        raise ProvisionError("REGISTER accepts at most 128 registrations")
     trunks = {row["id"]: row for row in profile["trunks"]}
     listeners = profile.get("sip_listeners", {})
     registered = set()
@@ -306,7 +306,7 @@ def read_binding_contract(contract):
     if len(content) > 32768:
         raise ProvisionError("invalid local REGISTER endpoint contract")
     bindings = json.loads(content, object_pairs_hook=unique_object)
-    if not isinstance(bindings, dict) or not 1 <= len(bindings) <= 128:
+    if not isinstance(bindings, dict) or len(bindings) > 128:
         raise ProvisionError("invalid local REGISTER endpoint contract")
     return bindings
 
@@ -323,7 +323,7 @@ SELECT coalesce(json_agg(json_build_array(m.trunk, r.aor, r.username, r.password
     ORDER BY m.trunk, r.aor, r.binding_uri, r.registrar), '[]')
 FROM public.registrant r LEFT JOIN public.luminor_registrant_trunk m USING (aor, binding_uri, registrar);
 """, "protected registration export"))
-    if not isinstance(rows, list) or not 1 <= len(rows) <= 128:
+    if not isinstance(rows, list) or len(rows) > 128:
         raise ProvisionError("invalid number of stored registrations")
     records = []
     used = set()

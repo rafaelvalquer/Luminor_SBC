@@ -47,6 +47,14 @@ class RegistrantExportTest(unittest.TestCase):
         with self.assertRaises(FileExistsError):
             self.export_rows(rows)
 
+    def test_empty_registration_store_round_trips_only_with_empty_bindings(self):
+        with self.assertRaisesRegex(self.module["ProvisionError"], "without a stored registration"):
+            self.export_rows([])
+        self.contract.write_text("{}\n", encoding="utf-8")
+        self.export_rows([])
+        self.assertEqual(json.loads(self.destination.read_bytes()), {"registrations": []})
+        self.assertEqual(self.module["rows_from_profile"]({"registrations": []}, {"trunks": []}), ([], {}))
+
     def test_export_refuses_rows_that_disagree_with_the_contract(self):
         rows = [self.row("operator_a", "alpha"), self.row("operator_b", "beta")]
         rows[1][-2] = "udp:192.168.56.21:5060"

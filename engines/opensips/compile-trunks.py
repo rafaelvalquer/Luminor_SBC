@@ -357,7 +357,7 @@ class RegistrantEndpointError(ValueError):
 
 def check_registrant_bindings(profile, bindings):
     """Keep the root-managed registration endpoints consistent with published SIP profiles."""
-    if not isinstance(bindings, dict) or not 1 <= len(bindings) <= 128:
+    if not isinstance(bindings, dict) or len(bindings) > 128:
         raise ValueError("invalid local REGISTER endpoint contract")
     trunks = {row["id"]: row for row in profile["trunks"]}
     listeners = profile.get("sip_listeners", {})

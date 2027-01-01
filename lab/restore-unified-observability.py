@@ -303,7 +303,7 @@ def read_registrant_json(path, expected_digest=None, *, mode=0o600, device=None)
 def registrant_records(path, expected_digest=None, *, device=None):
     config = read_registrant_json(path, expected_digest, device=device)
     records = config.get("registrations") if isinstance(config, dict) and config.keys() == {"registrations"} else None
-    if not isinstance(records, list) or not 1 <= len(records) <= 128:
+    if not isinstance(records, list) or len(records) > 128:
         raise RuntimeError("invalid protected REGISTER export")
     fields = ("trunk", "aor", "username", "password")
     result = []
@@ -320,7 +320,7 @@ def registrant_records(path, expected_digest=None, *, device=None):
 
 def registrant_bindings(path, expected_digest=None, *, mode=0o600, device=None):
     bindings = read_registrant_json(path, expected_digest, mode=mode, device=device)
-    if (not isinstance(bindings, dict) or not 1 <= len(bindings) <= 128
+    if (not isinstance(bindings, dict) or len(bindings) > 128
             or any(not isinstance(endpoints, list) or len(endpoints) != 3
                    or any(not isinstance(endpoint, str) or not endpoint for endpoint in endpoints)
                    for endpoints in bindings.values())):
