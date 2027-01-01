@@ -173,7 +173,7 @@ ORDER BY d.id DESC LIMIT 1;
 def configured_trunk(name):
     marker = BASE / "registrant.enabled"
     if not marker.exists():
-        raise RequestError(503, "O REGISTER nÃƒÂ£o estÃƒÂ¡ provisionado neste nÃƒÂ³.", "not_provisioned")
+        raise RequestError(503, "O REGISTER não está provisionado neste nó.", "not_provisioned")
     try:
         with os.fdopen(os.open(marker, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), "rb") as source:
             marker_info = os.fstat(source.fileno())
@@ -185,7 +185,7 @@ def configured_trunk(name):
         bindings = registrant.read_binding_contract(BINDINGS)
         trunk = next((entry for entry in profile["trunks"] if entry["id"] == name), None)
         if not trunk or trunk["direction"] != "outbound" or trunk.get("transport", "udp") != "udp":
-            raise RequestError(404, "Selecione um trunk UDP de saÃƒÂ­da da revisÃƒÂ£o aplicada.")
+            raise RequestError(404, "Selecione um trunk UDP de saída da revisão aplicada.")
         expected = bindings.get(name)
         sample = new_row(profile, trunk, {"user": "check", "auth_user": "check", "password": "check", "expiry": 60})
         if expected is not None and expected != binding_values(sample):
@@ -207,7 +207,7 @@ FROM public.registrant r JOIN public.luminor_registrant_trunk m USING (aor, bind
 WHERE m.trunk = '{name}';
 """, "registration metadata"))
     if len(rows) > 1 or (rows and rows[0][-1] is not True):
-        raise RequestError(409, "O trunk tem registros alÃƒÂ©m do formato gerenciado pelo editor.")
+        raise RequestError(409, "O trunk tem registros além do formato gerenciado pelo editor.")
     return rows[0][:-1] if rows else None
 
 
@@ -224,7 +224,7 @@ def verify_binding(row, bindings):
         raise RuntimeUnavailable()
     user = registrant.registration_user(row[1], row[2], row[3] if row[3] is not None else "verify", row[5])
     if (row[0], row[4], row[6]) != (bindings[0], f"sip:{user}@{bindings[1]}", "udp:" + bindings[2]):
-        raise RequestError(409, "O REGISTER atual nÃƒÂ£o corresponde ao endpoint aprovado.")
+        raise RequestError(409, "O REGISTER atual não corresponde ao endpoint aprovado.")
 
 
 def response(row, result=None, reason=None):
@@ -255,11 +255,11 @@ def new_row(profile, trunk, body, old=None):
     if (not isinstance(user, str) or not re.fullmatch(r"[A-Za-z0-9_.+~-]{1,64}", user)
             or not isinstance(auth_user, str) or not re.fullmatch(r"[!-~]{1,64}", auth_user)
             or type(expiry) is not int or not 60 <= expiry <= 3600):
-        raise RequestError(422, "Confira o usuÃƒÂ¡rio, o usuÃƒÂ¡rio de autorizaÃƒÂ§ÃƒÂ£o e a expiraÃƒÂ§ÃƒÂ£o entre 60 e 3600 segundos.")
+        raise RequestError(422, "Confira o usuário, o usuário de autorização e a expiração entre 60 e 3600 segundos.")
     if old:
         address = old[1].split("@", 1)[1]
         if user != old[1].split("@", 1)[0][4:]:
-            raise RequestError(409, "Alterar o usuÃƒÂ¡rio de registro exige desativar primeiro a inscriÃƒÂ§ÃƒÂ£o anterior.")
+            raise RequestError(409, "Alterar o usuário de registro exige desativar primeiro a inscrição anterior.")
     else:
         address = trunk["address"]
     enabled = body.get("enabled", old[8] == 0 if old else True)
@@ -267,14 +267,14 @@ def new_row(profile, trunk, body, old=None):
         raise RequestError(422, "O estado do registro deve ser habilitado ou desabilitado.")
     password = body.get("password", "")
     if not isinstance(password, str):
-        raise RequestError(422, "Senha invÃƒÂ¡lida.")
+        raise RequestError(422, "Senha inválida.")
     if not password:
         if old:
             password = old[3]
         else:
             raise RequestError(422, "Informe a senha para criar o primeiro registro.")
     if not re.fullmatch(r"[ -~]{1,64}", password):
-        raise RequestError(422, "A senha precisa ter de 1 a 64 caracteres ASCII imprimÃƒÂ­veis.")
+        raise RequestError(422, "A senha precisa ter de 1 a 64 caracteres ASCII imprimíveis.")
     settings = {"registrations": [{"trunk": trunk["id"], "aor": f"sip:{user}@{address}",
                                    "username": auth_user, "password": password, "expiry": expiry, "enabled": enabled}]}
     return list(registrant.rows_from_profile(settings, profile)[0][0])
@@ -290,7 +290,7 @@ def lock():
         try:
             fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError as error:
-            raise RequestError(409, "Aguarde a publicaÃƒÂ§ÃƒÂ£o SIP ou a alteraÃƒÂ§ÃƒÂ£o de REGISTER em andamento.") from error
+            raise RequestError(409, "Aguarde a publicação SIP ou a alteração de REGISTER em andamento.") from error
         yield
     finally:
         os.close(fd)
@@ -362,9 +362,9 @@ def rewrite_binding(name, endpoint, insert):
     if insert:
         before = bindings.get(name)
         if before is not None and before != endpoint:
-            raise RequestError(409, "O vÃƒÂ­nculo protegido do trunk mudou.")
+            raise RequestError(409, "O vínculo protegido do trunk mudou.")
         if before is None and len(bindings) >= 128:
-            raise RequestError(409, "O limite de vÃƒÂ­nculos de REGISTER foi atingido.")
+            raise RequestError(409, "O limite de vínculos de REGISTER foi atingido.")
         bindings[name] = endpoint
     elif bindings.get(name) == endpoint:
         del bindings[name]
@@ -483,7 +483,7 @@ def get_registration(name):
 def put_registration(name, body):
     if (not isinstance(body, dict) or not {"user", "auth_user", "expiry"} <= body.keys()
             or body.keys() - {"user", "auth_user", "password", "expiry", "enabled"}):
-        raise RequestError(422, "Campos do REGISTER invÃƒÂ¡lidos.")
+        raise RequestError(422, "Campos do REGISTER inválidos.")
     with lock():
         recover_pending()
         profile, trunk, bindings = configured_trunk(name)
@@ -523,8 +523,8 @@ def put_registration(name, body):
                         rewrite_binding(name, added, False)
                 clear_pending()
             except (RuntimeUnavailable, registrant.ProvisionError, OSError) as rollback_error:
-                raise RequestError(503, "O retorno do REGISTER nÃƒÂ£o pÃƒÂ´de ser confirmado. Verifique o estado antes de repetir.") from rollback_error
-            raise RequestError(503, "O OpenSIPS nÃƒÂ£o aplicou o REGISTER. A configuraÃƒÂ§ÃƒÂ£o anterior foi preservada.") from error
+                raise RequestError(503, "O retorno do REGISTER não pôde ser confirmado. Verifique o estado antes de repetir.") from rollback_error
+            raise RequestError(503, "O OpenSIPS não aplicou o REGISTER. A configuração anterior foi preservada.") from error
         clear_pending()
         return response(row, result)
 
@@ -564,16 +564,16 @@ class Handler(http.server.BaseHTTPRequestHandler):
             else:
                 length = int(self.headers.get("Content-Length", "0"))
                 if length < 1 or length > MAX_BODY or self.headers.get("Transfer-Encoding"):
-                    raise RequestError(400, "Corpo de requisiÃƒÂ§ÃƒÂ£o invÃƒÂ¡lido.")
+                    raise RequestError(400, "Corpo de requisição inválido.")
                 payload = json.loads(self.rfile.read(length), object_pairs_hook=registrant.unique_object)
                 result = put_registration(match[1], payload)
             status = 200
         except RequestError as error:
             status, result = error.code, {"error": error.message}
         except (ValueError, UnicodeError):
-            status, result = 400, {"error": "Corpo de requisiÃƒÂ§ÃƒÂ£o invÃƒÂ¡lido."}
+            status, result = 400, {"error": "Corpo de requisição inválido."}
         except (RuntimeUnavailable, registrant.ProvisionError, OSError, TypeError, KeyError):
-            status, result = 503, {"error": "O REGISTER local estÃƒÂ¡ indisponÃƒÂ­vel."}
+            status, result = 503, {"error": "O REGISTER local está indisponível."}
         self.send_json(status, result)
 
 
