@@ -1,5 +1,7 @@
 # Próxima ação
 
+Integrar a leitura filtrada da NG 22253 em observador fora do cgroup do SBC. Reutilizar a mesma origem monotônica do tracefs. Iniciar próximo do primeiro recorte, validar identidade dos PIDs e manter o perfil diagnóstico sem elegibilidade de capacidade.
+
 Qualificar custo e resolução do sampler UDP com escala de sockets c2000 em namespace sem tráfego externo. Após validar a instrumentação, cruzar fila RX/TX e atividade do poller no primeiro recorte. Gate c2400 continua dependente de aprovação integral em c2000.
 
 Acompanhar o diagnóstico c2000/300 s da sessão 69161. Vincular tracefs e primeiro recorte pela janela monotônica, conferir perda e eventos de espera pronta no poller da NG 22253. Preservar a marcação de diagnóstico. A comparação direta mantém 50 tarefas SIPp por worker.

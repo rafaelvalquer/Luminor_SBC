@@ -40,9 +40,27 @@ O coletor `sample-native-rtp-udp-queues.py` aceita um manifesto
 quatro daemons. Permite alinhar a janela via `--start-monotonic-ns`
 e produz agregados de filas por relay, custo de amostragem e perdas
 de cobertura. Ele é executado separadamente do launcher, em CPU
-observadora qualificada. A coleta real e o custo das sondas ainda
-precisam ser medidos. O trace fica identificado como diagnóstico
+observadora qualificada. O custo durante a carga do SBC ainda
+precisa ser medido. O trace fica identificado como diagnóstico
 inelegível para capacidade.
+
+O [patch SOCK_DIAG](g729-c2000-sock-diag-queues.patch) aplica-se
+sobre `7ca8fee9880178e9884f1bc7c74f20b6938eb651`. SHA-256
+`7743569df61e014172790a4b798220e35b9a66eb5935b1257edd583a056bff78`.
+A revisão experimental é `9f200b255e13947df76369c2c1b2d6b367c60718`.
+A opção `--socket-diag --focus-ng-port 22253` exige o netns dos
+relays, confere identidades no início e no fim e pede ao kernel
+somente o pool RTP escolhido durante as amostras. O método padrão
+continua lendo `/proc`.
+
+Para reproduzir a calibração, capture o identificador do netns pai
+com `readlink /proc/self/ns/net`. Execute
+`profiling/calibrate_native_udp_queue_sampler.py CAMINHO_SAMPLER NETNS_PAI
+--socket-diag --focus-ng-port 22253` através de
+`unshare --net -- taskset -c 0 nice -n 19 python3 -B`, com a trava
+da bancada. A fixture configura apenas loopback e abre 8.000 sockets
+locais. Use `--seed-drops` para reproduzir o teste de paridade de descartes.
+O filtro de portas pertence à [ABI de diagnóstico de sockets Linux](https://github.com/torvalds/linux/blob/master/net/ipv4/inet_diag.c).
 
 ## Qualificação direta do gerador G.729
 

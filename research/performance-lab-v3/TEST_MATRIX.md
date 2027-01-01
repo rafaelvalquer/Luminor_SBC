@@ -1,5 +1,7 @@
 # Matriz de verificação 3.0
 
+Calibração do sampler UDP | PASS de paridade em fixture local com 8.000 sockets, incluindo descarte. /proc e SOCK_DIAG integral perderam a maior parte dos slots. Filtro NG 22253 registrou 296/300 e 300/300. A coleta sob carga do SBC permanece pendente. [Resultado](results/ryzen-g729-udp-queue-sampler-sock-diag-ng22253-repeat.json)
+
 SBC G.729 c2000/300 s, 4×1, API CPU 6, tracefs | PASS nos gates do trace, INVALID_MEASUREMENT bruto. p99 RTP inicial de 59,602 ms e 4.004 direções acima do p95 de 5 ms, com recepção SIPp exata e drenagem a zero. [Resumo](results/ryzen-g729-c2000-trace-api6-summary.json)
 
 SIPp G.729 direto c2000/300 s, Ryzen, 10 CAPS | 50 tarefas PASS. 25 tarefas FAIL por mínimo de 1.997 ativas. Ambos passaram na recepção de quadros e nas capturas. Diagnóstico do SBC com 50 tarefas iniciou na sessão 69161. [Comparação](results/ryzen-g729-direct-c2000-worker-pacing-pair.json)

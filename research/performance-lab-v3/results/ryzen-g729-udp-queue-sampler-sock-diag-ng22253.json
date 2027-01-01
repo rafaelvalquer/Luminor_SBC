@@ -1,0 +1,19 @@
+{
+  "scope": "isolated_loopback_udp_queue_sampler_calibration",
+  "socket_table_source": "sock_diag",
+  "focus_ng_port": 22253,
+  "sbc_capacity_eligible": false,
+  "sockets_per_relay": 2000,
+  "seeded_nonzero_rx_sockets_per_relay": 3,
+  "interval_ms": 20.0,
+  "samples": 296,
+  "missed_slots": 4,
+  "max_gap_ms": 40.026536,
+  "p95_scan_ms": 15.578551,
+  "max_scan_ms": 26.437388,
+  "observer_wall_ms_including_socket_ownership_checks": 6193.998794,
+  "observer_cpu_ms": 3965.159226,
+  "observer_cpu_pct_of_one_core": 64.02,
+  "udp_table_read_cpu_ms": 0.0,
+  "udp_table_parse_cpu_ms": 0.0
+}

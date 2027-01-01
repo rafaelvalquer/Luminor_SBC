@@ -1,0 +1,220 @@
+diff --git a/research/performance-lab-v3/candidate/sample-native-rtp-udp-queues.py b/research/performance-lab-v3/candidate/sample-native-rtp-udp-queues.py
+index ee2f024b..6a0eae2c 100644
+--- a/research/performance-lab-v3/candidate/sample-native-rtp-udp-queues.py
++++ b/research/performance-lab-v3/candidate/sample-native-rtp-udp-queues.py
+@@ -157,6 +157,26 @@ def verify_ng(rows, relays, fds, owners):
+             raise EvidenceError("socket de controle NG não pertence exclusivamente ao relay esperado")
+ 
+ 
++def diag_rows(port_to_relay, source_ports=None):
++    from udp_sock_diag import dump_udp
++
++    rows = {}
++    unidentified = 0
++    media, loopback = bytes.fromhex(SBC_HEX)[::-1], bytes.fromhex(LOOPBACK_HEX)[::-1]
++    for local, port, remote, peer_port, state, inode, rx, tx, drops in dump_udp(
++        port_to_relay, media=media, loopback=loopback, source_ports=source_ports
++    ):
++        if inode == 0 and local == media:
++            unidentified += 1
++            continue
++        if inode <= 0 or inode in rows:
++            raise EvidenceError("identidade UDP ambígua no SOCK_DIAG")
++        rows[inode] = SocketRow(f"{local[::-1].hex().upper()}:{port:04X}",
++                                f"{remote[::-1].hex().upper()}:{peer_port:04X}",
++                                f"{state:02X}", rx, tx, drops)
++    return rows, unidentified
++
++
+ def aggregate(samples, stable, candidates, relays):
+     grouped = {relay.ng_port: {"stable_sockets": 0, "drops_delta_since_initial_read": 0} for relay in relays}
+     for inode, (daemon, first, last_drops) in candidates.items():
+@@ -187,9 +207,13 @@ def aggregate(samples, stable, candidates, relays):
+ 
+ 
+ def observe(relays, *, proc=Path("/proc"), start_ns=None, duration_ns=DURATION_NS, interval_ns=INTERVAL_NS,
+-            clock=time.monotonic_ns, sleep=time.sleep):
++            clock=time.monotonic_ns, sleep=time.sleep, socket_diag=False, focus_ng_port=None):
+     directory_flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
+     port_to_relay = {port: relay.ng_port for relay in relays for port in range(relay.port_min, relay.port_max + 1)}
++    target_relays = relays if focus_ng_port is None else tuple(r for r in relays if r.ng_port == focus_ng_port)
++    if focus_ng_port is not None and (not socket_diag or len(target_relays) != 1):
++        raise EvidenceError("foco por relay exige uma porta NG selada e SOCK_DIAG")
++    focus_ports = (target_relays[0].port_min, target_relays[0].port_max) if focus_ng_port is not None else None
+     with ExitStack() as stack:
+         directories = {}
+         for relay in relays:
+@@ -199,9 +223,15 @@ def observe(relays, *, proc=Path("/proc"), start_ns=None, duration_ns=DURATION_N
+ 
+         namespace, fds, owners, initial_races = snapshot(relays, directories)
+         udp = directories[relays[0].ng_port]
++        if socket_diag:
++            if os.readlink("/proc/self/ns/net") != namespace:
++                raise EvidenceError("SOCK_DIAG exige o mesmo namespace de rede dos relays")
+ 
+-        def read_udp():
+-            return udp_rows(read_at(udp, "net/udp"), port_to_relay)
++            def read_udp(source_ports=None):
++                return diag_rows(port_to_relay, source_ports)
++        else:
++            def read_udp(source_ports=None):
++                return udp_rows(read_at(udp, "net/udp"), port_to_relay)
+ 
+         initial_read_start = clock()
+         first, initial_unidentified = read_udp()
+@@ -212,8 +242,10 @@ def observe(relays, *, proc=Path("/proc"), start_ns=None, duration_ns=DURATION_N
+         for inode, row in first.items():
+             if not row.local.startswith(f"{SBC_HEX}:"):
+                 continue
+-            baseline_media.add(inode)
+             port = port_to_relay[int(row.local.split(":")[1], 16)]
++            if focus_ng_port is not None and port != focus_ng_port:
++                continue
++            baseline_media.add(inode)
+             if inode in fds[port] and owners[inode] == 1:
+                 candidates[inode] = (port, row, row.drops)
+         stable = set(candidates)
+@@ -230,7 +262,7 @@ def observe(relays, *, proc=Path("/proc"), start_ns=None, duration_ns=DURATION_N
+             start = clock()
+             if start >= stop:
+                 break
+-            rows, unidentified = read_udp()
++            rows, unidentified = read_udp(focus_ports)
+             max_unidentified = max(max_unidentified, unidentified)
+             nonzero = array("Q")
+             for inode in tuple(stable):
+@@ -261,12 +293,14 @@ def observe(relays, *, proc=Path("/proc"), start_ns=None, duration_ns=DURATION_N
+             if (inode not in end_fds[daemon] or end_owners[inode] != 1 or row is None
+                     or row.identity != first_row.identity or row.drops < last_drops):
+                 stable.discard(inode)
+-        groups, observations = aggregate(samples, stable, candidates, relays)
++        groups, observations = aggregate(samples, stable, candidates, target_relays)
+ 
+     starts = [start for start, _, _ in samples]
+     return {
+         "scope": "g729_c2000_rtp_udp_queues_diagnostic",
+         "clock": "CLOCK_MONOTONIC",
++        "socket_table_source": "sock_diag" if socket_diag else "proc_udp",
++        "focus_ng_port": focus_ng_port,
+         "clock_resolution_ns": round(time.get_clock_info("monotonic").resolution * SECOND_NS),
+         "scheduled_start_monotonic_ns": scheduled,
+         "scheduled_end_monotonic_ns": stop,
+@@ -297,12 +331,15 @@ def main():
+     parser = argparse.ArgumentParser(description=__doc__)
+     parser.add_argument("manifest", type=Path)
+     parser.add_argument("--start-monotonic-ns", type=int)
++    parser.add_argument("--socket-diag", action="store_true")
++    parser.add_argument("--focus-ng-port", type=int)
+     args = parser.parse_args()
+     if args.start_monotonic_ns is not None and args.start_monotonic_ns <= 0:
+         parser.error("o início monotônico deve ser positivo")
+     try:
+         data = args.manifest.read_bytes()
+-        report = observe(read_relays(data), start_ns=args.start_monotonic_ns)
++        report = observe(read_relays(data), start_ns=args.start_monotonic_ns, socket_diag=args.socket_diag,
++                         focus_ng_port=args.focus_ng_port)
+     except EvidenceError as error:
+         parser.exit(2, f"Coleta recusada: {error}\n")
+     except (OSError, ValueError, TypeError, LookupError) as error:
+diff --git a/research/performance-lab-v3/candidate/udp_sock_diag.py b/research/performance-lab-v3/candidate/udp_sock_diag.py
+new file mode 100644
+index 00000000..81ac8c97
+--- /dev/null
++++ b/research/performance-lab-v3/candidate/udp_sock_diag.py
+@@ -0,0 +1,96 @@
++"""Read IPv4 UDP socket state from Linux SOCK_DIAG in the caller's netns."""
++
++import errno
++import socket
++from struct import Struct, pack, unpack_from
++
++
++NETLINK_SOCK_DIAG = 4
++SOCK_DIAG_BY_FAMILY = 20
++NLM_F_REQUEST = 1
++NLM_F_DUMP = 0x300
++NLM_F_DUMP_INTR = 0x10
++NLMSG_ERROR = 2
++NLMSG_DONE = 3
++INET_DIAG_SKMEMINFO = 7
++INET_DIAG_REQ_BYTECODE = 1
++INET_DIAG_BC_S_GE = 2
++INET_DIAG_BC_S_LE = 3
++SK_MEMINFO_DROPS = 8
++HEADER = Struct("=IHHII")
++ATTR = Struct("=HH")
++MSG_SIZE = 72
++
++
++def udp_stats(data, start, end):
++    index = start + MSG_SIZE
++    while index < end:
++        if end - index < ATTR.size:
++            break
++        length, kind = ATTR.unpack_from(data, index)
++        if length < ATTR.size or index + length > end:
++            raise ValueError("Atributo SOCK_DIAG truncado")
++        if kind & 0x3FFF == INET_DIAG_SKMEMINFO:
++            minimum = ATTR.size + (SK_MEMINFO_DROPS + 1) * 4
++            if length < minimum:
++                raise ValueError("SOCK_DIAG sem contador de descarte UDP")
++            drops = unpack_from("=I", data, index + ATTR.size + SK_MEMINFO_DROPS * 4)[0]
++            rx, tx, _, inode = unpack_from("=4I", data, start + 56)
++            return inode, rx, tx, drops
++        index += (length + 3) & ~3
++    raise ValueError("SOCK_DIAG sem atributos de memória UDP")
++
++
++def source_port_filter(bounds):
++    low, high = bounds
++    # Failure jumps four bytes past the end of the two-instruction program.
++    program = pack("=BBHBBHBBHBBH", INET_DIAG_BC_S_GE, 8, 20, 0, 0, low,
++                   INET_DIAG_BC_S_LE, 8, 12, 0, 0, high)
++    return ATTR.pack(ATTR.size + len(program), INET_DIAG_REQ_BYTECODE) + program
++
++
++def dump_udp(ports, *, media, loopback, source_ports=None):
++    """Yield relevant sockets without querying any remote peer."""
++    request = pack("=BBBBI48x", socket.AF_INET, socket.IPPROTO_UDP, 1 << (INET_DIAG_SKMEMINFO - 1),
++                   0, 0xFFFFFFFF)
++    if source_ports is not None:
++        request += source_port_filter(source_ports)
++    header = HEADER.pack(HEADER.size + len(request), SOCK_DIAG_BY_FAMILY, NLM_F_REQUEST | NLM_F_DUMP, 1, 0)
++    with socket.socket(socket.AF_NETLINK, socket.SOCK_RAW, NETLINK_SOCK_DIAG) as sock:
++        sock.settimeout(1)
++        sock.bind((0, 0))
++        sock.sendto(header + request, (0, 0))
++        while True:
++            data, _, flags, peer = sock.recvmsg(262_144)
++            if peer != (0, 0) or flags & socket.MSG_TRUNC or not data:
++                raise ValueError("Datagrama SOCK_DIAG inválido ou truncado")
++            index = 0
++            while index < len(data):
++                if len(data) - index < HEADER.size:
++                    raise ValueError("Cabeçalho SOCK_DIAG truncado")
++                length, message, flags, sequence, _ = HEADER.unpack_from(data, index)
++                start, end = index + HEADER.size, index + length
++                if sequence != 1 or flags & NLM_F_DUMP_INTR or start > end or end > len(data):
++                    raise ValueError("Dump UDP SOCK_DIAG incompleto")
++                if message in (NLMSG_DONE, NLMSG_ERROR):
++                    error = unpack_from("=i", data, start)[0] if end - start >= 4 else -errno.EPROTO
++                    if error:
++                        raise OSError(-error, "Dump UDP SOCK_DIAG recusado")
++                    if message == NLMSG_DONE:
++                        return
++                elif message == SOCK_DIAG_BY_FAMILY and end - start >= MSG_SIZE and data[start] == socket.AF_INET:
++                    sport, dport = unpack_from("!HH", data, start + 4)
++                    if source_ports is not None and not source_ports[0] <= sport <= source_ports[1]:
++                        raise ValueError("SOCK_DIAG retornou porta fora do filtro")
++                    local = data[start + 8:start + 12]
++                    if ((local == media and sport in ports)
++                            or (local == loopback and 22250 <= sport <= 22253)):
++                        peer_ip = data[start + 24:start + 28]
++                        state = data[start + 1]
++                        yield (
++                            local, sport, peer_ip, dport, state,
++                            *udp_stats(data, start, end),
++                        )
++                else:
++                    raise ValueError("Mensagem SOCK_DIAG fora da consulta IPv4 UDP")
++                index = (end + 3) & ~3

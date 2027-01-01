@@ -1,4 +1,18 @@
 {
+    "g729_udp_sock_diag_calibration": {
+      "sampler_revision": "9f200b255e13947df76369c2c1b2d6b367c60718",
+      "sampler_patch_sha256": "7743569df61e014172790a4b798220e35b9a66eb5935b1257edd583a056bff78",
+      "fixture_sockets": 8000,
+      "planned_samples_per_arm": 300,
+      "proc_udp_samples": [48, 45],
+      "sock_diag_full_samples": [98, 97],
+      "sock_diag_ng_22253_samples": [296, 300],
+      "sock_diag_ng_22253_drop_fixture_samples": 299,
+      "sock_diag_ng_22253_minimum_fixture_drops": 124,
+      "probe_source_parity": "PASS",
+      "original_sampler_tests_passed": 7,
+      "live_sbc_validation": "PENDING"
+    },
     "g729_c2000_scheduler_diagnostic_complete": {
       "run_tag": "20270101-114628",
       "session": 69161,
