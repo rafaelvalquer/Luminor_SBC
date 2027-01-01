@@ -124,7 +124,7 @@ func readOverviewTrunks(ctx context.Context, store auth.Store, now time.Time) []
 	// A pending deployment has not started applying. During application or
 	// recovery the last completed revision may not describe the live engine.
 	err := store.Pool.QueryRow(ctx, `
-		SELECT revision.profile_sha256, revision.profile->'trunks'
+		SELECT revision.profile_sha256, revision.profile
 		FROM luminor.configuration_revisions AS revision
 		WHERE revision.id = (
 			SELECT revision_id FROM luminor.configuration_deployments
@@ -132,15 +132,18 @@ func readOverviewTrunks(ctx context.Context, store auth.Store, now time.Time) []
 		) AND NOT EXISTS (
 			SELECT FROM luminor.configuration_deployments WHERE status IN ('applying','recovery_required')
 		)`).Scan(&digest, &data)
-	var configured []struct {
-		ID        string `json:"id"`
-		Direction string `json:"direction"`
+	// Revision profiles are stored as raw bytea. Decode only the fields
+	// needed by the overview and keep the remaining profile out of the API.
+	var profile struct {
+		Trunks []struct {
+			ID string `json:"id"`
+		} `json:"trunks"`
 	}
-	if err != nil || json.Unmarshal(data, &configured) != nil || configured == nil {
+	if err != nil || json.Unmarshal(data, &profile) != nil || profile.Trunks == nil {
 		return nil
 	}
-	trunks := make([]overviewTrunk, 0, len(configured))
-	for _, trunk := range configured {
+	trunks := make([]overviewTrunk, 0, len(profile.Trunks))
+	for _, trunk := range profile.Trunks {
 		// Existing local probes and UAC registrations expose no authorized
 		// per-trunk live status on the Node Agent contract.
 		trunks = append(trunks, overviewTrunk{Name: trunk.ID, Status: "unknown"})

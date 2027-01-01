@@ -131,3 +131,7 @@ A atualização preservou o banco existente em backup verificável. O modo isola
 De uma estação externa, o HTTPS público na porta 8080 entregou os ativos conferidos. O teste autenticado confirmou o catálogo de nós, o histórico, a busca combinada e o CSV no PostgreSQL da própria VPS. A API recusou o catálogo sem sessão e um filtro de número inválido. A verificação da VPS usou apenas consultas.
 
 Em uma rede isolada no Debian 13, OpenSIPS 3.6.11 e RTPengine estabeleceram dois diálogos SIP, com BYE e resposta 200 nas duas pernas. O coletor gravou os números esperados na primeira chamada. Com Privacy id, gravou somente o destino. O PostgreSQL 17 descartável também verificou o replay do evento legado, a migração repetível e as restaurações 24→25 e 25→25.
+
+### Leitura de trunks publicados
+
+A Visão Geral lê o perfil da revisão aplicada como os bytes JSON armazenados no PostgreSQL e projeta os nomes dos trunks. O teste de integração com PostgreSQL valida a leitura de uma revisão publicada. O estado das sondas OPTIONS continua disponível no OpenSIPS. A lista da Visão Geral sinaliza estado desconhecido quando a fonte da API não fornece a sonda por trunk.

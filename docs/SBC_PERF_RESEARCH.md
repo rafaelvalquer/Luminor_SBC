@@ -978,3 +978,5 @@ A composição de homologação com Console 2.0 foi instalada em Debian 13 limpo
 A Visão Geral da develop usa coleta administrativa independente da telefonia. Esta etapa preserva a hipótese, os baselines e o próximo passo de pesquisa registrados acima.
 
 A pesquisa de Chamadas e CDRs na develop mantém o recebimento local da telefonia. A hipótese, os baselines e o próximo passo da pesquisa permanecem nas referências anteriores.
+
+A prova funcional da leitura de trunks publicados usa o PostgreSQL da develop. As referências e a próxima hipótese de pesquisa de capacidade permanecem registradas acima.
