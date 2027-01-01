@@ -8245,7 +8245,12 @@
       "base": "cddaec022cf7ab7481954437207942d6ab61ab21",
       "sha256": "cd83da4b4c6423a0b0c37b74c082d81e0fa81560daab28bf1c8b11879d2d5486",
       "wsl_tests_passed": 98,
-      "softirq_collected": false
+      "softirq_collected": false,
+      "status": "LIVE_DIAGNOSTIC_STARTED",
+      "local_execution_revision": "5fcab5e99b065aa4b62b1d30be9e7f6121154497",
+      "run_id": "g729-c2000-w300-4x1-rc1-sched-20270101-030320",
+      "executor_session": 85197,
+      "audit_session": 33203
     },
     "executor_session": 21338,
     "run_id": "g729-c2000-w300-4x1-rc1-sched-20270101-024532",

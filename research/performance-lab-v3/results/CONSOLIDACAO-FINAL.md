@@ -25,6 +25,8 @@ A campanha compara sinalização OpenSIPS/B2BUA, RTPengine, API, Node Agent, Pos
 
 O baseline congelado é 55daf2c190dffe94be1d90b7129c36ad043c922e. A campanha publicada em 3dc39222 contém os JSONs de carga posteriores. As frentes locais codex/performance-mixed-classes, codex/performance-mixed-d, codex/performance-opus e codex/rc2-session-vector acrescentam resultados de tráfego misto, protocolos, codecs e CAC em escopos próprios. [Matriz nativa](https://github.com/rafaelvalquer/Luminor_SBC/blob/2899e98d4136c12284dc0cb519949e9742b5f21a/lab/performance/evidence/capacity-consolidated.csv) · [Manifesto v2](https://github.com/rafaelvalquer/Luminor_SBC/blob/8ee07c4b/research/performance-lab-v2/BASELINE_MANIFEST.json) · [Brutos legados](https://github.com/rafaelvalquer/Luminor_SBC/tree/3dc3922265982c3d118e52e5fbaa35b042e61593/benchmarks/capacity-cps10/results)
 
+Na retomada, a referência de G.729 c1640/600 s foi localizada na tag arquivada da revisão f6c6d8fb e os diagnósticos G.729 e Bridge nas tags cddaec02 e 98ad6411. As tags 2c57e292 e b109f427 recuperam a regressão do pacote RC.1 e o canário de voz RC.2. O checkpoint d9d91780 conferiu com a branch de pesquisa antes da retomada.
+
 ## Âncoras históricas
 
 A indica repetição sustentada no escopo histórico. B indica aprovação direta exploratória. C registra qualidade indeterminada, resultado marginal ou pico. Os números são do cenário identificado, a 10 CAPS. Nas rodadas do executor legado, CPU em percentual é a fração do orçamento do SBC.
@@ -346,6 +348,10 @@ A revalidação SSH confirmou a instância funcional com duas vCPUs Xeon 8259CL,
 Todas as aprovações acima tinham zero perdas estimadas na mídia amostral. A VM de duas vCPUs foi usada para funcionalidade. A campanha do SBC completo requer infraestrutura com a folga de memória e disco do Perfil F e acesso a créditos para interpretar a CPU. [Brutos Lightsail](https://github.com/rafaelvalquer/Luminor_SBC/tree/3dc39222/benchmarks/capacity-cps10/results/lightsail)
 
 ## Integração e rollback
+
+A topologia 4×1 da pesquisa usa afinidade por shard, quatro sockets NG e pools RTP disjuntos. A composição W2 da revisão 43a924bf usa modo, set, nó e geração por tentativa. Uma prova de integração deve aplicar a topologia apenas aos relays W2, preservar os endpoints e pools Standard e validar reoferta, failover, RTCP, drenagem e retorno 1×4. O PREPARE diferido da W2 aceita RTP/AVP. Sessões SDES seguem pelo Standard. A VM RC.1 da revisão 2c57e292 cobre o ciclo de instalação e rollback do pacote. O contrato W2 exige uma regressão própria.
+
+A EXP-113 é a variante Optimized do RC.2 já testado no par c600. A biblioteca compartilhada expõe a ABI de quadro unitário. O lote de oito contextos depende de ligação estática e integração explícita. No SBC a economia de CPU por pacote foi de 1,63% e o p99 RTP foi de 56,876 ms no Optimized e 49,743 ms no Reference. O próximo gate do codec é o canário de voz b109f427 com verificação das bibliotecas carregadas. O material licenciado permanece no laboratório.
 
 O recorte experimental é reproduzível com o runtime selado, o lançador e o manifesto da execução. No pacote persistente, a escolha da topologia deve ocorrer por perfil antes da admissão e manter o conjunto NG durante o diálogo. O perfil de referência preserva seu próprio inventário de binários e configurações. A validação da integração deve conferir faixas disjuntas de portas, política nftables, IPs locais e consistência dos pools RTP antes de iniciar os daemons. [Contrato multi-instância](../multi-instance/README.md)
 

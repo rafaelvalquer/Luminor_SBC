@@ -1,5 +1,7 @@
 # Próxima ação
 
+A contraprova de escalonamento G.729 c2000/300 s começou na sessão 85197. O checkout local 5fcab5e9 aplica o patch do commit de pesquisa 25025471 à base arquivada cddaec02. A sessão 33203 aguarda os artefatos terminais para cruzar as NG 22250 e 22252. A sonda preserva sched_switch e sched_wakeup. Softirq não será medida. Os gates de mídia permanecem ativos.
+
 O diagnóstico G.729 RC.1 4×1 c2000/300 s a 10 CAPS terminou com 5.052 chamadas concluídas, zero falhas SIP e zero sessões residuais. O executor marcou INVALID_MEASUREMENT. O primeiro recorte teve p99 de 12,051 ms na ida e 9,072 ms na volta. O tracefs sobrescreveu 427.049 eventos nas quatro CPUs e os dois auditores recusaram o rastreio. Os 1.951.079 eventos softirq foram 98,08% dos 1.989.243 eventos retidos. A varredura do primeiro recorte não encontrou pausa de egresso acima de 5 ms com ingresso simultâneo. A causa da latência permanece indeterminada. O próximo diagnóstico desliga a coleta softirq e preserva os eventos de escalonamento.
 
 A retomada confirmou o replay arquivado de G.729 c2000. Na NG 22250, a pausa de egresso durou 6,465 ms. Os 300 ingressos da direção de ida do shard 0 reapareceram com o payload íntegro. O p95 de drenagem foi de 4,461 ms a partir do primeiro egresso após a pausa. As outras três instâncias encaminharam 1.070 pacotes no mesmo intervalo. O diagnóstico ao vivo c2000/300 s a 10 CAPS, revisão cddaec02, começou a provisionar o SBC na sessão 21338. A causa da pausa e a aprovação de capacidade seguem pendentes.
