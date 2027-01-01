@@ -1,5 +1,7 @@
 # Próxima ação
 
+Bancadas remotas rechecadas. A Hostinger precisa recuperar SSH em lote. A Lightsail oferece escopo funcional e mantém duas vCPUs, sem módulo xt_RTPENGINE disponível. Conserve a janela de controle Bridge 2×2 c1000/120 s no Ryzen como próxima carga. [Evidência](results/remote-bench-admission-recheck.json)
+
 O smoke de componente da candidata fixada passou com a build histórica e duas sessões PCMA. Preserve o controle de dois recortes como primeira execução após a próxima autorização de pausa. A comparação da candidata deve incluir OpenSIPS, SIP, CDR, mídia e o mesmo orçamento de quatro vCPUs. [Evidência](results/ryzen-bridge-c1000-poller-pin-rtpengine-smoke.json)
 
 O braço de afinidade por poller tem patch isolado e passou no teste sintético Linux. Use o controle com dois recortes na próxima janela autorizada. Se o recorte reprovado sustentar a hipótese de despacho, execute a validação SIP/RTP e compare o patch no mesmo orçamento de quatro vCPUs. [Admissão](results/ryzen-bridge-c1000-poller-pin-admission.json)

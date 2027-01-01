@@ -1,0 +1,38 @@
+{
+  "observed_utc": "2027-01-01T19:46:55.0671008+00:00",
+  "scope": "Consulta de acesso e recursos sem carga nem transferência",
+  "hostinger": {
+    "ssh_batch": "denied_keyboard_interactive",
+    "bench_available": false
+  },
+  "lightsail": {
+    "ssh_batch": "PASS",
+    "kernel": "6.12.116+deb13-cloud-amd64",
+    "cpu_model": "Intel Xeon Platinum 8259CL",
+    "allowed_vcpus": [
+      0,
+      1
+    ],
+    "guest_exposed_core_socket": [
+      0,
+      0
+    ],
+    "mem_available_kib": 645316,
+    "disk_available_kib": 7700484,
+    "tools_present": [
+      "sipp",
+      "tcpdump"
+    ],
+    "sbc_signaling_and_media_units": "inactive",
+    "running_sipp_opensips_rtpengine": 0,
+    "aws_suite_lock_entries_observed": 0,
+    "loaded_xt_rtpengine": false,
+    "rtpengine_module_files_in_current_kernel_tree": 0,
+    "modinfo_available": false,
+    "root_cgroup_cpu_max": "unavailable",
+    "credits_revalidated": false,
+    "capacity_four_vcpu_arms": "BLOCKED_2_VCPU",
+    "kernel_forwarding": "BLOCKED_MODULE_NOT_AVAILABLE",
+    "functional_only": "available subject to existing exclusive queue"
+  }
+}
