@@ -8359,7 +8359,17 @@
     "caps": 10,
     "executor_session": 29236,
     "audit_session": 65982,
-    "binding_diagnosis": {"synthetic_validation": "PASS", "previous_archive_session": 8347, "archive_session": 59032, "status": "QUEUED_FOR_EXCLUSIVE_LOCK"},
+    "binding_diagnosis": {"synthetic_validation": "PASS", "previous_archive_session": 8347, "archive_session": 59032, "status": "PASS_DIAGNOSTIC_BOUNDARY_CROSSINGS",
+      "strict_audit_unchanged": "FAIL",
+      "pcap_records": 377124,
+      "probe_slots": 84707,
+      "probe_overflow": 0,
+      "boundary_crossing_recv_groups": 28,
+      "strict_interior_send_pairs": 29547,
+      "ingress_to_recv_return_min_ns": 2094560,
+      "ingress_to_recv_return_max_ns": 2282604,
+      "binding_manifest_sha256": "37e160febe77fefd3182808b85f9610d9f29b24601f07f37ccd81fa83d8a3e50",
+      "edge_manifest_sha256": "5be50fb5b2347d7d97d59d40dc8d7a04ad0e159235b2daa2e147775baa7127a7"},
     "previous_interrupted_run": "bridge-c1000-w120-4x1-native-udp-20261229-230009-972",
     "capacity_eligible": false
   },
@@ -8399,6 +8409,14 @@
     "launcher_admission_cases_passed": 14,
     "baseline_occupants_switch_events": 430,
     "baseline_occupants_event_priority": 120,
+    "capacity_eligible": false
+  },
+  "rc1_debian_c1640_transition_rerun": {
+    "status": "RUNNING_FUNCTIONAL_VM",
+    "revision": "2c57e292cae0a75cfe34d4eeca802625835ac7f2",
+    "local_session": 90340,
+    "private_evidence": "LuminorP7Recovery:/var/tmp/luminor-rc1-systemd-transition.c1640-20270101-035050-22515",
+    "preflight_hashes": 184,
     "capacity_eligible": false
   }
 }

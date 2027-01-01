@@ -1,5 +1,9 @@
 # Próxima ação
 
+A triagem do Bridge 4×1 c1000 consolidou 377.124 registros RTP no PCAP e 84.707 slots da sonda UDP, sem overflow. Na NG 22252, os únicos 28 grupos que reprovaram o pareamento estrito foram de recepção. Entraram de 1,709 a 2,273 ms antes do fim do interior e retornaram de recvmsg de 0,010 a 0,408 ms depois dessa borda. Os pares eram compatíveis em identidade e relógio, com atrasos de 2,095 a 2,283 ms que excederam a guarda de pareamento de 1 ms. Os 29.547 pares interiores de envio passaram. O p99 RTP de 5,824 ms permanece acima de 5 ms.
+
+A regressão funcional Debian da RC.1 foi iniciada na sessão 90340 em VM sem NIC e com a trava do laboratório. A fixture, os 184 hashes do runtime, o pacote amd64 e os insumos de boot conferiram. O c1720/300 s a 10 CAPS está em preparação para refinar a capacidade G.729 entre o c1640 aprovado e as falhas dos patamares superiores.
+
 O braço G.729 RC.1 4×1 c2000/300 s a 10 CAPS confirmou nice 5 nas dez threads da Management API na partida e no início da sustentação. Concluiu 5.052 chamadas, sem falhas SIP ou resíduos. O primeiro recorte RTP teve p99 de 34,288/34,624 ms, acima de 5 ms, e o segundo teve 299.249 descartes de captura. O tracefs não perdeu eventos. Um QEMU foi observado 290,024 s após a janela sustentada, durante o fechamento, e invalidou a rodada pelo protocolo. O manifesto preservado conferiu. O resultado é inelegível para capacidade e não demonstra redução da cauda com nice 5. A triagem UDP do Bridge saiu da dependência desse replay e aguarda a trava na sessão 59032.
 
 A triagem offline da divergência UDP do Bridge c1000 passou com fixtures sintéticas. O diagnóstico usa o mesmo auditor arquivado da rodada e contabiliza identidade, multiplicidade, guardas, compatibilidade temporal e ordem, sem afrouxar o gate. A sessão 8347 aguarda o manifesto terminal da auditoria G.729 nice 5 e a trava exclusiva.

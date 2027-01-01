@@ -71,6 +71,8 @@ A qualificação WINNER vale dentro do recorte indicado. CPU em segundos cobre a
 
 ## Pausas RTP
 
+A triagem do Bridge 4×1 c1000 consolidou 377.124 registros RTP no PCAP e 84.707 slots da sonda UDP, sem overflow. Na NG 22252, os únicos 28 grupos que reprovaram o pareamento estrito foram de recepção. Entraram de 1,709 a 2,273 ms antes do fim do interior e retornaram de recvmsg de 0,010 a 0,408 ms depois dessa borda. Os pares eram compatíveis em identidade e relógio, com atrasos de 2,095 a 2,283 ms que excederam a guarda de pareamento de 1 ms. Os 29.547 pares interiores de envio passaram. O p99 RTP de 5,824 ms permanece acima de 5 ms. [Manifesto](../EXECUTION_STATE.json)
+
 Em c32, o maior atraso de ingresso até recvmsg foi 1,785 ms e coincidiu com 1,720 ms de espera do poller pronto. A sobreposição conservadora foi de 1,082 ms. Após recvmsg, o p99 até envio foi 16,572 µs em 608 trajetos vinculados. Em c752, a espera de wake até despacho se repetiu em 5,432 e 5,408 ms após a troca de afinidade. Esses dados localizam um atraso reproduzido no despacho do guest. A identidade da atividade concorrente e a causa no host continuam em aberto. Os casos disponíveis sustentam a investigação de escalonamento e fixture antes de qualquer alteração em lock, fila ou qualidade de mídia. [Diagnóstico](SBC-COMPLETO.md#fila-udp-da-ng-22252-no-bridge-completo-c32)
 
 ## Primeira comparação direta no Ryzen
