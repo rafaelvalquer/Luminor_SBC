@@ -1,0 +1,45 @@
+{
+  "scope": "diagnostic_sockdiag_observer_coverage_failure",
+  "tag": "20270101-121921",
+  "capacity_eligible": false,
+  "observer_status": "INVALID_DIAGNOSTIC",
+  "observer_exit_status": 0,
+  "request_sha256": "7ffb8a632ebefb963680ae85aed94ddb8a09908694daed5f2dda4c49d3885fdc",
+  "observer_report_sha256": "c8deafc0bc5007784b7c7e93a2227562e59f3f6dd15d2cc5be58b6d97ad7e493",
+  "observer_status_sha256": "b79e444b7cba01aef7e145fe78f59d71dafbbe3496bc6494f76870be522819fc",
+  "sbc_result_sha256": "479a6ddfe567d8eae365b929e849354040ba557e8f2eeb0d069d23a2592000ee",
+  "samples": 281,
+  "missed_slots": 19,
+  "max_scan_ms": 24.303534,
+  "max_gap_ms": 40.094481,
+  "head_without_samples_ms": 69.160614,
+  "tail_without_samples_ms": 4.359353,
+  "first_udp_inventory_start_relative_ms": -14.38922,
+  "first_udp_inventory_end_relative_ms": 64.400464,
+  "initial_focused_sockets": 2000,
+  "stable_focused_sockets": 1940,
+  "sbc_raw_classification": "INVALID_MEASUREMENT",
+  "sbc_completed_calls": 5052,
+  "sbc_observed_caps": 10.0,
+  "sbc_exact_sipp": "PASS",
+  "sbc_udp_errors": 0,
+  "sbc_rtp_p99_by_recut_ms": [
+    {
+      "forward": 4.987,
+      "reverse": 5.138
+    },
+    {
+      "forward": 25.288,
+      "reverse": 28.677
+    },
+    {
+      "forward": 63.348,
+      "reverse": 60.548
+    }
+  ],
+  "sbc_rtp_pending_pair_peaks": [
+    954,
+    1691,
+    7925
+  ]
+}

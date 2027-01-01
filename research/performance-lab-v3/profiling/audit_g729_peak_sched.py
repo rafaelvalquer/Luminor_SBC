@@ -41,6 +41,7 @@ def audit(bridge, backlog_path, scheduler_path, network_code):
     peak = backlog["samples"][0]["all"]
     peak_wall = sample["payload_window_epoch"][0] + Decimal(str(peak["peak_pending_after_window_ms"])) / 1000
     meta = json.loads((bridge / "bridge-sched-meta.json").read_bytes())
+    trace_target = meta["sampling"]["target_start_ns"]
     tasks = checked_tasks(meta["tasks"])
     cpus = checked_cpus(meta["overruns"])
     media_cpus = set(meta["occupancy_cpus"])
@@ -52,6 +53,11 @@ def audit(bridge, backlog_path, scheduler_path, network_code):
     if pollers.keys() != media_cpus:
         raise ValueError("O laudo não cobre um poller por CPU de mídia")
 
+    tick = Decimal("0.000001")
+    _, (peak_left, peak_right), peak_uncertainty = clock_window(meta["anchors"], {
+        "host_window_start": peak_wall - tick,
+        "host_window_end": peak_wall + tick,
+    }, start, end)
     surrounding_windows = []
     for half_ms in (5, 10, 25):
         half = Decimal(half_ms) / 1000
@@ -74,6 +80,8 @@ def audit(bridge, backlog_path, scheduler_path, network_code):
             "half_window_ms": half_ms, "clock_uncertainty_ms": max(uncertainty) / 1e6,
             "guest_scheduler_occupancy_ms_by_cpu": summary,
         })
+    peak_monotonic = (peak_left + peak_right) // 2
+    peak_bounds = [peak_left - peak_uncertainty[0], peak_right + peak_uncertainty[1]]
     return {
         "scope": "diagnostic_guest_scheduler_occupancy_around_matched_rtp_peak",
         "capacity_eligible": False,
@@ -81,6 +89,10 @@ def audit(bridge, backlog_path, scheduler_path, network_code):
         "scheduler_audit_sha256": digest(scheduler_path),
         "rtp_backlog_audit_sha256": digest(backlog_path),
         "peak_after_sustained_s": float(peak_wall - result["window"]["start_epoch"]),
+        "trace_target_start_ns": trace_target,
+        "peak_monotonic_ns": peak_monotonic,
+        "peak_monotonic_bounds_ns": peak_bounds,
+        "peak_clock_uncertainty_ns": max(peak_monotonic - peak_bounds[0], peak_bounds[1] - peak_monotonic),
         "peak_pending_matches": peak["peak_pending_matches"],
         "softirq_collected": window["cpu_occupancy"]["softirq_collected"],
         "windows": surrounding_windows,

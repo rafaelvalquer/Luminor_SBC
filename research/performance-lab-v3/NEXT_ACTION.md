@@ -1,5 +1,7 @@
 # Próxima ação
 
+Acompanhar a repetição 45011 com inventário antecipado. Admitir a correlação apenas se o laudo da sonda passar. Avaliar cobertura dos recortes tardios separadamente se o acúmulo dominante voltar a ocorrer depois da janela inicial.
+
 O diagnóstico G.729 c2000/300 s com tracefs e sampler SOCK_DIAG filtrado da NG 22253 iniciou na sessão 7171, rodada 20270101-121921. O preflight confirmou a CPU observadora 0, SMT 0/1, nice 19 e cgroup externo. O braço mantém o SBC completo e é inelegível para capacidade. Recolher o laudo da sonda, validar a coorte e cruzar as filas com o pico RTP na mesma janela monotônica.
 
 Integrar a leitura filtrada da NG 22253 em observador fora do cgroup do SBC. Reutilizar a mesma origem monotônica do tracefs. Iniciar próximo do primeiro recorte, validar identidade dos PIDs e manter o perfil diagnóstico sem elegibilidade de capacidade.

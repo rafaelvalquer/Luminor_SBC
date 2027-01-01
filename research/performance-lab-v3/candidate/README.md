@@ -65,11 +65,15 @@ O filtro de portas pertence à [ABI de diagnóstico de sockets Linux](https://gi
 O [patch do observador](g729-c2000-sock-diag-observer.patch) aplica-se
 sobre `9f200b255e13947df76369c2c1b2d6b367c60718` e tem SHA-256
 `498adbecc3ff2dd039eac8e1f4fb40c990b10b13bbe1b1ed0dfa41a9286bd677`.
-A revisão `2ccf0f09a928745b0088f45a4821af54907739b0` habilita o
+A revisão `2ccf0f09a928745b0088f45a4821af54907739b0` habilitou o
 processo irmão com `LUMINOR_NATIVE_SOCKDIAG=1` junto ao trace API6.
+O [patch de antecedência](g729-c2000-sock-diag-inventory-headroom.patch)
+aplica-se sobre ela, com SHA-256
+`b492b9be4f279a90d11c5df5a5af03267494211e02cad61cc8fbb471aacda3f4`.
 No wrapper Ryzen, combine `-SchedulerDiagnostic -UdpQueueDiagnostic`
-com esse hash de revisão. Use `-CheckInputsOnly` para verificar os
-insumos, afinidade efetiva e prioridade sem tráfego.
+com `-Revision 00316007a3c02c5dfb301b8a741516ebd27886c8`.
+Use `-CheckInputsOnly` para verificar os insumos, afinidade efetiva
+e prioridade sem tráfego.
 
 No ensaio, a CPU 0 é reservada para o observador, com `nice 19` e
 fora do cgroup do SBC. O prazo de amostragem usa a mesma origem

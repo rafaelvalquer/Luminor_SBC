@@ -1,0 +1,58 @@
+diff --git a/research/performance-lab-v3/candidate/run-native-sockdiag-observer.py b/research/performance-lab-v3/candidate/run-native-sockdiag-observer.py
+index 122d3490..db453543 100644
+--- a/research/performance-lab-v3/candidate/run-native-sockdiag-observer.py
++++ b/research/performance-lab-v3/candidate/run-native-sockdiag-observer.py
+@@ -12,9 +12,8 @@ import time
+ FOCUS_PORT = 22253
+ INTERVAL_NS = 20_000_000
+ DURATION_NS = 6_000_000_000
+-# Start the ownership inventory before the first slot. The four-pool fixture
+-# spent roughly 190 ms on the opening and closing inventories combined.
+-HEADROOM_NS = 200_000_000
++# The first live c2000 inventory took 264 ms from observer wake to completion.
++HEADROOM_NS = 320_000_000
+ 
+ 
+ def emit(path, report):
+@@ -68,14 +67,15 @@ def verify_report(report, manifest_sha256, target):
+     start, end = report["initial_read_monotonic_ns"]
+     initial = report["ownership"]["start_media_sockets"]
+     stable = report["by_ng_port"].get(str(FOCUS_PORT), {}).get("stable_sockets", 0)
+-    if (not target - HEADROOM_NS <= start <= end <= target + 2 * INTERVAL_NS
+-            or report["samples"] < 270 or len(report["observations"]) != report["samples"]
++    if not target - HEADROOM_NS <= start <= end <= target + 2 * INTERVAL_NS:
++        raise ValueError("inventário inicial de sockets fora da janela")
++    if (report["samples"] < 270 or len(report["observations"]) != report["samples"]
+             or report["missed_slots"] + report["samples"] != 300
+             or any(not 0 <= report[field] <= 3 * INTERVAL_NS
+-                   for field in ("unobserved_head_ns", "unobserved_tail_ns", "max_gap_ns", "max_scan_ns"))
+-            or set(report["by_ng_port"]) != {str(FOCUS_PORT)}
+-            or not 0 < stable <= initial or 100 * stable < 95 * initial):
+-        raise ValueError("cobertura temporal ou identidade de sockets insuficiente")
++                   for field in ("unobserved_head_ns", "unobserved_tail_ns", "max_gap_ns", "max_scan_ns"))):
++        raise ValueError("cobertura temporal da sonda insuficiente")
++    if set(report["by_ng_port"]) != {str(FOCUS_PORT)} or not 0 < stable <= initial or 100 * stable < 95 * initial:
++        raise ValueError("coorte de sockets da NG 22253 insuficiente")
+ 
+ 
+ def run(cgroup, evidence, state):
+diff --git a/research/performance-lab-v3/candidate/test_native_sockdiag_observer.py b/research/performance-lab-v3/candidate/test_native_sockdiag_observer.py
+index a5f3a211..5ac9aac8 100644
+--- a/research/performance-lab-v3/candidate/test_native_sockdiag_observer.py
++++ b/research/performance-lab-v3/candidate/test_native_sockdiag_observer.py
+@@ -61,10 +61,15 @@ class CoverageTests(unittest.TestCase):
+             "by_ng_port": {"22253": {"stable_sockets": 1980}},
+         }
+         observer.verify_report(good, "test-sha", target)
++        observer.verify_report({**good,
++                                "initial_read_monotonic_ns": [target - 130_000_000, target - 55_000_000]},
++                               "test-sha", target)
+         for overrides in (
+             {"manifest_sha256": "wrong"}, {"focus_ng_port": 22252},
+             {"scheduled_end_monotonic_ns": target}, {"samples": 269}, {"max_gap_ns": 120_000_000},
+             {"initial_read_monotonic_ns": [target - 340_000_000, target - 100_000_000]},
++            {"initial_read_monotonic_ns": [target - 14_000_000, target + 64_000_000]},
++            {"unobserved_head_ns": 69_000_000},
+             {"by_ng_port": {"22253": {"stable_sockets": 1000}}},
+         ):
+             with self.subTest(overrides=overrides), self.assertRaises(ValueError):

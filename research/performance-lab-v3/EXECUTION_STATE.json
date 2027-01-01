@@ -1,4 +1,20 @@
 {
+    "g729_sockdiag_live_initial_coverage_failure_and_retry": {
+      "previous_session": 7171,
+      "previous_tag": "20270101-121921",
+      "previous_observer_status": "INVALID_DIAGNOSTIC",
+      "previous_summary": "results/ryzen-g729-c2000-sockdiag-initial-coverage-failure.json",
+      "previous_samples": 281,
+      "previous_stable_sockets": 1940,
+      "previous_head_without_samples_ms": 69.160614,
+      "previous_inventory_end_relative_ms": 64.400464,
+      "retry_session": 45011,
+      "retry_tag": "20270101-123520",
+      "retry_revision": "00316007a3c02c5dfb301b8a741516ebd27886c8",
+      "retry_patch_sha256": "b492b9be4f279a90d11c5df5a5af03267494211e02cad61cc8fbb471aacda3f4",
+      "retry_inventory_headroom_ms": 320,
+      "capacity_eligible": false
+    },
     "g729_sockdiag_live_diagnostic_started": {
       "tag": "20270101-121921",
       "session": 7171,
