@@ -1,4 +1,29 @@
 {
+    "g729_rx_startup_clock_derivation": {
+      "classification": "CONTROL_PROOF_PASS_FULL_REPLAY_QUEUED",
+      "auditor_revision": "e630484ae4544aafd78cb52aad484c864fdc4ef4",
+      "auditor_parent_revision": "52b3680853282d7743bb782ac9de25709116503f",
+      "patch_sha256": "76fe4f7694d7c5df62e095099fa1db1e4cfeed34fb3e6632316aad2fabaa57c3",
+      "runtime_revision": "20f258e134af41146debfe5f9f2414cec8f9d287",
+      "run_tag": "20270101-080503",
+      "linux_tests_passed": 98,
+      "control_frames_bound": 86538,
+      "independent_pre_sip_ties": 1,
+      "independent_pre_sip_backsteps": 1,
+      "collector_identity_sha256": "9f24509f22e190733aecb8194506b71545ce5f45ca5b31da49f969f5be4880d8",
+      "both_collectors_require_pre_sip_and_pre_lifecycle": true,
+      "isolated_original_protocol_manifest_missing": true,
+      "superseded_exact_waiter": 10697,
+      "full_sbc_pair_session": 91385,
+      "derived_pair_replay_session": 55557,
+      "c2000_conditional_session": 87813,
+      "partial_shared_receive": {
+        "dialogues_each_end": 1415,
+        "packets_per_dialogue": 8600,
+        "payload_type": 18,
+        "udp_receive_buffer_errors": 0
+      }
+    },
     "g729_rx_cpu6_receivers_pass_clock_gate_pending": {
       "classification": "RAW_AND_APPLICATION_PASS_CLOCK_PROTOCOL_PENDING",
       "run_tag": "20270101-080503",

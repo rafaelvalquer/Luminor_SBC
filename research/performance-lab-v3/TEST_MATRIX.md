@@ -1,5 +1,7 @@
 # Matriz de verificação 3.0
 
+Protocolo G.729 c1720 CPU 6: PASS na prova derivada de ordem para 86.538 datagramas pareados. 98 testes offline, com recusa de probes após a fronteira no PCAP ou no coletor monotônico. Replay integral e laudo de capacidade pendentes. [Reprodução](candidate/README.md#prova-de-ordem-de-probes-ng-no-arranque)
+
 G.729 c1720/300 s CPU 6: PASS bruto e PASS na recepção exata de 4.772 chamadas. Auditoria SIP/NG recusada pelo coletor na fase de probes pré-SIP. Laudo pareado e elegibilidade pendentes.
 
 G.729 c1720 CPU 6, recepção SIPp: 2.733 registros parciais com 8.600 quadros e PT 18 em cada ponta. C2000 com prova de aplicação, preflight e sete testes offline aprovados. A fila exige o laudo exato c1720.

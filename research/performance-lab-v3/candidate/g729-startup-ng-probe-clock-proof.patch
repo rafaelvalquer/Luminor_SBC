@@ -1,0 +1,549 @@
+diff --git a/research/performance-lab-v3/candidate/audit_clock_lifecycle.py b/research/performance-lab-v3/candidate/audit_clock_lifecycle.py
+index 1fd57164..99ad6a51 100644
+--- a/research/performance-lab-v3/candidate/audit_clock_lifecycle.py
++++ b/research/performance-lab-v3/candidate/audit_clock_lifecycle.py
+@@ -34,6 +34,31 @@ BEGIN = b"LUMINOR-P4-WIRE-BEGIN"
+ END = b"LUMINOR-P4-WIRE-END"
+ 
+ 
++def verify_startup_control(run, result, *, independent_sip):
++    if (result.get("machine") != NATIVE_MACHINE or result.get("mode") != "passthrough_g729"
++            or result.get("p4_capacity_pair_profile") != "api-affinity-v1"
++            or not result.get("sipp_receive_stats")):
++        raise ValueError("A prova de probes de arranque exige o perfil prospectivo G.729 com recepção SIPp")
++    ng_ports = {daemon["ng_port"] for daemon in result["p4"]["daemons"]}
++    shards = [Shard(**row) for row in result["parameters"]["shards"]]
++    peers = {peer: shard.index for shard in shards for peer in (shard.uac_ip, shard.uas_ip)}
++    if len(ng_ports) != 4 or len(shards) != 4 or len(peers) != 8:
++        raise ValueError("Escopo de arranque inválido para quatro shards G.729")
++    directory = run / "clock-control"
++    collector_file = directory / "collector.json"
++    collector = json.loads(collector_file.read_bytes())
++    if (collector.get("timestamp") != "bpf_ktime_get_ns" or collector.get("tap_protocol") != "ETH_P_IP"
++            or collector.get("packet_ignore_outgoing") is not True or collector.get("cpu") != 8):
++        raise ValueError("O coletor não corresponde ao perfil prospectivo do SBC")
++    proof = verify_control(
++        directory, sbc_ip=SBC_IP, sip_port=5060, ng_ports=ng_ports, rtp_pt=18,
++        control_only=True, marker_ports={MARKER_PORT},
++        independent_sip_peers=peers if independent_sip else None,
++        allow_startup_ng_probe_order=True,
++    )
++    return {**proof, "collector_sha256": digest(collector_file)}
++
++
+ def lifecycle_datagrams(packets, ng_ports):
+     """Conta os datagramas SIP e os ciclos NG da carga, incluindo repetições."""
+     sip = Counter()
+@@ -386,11 +411,14 @@ def reconciliation_proof(result, output, ng_ports):
+ 
+ 
+ def replay(run, *, include_media=False, allow_independent_sip_ties=False, bind_original=False, validate_payload=False,
+-           wire_report=None, verify_cdr=False, control_diagnostic=False, reconcile_wall_sip_ng=False):
++           wire_report=None, verify_cdr=False, control_diagnostic=False, reconcile_wall_sip_ng=False,
++           allow_startup_ng_probe_order=False):
+     full_replay = include_media and bind_original and validate_payload and verify_cdr
+     if reconcile_wall_sip_ng and (not full_replay or control_diagnostic):
+         raise ValueError("--reconcile-wall-sip-ng exige --bind-original --media --validate-payload --verify-cdr "
+                          "e veda --control-diagnostic")
++    if allow_startup_ng_probe_order and not reconcile_wall_sip_ng:
++        raise ValueError("A prova de probes de arranque exige replay integral de reconciliação")
+     if control_diagnostic and (not bind_original or include_media or validate_payload or verify_cdr or wire_report):
+         raise ValueError("diagnóstico de controle exige vínculo original e uso exclusivo de SIP/NG")
+     if verify_cdr and not bind_original:
+@@ -421,10 +449,13 @@ def replay(run, *, include_media=False, allow_independent_sip_ties=False, bind_o
+     peers = {peer: shard.index for shard in shards for peer in (shard.uac_ip, shard.uas_ip)}
+     if len(peers) != 2 * len(shards):
+         raise ValueError("Endereços dos peers SIP repetidos entre os shards.")
+-    report = verify_control(control, sbc_ip=SBC_IP, sip_port=5060,
+-                            ng_ports=ng_ports, rtp_pt=media["pt"],
+-                            control_only=True, marker_ports={MARKER_PORT},
+-                            independent_sip_peers=peers if allow_independent_sip_ties else None)
++    if allow_startup_ng_probe_order:
++        report = verify_startup_control(run, result, independent_sip=allow_independent_sip_ties)
++    else:
++        report = verify_control(control, sbc_ip=SBC_IP, sip_port=5060,
++                                ng_ports=ng_ports, rtp_pt=media["pt"],
++                                control_only=True, marker_ports={MARKER_PORT},
++                                independent_sip_peers=peers if allow_independent_sip_ties else None)
+     collector_identity = passive_clock_proof(run, result, report["inputs_sha256"]) if passive else None
+     records = sorted(control_records(control / "monotonic.bin"), key=lambda record: record[0])
+     admission = None
+@@ -489,6 +520,8 @@ def replay(run, *, include_media=False, allow_independent_sip_ties=False, bind_o
+         output["capacity_eligible"] = False
+     if allow_independent_sip_ties:
+         output["independent_sip_ties"] = report["independent_sip_ties"]
++    if allow_startup_ng_probe_order:
++        output["derived_startup_control_protocol"] = report
+     return output
+ 
+ 
+@@ -498,6 +531,8 @@ def main():
+     parser.add_argument("--media", action="store_true", help="audita cabeçalhos RTP e contadores DELETE separadamente")
+     parser.add_argument("--allow-independent-sip-ties", action="store_true",
+                         help="preserva empates SIP somente entre shards distintos")
++    parser.add_argument("--allow-startup-ng-probe-order", action="store_true",
++                        help="prova a independência de respostas list/ping anteriores ao primeiro SIP")
+     parser.add_argument("--bind-original", action="store_true",
+                         help="exige igualdade dos datagramas SIP/NG entre o PCAP do executor e o sidecar")
+     parser.add_argument("--validate-payload", action="store_true",
+@@ -521,7 +556,8 @@ def main():
+         report = replay(args.run, include_media=args.media, allow_independent_sip_ties=args.allow_independent_sip_ties,
+                         bind_original=args.bind_original, validate_payload=args.validate_payload,
+                         wire_report=args.reuse_wire_report, verify_cdr=args.verify_cdr,
+-                        control_diagnostic=args.control_diagnostic, reconcile_wall_sip_ng=args.reconcile_wall_sip_ng)
++                        control_diagnostic=args.control_diagnostic, reconcile_wall_sip_ng=args.reconcile_wall_sip_ng,
++                        allow_startup_ng_probe_order=args.allow_startup_ng_probe_order)
+         print(json.dumps(report, indent=2))
+     except (OSError, EOFError, ValueError, KeyError, TypeError, zlib.error) as error:
+         print(str(error), file=sys.stderr)
+diff --git a/research/performance-lab-v3/candidate/qualify_g729_monotonic.py b/research/performance-lab-v3/candidate/qualify_g729_monotonic.py
+index 92ef4139..4b9c80e7 100644
+--- a/research/performance-lab-v3/candidate/qualify_g729_monotonic.py
++++ b/research/performance-lab-v3/candidate/qualify_g729_monotonic.py
+@@ -6,7 +6,7 @@ from hashlib import sha256
+ import json
+ from pathlib import Path
+ 
+-from audit_clock_lifecycle import CapacityLayout, Daemon, reconciliation_proof
++from audit_clock_lifecycle import CapacityLayout, Daemon, reconciliation_proof, verify_startup_control
+ from audit_docker_pair import NATIVE_MACHINE, inspect_rc1_revision, reject_observed_host_contention
+ from capacity_wire import verify_port_counters
+ from experiment import measurement_classification
+@@ -49,7 +49,14 @@ def verify_bound_replay(run, result, result_hash, report):
+         raise ValueError("Critérios de reconciliação incompletos ou inconsistentes")
+     directory = run / "clock-control"
+     expected = {name: digest(directory / name) for name in ("monotonic.bin", "wall.pcap", "tcpdump.log")}
+-    protocol = json.loads((directory / "protocol-report.json").read_bytes())
++    if "derived_startup_control_protocol" in report:
++        protocol = verify_startup_control(run, result, independent_sip="independent_sip_ties" in report)
++        if (protocol != report["derived_startup_control_protocol"]
++                or "startup_ng_probe_order" not in protocol
++                or protocol.get("independent_sip_ties") != report.get("independent_sip_ties")):
++            raise ValueError("Prova derivada dos probes de arranque divergente")
++    else:
++        protocol = json.loads((directory / "protocol-report.json").read_bytes())
+     if (report["control_sha256"] != expected or protocol.get("status") != "PASS"
+             or protocol.get("inputs_sha256") != expected):
+         raise ValueError("Identidade dos coletores SIP/NG divergente")
+diff --git a/research/performance-lab-v3/candidate/test_audit_clock_lifecycle.py b/research/performance-lab-v3/candidate/test_audit_clock_lifecycle.py
+index 51122185..295c99a5 100644
+--- a/research/performance-lab-v3/candidate/test_audit_clock_lifecycle.py
++++ b/research/performance-lab-v3/candidate/test_audit_clock_lifecycle.py
+@@ -8,6 +8,7 @@ from unittest.mock import patch
+ from audit_clock_lifecycle import BEGIN, END, epoch_from_pcap_ns, lifecycle_datagrams, media_replay, replay, reuse_wire_report, sip_setup, split_rc1_startup
+ from audit_clock_lifecycle import (
+     bind_original_capture, passive_clock_profile, passive_clock_proof, payload_flow_p95, reconciliation_proof,
++    verify_startup_control,
+ )
+ from protocol_canary import Datagram
+ 
+@@ -90,6 +91,42 @@ class ClockLifecycleTest(unittest.TestCase):
+             replay(Path("inexistente"), reconcile_wall_sip_ng=True, control_diagnostic=True,
+                    **dict.fromkeys(required, True))
+ 
++    def test_startup_probe_proof_is_separate_from_ordinary_replay(self):
++        with self.assertRaisesRegex(ValueError, "replay integral"):
++            replay(Path("inexistente"), allow_startup_ng_probe_order=True)
++        with self.assertRaisesRegex(ValueError, "perfil prospectivo"):
++            verify_startup_control(Path("inexistente"), {"mode": "bridge"}, independent_sip=True)
++
++    @patch("audit_clock_lifecycle.verify_control")
++    def test_startup_probe_proof_is_bound_to_collector_and_peer_map(self, verify):
++        result = {
++            "mode": "passthrough_g729", "machine": "ryzen-wsl2-native",
++            "p4_capacity_pair_profile": "api-affinity-v1", "sipp_receive_stats": {"status": "PASS"},
++            "p4": {"daemons": [{"ng_port": p} for p in range(22250, 22254)]},
++            "parameters": {"shards": [
++                {"index": n, "uac_ip": f"192.168.56.{100 + n}", "uas_ip": f"192.168.56.{150 + n}",
++                 "called_number": str(7000 + n)}
++                for n in range(4)
++            ]},
++        }
++        with TemporaryDirectory() as directory:
++            run = Path(directory)
++            control = run / "clock-control"
++            control.mkdir()
++            collector = control / "collector.json"
++            collector.write_text(json.dumps({
++                "cpu": 8, "tap_protocol": "ETH_P_IP", "timestamp": "bpf_ktime_get_ns",
++                "packet_ignore_outgoing": True,
++            }))
++            verify.return_value = {"status": "PASS", "startup_ng_probe_order": {}}
++            report = verify_startup_control(run, result, independent_sip=True)
++            self.assertEqual(report["collector_sha256"], sha256(collector.read_bytes()).hexdigest())
++            self.assertTrue(verify.call_args.kwargs["allow_startup_ng_probe_order"])
++            self.assertEqual(len(verify.call_args.kwargs["independent_sip_peers"]), 8)
++            collector.write_text("{}")
++            with self.assertRaisesRegex(ValueError, "coletor"):
++                verify_startup_control(run, result, independent_sip=True)
++
+     def test_reconciliation_rejects_wire_reuse_without_original_map(self):
+         with TemporaryDirectory() as directory:
+             run = Path(directory)
+diff --git a/research/performance-lab-v3/capacity/monotonic/protocol_canary.py b/research/performance-lab-v3/capacity/monotonic/protocol_canary.py
+index 66cd7c5a..e7e002eb 100644
+--- a/research/performance-lab-v3/capacity/monotonic/protocol_canary.py
++++ b/research/performance-lab-v3/capacity/monotonic/protocol_canary.py
+@@ -268,8 +268,118 @@ def independent_sip_ties(records, sbc_ip, sip_port, peers):
+     return ties
+ 
+ 
++def startup_ng_probe_order(records, mono, pcap, sbc_ip, sip_port, ng_ports):
++    """Check recorded order without changing timestamps or inferring probe order.
++
++    The ordinary verifier sorts in-memory records by timestamp. For this mode,
++    require every change in physical order to be an isolated adjacent exchange
++    of independent startup probe replies. Leave SIP groups to their own audit.
++    """
++    expected_reply = {b"list": b"ok", b"ping": b"pong"}
++    requests, replies = defaultdict(list), defaultdict(list)
++    first_sip = first_lifecycle = None
++    pcap_time_boundary = pcap_position_boundary = float("inf")
++    for frame, (timestamp, position) in mono.items():
++        row = parse_udp(frame)
++        if sip_port in (row.sport, row.dport):
++            pcap_time_boundary = min(pcap_time_boundary, pcap[frame][0])
++            pcap_position_boundary = min(pcap_position_boundary, pcap[frame][1])
++            if first_sip is None:
++                first_sip = timestamp, position
++        elif row.src == row.dst == "127.0.0.1" and len({row.sport, row.dport} & ng_ports) == 1:
++            cookie, body = read_ng(row.payload)
++            if row.dport in ng_ports:
++                command = body.get(b"command")
++                if command in NG_COMMANDS:
++                    pcap_time_boundary = min(pcap_time_boundary, pcap[frame][0])
++                    pcap_position_boundary = min(pcap_position_boundary, pcap[frame][1])
++                    if first_lifecycle is None:
++                        first_lifecycle = timestamp, position
++                if first_sip is None and first_lifecycle is None:
++                    requests[row.dport, row.sport, cookie].append((frame, command))
++            elif first_sip is None and first_lifecycle is None:
++                replies[row.sport, row.dport, cookie].append((frame, body.get(b"result")))
++
++    # Each probe request and response must precede SIP and NG lifecycle in both
++    # physical orders and both clocks.
++    probes = {}
++    if first_sip is not None and first_lifecycle is not None:
++        boundary = min(first_sip[0], first_lifecycle[0])
++        for (port, client_port, cookie), responses in replies.items():
++            candidates = requests[port, client_port, cookie]
++            if len(candidates) != 1 or len(responses) != 1:
++                continue
++            (request, command), (reply, result) = candidates[0], responses[0]
++            if command not in expected_reply or result != expected_reply[command]:
++                continue
++            request_time, request_pos = mono[request]
++            reply_time, reply_pos = mono[reply]
++            if not (request_pos < reply_pos and request_time < reply_time < boundary
++                    and pcap[request][1] < pcap[reply][1] < pcap_position_boundary
++                    and pcap[request][0] < pcap[reply][0] < pcap_time_boundary):
++                continue
++            probes[reply] = {
++                "ng_port": port, "command": command.decode(),
++                "request_monotonic_record": request_pos, "reply_monotonic_record": reply_pos,
++                "request_pcap_record": pcap[request][1], "reply_pcap_record": pcap[reply][1],
++                "round_trip_ns": reply_time - request_time,
++                "reply_frame_sha256": hashlib.sha256(reply).hexdigest(),
++            }
++
++    def group_proof(frames):
++        if any(frame not in probes for frame in frames):
++            raise ValueError("ordem NG de preflight sem prova de respostas independentes antes do SIP e ciclo NG")
++        proof = [probes[frame] for frame in frames]
++        if len({member["ng_port"] for member in proof}) != len(frames):
++            raise ValueError("ordem NG de preflight entre respostas da mesma instância")
++        return proof
++
++    # The previous implementation already sorted records in memory, including
++    # physical backsteps. Here the explicit opt-in also audits those backsteps.
++    physical = tuple(mono)
++    exchanges = []
++    offset = 0
++    while offset < len(physical):
++        frame = physical[offset]
++        if records[offset][1] == frame:
++            offset += 1
++            continue
++        if (offset + 1 >= len(physical) or records[offset + 1][1] != frame
++                or records[offset][1] != physical[offset + 1]):
++            raise ValueError("recuo monotônico não é uma troca adjacente de respostas NG de preflight")
++        right = physical[offset + 1]
++        proof = group_proof((frame, right))
++        exchanges.append({"delta_ns": mono[right][0] - mono[frame][0], "packets": proof})
++        offset += 2
++
++    ties = []
++    excluded = set()
++    for timestamp, group in groupby(records, key=lambda record: record[0]):
++        frames = [frame for _, frame in group]
++        if len(frames) < 2:
++            continue
++        datagrams = [parse_udp(frame) for frame in frames]
++        if all(sip_port in (row.sport, row.dport) and sbc_ip in (row.src, row.dst) for row in datagrams):
++            continue
++        ties.append({"monotonic_ns": timestamp, "delta_ns": 0, "packets": group_proof(frames)})
++        excluded.update(frames)
++
++    return {
++        "scope": "independent_read_only_ng_replies_before_sip_and_lifecycle",
++        "causal_order": "not_inferred",
++        "first_sip_monotonic_record": first_sip[1] if first_sip is not None else None,
++        "first_lifecycle_monotonic_record": first_lifecycle[1] if first_lifecycle is not None else None,
++        "first_sip_or_lifecycle_pcap_record": pcap_position_boundary if pcap_position_boundary != float("inf") else None,
++        "ties": ties,
++        "physical_backsteps": exchanges,
++    }, excluded
++
++
+ def verify(directory, *, sbc_ip, sip_port, ng_ports, rtp_pt, require_reinvite=False,
+-           allow_independent_rtp_ties=False, control_only=False, marker_ports=None, independent_sip_peers=None):
++           allow_independent_rtp_ties=False, control_only=False, marker_ports=None, independent_sip_peers=None,
++           allow_startup_ng_probe_order=False):
++    if allow_startup_ng_probe_order and not control_only:
++        raise ValueError("ordem NG de preflight exige --control-only")
+     if independent_sip_peers is not None and (not control_only or len(set(independent_sip_peers.values())) < 2):
+         raise ValueError("empates SIP exigem captura seletiva e pelo menos dois shards conhecidos")
+     if control_only:
+@@ -294,14 +404,20 @@ def verify(directory, *, sbc_ip, sip_port, ng_ports, rtp_pt, require_reinvite=Fa
+         raise ValueError(f"capturas sem par exato: {len(mono.keys() - pcap.keys())} só no monotônico e "
+                          f"{len(pcap.keys() - mono.keys())} só no PCAP")
+     records = sorted(((value[0], frame) for frame, value in mono.items()), key=lambda record: record[0])
+-    has_ties = len({timestamp for timestamp, _ in records}) != len(records)
++    tie_report = {}
++    tie_records = records
++    if allow_startup_ng_probe_order:
++        proof, excluded = startup_ng_probe_order(records, mono, pcap, sbc_ip, sip_port, ng_ports)
++        tie_report["startup_ng_probe_order"] = proof
++        if excluded:
++            tie_records = [(timestamp, frame) for timestamp, frame in records if frame not in excluded]
++    has_ties = len({timestamp for timestamp, _ in tie_records}) != len(tie_records)
+     if not records or (has_ties and not allow_independent_rtp_ties and independent_sip_peers is None):
+         raise ValueError("sem ordem monotônica estrita entre datagramas")
+-    tie_report = {}
+     if allow_independent_rtp_ties:
+-        tie_report["independent_rtp_ties"] = independent_rtp_ties(records, mono, pcap, sbc_ip, sip_port, rtp_pt)
++        tie_report["independent_rtp_ties"] = independent_rtp_ties(tie_records, mono, pcap, sbc_ip, sip_port, rtp_pt)
+     if independent_sip_peers is not None:
+-        tie_report["independent_sip_ties"] = independent_sip_ties(records, sbc_ip, sip_port, independent_sip_peers)
++        tie_report["independent_sip_ties"] = independent_sip_ties(tie_records, sbc_ip, sip_port, independent_sip_peers)
+     # PCAP keeps its original physical order and timestamps, including any recuos.
+     times = [timestamp for timestamp, _ in pcap.values()]
+     offsets = defaultdict(list)
+@@ -341,6 +457,8 @@ def main():
+     parser.add_argument("--require-reinvite", action="store_true")
+     parser.add_argument("--allow-independent-rtp-ties", action="store_true",
+                         help="admite empates somente entre fluxos RTP independentes no mesmo lado do SBC")
++    parser.add_argument("--allow-startup-ng-probe-order", action="store_true",
++                        help="prova a ordem parcial de respostas NG list/ping independentes antes do primeiro SIP")
+     args = parser.parse_args()
+     ports = [args.sip_port, *args.ng_port, *(args.marker_port or ())]
+     if not all(0 < port <= 65535 for port in ports) or not 0 <= args.rtp_pt <= 127:
+@@ -351,7 +469,8 @@ def main():
+                         require_reinvite=args.require_reinvite,
+                         allow_independent_rtp_ties=args.allow_independent_rtp_ties,
+                         control_only=args.control_only,
+-                        marker_ports=set(args.marker_port) if args.marker_port is not None else None)
++                        marker_ports=set(args.marker_port) if args.marker_port is not None else None,
++                        allow_startup_ng_probe_order=args.allow_startup_ng_probe_order)
+     except (OSError, ValueError, IndexError, KeyError) as error:
+         parser.exit(1, f"{error}\n")
+     print(json.dumps(report, indent=2))
+diff --git a/research/performance-lab-v3/capacity/monotonic/test_control_canary.py b/research/performance-lab-v3/capacity/monotonic/test_control_canary.py
+index 2ee215fc..17e98741 100644
+--- a/research/performance-lab-v3/capacity/monotonic/test_control_canary.py
++++ b/research/performance-lab-v3/capacity/monotonic/test_control_canary.py
+@@ -4,13 +4,23 @@ from tempfile import TemporaryDirectory
+ import unittest
+ 
+ from protocol_canary import CONTROL_MAGIC, parse_udp, verify
+-from test_protocol_canary import SBC, packets, udp
++from test_protocol_canary import CALLEE, CALLER, SBC, packets, sip, udp
+ 
+ 
+ def marker(body, port=31998):
+     return udp("127.0.0.1", "127.0.0.1", 41998, port, body)
+ 
+ 
++def probe(port, client_port, cookie, command):
++    loopback = "127.0.0.1"
++    result = b"ok" if command == b"list" else b"pong"
++    return (
++        udp(loopback, loopback, client_port, port, cookie + b" d7:command4:" + command + b"e"),
++        udp(loopback, loopback, port, client_port, cookie + b" d6:result" + str(len(result)).encode()
++            + b":" + result + b"e"),
++    )
++
++
+ class ControlCanaryTest(unittest.TestCase):
+     def setUp(self):
+         temp = TemporaryDirectory(dir=Path(__file__).resolve().parent)
+@@ -19,12 +29,16 @@ class ControlCanaryTest(unittest.TestCase):
+         self.frames = [marker(b"LUMINOR-P4-WIRE-BEGIN"), *packets()[:-4], marker(b"LUMINOR-P4-WIRE-END")]
+         (self.out / "tcpdump.log").write_text("0 packets dropped by kernel\n")
+ 
+-    def save(self, *, dropped=0, append_bytes=b""):
++    def save(self, *, dropped=0, append_bytes=b"", ticks=None, pcap_order=None, wall_times=None):
++        ticks = {} if ticks is None else ticks
++        wall_times = {} if wall_times is None else wall_times
+         mono = bytearray(CONTROL_MAGIC)
+         pcap = bytearray(bytes.fromhex("d4c3b2a1") + struct.pack("<HHIIII", 2, 4, 0, 0, 65535, 1))
+         for n, frame in enumerate(self.frames):
+-            mono.extend(struct.pack("<QI", 1000 + 10 * n, len(frame)) + frame)
+-            pcap.extend(struct.pack("<IIII", 7, n, len(frame), len(frame)) + frame)
++            mono.extend(struct.pack("<QI", ticks.get(n, 1000 + 10 * n), len(frame)) + frame)
++        for capture_index, frame_index in enumerate(pcap_order or range(len(self.frames))):
++            frame = self.frames[frame_index]
++            pcap.extend(struct.pack("<IIII", 7, wall_times.get(frame_index, capture_index), len(frame), len(frame)) + frame)
+         mono.extend(struct.pack("<QIQ", 0, 0, dropped) + append_bytes)
+         (self.out / "monotonic.bin").write_bytes(mono)
+         (self.out / "wall.pcap").write_bytes(pcap)
+@@ -104,6 +118,149 @@ class ControlCanaryTest(unittest.TestCase):
+         with self.assertRaisesRegex(ValueError, "assinatura inválida"):
+             self.check()
+ 
++    def admit_second_relay(self):
++        lifecycle = []
++        for frame in self.frames:
++            row = parse_udp(frame)
++            if 22250 in (row.sport, row.dport):
++                lifecycle.append(udp(row.src, row.dst, 22257 if row.sport == 22250 else row.sport,
++                                     22257 if row.dport == 22250 else row.dport, row.payload))
++        self.frames[-1:-1] = lifecycle
++
++    def test_proves_startup_list_tie_and_ping_backstep_without_rewriting_capture(self):
++        self.admit_second_relay()
++        list_left = probe(22250, 42010, b"list-left", b"list")
++        list_right = probe(22257, 42011, b"list-right", b"list")
++        ping_left = probe(22257, 42012, b"ping-left", b"ping")
++        ping_right = probe(22250, 42013, b"ping-right", b"ping")
++        self.frames[1:1] = [list_left[0], list_right[0], list_left[1], list_right[1],
++                             ping_left[0], ping_right[0], ping_left[1], ping_right[1]]
++        self.save(ticks={4: 1030, 8: 1065})
++        files = [self.out / name for name in ("monotonic.bin", "wall.pcap", "tcpdump.log")]
++        original = [path.read_bytes() for path in files]
++        with self.assertRaisesRegex(ValueError, "sem ordem monotônica estrita"):
++            self.check(ng_ports={22250, 22257})
++
++        report = self.check(ng_ports={22250, 22257}, allow_startup_ng_probe_order=True)
++
++        proof = report["startup_ng_probe_order"]
++        self.assertEqual(proof["first_sip_monotonic_record"], 10)
++        self.assertEqual(proof["first_lifecycle_monotonic_record"], 16)
++        self.assertEqual(proof["causal_order"], "not_inferred")
++        tie, = proof["ties"]
++        self.assertEqual(tie["monotonic_ns"], 1030)
++        self.assertEqual([(item["request_monotonic_record"], item["reply_monotonic_record"])
++                          for item in tie["packets"]], [(2, 4), (3, 5)])
++        self.assertEqual({item["command"] for item in tie["packets"]}, {"list"})
++        backstep, = proof["physical_backsteps"]
++        self.assertEqual(backstep["delta_ns"], -5)
++        self.assertEqual({item["command"] for item in backstep["packets"]}, {"ping"})
++        self.assertEqual({item["ng_port"] for item in backstep["packets"]}, {22250, 22257})
++        self.assertEqual([path.read_bytes() for path in files], original)
++        self.assertEqual(report["packets"], len(self.frames))
++
++    def test_refuses_startup_tie_if_pcap_reply_crosses_sip_boundary(self):
++        self.admit_second_relay()
++        left = probe(22250, 42010, b"left", b"list")
++        right = probe(22257, 42011, b"right", b"list")
++        self.frames[1:1] = [left[0], right[0], left[1], right[1]]
++        moved_reply = [0, 1, 2, 3, 5, 4, *range(6, len(self.frames))]
++        for option in ({"pcap_order": moved_reply}, {"wall_times": {4: 6}}):
++            with self.subTest(option=option):
++                self.save(ticks={4: 1030}, **option)
++                with self.assertRaisesRegex(ValueError, "sem prova de respostas independentes"):
++                    self.check(ng_ports={22250, 22257}, allow_startup_ng_probe_order=True)
++
++    def test_retains_independent_sip_validation_while_excluding_proved_ng_group(self):
++        inbound = udp(CALLER, SBC, 5060, 5060, sip("INVITE", 1))
++        outbound = udp(SBC, CALLEE, 5060, 5060, sip("INVITE", 1).replace(b"Call-ID: proof", b"Call-ID: other"))
++        self.frames[1:2] = [inbound, outbound]
++        self.admit_second_relay()
++        left = probe(22250, 42010, b"left", b"ping")
++        right = probe(22257, 42011, b"right", b"ping")
++        self.frames[1:1] = [left[0], right[0], left[1], right[1]]
++        self.save(ticks={4: 1030, 6: 1050})
++
++        report = self.check(ng_ports={22250, 22257}, independent_sip_peers={CALLER: 0, CALLEE: 1},
++                            allow_startup_ng_probe_order=True)
++        self.assertEqual(len(report["startup_ng_probe_order"]["ties"]), 1)
++        self.assertEqual(len(report["independent_sip_ties"]), 1)
++
++    def test_reports_empty_exceptions_when_no_ordering_issue(self):
++        self.save()
++        proof = self.check(allow_startup_ng_probe_order=True)["startup_ng_probe_order"]
++        self.assertEqual(proof["ties"], [])
++        self.assertEqual(proof["physical_backsteps"], [])
++
++    def test_refuses_ng_probe_request_response_tie(self):
++        self.frames[1:1] = probe(22250, 42010, b"causal", b"ping")
++        self.save(ticks={2: 1010})
++        with self.assertRaisesRegex(ValueError, "sem prova de respostas independentes"):
++            self.check(allow_startup_ng_probe_order=True)
++
++    def test_refuses_lifecycle_request_response_tie(self):
++        self.save(ticks={8: 1070})
++        with self.assertRaisesRegex(ValueError, "sem prova de respostas independentes"):
++            self.check(allow_startup_ng_probe_order=True)
++
++    def test_refuses_independent_probe_replies_after_first_sip(self):
++        left = probe(22250, 42010, b"left", b"list")
++        right = probe(22257, 42011, b"right", b"list")
++        self.frames[2:2] = [left[0], right[0], left[1], right[1]]
++        self.save(ticks={5: 1040})
++        with self.assertRaisesRegex(ValueError, "sem prova de respostas independentes"):
++            self.check(ng_ports={22250, 22257}, allow_startup_ng_probe_order=True)
++
++    def test_refuses_tied_or_reordered_replies_of_the_same_instance(self):
++        left = probe(22250, 42010, b"left", b"list")
++        right = probe(22250, 42011, b"right", b"list")
++        self.frames[1:1] = [left[0], right[0], left[1], right[1]]
++        for right_time in (1030, 1025):
++            with self.subTest(right_time=right_time):
++                self.save(ticks={4: right_time})
++                with self.assertRaisesRegex(ValueError, "respostas da mesma instância"):
++                    self.check(allow_startup_ng_probe_order=True)
++
++    def test_refuses_backstep_crossing_another_request(self):
++        left = probe(22250, 42010, b"left", b"ping")
++        right = probe(22257, 42011, b"right", b"ping")
++        other = probe(22250, 42012, b"other", b"list")
++        self.frames[1:1] = [left[0], right[0], left[1], other[0], right[1], other[1]]
++        self.save(ticks={5: 1025})
++        with self.assertRaisesRegex(ValueError, "não é uma troca adjacente"):
++            self.check(ng_ports={22250, 22257}, allow_startup_ng_probe_order=True)
++
++    def test_refuses_probe_tie_after_lifecycle_even_before_first_sip(self):
++        first_offer = self.frames[7:9]
++        del self.frames[7:9]
++        self.frames[1:1] = first_offer
++        left = probe(22250, 42010, b"left", b"list")
++        right = probe(22257, 42011, b"right", b"list")
++        self.frames[3:3] = [left[0], right[0], left[1], right[1]]
++        self.save(ticks={6: 1050})
++        with self.assertRaisesRegex(ValueError, "sem prova de respostas independentes"):
++            self.check(ng_ports={22250, 22257}, allow_startup_ng_probe_order=True)
++
++    def test_refuses_ambiguous_probe_command_for_one_response(self):
++        left = probe(22250, 42010, b"left", b"ping")
++        right = probe(22257, 42011, b"right", b"list")
++        # A different IPv4 ID makes a retry a distinct datagram, not a capture duplicate.
++        retry = bytearray(left[0])
++        retry[19] = 1
++        self.frames[1:1] = [left[0], right[0], bytes(retry), left[1], right[1]]
++        self.save(ticks={5: 1040})
++        with self.assertRaisesRegex(ValueError, "sem prova de respostas independentes"):
++            self.check(ng_ports={22250, 22257}, allow_startup_ng_probe_order=True)
++
++    def test_refuses_read_only_probe_with_unsuccessful_response(self):
++        left = probe(22250, 42010, b"left", b"ping")
++        right = probe(22257, 42011, b"right", b"list")
++        invalid = left[1].replace(b"pong", b"fail")
++        self.frames[1:1] = [left[0], right[0], invalid, right[1]]
++        self.save(ticks={4: 1030})
++        with self.assertRaisesRegex(ValueError, "sem prova de respostas independentes"):
++            self.check(ng_ports={22250, 22257}, allow_startup_ng_probe_order=True)
++
+     def test_control_cannot_use_rtp_tie_policy(self):
+         self.save()
+         with self.assertRaisesRegex(ValueError, "configuração incompatível"):

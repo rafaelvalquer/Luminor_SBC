@@ -882,3 +882,26 @@ exploratório até uma comparação pareada com os mesmos insumos e critérios.
 A sessão de partida aguarda o laudo exato vinculado ao identificador
 c1720 e exige recepção integral nos dois braços, além dos critérios da
 candidata CPU 6.
+
+### Prova de ordem de probes NG no arranque
+
+Aplique [o patch de prova do arranque](g729-startup-ng-probe-clock-proof.patch) sobre `52b3680853282d7743bb782ac9de25709116503f`.
+SHA-256 `76fe4f7694d7c5df62e095099fa1db1e4cfeed34fb3e6632316aad2fabaa57c3`. Revisão de auditoria `e630484ae4544aafd78cb52aad484c864fdc4ef4`.
+A revisão de carga do par anterior permanece `20f258e1`.
+
+Quando o gravador de controle recusar a ordem após a carga, preserve o
+resultado e os arquivos do gravador. O replay estrito pode receber
+`--allow-startup-ng-probe-order` apenas neste perfil completo G.729.
+O modo exige igualdade byte a byte, respostas de `list` ou `ping`
+em daemons distintos, pedidos positivos e únicos, e ocorrências
+anteriores ao primeiro SIP e ao primeiro evento de ciclo NG nos
+dois coletores. Uma inversão física só é aceita entre duas respostas
+adjacentes cuja independência foi comprovada. O replay conserva os
+timestamps, os critérios SIP/NG, a cobertura e os artefatos originais.
+
+Use `audit_clock_lifecycle.py` com `--reconcile-wall-sip-ng --bind-original
+--media --validate-payload --verify-cdr --allow-independent-sip-ties`
+e a opção adicional quando o manifesto de protocolo original estiver
+ausente por esse diagnóstico. Grave o laudo derivado em arquivo separado. O comparador recalcula
+a prova sobre os hashes originais. O teste real vinculou 86.538
+datagramas no escopo de protocolo. O replay integral segue em execução.
