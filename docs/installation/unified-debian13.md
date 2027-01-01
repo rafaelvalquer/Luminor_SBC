@@ -879,3 +879,13 @@ O bundle validado usou o Alpha de `4d09b71570165d6710b84caa2234456d39fb34f2`, Op
 | Alpha instalado | `d7454963d08e9665c83ad63d2499ab19f8da403e856f8868fed77a38e036d8b0` |
 | Captura da chamada | `7f4b5e727ca9c23d91f9e97c7e61e066cc217fe5b3a5af998e819769b5c6af26` |
 | Captura da tela no Chrome | `f5eaf111527e0f1116703443eab1b70075016a7bbd0525537dd2eacc7c581c79` |
+
+### Reparo da inicialização do HTTPS legado
+
+A instalação padrão abre o HTTPS na porta 8080 diretamente pela Management API. Algumas instalações usam um socket separado do systemd, chamado `luminor-external-web.socket`, para encaminhar o acesso público a um IP interno. Se o journal mostrar `deleted to break ordering cycle` para esse socket, execute o utilitário incluído no Alpha do instalador unificado.
+
+```bash
+sudo bash /opt/luminor/sbc/alpha/current/installer/repair-external-web-boot.sh
+```
+
+O utilitário reconhece a unidade legada, exige que o firewall já esteja ativo, preserva o endereço público e grava uma cópia da configuração anterior. A unidade passa a iniciar em `multi-user.target`, depois do firewall e da rede. O reparo ativa o socket existente sem reiniciar a máquina. Em instalações com HTTPS direto, o utilitário apenas informa a ausência do socket legado. Depois da execução, confira o acesso público e o log de boot.

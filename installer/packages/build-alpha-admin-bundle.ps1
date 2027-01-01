@@ -31,6 +31,8 @@ if ($LASTEXITCODE -ne 0) { throw 'Falha ao inspecionar a revisão do console' }
 $packetCapture = git -C $repo ls-tree --name-only $commit -- apps/packet-capture
 if ($LASTEXITCODE -ne 0) { throw 'Falha ao inspecionar o executor de captura' }
 if ($packetCapture) { $units += 'luminor-packet-capture.service' }
+$externalWebRepair = git -C $repo ls-tree --name-only $commit -- installer/repair-external-web-boot.sh
+if ($LASTEXITCODE -ne 0) { throw 'Falha ao inspecionar o reparo do HTTPS legado' }
 $networkAdmin = git -C $repo ls-tree --name-only $commit -- apps/network-admin
 if ($LASTEXITCODE -ne 0) { throw 'Falha ao inspecionar o executor de rede' }
 $sourcePaths = @('go.mod', 'go.sum', 'apps', 'internal', 'database', 'engines/opensips', 'installer/opensips-runtime.sh')
@@ -41,6 +43,7 @@ if ($firstAccess) {
     $sourcePaths += 'installer/first-access-https-v2', 'installer/upgrade-alpha.sh', 'lab/install-alpha-console.sh'
 }
 $sourcePaths += $units | ForEach-Object { "infrastructure/systemd/$_" }
+if ($externalWebRepair) { $sourcePaths += 'installer/repair-external-web-boot.sh' }
 if ($packetCapture) { $sourcePaths += 'infrastructure/sysusers/luminor-packet-capture.conf' }
 if ($networkAdmin) { $sourcePaths += 'infrastructure/systemd/luminor-network-admin.service', 'installer/install-network-admin.sh' }
 Invoke-Checked git (@('-C', $repo, 'archive', '-o', $snapshot, $commit) + $sourcePaths)
@@ -110,6 +113,12 @@ if ($firstAccess) {
         $content = [IO.File]::ReadAllText((Join-Path $source $helper)) -replace "`r`n", "`n"
         [IO.File]::WriteAllText((Join-Path $helpers.FullName (Split-Path $helper -Leaf)), $content)
     }
+}
+if ($externalWebRepair) {
+    $helperDirectory = Join-Path $release 'installer'
+    New-Item -ItemType Directory -Force -Path $helperDirectory | Out-Null
+    $content = [IO.File]::ReadAllText("$source/installer/repair-external-web-boot.sh") -replace "`r`n", "`n"
+    [IO.File]::WriteAllText((Join-Path $helperDirectory 'repair-external-web-boot.sh'), $content)
 }
 Copy-Item "$source/database/migrations/*.sql" "$release/migrations"
 if (Test-Path -LiteralPath "$source/database/migrate-alpha.sh" -PathType Leaf) {
