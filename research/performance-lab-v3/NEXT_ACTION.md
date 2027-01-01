@@ -1,5 +1,7 @@
 # Próxima ação
 
+Concluir a VM que mantém um mesmo diálogo G.729 durante a reconciliação. Conservar as contagens e hashes da rodada aprovada. O próximo teste de capacidade segue sendo o Bridge 2×2 c1000/120 s a 10 CAPS, após nova janela autorizada e preflight de disco e concorrência. [Evidência](results/rc1-generic-return-installed-vm.json)
+
 Na próxima janela autorizada, preserve o controle Bridge 2×2 c1000/120 s como primeira carga. Para a confirmação G.729 c1720/600 s, use a evidência do evento em 589,3 s para posicionar um recorte tardio sincronizado entre oferta, entrada, egresso e escalonamento. A releitura dos 49 hiatos foi concluída. [Evidência](results/ryzen-g729-c1720-w600-gap-intervals.json)
 
 Na próxima janela autorizada, confira novamente o espaço e a concorrência e execute o Bridge 2×2 c1000/120 s a 10 CAPS com dois recortes. O preflight pós-recuperação passou com 1.744 MiB livres em C: e Khomp ativo. Preserve a proteção de disco durante a rodada. [Evidência](results/ryzen-bridge-disk-recovery-r3-verified.json)

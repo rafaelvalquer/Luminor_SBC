@@ -1,5 +1,7 @@
 # Matriz de verificação 3.0
 
+RC.1 transferência real ao executor ordinário | PASS funcional na VM. Unidades reais, fila e recibo, quatro chamadas G.729, zero sessões NG residuais e revisão ordinária posterior com hash efetivo distinto. CDR conferido durante a RC.1. [Evidência](results/rc1-generic-return-installed-vm.json)
+
 RC.1 worker da transferência e ACK local | PASS nos testes Go, 57 testes Python e PostgreSQL 17.12 com role restrita. Sem ACK, o executor ordinário permanece bloqueado. O teste do Store entregou uma revisão posterior distinta. Transferência do runtime com systemd pendente. [Evidência](results/rc1-generic-return-worker.json)
 
 RC.1 backend systemd de retorno | PASS em 55 testes Python e quatro casos de remoção. O backend verifica a parada da origem, o manifesto, o hash SIP efetivo, as invocações e os listeners do destino. Transferência real da fila e prova SIP/RTP/CDR na VM pendentes. [Evidência](results/rc1-generic-return-systemd-backend.json)

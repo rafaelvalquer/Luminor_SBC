@@ -1,4 +1,11 @@
-{"rc1_generic_return_vm_fixture": {
+{"rc1_generic_return_installed_vm": {
+  "status": "PASS_EXPERIMENTAL_SYSTEMD_RUNTIME_HANDBACK",
+  "worktree_commit": "256565d16f5b3370908fe68be1a51b5c6579f9c4",
+  "evidence": "results/rc1-generic-return-installed-vm.json",
+  "same_dialogue_confirmation": "RUNNING",
+  "proxima_acao": "Verificar a reconciliação com diálogo G.729 ativo em VM separada."
+},
+"rc1_generic_return_vm_fixture": {
   "status": "PASS_VM_CHECK_RETURN_WITH_LIVE_DIALOGUE",
   "worktree_commit": "a742df62048091b04678f2078b5975a3df05c193",
   "fixture_leaf": "luminor-rc1-systemd-input.return-preflight-dJNZhi6j",

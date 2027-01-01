@@ -1,0 +1,59 @@
+{
+  "status": "PASS_EXPERIMENTAL_SYSTEMD_RUNTIME_HANDBACK",
+  "source_commit": "256565d16f5b3370908fe68be1a51b5c6579f9c4",
+  "patch_sha256": "ce3fde20707310887b3c0be9993ac8824324c04949ce4d289c263273d11e8c27",
+  "host": "Ryzen 9 5950X / WSL Recovery",
+  "guest": {
+    "distribution": "Debian 13",
+    "kernel": "6.12.122+deb13-amd64",
+    "systemd": 257,
+    "postgresql": "17.12",
+    "vcpus": 4,
+    "nic": false,
+    "guest_exit": 0
+  },
+  "fixture_manifest_sha256": "9df01a7e36970902590ef31faf41e7bc0e73d699557fc3402442aeb790263e3c",
+  "package_sha256": "1d418136298533393e0c7a9ea3eef7ae30e8fd5d982734e396a8c9e7f81cbfb4",
+  "queue_result_sha256": "ca052007415747c0cec726e0189b9db9e97ea2a32aa2236bd1e3b935492bd28f",
+  "ordinary_journal_sha256": "935f086ba4c64ae25319c5f4837bd769ce059325d06784db3339a2817788dfdf",
+  "receipt_sha256": "8fe37e14d30bc50fb836092d75ce3801e8dc132df19d6e6fbdc28d0762b6622b",
+  "deployments": {
+    "ordinary_baseline": 1,
+    "rc1_source_after_roll_back": 6,
+    "return": 7,
+    "ordinary_distinct_revision": 8
+  },
+  "verification": {
+    "ordinary_invocations_stable_during_reconciliation": true,
+    "ordinary_worker_fenced_during_applying": true,
+    "ordinary_new_artifact_and_effective_hash_and_sip_invocation": true,
+    "ordinary_g729_frames_each_direction": [
+      8,
+      8
+    ],
+    "ordinary_distinct_dialogues": 4,
+    "ordinary_ng_zero_after_byes": true,
+    "rc1_cdr_postgres": {
+      "calls": 9,
+      "events": 45,
+      "milestones": 45,
+      "spool_drained": true
+    },
+    "package_removal_fenced_by_return_journal": true
+  },
+  "prior_attempt": {
+    "source_commit": "07147d24",
+    "guest_exit": 1,
+    "phase": "ordinary baseline",
+    "reason": "RTPengine genérico falhou ao iniciar com as permissões da fixture inicial"
+  },
+  "limits": {
+    "capacity_eligible": false,
+    "ordinary_cdr_exercised": false,
+    "same_live_dialogue_spanning_reconcile": false,
+    "database_applied_before_local_ack_injected": false,
+    "ordinary_route_changed_exercised": false,
+    "production_changed": false,
+    "khomp_paused": false
+  }
+}

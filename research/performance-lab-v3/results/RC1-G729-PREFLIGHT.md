@@ -337,6 +337,36 @@ ativação genérica e a confirmação da fila. Preserve as guardas de autoriza�
 e o recibo do mesmo pedido durante a recuperação. A revisão descrita aqui é
 pré-diff. Esse ensaio e a medição de capacidade do pacote continuam pendentes.
 
+### Prova do retorno instalado
+
+O ensaio com Debian 13 sem NIC aplicou primeiro o perfil ordinário pelo
+worker real, validou SIP e RTP G.729 e ativou a RC.1. Depois da passagem
+por 4×1 e pelo rollback interno, o retorno da origem 1×4 liberou as
+unidades RC.1 e iniciou os serviços ordinários em SIP 5060 e NG 2223.
+O executor ordinário foi recusado enquanto o pedido estava em
+`applying`. A reconciliação preservou as duas invocações observadas,
+confirmou o recibo no PostgreSQL e gravou o ACK local. Uma nova revisão
+mudou os hashes SIP do artefato e da configuração efetiva e reiniciou a
+sinalização pelo fluxo ordinário.
+
+Quatro diálogos genéricos distintos aprovaram oito quadros RTP por
+direção e drenaram o NG após o BYE. O spool CDR da RC.1 preservou sua
+invocação e conciliou 45 eventos e 45 marcos de nove chamadas. CDR das
+chamadas genéricas, a rota alterada e a interrupção depois do commit no
+banco e antes do ACK local continuam fora desta evidência. O `prerm`
+preservou o pacote enquanto o diário estava vinculado ao controlador.
+
+Aplique o patch da fixture sobre `de02beb8`, prepare os mesmos insumos
+Debian e o pacote experimental e sele a entrada. A montagem somente
+leitura recebe as unidades `luminor-sbc-signaling.service` e
+`luminor-sbc-media.service`, os launchers ordinários e os marcadores
+`return-runtime` e `return-runtime.json`. A fixture sela o manifesto
+efetivo depois da primeira ativação ordinária. Execute
+`run-rc1-transition-vm.sh` com a imagem descartável. A evidência está
+vinculada aos hashes do pacote, do manifesto e do resultado da fila.
+[Patch](../candidate/rc1-generic-return-installed-fixture.patch) ·
+[Laudo](rc1-generic-return-installed-vm.json)
+
 ## Confirmação nativa c1500 com admissão selada
 
 A primeira execução G.729 4×1 a 10 CAPS abriu a admissão somente após os quatro NG prontos e registrou SIP 503 no arranque fechado. Estabeleceu 1.626 chamadas, das quais 124 concluíram antes do encerramento. A observação externa marcou `unknown` no começo da janela e o guardião encerrou a carga. A classificação é `INVALID_MEASUREMENT`. A revisão seguinte dá até oito segundos por consulta do WSL e registra separadamente qual consulta falhou. O limite de 15 segundos de cobertura e a invalidação por qualquer observação desconhecida continuam aplicados. [Manifesto](../EXECUTION_STATE.json) · [Monitor](https://github.com/rafaelvalquer/Luminor_SBC/commit/f9671e11)

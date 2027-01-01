@@ -1,0 +1,428 @@
+diff --git a/internal/configuration/deployment_rc1_lab_integration_test.go b/internal/configuration/deployment_rc1_lab_integration_test.go
+index 3d38f571..2ea04ca5 100644
+--- a/internal/configuration/deployment_rc1_lab_integration_test.go
++++ b/internal/configuration/deployment_rc1_lab_integration_test.go
+@@ -82,7 +82,7 @@ func TestRC1LabQueueClaim(t *testing.T) {
+ 			claim.PreviousGeneration == claim.TargetGeneration {
+ 			t.Fatalf("failed to claim RC.1 rollback: %+v %v", claim, err)
+ 		}
+-	case "return-preflight":
++	case "request-return", "return-preflight":
+ 		activeID, err := strconv.ParseInt(os.Getenv("LUMINOR_LAB_RC1_DEPLOYMENT_ID"), 10, 64)
+ 		if err != nil || activeID <= 0 {
+ 			t.Fatal("missing active RC.1 deployment ID")
+@@ -101,6 +101,9 @@ func TestRC1LabQueueClaim(t *testing.T) {
+ 		if err != nil {
+ 			t.Fatal(err)
+ 		}
++		if os.Getenv("LUMINOR_LAB_RC1_QUEUE_PHASE") == "request-return" {
++			break
++		}
+ 		claim, err := store.ClaimRC1GenericReturn(ctx)
+ 		if err != nil || claim.ID != item.ID {
+ 			t.Fatalf("failed to claim the return preflight: %+v %v", claim, err)
+diff --git a/research/performance-lab-v3/candidate/systemd/exercise.sh b/research/performance-lab-v3/candidate/systemd/exercise.sh
+index f5e9e7dc..43e5a6b0 100644
+--- a/research/performance-lab-v3/candidate/systemd/exercise.sh
++++ b/research/performance-lab-v3/candidate/systemd/exercise.sh
+@@ -68,7 +68,11 @@ if [[ -f $fixture/admin-fixture ]]; then
+         mount --bind /proof /evidence
+         ln -s /repo/engines/opensips /opt/luminor/sbc/lib/opensips
+         ln -s /runtime/bin/opensips /usr/lib/luminor/sbc/opensips/opensips
+-        ln -s /runtime/modules /usr/lib/luminor/sbc/opensips/modules
++        if [[ -f $fixture/return-runtime ]]; then
++            cp -a /runtime/modules /usr/lib/luminor/sbc/opensips/modules
++        else
++            ln -s /runtime/modules /usr/lib/luminor/sbc/opensips/modules
++        fi
+         tr -d '\r' < /repo/installer/opensips-runtime.sh > /usr/lib/luminor/sbc/opensips-runtime.sh
+         chmod 0755 /usr/lib/luminor/sbc/opensips-runtime.sh
+         (cd /usr/lib/luminor/sbc/opensips; sha256sum -- opensips modules/tm.so modules/b2b_entities.so \
+@@ -82,6 +86,8 @@ if [[ -f $fixture/admin-fixture ]]; then
+         ln -s /runtime/mi_datagram.so /evidence/mi_datagram.so
+         if [[ -f $fixture/return-preflight ]]; then
+             export LUMINOR_LAB_RC1_RETURN_PREFLIGHT=1
++        elif [[ -f $fixture/return-runtime ]]; then
++            export LUMINOR_LAB_RC1_RETURN_RUNTIME=1
+         fi
+         LUMINOR_LAB_RC1_SYSTEMD=1 bash /repo/research/performance-lab-v3/candidate/verify-rc1-admin-queue.sh
+     )
+@@ -92,10 +98,25 @@ fi
+ status=$?
+ set -e
+ journalctl --no-pager -b -u 'luminor-rc1-lab-*' > /proof/sbc-journal.log
++if [[ -f $fixture/return-runtime ]]; then
++    journalctl --no-pager -b -u luminor-sbc-signaling.service -u luminor-sbc-media.service > /proof/ordinary-journal.log
++fi
+ if [[ $status == 0 && $unit_dir == /usr/lib/systemd/system ]]; then
+     for unit in "${live_units[@]}"; do
+         [[ $(systemctl show -p ActiveState --value "$unit") == inactive ]]
+     done
++    if [[ -f $fixture/return-runtime ]]; then
++        if dpkg --purge "$package" > /proof/package-remove.log 2>&1; then
++            echo 'A confirmação do retorno deveria preservar a barreira local' >&2
++            exit 1
++        fi
++        grep -Fq 'O diário de retorno está vinculado ao controlador.' /proof/package-remove.log
++        [[ -f /var/lib/luminor-rc1-lab/generic-return.json && -e $deploy_executable ]]
++        [[ $(dpkg-query -W -f='${db:Status-Status}' "$package") == installed ]]
++        printf '%s\n' 'PASS package retained after journal fenced removal' > /proof/package-result.txt
++        sync
++        exit 0
++    fi
+     dpkg --purge "$package" > /proof/package-remove.log 2>&1
+     systemctl daemon-reload
+     if dpkg-query -s "$package" >/dev/null 2>&1; then
+diff --git a/research/performance-lab-v3/candidate/systemd/ordinary-return-fixture.py b/research/performance-lab-v3/candidate/systemd/ordinary-return-fixture.py
+new file mode 100644
+index 00000000..4ec078c6
+--- /dev/null
++++ b/research/performance-lab-v3/candidate/systemd/ordinary-return-fixture.py
+@@ -0,0 +1,183 @@
++"""Exercise ordinary systemd services only in the NIC-free RC.1 guest."""
++from copy import deepcopy
++import hashlib
++import json
++import os
++from pathlib import Path
++import shutil
++import subprocess
++from types import SimpleNamespace
++
++
++FIXTURE = Path("/opt/luminor-rc1")
++STATE = Path("/var/lib/luminor-rc1-lab")
++CONTROLLER = "/usr/lib/luminor-rc1-lab/repo/research/performance-lab-v3/multi-instance/rc1_systemd.py"
++LIBRARIES = "/opt/luminor-rc1/runtime/lib:/opt/luminor-rc1/runtime/modules"
++
++
++class OrdinaryFixture:
++    def __init__(self, suite, evidence, credentials):
++        self.suite = suite
++        self.runtime = suite["rc1_systemd"]
++        self.runtime.guest_guard()
++        if os.geteuid() != 0 or not (FIXTURE / "return-runtime").is_file():
++            raise RuntimeError("fixture de retorno não autorizada")
++        self.evidence = evidence
++        self.credentials = credentials
++        self.systemctl = suite["systemctl"]
++
++    def install(self, artifact):
++        runtime = self.runtime
++        assets = FIXTURE / "ordinary"
++        for unit in (runtime.ORDINARY_SIP, runtime.ORDINARY_MEDIA):
++            shutil.copyfile(assets / unit, runtime.generic_unit_path(unit)).chmod(0o644)
++            dropin = runtime.generic_dropin_path(unit)
++            dropin.parent.mkdir()
++            dropin.parent.chmod(0o755)
++            dropin.write_text(self.dropin(unit, guarded=False))
++            dropin.chmod(0o644)
++        for launcher in ("rtpengine-runtime.py", "rtpengine_ng.py"):
++            shutil.copyfile(assets / launcher, runtime.ORDINARY_RENDER.with_name(launcher)).chmod(0o644)
++        media_binary = runtime.ORDINARY_MEDIA_BIN
++        media_binary.parent.mkdir()
++        media_binary.parent.chmod(0o755)
++        media_binary.symlink_to("/runtime/bin/rtpengine")
++        media_manifest = media_binary.with_name("SHA256SUMS")
++        media_manifest.write_text(f"{runtime.digest(media_binary)}  rtpengine\n")
++        media_manifest.chmod(0o644)
++        modules = Path(runtime.ORDINARY_RENDER_ENV["LUMINOR_MODULES_MANIFEST"])
++        modules.write_text("".join(f"{runtime.digest(path)}  {path.name}\n"
++                                   for path in sorted(modules.parent.glob("*.so"))))
++        modules.chmod(0o644)
++        runtime.ORDINARY_CONFIG.parent.chmod(0o755)
++        runtime.ORDINARY_MEDIA_CONFIG.write_text(
++            "[rtpengine]\ninterface=192.168.56.20\nlisten-ng=127.0.0.1:2223\n"
++            "port-min=24000\nport-max=31503\nnum-threads=4\ndelete-delay=0\n")
++        runtime.ORDINARY_MEDIA_CONFIG.chmod(0o644)
++        runtime.ORDINARY_CONFIG.write_text(artifact)
++        runtime.ORDINARY_CONFIG.chmod(0o644)
++        signaling_env = runtime.ORDINARY_CONFIG.with_name("signaling.env")
++        signaling_env.write_text(f"LD_LIBRARY_PATH={LIBRARIES}\nLUMINOR_MODULES_MANIFEST={modules}\n")
++        signaling_env.chmod(0o644)
++        self.systemctl("daemon-reload")
++        self.systemctl("start", runtime.ORDINARY_SIP)
++        self.initial = self.identity()
++
++    def dropin(self, unit, guarded):
++        content = "[Unit]\nConditionKernelCommandLine=luminor.rc1_fixture=1\n[Service]\nRestart=no\n"
++        if unit == self.runtime.ORDINARY_MEDIA:
++            content += f"Environment=LD_LIBRARY_PATH={LIBRARIES}\n"
++        if guarded:
++            content += f"ExecCondition=+/usr/bin/python3 -B {CONTROLLER} verify-generic-start\n"
++        return content
++
++    def identity(self):
++        runtime = self.runtime
++
++        def probe():
++            artifact = SimpleNamespace(target_artifact_sha256=runtime.digest(runtime.ORDINARY_CONFIG))
++            return runtime.SystemdGenericReturn.live_identity(artifact, runtime.digest(runtime.ORDINARY_EFFECTIVE))
++
++        return runtime.wait_runtime(probe)
++
++    def media(self, name):
++        result = self.suite["smoke"](name, [{"ng_port": 2223}], set())
++
++        def drained():
++            if self.runtime.ng.list_calls(port=2223)["calls"]:
++                raise RuntimeError("mídia genérica permaneceu após BYE")
++
++        self.runtime.wait_runtime(drained)
++        return result
++
++    def deploy(self, name, expect_fenced=False):
++        result = subprocess.run(
++            [str(self.evidence / "config-deploy")],
++            env={**os.environ, "CREDENTIALS_DIRECTORY": str(self.credentials)},
++            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=100)
++        (self.evidence / f"{name}.log").write_bytes(result.stdout)
++        if expect_fenced:
++            assert result.returncode != 0 and b"blocked while RC.1 owns the active revision" in result.stdout
++        else:
++            result.check_returncode()
++
++    def stop(self):
++        self.systemctl("stop", self.runtime.ORDINARY_SIP, self.runtime.ORDINARY_MEDIA)
++        self.runtime.SystemdGenericReturn.assert_generic_idle()
++
++    def stop_and_seal(self):
++        self.stop()
++        runtime = self.runtime
++        for unit in (runtime.ORDINARY_SIP, runtime.ORDINARY_MEDIA):
++            runtime.generic_dropin_path(unit).write_text(self.dropin(unit, guarded=True))
++        self.systemctl("daemon-reload")
++        manifest = {"effective_sha256": self.initial["effective_sha256"],
++                    "files": {name: runtime.digest(path) for name, path in runtime.generic_runtime_paths().items()}}
++        seal = STATE / "fixture-ordinary-manifest.json"
++        with seal.open("x") as output:
++            json.dump(manifest, output, sort_keys=True)
++        seal.chmod(0o444)
++        subprocess.run(["mount", "--bind", str(seal), str(runtime.ORDINARY_MANIFEST)], check=True, timeout=10)
++        subprocess.run(["mount", "-o", "remount,bind,ro", str(runtime.ORDINARY_MANIFEST)], check=True, timeout=10)
++        assert os.statvfs(runtime.ORDINARY_MANIFEST).f_flag & os.ST_RDONLY
++        assert runtime.validate_generic_manifest() == self.initial["effective_sha256"]
++
++    def verify_committed(self, return_id, receipt_hash):
++        journal = json.loads((STATE / self.runtime.GENERIC_RETURN).read_bytes())
++        assert journal["phase"] == "generic_committed"
++        assert journal["binding"]["deployment_id"] == return_id
++        assert journal["receipt_sha256"] == receipt_hash
++        self.runtime.assert_rc1_units_stopped()
++        return journal
++
++    def verify_return(self, admin, profile, source_id, target_id, artifact_hash,
++                      post, sql, claim, execute, deployment_status):
++        claim("request-return", source_id, target_id)
++        return_id = int(sql("""
++            SELECT id FROM luminor.configuration_deployments
++            WHERE operation='rc1_return_to_generic' AND status='pending';
++        """))
++        transfer = execute("return-apply", "--leave-applying", timeout=330)
++        assert (transfer["deployment_id"], transfer["status"], transfer["local_status"]) == (
++            return_id, "applying", "generic_ready")
++        assert deployment_status(return_id) == "applying"
++        self.deploy("ordinary-fenced", expect_fenced=True)
++        before = self.identity()
++        assert before["artifact_sha256"] == artifact_hash
++        before_media = self.media("ordinary-before-reconcile")
++        receipt = execute("return-reconcile", str(return_id), timeout=330)
++        assert receipt["deployment_id"] == return_id and receipt["status"] == "applied"
++        assert deployment_status(return_id) == "applied" and self.identity() == before
++        after_media = self.media("ordinary-after-reconcile")
++        receipt_hash = sql("""
++            SELECT receipt_sha256 FROM luminor.configuration_rc1_generic_returns WHERE deployment_id=:'id';
++        """, id=return_id)
++        assert len(receipt_hash) == 64
++        committed = self.verify_committed(return_id, receipt_hash)
++
++        changed = deepcopy(profile)
++        # The fourth route is unused by the first ingress in media().
++        changed["routes"][-1]["number"] = "989781"
++        draft = post("config/drafts", {"profile": changed, "description": "Revisão após retorno RC.1"}, 201, admin)
++        assert draft["opensips_sha256"] != artifact_hash
++        approval = post("config/validate", {"revision_id": draft["id"]}, 200, admin)
++        assert approval["result"] == "approved"
++        deployment = post("config/publish", {"revision_id": draft["id"], "restart_authorized": True,
++                          "expected_active_deployment_id": return_id}, 202, admin)
++        self.deploy("ordinary-subsequent")
++        assert deployment_status(deployment["id"]) == "applied"
++        after = self.identity()
++        assert after["sip"]["invocation"] != before["sip"]["invocation"]
++        assert after["artifact_sha256"] == draft["opensips_sha256"]
++        assert after["effective_sha256"] != before["effective_sha256"]
++        subsequent = self.media("ordinary-subsequent")
++        assert self.verify_committed(return_id, receipt_hash) == committed
++        self.stop()
++        return {"status": "PASS", "return_deployment_id": return_id, "previous_rc1_deployment_id": source_id,
++                "target_deployment_id": target_id, "receipt_sha256": receipt_hash,
++                "same_invocations_after_reconcile": True, "ordinary_worker_fenced_before_commit": True,
++                "ordinary_initial_media": self.baseline_media, "before_reconcile_media": before_media,
++                "after_reconcile_media": after_media, "subsequent_media": subsequent,
++                "subsequent_deployment_id": deployment["id"], "returned_runtime": before,
++                "subsequent_runtime": after}
++
+diff --git a/research/performance-lab-v3/candidate/systemd/run-rc1-transition-vm.sh b/research/performance-lab-v3/candidate/systemd/run-rc1-transition-vm.sh
+index 0067101b..66cc8df4 100644
+--- a/research/performance-lab-v3/candidate/systemd/run-rc1-transition-vm.sh
++++ b/research/performance-lab-v3/candidate/systemd/run-rc1-transition-vm.sh
+@@ -31,6 +31,12 @@ mounts=$(findmnt -rn -o TARGET | awk -v root="$root" -v input="$input" \
+     '$0 == root || index($0, root "/") == 1 || $0 == input || index($0, input "/") == 1')
+ [[ -z $mounts ]]
+ 
++service_timeout=330
++vm_timeout=390
++if [[ -f $input/return-runtime ]]; then
++    service_timeout=420
++    vm_timeout=480
++fi
+ mkdir -m 0700 -- "$out"
+ printf 'Evidência %s\n' "$out"
+ cat > "$out/guest.sh" <<'GUEST'
+@@ -84,7 +90,7 @@ cd /opt/luminor-rc1
+ /bin/bash /opt/luminor-rc1/exercise.sh > /proof/vm-exercise.log 2>&1
+ GUEST
+ 
+-cat > "$out/luminor-rc1-transition.service" <<'UNIT'
++cat > "$out/luminor-rc1-transition.service" <<UNIT
+ [Unit]
+ Description=Luminor RC.1 disposable systemd transition fixture
+ ConditionKernelCommandLine=luminor.rc1_fixture=1
+@@ -93,7 +99,7 @@ ConditionKernelCommandLine=luminor.rc1_fixture=1
+ Type=oneshot
+ StandardOutput=journal+console
+ StandardError=journal+console
+-TimeoutStartSec=330
++TimeoutStartSec=$service_timeout
+ ExecStart=/bin/bash /etc/systemd/system/luminor-rc1-transition.sh
+ ExecStopPost=/usr/bin/systemctl --no-block poweroff
+ UNIT
+@@ -123,7 +129,7 @@ debugfs -R 'cat /etc/systemd/system/luminor-rc1-transition.service' "$out/root.r
+ sha256sum -- "$out/input.raw" > "$out/input-disk.sha256"
+ 
+ qemu_status=0
+-timeout --kill-after=15s 390s qemu-system-x86_64 \
++timeout --kill-after=15s "${vm_timeout}s" qemu-system-x86_64 \
+     -L /usr/share/qemu -bios /usr/share/seabios/bios.bin \
+     -machine q35,accel=tcg -cpu max -smp 4 -m 2048 -nodefaults -nic none \
+     -display none -monitor none -no-reboot -serial "file:$out/serial.log" \
+diff --git a/research/performance-lab-v3/candidate/verify-rc1-admin-queue.py b/research/performance-lab-v3/candidate/verify-rc1-admin-queue.py
+index b53ddb01..bf425daf 100644
+--- a/research/performance-lab-v3/candidate/verify-rc1-admin-queue.py
++++ b/research/performance-lab-v3/candidate/verify-rc1-admin-queue.py
+@@ -17,6 +17,7 @@ WORK = Path("/tmp/rc1-queue-pg")
+ BASE = Path("/repo/research/performance-lab-v3/candidate")
+ SYSTEMD = os.environ.get("LUMINOR_LAB_RC1_SYSTEMD") == "1"
+ RETURN_PREFLIGHT = os.environ.get("LUMINOR_LAB_RC1_RETURN_PREFLIGHT") == "1"
++RETURN_RUNTIME = os.environ.get("LUMINOR_LAB_RC1_RETURN_RUNTIME") == "1"
+ CDR_SPOOL = Path("/opt/luminor-rc1/bin/cdr-spool")
+ EXPAND_G729 = Path("/opt/luminor-rc1/rc1-c1640")
+ CDR_JOURNAL = EVIDENCE / "cdr/calls.log"
+@@ -126,10 +127,10 @@ def register_generations(profile_bytes, artifact, revision, validation, baseline
+     return ids
+ 
+ 
+-def runtime_executor(*args):
++def runtime_executor(*args, timeout=115):
+     output = subprocess.check_output(
+         [str(EVIDENCE / "config-deploy"), "rc1-lab", *args],
+-        env={**os.environ, "CREDENTIALS_DIRECTORY": str(WORK)}, text=True, timeout=115
++        env={**os.environ, "CREDENTIALS_DIRECTORY": str(WORK)}, text=True, timeout=timeout
+     )
+     return json.loads(output)
+ 
+@@ -305,12 +306,22 @@ def main():
+     profile_bytes = json.dumps(stored["profile"], sort_keys=True, separators=(",", ":")).encode()
+     artifact = stored["opensips_config"]
+     assert digest(profile_bytes) == base["profile_sha256"] and digest(artifact.encode()) == base["opensips_sha256"]
+-    ids = register_generations(profile_bytes, artifact, revision, approval["id"], baseline["id"])
+     runtime = None
++    ordinary = None
+     if SYSTEMD:
+         sys.path.insert(0, "/repo/research/performance-lab-v3/multi-instance")
+         suite = runpy.run_path("/opt/luminor-rc1/exercise.py")
+         backend = suite["SystemdLab"]()
++        if RETURN_RUNTIME:
++            ordinary_fixture = runpy.run_path(str(BASE / "systemd/ordinary-return-fixture.py"))
++            ordinary = ordinary_fixture["OrdinaryFixture"](suite, EVIDENCE, WORK)
++            ordinary.install(artifact)
++            ordinary.deploy("ordinary-baseline")
++            assert deployment_status(baseline["id"]) == "applied"
++            ordinary.baseline_media = ordinary.media("ordinary-baseline")
++            ordinary.stop_and_seal()
++    ids = register_generations(profile_bytes, artifact, revision, approval["id"], baseline["id"])
++    if SYSTEMD:
+         Path("/var/lib/luminor-rc1-lab/generations").symlink_to(EVIDENCE / "generations-proof/generations")
+         origins = set()
+         spool_start = suite["rc1_systemd"].cdr_spool_priority() if CDR_SPOOL.is_file() else None
+@@ -327,7 +338,8 @@ def main():
+             suite["smoke"]("admin-baseline-after-remove-denied", backend.validate(ids["1"])[1], origins)
+         Path("/var/lib/luminor-rc1-lab/managed-by-postgres").touch(mode=0o644, exist_ok=False)
+         runtime = backend, suite, origins
+-    claim("baseline")
++    if not RETURN_RUNTIME:
++        claim("baseline")
+     request = {"target_generation": ids["4"], "expected_active_deployment_id": baseline["id"],
+                "restart_authorized": True}
+ 
+@@ -393,12 +405,17 @@ def main():
+         assert applied["deployment_id"] == rollback["id"] and applied["status"] == "applied"
+         assert deployment_status(rollback["id"]) == "applied" and backend.selected() == ids["1"]
+         suite["smoke"]("admin-rollback", backend.validate(ids["1"])[1], origins)
+-        if RETURN_PREFLIGHT:
++        if RETURN_RUNTIME:
++            runtime_result["return_runtime"] = ordinary.verify_return(
++                admin, profile, rollback["id"], baseline["id"], base["opensips_sha256"],
++                post, sql, claim, runtime_executor, deployment_status)
++        elif RETURN_PREFLIGHT:
+             runtime_result["return_preflight"] = verify_return_preflight(
+                 backend, suite, origins, ids["1"], rollback["id"], baseline["id"])
+-        Path("/var/lib/luminor-rc1-lab/managed-by-postgres").unlink()
+-        runtime_result["drain"] = backend.quiesce(ids["1"])
+-        runtime_result["teardown"] = backend.stop(ids["1"])
++        if not RETURN_RUNTIME:
++            Path("/var/lib/luminor-rc1-lab/managed-by-postgres").unlink()
++            runtime_result["drain"] = backend.quiesce(ids["1"])
++            runtime_result["teardown"] = backend.stop(ids["1"])
+         runtime_result["cdr"] = suite["cdr_proof"](origins)
+         if spool_start is not None:
+             cdr = cdr_spool_projection()
+diff --git a/research/performance-lab-v3/candidate/verify-rc1-admin-queue.sh b/research/performance-lab-v3/candidate/verify-rc1-admin-queue.sh
+index 8a49374c..981efbbc 100644
+--- a/research/performance-lab-v3/candidate/verify-rc1-admin-queue.sh
++++ b/research/performance-lab-v3/candidate/verify-rc1-admin-queue.sh
+@@ -109,7 +109,7 @@ SQL
+ fi
+ (cd /runtime/modules && sha256sum tm.so b2b_logic.so rtp_relay.so rtpengine.so) > "$work/module-sha256.txt"
+ agent_socket="$work/agent.sock"
+-if [[ ${LUMINOR_LAB_RC1_RETURN_PREFLIGHT:-0} == 1 ]]; then
++if [[ ${LUMINOR_LAB_RC1_RETURN_PREFLIGHT:-0} == 1 || ${LUMINOR_LAB_RC1_RETURN_RUNTIME:-0} == 1 ]]; then
+     [[ ${LUMINOR_LAB_RC1_SYSTEMD:-0} == 1 && $(cat /proc/1/comm) == systemd &&
+         " $(cat /proc/cmdline) " == *' luminor.rc1_fixture=1 '* ]]
+     mountpoint -q /proof
+diff --git a/research/performance-lab-v3/multi-instance/rc1_systemd.py b/research/performance-lab-v3/multi-instance/rc1_systemd.py
+index 0496a093..cb3a1c77 100644
+--- a/research/performance-lab-v3/multi-instance/rc1_systemd.py
++++ b/research/performance-lab-v3/multi-instance/rc1_systemd.py
+@@ -558,8 +558,8 @@ def generic_dropin_path(unit):
+     return ORDINARY_UNITS / f"{unit}.d" / ORDINARY_DROPIN
+ 
+ 
+-def validate_generic_manifest():
+-    paths = {
++def generic_runtime_paths():
++    return {
+         "sip_binary": ORDINARY_SIP_BIN, "media_binary": ORDINARY_MEDIA_BIN, "media_config": ORDINARY_MEDIA_CONFIG,
+         "render": ORDINARY_RENDER, "sip_unit": generic_unit_path(ORDINARY_SIP),
+         "media_unit": generic_unit_path(ORDINARY_MEDIA), "sip_dropin": generic_dropin_path(ORDINARY_SIP),
+@@ -571,6 +571,10 @@ def validate_generic_manifest():
+         "media_probe": ORDINARY_RENDER.with_name("rtpengine_ng.py"),
+         "media_binary_manifest": ORDINARY_MEDIA_BIN.with_name("SHA256SUMS"),
+     }
++
++
++def validate_generic_manifest():
++    paths = generic_runtime_paths()
+     if ORDINARY_MANIFEST.is_symlink():
+         raise RuntimeError("manifesto do runtime genérico deve estar na fixture selada")
+     expected = json.loads(ORDINARY_MANIFEST.read_bytes())
