@@ -1,0 +1,32 @@
+{
+  "scope": "diagnostic_bridge_c1000_2x2_dual_trace_interrupted",
+  "classification": "INVALID_MEASUREMENT",
+  "capacity_eligible": false,
+  "run_suffix": "d5231fc28b",
+  "planned_calls": 1000,
+  "planned_caps": 10,
+  "planned_window_s": 120,
+  "executor_exit_code": 137,
+  "disk_stop_threshold_mib": 256,
+  "c_free_bytes_at_stop": 233369600,
+  "wire_partial_bytes": 1044119552,
+  "result_exported": false,
+  "trace_artifacts_exported": 0,
+  "observer_status": "INVALID_MEASUREMENT",
+  "observer_samples": 33,
+  "observer_busy_utc": "2027-01-01T16:13:10.1592183-03:00",
+  "observer_report_sha256": "87e04c65ef64927594a15985b997ed45c0d657ae304ca82c7b45c4269b3aa593",
+  "observer_samples_sha256": "efc15d7b475c6b69241c1addb54055da0d3da9cb799db0a295d0c9cfe465c411",
+  "observed_wsl_processes": 11,
+  "identified_wsl_process": {
+    "distro": "LuminorP7Recovery",
+    "pid": 67893,
+    "ppid": 67787,
+    "name": "opensips"
+  },
+  "launch_profile_sha256": "d87407e6c493320e4322e4e524a78fc400673034901e2b58d3a4774e21dd398c",
+  "khomp_paused_utc": "2027-01-01T19:11:17.3670056Z",
+  "khomp_resumed_utc": "2027-01-01T19:17:21.6223136Z",
+  "khomp_running_confirmed": true,
+  "lab_resources_absent_after_cleanup": true
+}

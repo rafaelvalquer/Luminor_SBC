@@ -1,5 +1,7 @@
 # Próxima ação
 
+Liberar espaço de C: antes de nova execução com dois traces e excluir a concorrência do WSL. A última tentativa atingiu o limite de proteção e saiu sem exportar os traces. Manter o Khomp em execução enquanto não houver nova janela autorizada. [Interrupção](results/ryzen-bridge-c1000-two-recuts-d5231fc28b.json)
+
 Qualificar uma única rodada Bridge 2×2 c1000/120 s a 10 CAPS com -SchedDiagnostic -SchedFirstAndCentral após nova janela autorizada. Validar separadamente os dois traces de seis segundos com --rtp-sample 1 e --rtp-sample 2, vinculando cada um ao PCAP da própria rodada. Manter ambos fora da comparação de capacidade. [Admissão](results/ryzen-bridge-c1000-dual-trace-admission.json)
 
 A coleta central aprovou o gate de zero perdas do trace, mas seu recorte RTP passou e o único recorte reprovado foi o primeiro. Para separar atraso pronto de processamento ou ingresso, o próximo diagnóstico precisa vincular trace e recorte que efetivamente viole 5 ms. Preservar o resultado inválido de capacidade e a marca de atividade no Docker Desktop após a sustentação. [Evidência](results/ryzen-bridge-c1000-central-trace-2d20dd9366.json)

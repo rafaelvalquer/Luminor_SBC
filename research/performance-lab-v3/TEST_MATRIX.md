@@ -500,3 +500,5 @@ Tracefs central Bridge 2×2 c1000/120 s a 10 CAPS | 39 verificações offline pa
 Diagnóstico central Bridge 2×2 c1000/120 s | trace PASS. Capacidade inválida. | 329.644 eventos, zero perdas, relógios ligados. Pico de 738 pares, sem idade acima de 5 ms naquele instante. Primeiro recorte excedeu RTP p99. Khomp retomado. [Evidência](results/ryzen-bridge-c1000-central-trace-2d20dd9366.json)
 
 Tracefs com dois recortes, Bridge 2×2 c1000 | Admissão e regressão offline PASS | 45 verificações, 30 testes Linux. Arquivos separados e preservação do primeiro recorte se o central falhar. Qualificação em carga pendente. [Evidência](results/ryzen-bridge-c1000-dual-trace-admission.json)
+
+Bridge 2×2 c1000 com dois traces em carga | INVALID_MEASUREMENT | Proteção de disco acionada com cerca de 223 MiB livres em C:. Sem resultado e traces exportados. OpenSIPS transitório detectado em outra distro WSL. Khomp retomado. [Evidência](results/ryzen-bridge-c1000-two-recuts-d5231fc28b.json)
