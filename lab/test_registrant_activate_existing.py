@@ -3,10 +3,12 @@
 import json
 import os
 from pathlib import Path
+import stat
+from types import SimpleNamespace
 import runpy
 import subprocess
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, call, patch
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -30,11 +32,49 @@ class TransitionRecoveryTests(unittest.TestCase):
     def test_does_not_restore_an_applied_registration_transition(self):
         with patch.dict(GLOBALS, {"operation": lambda _: [2, "applied", 2]}):
             with self.assertRaisesRegex(ACTIVATE["TransitionError"], "não está em estado recuperável"):
-                ACTIVATE["restore"](STATE)
+                ACTIVATE["restore"]({**STATE, "group_existed": True})
 
     def test_absent_operation_requires_no_compensation(self):
         with patch.dict(GLOBALS, {"operation": lambda _: None}):
-            ACTIVATE["restore"](STATE)
+            ACTIVATE["restore"]({**STATE, "group_existed": True})
+
+    def test_restore_reconciles_systemd_when_files_were_already_restored(self):
+        systemctl = Mock()
+        ready, restore_postgres, finish = Mock(), Mock(), Mock()
+        with patch.dict(GLOBALS, {
+            "operation": lambda _: [2, "applying", 2], "prepared_files": lambda: (BASELINE, CANDIDATE),
+            "new_file_contents": lambda: {}, "systemctl": systemctl, "sip_ready": ready,
+            "restore_postgres": restore_postgres, "finish": finish,
+            "run": lambda *args, **kwargs: subprocess.CompletedProcess(args, 2),
+        }), patch.dict(ACTIVATE["PRE"], {"read_root_file": lambda *_: BASELINE}), \
+                patch("os.path.lexists", return_value=False):
+            ACTIVATE["restore"]({**STATE, "group_existed": True})
+        self.assertIn(call("daemon-reload"), systemctl.mock_calls)
+        self.assertIn(call("start", ACTIVATE["SERVICE"]), systemctl.mock_calls)
+        self.assertIn(call("restart", ACTIVATE["API"]), systemctl.mock_calls)
+        ready.assert_called_once_with()
+        restore_postgres.assert_called_once_with({**STATE, "group_existed": True})
+        finish.assert_called_once_with(2, "failed")
+
+    def test_restore_reloads_postgres_even_when_access_files_match(self):
+        state = {"pg_access": {path.name: [0, 0, 0o640] for path in (ACTIVATE["HBA"], ACTIVATE["IDENT"])}}
+        sql = Mock(return_value="t")
+        with patch.dict(GLOBALS, {"capture_access_file": lambda _: (b"baseline", [0, 0, 0o640]),
+                                  "database_objects": lambda: ("f", "f"), "sql": sql}), \
+                patch.dict(ACTIVATE["PRE"], {"read_root_file": lambda *_: b"baseline"}):
+            ACTIVATE["restore_postgres"](state)
+        sql.assert_called_once_with("SELECT pg_reload_conf();", database="postgres")
+
+    def test_waits_for_broker_socket_before_marking_ready(self):
+        fifo, editor = Mock(), Mock()
+        fifo.lstat.return_value = SimpleNamespace(st_mode=stat.S_IFIFO)
+        editor.lstat.side_effect = [FileNotFoundError(), SimpleNamespace(st_mode=stat.S_IFSOCK)]
+        command = Mock(return_value=subprocess.CompletedProcess([], 0, b'{"status":"unavailable"}'))
+        clock = SimpleNamespace(monotonic=Mock(side_effect=[0, 0, 1]), sleep=Mock())
+        with patch.dict(GLOBALS, {"FIFO": fifo, "EDITOR_SOCKET": editor, "run": command, "time": clock}):
+            ACTIVATE["broker_ready"]()
+        clock.sleep.assert_called_once()
+        command.assert_called_once()
 
     def test_invalid_recovery_identifier_is_refused(self):
         with self.assertRaisesRegex(ACTIVATE["TransitionError"], "Identificador inválido"):

@@ -165,6 +165,24 @@ def sip_ready():
         raise TransitionError("A sinalização não confirmou prontidão pelo socket SIP local.")
 
 
+def broker_ready():
+    # The activating revision is unresolved, so only the control channel is
+    # expected to answer here. The applied revision is checked after completion.
+    deadline = time.monotonic() + 12
+    while time.monotonic() < deadline:
+        try:
+            if stat.S_ISFIFO(FIFO.lstat().st_mode) and stat.S_ISSOCK(EDITOR_SOCKET.lstat().st_mode):
+                response = run("/usr/bin/curl", "-fsS", "--max-time", "1", "--max-filesize", "1024",
+                               "--unix-socket", str(EDITOR_SOCKET),
+                               "http://localhost/v1/registrations/registration_preflight", timeout=2)
+                if json.loads(response.stdout).get("status") == "unavailable":
+                    return
+        except (OSError, ValueError, subprocess.SubprocessError, TransitionError):
+            pass
+        time.sleep(0.2)
+    raise TransitionError("Os canais privados de REGISTER não confirmaram prontidão.")
+
+
 def operation_label(token):
     if not re.fullmatch(r"[a-f0-9]{32}", token):
         raise TransitionError("Identificador inválido no diário local.")
@@ -386,17 +404,15 @@ def install_selected_runtime(state, candidate):
     run("/usr/bin/systemd-run", "--quiet", "--pipe", "--wait", "--collect",
         "--property=EnvironmentFile=-/etc/luminor/sbc/signaling.env", "--property=RuntimeMaxSec=50s",
         "/usr/bin/bash", str(Path(state["release"]) / "registrant-admin/install.sh"), timeout=55)
+    drained()
     systemctl("restart", SERVICE)
     sip_ready()
-    systemctl("is-active", "--quiet", BROKER)
-    if not stat.S_ISFIFO(FIFO.lstat().st_mode) or not stat.S_ISSOCK(EDITOR_SOCKET.lstat().st_mode):
-        raise TransitionError("Os canais privados de REGISTER não estão disponíveis.")
+    broker_ready()
     systemctl("restart", API)
     systemctl("is-active", "--quiet", API)
 
 
 def restore_postgres(state):
-    changed = False
     for path in (HBA, IDENT):
         current, current_metadata = capture_access_file(path)
         before = PRE["read_root_file"](JOURNAL / (path.name + ".before"), 256 * 1024)
@@ -406,8 +422,8 @@ def restore_postgres(state):
             raise TransitionError("Configuração PostgreSQL divergente do diário de recuperação.")
         if current != before:
             install_file(path, before, mode, owner=(uid, gid))
-            changed = True
-    if changed and sql("SELECT pg_reload_conf();", database="postgres") != "t":
+    # The previous attempt may have restored files just before it was interrupted.
+    if sql("SELECT pg_reload_conf();", database="postgres") != "t":
         raise TransitionError("O PostgreSQL não confirmou a recarga de retorno.")
     role, database = database_objects()
     if database == "t":
@@ -456,13 +472,16 @@ def restore(state):
         sync_dir(path.parent)
     if active != old:
         install_file(ACTIVE, old, state["active_mode"], owner=(0, state["active_gid"]))
-    if signaling_touched:
-        systemctl("daemon-reload")
-        systemctl("start", SERVICE)
-        sip_ready()
-    if API_EDITOR in present:
-        systemctl("restart", API)
-        systemctl("is-active", "--quiet", API)
+    # Always reconcile systemd. On retry all files can already match the old
+    # composition while the engine is stopped or a cached drop-in is still active.
+    systemctl("daemon-reload")
+    for unit in (SERVICE, API):
+        if systemctl("is-failed", "--quiet", unit, check=False).returncode == 0:
+            systemctl("reset-failed", unit)
+    systemctl("start", SERVICE)
+    sip_ready()
+    systemctl("restart", API)
+    systemctl("is-active", "--quiet", API)
     if not state["group_existed"] and run("/usr/bin/getent", "group", GROUP, check=False).returncode == 0:
         run("/usr/sbin/groupdel", GROUP)
     restore_postgres(state)
