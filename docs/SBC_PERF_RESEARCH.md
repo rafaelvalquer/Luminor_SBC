@@ -1014,3 +1014,5 @@ O reteste instalado de HOLD usou uma VM offline e confirmou a retomada de áudio
 O ensaio funcional de RTCP mux distinguiu o SDP das reofertas comuns e diferidas. A hipótese, os baselines de capacidade e o próximo passo da pesquisa continuam nos registros anteriores.
 
 Os ensaios de SIP OPTIONS de Entrada usaram peers UDP e TCP em namespaces descartáveis. A hipótese de pesquisa, os baselines de CPS, latência, jitter, CPU e RAM e o próximo passo permanecem nas referências acima.
+
+A prova de From por destino conferiu sinalização SIP e limpeza funcional em namespace isolado. Os baselines, a hipótese e o próximo passo de pesquisa permanecem nas referências anteriores.

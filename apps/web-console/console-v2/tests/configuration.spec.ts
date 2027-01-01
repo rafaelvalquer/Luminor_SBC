@@ -637,3 +637,26 @@ for (const enabled of [false, true]) {
     await expect(editor.getByText(/Rascunho #13 criado/)).toBeVisible();
   });
 }
+
+test("From no destino é revisado e gravado somente na perna de saída", async ({ page }) => {
+  await login(page);
+  const identity = "sip:551140001234@operadora.example";
+  await page.route("**/api/v1/config/drafts", (route) => {
+    const next = route.request().postDataJSON().profile;
+    expect(next.trunks[0]).toEqual(profile.trunks[0]);
+    expect(next.trunks[1]).toMatchObject({ id: "operadora", egress_from: identity });
+    return route.fulfill({ status: 201, json: { ...revision, id: 13 } });
+  });
+  await page.getByRole("link", { name: "SIP Trunks", exact: true }).click();
+  await page.getByRole("button", { name: "Editar operadora", exact: true }).click();
+  const editor = page.getByRole("region", { name: "Editar operadora", exact: true });
+  const from = editor.getByLabel("Sobrescrever From no destino");
+  await from.fill("sip:1234@operadora.example;tag=unsafe");
+  await editor.getByRole("button", { name: "Revisar alterações" }).click();
+  await expect(editor.getByText(/Informe uma URI SIP ou SIPS/)).toBeVisible();
+  await from.fill(identity);
+  await editor.getByRole("button", { name: "Revisar alterações" }).click();
+  await expect(editor.locator("dd").getByText(identity, { exact: true })).toBeVisible();
+  await editor.getByRole("button", { name: "Criar rascunho" }).click();
+  await expect(editor.getByText(/Rascunho #13 criado/)).toBeVisible();
+});

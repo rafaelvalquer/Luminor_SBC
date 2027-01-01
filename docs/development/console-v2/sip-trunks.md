@@ -17,7 +17,7 @@ A página usa a revisão aplicada como referência. A edição cria um rascunho 
 
 - O transporte de mídia é definido pelos perfis de mídia das rotas. RTCP mux pode ser negociado no egresso com o conjunto descrito nesta página. RTP sobre TCP permanece indisponível. Os transportes e perfis TLS/SRTP existentes continuam sujeitos às políticas configuradas.
 - Interfaces de mídia, STUN, endereços externos, seleção de proxies e balanceamento precisam de contrato e prova próprios para configuração por trunk. O roteamento por grupos, a escolha de perfis de mídia e o NAT já existente mantêm seus fluxos próprios.
-- Alterações de Contact, P-Asserted-Identity, REFER, temporizadores e sobrescritas de User-Agent e From precisam de semântica e ensaios específicos para controle por trunk. A configuração existente de identidade, HMR e temporizadores continua em vigor.
+- Alterações de Contact, P-Asserted-Identity, REFER, temporizadores e sobrescrita de User-Agent precisam de semântica e ensaios específicos para controle por trunk. A opção de From no destino depende do módulo B2BUA compatível.
 
 ## Validação em laboratório
 
@@ -83,7 +83,7 @@ As provas incluem 25 INVITEs de admissão no OpenSIPS 3.6.11, com 403 por falta 
 
 A ativação numa instalação existente depende de provar diferença restrita ao bloco REGISTER, backup, prontidão de OpenSIPS e PostgreSQL, revisão auditada e retorno coordenado. A inspeção atual da Hostinger encontrou o Alpha `4433cd39`, a revisão 2 com seu hash aplicado, OpenSIPS 3.6.11 e seu driver PostgreSQL da mesma versão, PostgreSQL 17.12 e sinalização com usuário estático `opensips`. O banco dedicado, a seleção do runtime e o contrato de vínculos estavam ausentes. O firewall, o HTTPS, o agente e a sinalização responderam. A inspeção não alterou o servidor. A instalação limpa pode passar um JSON privado com `{"registrations":[]}` ao provisionador. Se houver registros armazenados, a proteção continua recusando uma entrada que os omita.
 
-Proxy de ingresso, substituição do destino Contact pela origem IP, Route para proxies, pool de proxies, controles de transferência, identidade por P-Asserted-Identity, temporizadores individuais, STUN, RTP sobre TCP e sobrescrita de User-Agent ou From exigem contratos ou validações próprios. A capacidade de SDP, failover, HMR ou re-INVITE em outros fluxos não comprova essas políticas por trunk.
+Proxy de ingresso, substituição do destino Contact pela origem IP, Route para proxies, pool de proxies, controles de transferência, identidade por P-Asserted-Identity, temporizadores individuais, STUN, RTP sobre TCP e sobrescrita de User-Agent exigem contratos ou validações próprios. A capacidade de SDP, failover, HMR ou re-INVITE em outros fluxos não comprova essas políticas por trunk.
 
 ## Editor completo do SIP Trunk
 
@@ -100,6 +100,16 @@ No cadastro de Saída ou Bidirecional com UDP, **Enviar registro** abre os campo
 No editor de Entrada a seção **Registro** fica oculta. No editor somente de Saída, **Opções SIP** e **Limites e timeouts** ficam ocultas. HOLD e RTCP mux de saída ficam em um controle recolhido em **Avançado**.
 
 Os 74 testes de Chrome usam fixtures e cobrem os fluxos de desktop e celular, inclusive editor, rascunho, status e permissões. Os ensaios em namespace verificam SIP e mídia reais. A atualização na Hostinger e a migração instalada exigem suas próprias verificações.
+
+### From no destino
+
+Em **Avançado**, a perna de saída de um trunk pode usar uma identidade como `sip:551140001234@operadora.example`. O campo aceita URI SIP ou SIPS com usuário, domínio DNS em minúsculas ou IPv4 e porta opcional. O módulo conserva o nome de exibição que já seria aplicado e gera a tag da entidade de saída. Com o campo vazio, a identidade segue a política da rota ou a mensagem recebida.
+
+As ACLs, Digest, autorização de Caller ID e regras de privacidade são verificadas antes da criação da perna de saída. Se o ingresso exige uma lista de Caller ID, o usuário configurado para saída precisa estar na lista. O campo atua sobre a identidade do destino selecionado, inclusive após failover. Se a alternativa estiver sem sobrescrita, a engine usa a identidade base. As regras HMR de cabeçalhos `X-*` e o Contact mantêm seu processamento normal.
+
+Na composição de laboratório, cinco cenários passaram com o OpenSIPS 3.6.11 e o módulo B2BUA recompilado. O ensaio `lab/verify-trunk-egress-from.py` conferiu From e tags no INVITE, ACK, re-INVITE, BYE e respostas, failover por SIP 503 nas duas direções da política, HMR, recusa de privacidade obrigatória e credenciais Digest inválidas. Todas as chamadas encerraram sem sessões no relay. O SHA-256 de `LuminorP7Recovery:/var/tmp/luminor-from-composition.cUBez7Wf/result.log` é `5bfcc5757e54158e7649baeb8ab6569f5248f04b6b7a8a6e7aeccd0f7d30f16f`. As estratégias ponderada, tarifada e por sondas foram conferidas no compilador. O módulo anterior recusou a configuração habilitada em `opensips -C`.
+
+O pacote Debian OpenSIPS `0.1.0~sipinventory2.rtporder1.sec2.nap3+w2pcma2+w2deferred5` tem SHA-256 `058db5d1ac103b8bb779e7cc51947e553dd0e49e35fa1cbef2e3570520df9209`. O manifesto interno conferiu e os executáveis extraídos repetiram os mesmos cinco casos, com o mesmo SHA-256 do resultado em `LuminorP7Recovery:/var/tmp/luminor-from-nap3-proof.pLJZuEY0/result.log`.
 
 ### Recuperação da ativação inicial
 

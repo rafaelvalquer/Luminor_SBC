@@ -87,9 +87,11 @@ export function TrunkDraft({ access, revision, trunk, logicalID, pair, registrat
   const originalEgress = record(revision.profile.trunks.find(({ id }) => id === oldEgress));
   const originalHoldOut = originalEgress.hold_forwarding !== false;
   const originalRtcpMux = originalEgress.rtcp_mux === true;
+  const originalEgressFrom = typeof originalEgress.egress_from === "string" ? originalEgress.egress_from : "";
   const [holdIn, setHoldIn] = useState(originalHoldIn);
   const [holdOut, setHoldOut] = useState(originalHoldOut);
   const [rtcpMux, setRtcpMux] = useState(originalRtcpMux);
+  const [egressFrom, setEgressFrom] = useState(originalEgressFrom);
   const previousAdmission = Object.entries(admissionGroups).find(([, entry]) => {
     const members = record(entry).members;
     return Array.isArray(members) && members.includes(oldIngress);
@@ -114,7 +116,7 @@ export function TrunkDraft({ access, revision, trunk, logicalID, pair, registrat
   const [channelUnlimited, setChannelUnlimited] = useState(original.max_sessions === undefined);
   const [proposed, setProposed] = useState<{
     id: string; changes: Changes; approved?: string; sourceGroup?: SourceGroup | null; probe?: Probe; listenerChange?: ListenerChange; mediaChange?: MediaChange;
-    hold: HoldChange; rtcpMux?: boolean; registration?: NewRegistration;
+    hold: HoldChange; rtcpMux?: boolean; egressFrom?: string; registration?: NewRegistration;
   } | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -290,8 +292,14 @@ export function TrunkDraft({ access, revision, trunk, logicalID, pair, registrat
     const hold: HoldChange = {};
     if (hasIngress && holdIn !== originalHoldIn) hold.inbound = holdIn;
     if (hasEgress && holdOut !== originalHoldOut) hold.outbound = holdOut;
+    const nextFrom = egressFrom.trim();
+    if (hasEgress && nextFrom && !/^sips?:[A-Za-z0-9_.+-]{1,64}@[a-z0-9.-]+(?::\d{1,5})?$/.test(nextFrom)) {
+      setError("Informe uma URI SIP ou SIPS de identidade, como sip:551140001234@operadora.example.");
+      return;
+    }
     setError("");
     setProposed({ id, changes, approved: approvedIP, sourceGroup, probe, listenerChange, mediaChange, hold, registration,
+      egressFrom: hasEgress && nextFrom !== originalEgressFrom ? nextFrom : undefined,
       rtcpMux: hasEgress && rtcpMux !== originalRtcpMux ? rtcpMux : undefined });
   }
 
@@ -302,7 +310,7 @@ export function TrunkDraft({ access, revision, trunk, logicalID, pair, registrat
     setBusy(true);
     setError("");
     const { id, changes, approved: approvedIP, sourceGroup, probe, listenerChange, mediaChange, hold,
-      rtcpMux: proposedRtcpMux, registration } = proposed;
+      rtcpMux: proposedRtcpMux, egressFrom: proposedEgressFrom, registration } = proposed;
     const apply = (item: Trunk): Trunk => {
       const holdForwarding = hold[item.direction];
       const updated = { ...record(item), ...item, ...changes,
@@ -310,11 +318,16 @@ export function TrunkDraft({ access, revision, trunk, logicalID, pair, registrat
         ...(holdForwarding !== undefined ? { hold_forwarding: holdForwarding } : {}) };
       if (pair || direction === "bidirectional") updated.transport = transport;
       if (item.direction === "outbound") {
+        if (proposedEgressFrom !== undefined) {
+          if (proposedEgressFrom) (updated as Record<string, unknown>).egress_from = proposedEgressFrom;
+          else delete (updated as Record<string, unknown>).egress_from;
+        }
         for (const key of ["max_sessions", "max_caps", "source_group", "reuse_tls_flow", "digest", "caller_id", "source_user_match", "ignore_source_port"]) {
           delete (updated as Record<string, unknown>)[key];
         }
       } else {
         delete (updated as Record<string, unknown>).rtcp_mux;
+        delete (updated as Record<string, unknown>).egress_from;
         if (sourceGroup !== undefined) {
           if (sourceGroup) (updated as Record<string, unknown>).source_group = sourceGroup.name;
           else delete (updated as Record<string, unknown>).source_group;
@@ -522,7 +535,10 @@ export function TrunkDraft({ access, revision, trunk, logicalID, pair, registrat
         <p className="muted">A configuração exige um transporte SIP selecionado. RTP e SRTP seguem a rota com transporte UDP.</p>
       </TrunkSection>
       <TrunkSection name="advanced">
-        <p className="muted">A política HMR da rota é preservada. Os controles individuais de User-Agent e From ainda estão indisponíveis.</p>
+        <p className="muted">A política HMR da rota é preservada. Os controles individuais de User-Agent ainda estão indisponíveis.</p>
+        {hasEgress && <Field label="Sobrescrever From no destino" value={egressFrom} maxLength={255}
+          placeholder="sip:551140001234@operadora.example" onChange={(event) => setEgressFrom(event.target.value)}
+          hint="Em branco, use a identidade definida pela rota ou recebida do peer. Informe a URI sem nome de exibição ou parâmetros." />}
         {direction === "outbound" && <details>
           <summary>HOLD e RTCP mux na saída</summary>
           <div className="stack">{outboundOptions}</div>
@@ -551,6 +567,7 @@ export function TrunkDraft({ access, revision, trunk, logicalID, pair, registrat
         {proposed.hold.outbound !== undefined && <div><dt>HOLD iniciado pela perna de saída</dt>
           <dd>{proposed.hold.outbound ? "Encaminhar" : "Recusar"}</dd></div>}
         {proposed.registration && <div><dt>Registro SIP</dt><dd>Enviar após aplicar a revisão.</dd></div>}
+        {proposed.egressFrom !== undefined && <div><dt>From no destino</dt><dd>{proposed.egressFrom || "Usar identidade da rota ou do peer"}</dd></div>}
         {proposed.rtcpMux !== undefined && <div><dt>RTCP mux na saída</dt>
           <dd>{proposed.rtcpMux ? "Solicitar ao destino" : "Desativado"}</dd></div>}
         {proposed.sourceGroup !== undefined && <div><dt>Grupo de origens adicional</dt>

@@ -135,3 +135,76 @@ class TrunkPairTests(unittest.TestCase):
         ]}
         with self.assertRaisesRegex(ValueError, "paired outbound trunk"):
             compile_profile(self.profile)
+
+
+class TrunkFromTests(unittest.TestCase):
+    def setUp(self):
+        self.profile = deepcopy(routing.EXAMPLE)
+
+    def test_empty_from_preserves_the_legacy_artifact(self):
+        legacy = compile_profile(self.profile)
+        self.profile["trunks"][1]["egress_from"] = ""
+        self.assertEqual(compile_profile(self.profile), legacy)
+
+    def test_from_cannot_bypass_the_inbound_caller_id_allowlist(self):
+        self.profile["trunks"][0]["caller_id"] = {"allowed": ["1000"]}
+        self.profile["trunks"][1]["egress_from"] = "sip:1001@carrier.example"
+        with self.assertRaisesRegex(ValueError, "not authorized by the inbound caller ID policy"):
+            compile_profile(self.profile)
+        self.profile["trunks"][1]["egress_from"] = "sip:1000@carrier.example"
+        self.assertIn('$b2b_logic.ctx(nap_egress_from) = "sip:1000@carrier.example";', compile_profile(self.profile))
+
+    def test_from_is_explicit_per_direct_and_retry_peer(self):
+        identity = "sip:551140001234@operadora.example"
+        self.profile["trunks"][1]["egress_from"] = identity
+        self.profile["route_groups"] = {"failover": {
+            "strategy": "priority", "currency": "BRL",
+            "members": [{"trunk": f"operator_{name}", "priority": rank, "cost_micros_per_minute": rank}
+                        for rank, name in enumerate(("a", "b"), start=1)],
+            "failover": {"retries": 1, "responses": [503]},
+        }}
+        self.profile["routes"].append({"inbound": "pbx", "route_group": "failover", "number": "9998"})
+        artifact = compile_profile(self.profile)
+        self.assertIn('modparam("b2b_logic", "luminor_nap_from_policy", 1)', artifact)
+        self.assertIn(f'$b2b_logic.ctx(nap_egress_from) = "{identity}";', artifact)
+        self.assertIn('$b2b_logic.ctx(nap_egress_from) = NULL;', artifact)
+        self.assertIn('"&" + "sip:9998" + "@192.168.56.31:5060', artifact)
+        self.profile["trunks"][2]["egress_from"] = "sip:551140009876@operadora.example"
+        self.assertIn('"sip:551140009876@operadora.example&" + "sip:9998"', compile_profile(self.profile))
+
+    def test_rejects_from_header_text_and_queue_delimiters(self):
+        for value in (False, "sip:1000@carrier.example\r\nX-Injected: yes",
+                      "sip:1000@carrier.example&destination", "<sip:1000@carrier.example>",
+                      "sip:1000:secret@carrier.example", "sip:1000@carrier.example:65536",
+                      "sip:1000@carrier.example;tag=inserted"):
+            with self.subTest(value=value), self.assertRaisesRegex(ValueError, "egress_from"):
+                self.profile["trunks"][1]["egress_from"] = value
+                compile_profile(self.profile)
+        del self.profile["trunks"][1]["egress_from"]
+        self.profile["trunks"][0]["egress_from"] = "sip:1000@carrier.example"
+        with self.assertRaisesRegex(ValueError, "egress_from"):
+            compile_profile(self.profile)
+
+    def test_dynamic_route_uses_the_winning_members_from(self):
+        identity = "sips:6000@carrier.example:5061"
+        self.profile["trunks"][2]["egress_from"] = identity
+        self.profile["routes"].append({"inbound": "pbx", "route_group": "dynamic", "number": "9998"})
+        self.profile["trunk_probes"] = {"interval": 5, "trunks": ["operator_a", "operator_b"]}
+        for strategy, extra, members in (
+            ("priority", {"availability": "probe"}, ({}, {})),
+            ("weighted", {}, ({"weight": 1}, {"weight": 2})),
+            ("least_cost", {}, ({}, {"tariffs": [{
+                "prefix": "99", "cost_micros_per_minute": 1,
+                "valid_from": "2026-01-01T00:00:00Z", "valid_until": "2027-02-01T00:00:00Z",
+            }]})),
+        ):
+            with self.subTest(strategy=strategy):
+                self.profile["route_groups"] = {"dynamic": {
+                    "strategy": strategy, "currency": "BRL", **extra,
+                    "members": [{"trunk": f"operator_{name}", "priority": rank, "cost_micros_per_minute": rank + 2,
+                                 **policy} for rank, (name, policy) in enumerate(zip("ab", members, strict=True), start=1)],
+                }}
+                artifact = compile_profile(self.profile)
+                self.assertIn('$var(nap_egress_from) = "";', artifact)
+                self.assertIn(f'$var(nap_egress_from) = "{identity}";', artifact)
+                self.assertIn('$b2b_logic.ctx(nap_egress_from) = $var(nap_egress_from);', artifact)

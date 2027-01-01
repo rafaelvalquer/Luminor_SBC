@@ -1,0 +1,165 @@
+--- a/modules/b2b_logic/b2b_logic.c
++++ b/modules/b2b_logic/b2b_logic.c
+@@ -148,2 +148,3 @@
+ int contact_user = 0;
++int luminor_nap_from_policy = 0;
+ unsigned int max_duration = 12*3600;
+@@ -286,2 +287,3 @@
+ 	{"contact_user",    INT_PARAM,                &contact_user              },
++	{"luminor_nap_from_policy", INT_PARAM, &luminor_nap_from_policy },
+ 	{"db_url",          STR_PARAM,                &db_url.s                  },
+--- a/modules/b2b_logic/logic.c
++++ b/modules/b2b_logic/logic.c
+@@ -707,2 +707,74 @@
+ 
++#define NAP_FROM_URI_MAX 255
++extern int luminor_nap_from_policy;
++
++/* Consume the pending override once under the tuple lock. client_new may
++ * invoke a local route, so it receives only a copy owned by the caller. */
++static int take_nap_egress_from(b2bl_tuple_t *tuple, str *from,
++		char buf[NAP_FROM_URI_MAX])
++{
++	static const str key = str_init("nap_egress_from");
++	struct b2b_ctx_val **slot, *entry;
++	struct sip_uri uri;
++	str value;
++	int i, label_len = 0;
++
++	if (!luminor_nap_from_policy)
++		return 0;
++
++	for (slot = &tuple->vals; *slot; slot = &(*slot)->next)
++		if (str_match(&(*slot)->name, &key))
++			break;
++	entry = *slot;
++	if (!entry)
++		return 0;
++
++	*slot = entry->next;
++	value = (str){buf, entry->val.len};
++	if (value.len > 0 && value.len <= NAP_FROM_URI_MAX)
++		memcpy(buf, entry->val.s, value.len);
++	shm_free(entry);
++	if (value.len <= 0 || value.len > NAP_FROM_URI_MAX)
++		goto invalid;
++
++	/* The identity occupies one URI, with no password, display name,
++	 * URI parameters, headers or SIP delimiters. */
++	for (i = 0; i < value.len; i++) {
++		unsigned char ch = value.s[i];
++		if ((ch < 'a' || ch > 'z') && (ch < 'A' || ch > 'Z') &&
++				(ch < '0' || ch > '9') && ch != '_' && ch != '.' &&
++				ch != '+' && ch != '-' && ch != ':' && ch != '@')
++			goto invalid;
++	}
++	if (parse_uri(value.s, value.len, &uri) < 0 ||
++			(uri.type != SIP_URI_T && uri.type != SIPS_URI_T) ||
++			!uri.user.len || uri.user.len > 64 || !uri.host.len ||
++			uri.passwd.s || uri.params.s || uri.headers.s ||
++			(uri.port.s && !uri.port_no))
++		goto invalid;
++	for (i = 0; i < uri.host.len; i++) {
++		unsigned char ch = uri.host.s[i];
++		if (ch == '.') {
++			if (!label_len || uri.host.s[i - 1] == '-')
++				goto invalid;
++			label_len = 0;
++			continue;
++		}
++		if ((ch < 'a' || ch > 'z') && (ch < '0' || ch > '9') &&
++				(ch != '-' || !label_len))
++			goto invalid;
++		if (++label_len > 63)
++			goto invalid;
++	}
++	if (!label_len || uri.host.s[uri.host.len - 1] == '-')
++		goto invalid;
++
++	*from = value;
++	return 0;
++
++invalid:
++	LM_ERR("invalid From URI in the outbound NAP policy\n");
++	return -1;
++}
++
+ str *b2b_scenario_hdrs(struct b2bl_new_entity *entity);
+@@ -716,4 +788,9 @@
+ 	client_info_t ci;
++	char nap_from[NAP_FROM_URI_MAX];
++	str from_override = {0}, from_base;
+ 	str *hdrs;
+ 	struct sip_uri ct_uri;
++
++	if (take_nap_egress_from(tuple, &from_override, nap_from) < 0)
++		goto error;
+ 
+@@ -728,3 +805,4 @@
+ 	ci.dst_uri       = new_entity->proxy;
+-	ci.from_uri      = tuple->bridge_entities[0]->from_uri;
++	from_base       = tuple->bridge_entities[0]->from_uri;
++	ci.from_uri     = from_override.s ? from_override : from_base;
+ 	ci.from_dname    = tuple->bridge_entities[0]->from_dname;
+@@ -743,5 +821,5 @@
+ 			memset(&ct_uri, 0, sizeof(struct sip_uri));
+-			if (contact_user && parse_uri(ci.from_uri.s, ci.from_uri.len, &ct_uri) < 0)
++			if (contact_user && parse_uri(from_base.s, from_base.len, &ct_uri) < 0)
+ 			{
+-				LM_ERR("Not a valid sip uri [%.*s]\n", ci.from_uri.len, ci.from_uri.s);
++				LM_ERR("Not a valid sip uri [%.*s]\n", from_base.len, from_base.s);
+ 				goto error;
+@@ -764,3 +842,3 @@
+ 	client_entity = b2bl_create_new_entity(B2B_CLIENT, client_id,
+-		&new_entity->dest_uri, 0, &tuple->bridge_entities[0]->from_uri, 0,
++		&new_entity->dest_uri, 0, &ci.from_uri, 0,
+ 		new_entity->id.s ? &new_entity->id : NULL, hdrs,
+@@ -2513,2 +2591,4 @@
+ 	client_info_t ci;
++	char nap_from[NAP_FROM_URI_MAX];
++	str from_override = {0};
+ 	str to_uri={NULL, 0}, from_uri, from_dname;
+@@ -2564,2 +2644,5 @@
+ 	local_ctx_vals = NULL;
++
++	if (take_nap_egress_from(tuple, &from_override, nap_from) < 0)
++		goto error;
+ 
+@@ -2630,2 +2713,5 @@
+ 
++	if (from_override.s)
++		ci.from_uri = from_override;
++
+ 	/* grab all AVPs from the server side and push them into the client */
+@@ -2657,3 +2743,3 @@
+ 	client_entity = b2bl_create_new_entity(B2B_CLIENT, client_id, &to_uri, 0,
+-		&from_uri, 0, 0, 0, 0, 0);
++		&ci.from_uri, 0, 0, 0, 0, 0);
+ 	if(client_entity == NULL)
+@@ -2700,3 +2786,3 @@
+ 		client_entity = b2bl_create_new_entity(B2B_CLIENT, client_id, &to_uri, 0,
+-			&from_uri, 0, 0, 0, 0, 0);
++			&ci.from_uri, 0, 0, 0, 0, 0);
+ 		if (client_entity == NULL)
+@@ -2929,2 +3015,4 @@
+ 	client_info_t ci;
++	char nap_from[NAP_FROM_URI_MAX];
++	str from_override = {0};
+ 	unsigned int hash_index;
+@@ -2988,2 +3076,5 @@
+ 	local_ctx_vals = NULL;
++
++	if (take_nap_egress_from(tuple, &from_override, nap_from) < 0)
++		goto error;
+ 
+@@ -3086,2 +3177,5 @@
+ 
++	if (from_override.s)
++		ci.from_uri = from_override;
++
+ 	/* grab all AVPs from the server side */
+@@ -3106,3 +3200,3 @@
+ 	client_entity = b2bl_create_new_entity(B2B_CLIENT, client_id,
+-		&new_entity->dest_uri, 0, &from_uri, 0,
++		&new_entity->dest_uri, 0, &ci.from_uri, 0,
+ 		new_entity->id.s ? &new_entity->id : NULL, hdrs,

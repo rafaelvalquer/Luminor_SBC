@@ -127,6 +127,7 @@ install -d -m 0755 "$stage/DEBIAN" "$modules" "$doc"
 if [[ $upstream_package == 3.6.11-1 ]]; then
     install -m 0644 "$root/engines/opensips/patches/3.6.11-pinned-uac-lifecycle.patch" "$doc/"
     install -m 0644 "$root/engines/opensips/patches/3.6.11-reject-nap-hold-before-sdp.patch" "$doc/"
+    install -m 0644 "$root/engines/opensips/patches/3.6.11-nap-egress-from.patch" "$doc/"
     if [[ $fixed_v5 == 1 ]]; then
         install -m 0644 "$root/engines/opensips/patches/3.6.11-negotiate-nap-egress-rtcp-mux.patch" "$doc/"
     fi
