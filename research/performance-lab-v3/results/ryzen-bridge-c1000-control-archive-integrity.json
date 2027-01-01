@@ -1,0 +1,32 @@
+{
+  "scope": "historical_bridge_c1000_archive_digest_verification",
+  "status": "PASS",
+  "historical_result_sha256": "44608c5cf683cf3cba7ea66f91d43ba6f9ba10e90388566b4b80bbd50ccbee35",
+  "historical_adjudication_sha256": "b281bbd6606c186a37dbfb4ab13e6aa899e2b502ead7dce3e501a837fe7de639",
+  "verified_files": 18,
+  "verified_bytes": 1358468048,
+  "supplemental_artifacts": [
+    "bridge/capture.pcap",
+    "bridge/rtp_sample.pcap",
+    "bridge/rtp_sample_2.pcap",
+    "bridge/rtp_sample_3.pcap",
+    "wire/recorder.json",
+    "wire/rtp-headers.log",
+    "wire/rtp-headers.pcap.gz",
+    "clock-control/monotonic.bin",
+    "clock-control/wall.pcap",
+    "clock-control/tcpdump.log"
+  ],
+  "replay_executed": false,
+  "capacity_eligible": false,
+  "recorded_classification": "INVALID_MEASUREMENT",
+  "comparable_candidate_present_in_archive": false,
+  "candidate_preflight": {
+    "revision": "0b9acc60569177a1876ccb5e27100c6293b3ed57",
+    "profiles_verified": true,
+    "image_ids_verified": 2,
+    "source_hashes_verified": 17,
+    "khomp_active": true,
+    "load_started": false
+  }
+}

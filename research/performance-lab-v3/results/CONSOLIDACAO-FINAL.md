@@ -1247,3 +1247,22 @@ preflight não alterou o kernel compartilhado. O resultado de relógio
 por si só não permite atribuir as pausas de mídia ao host.
 
 [Dados agregados](ryzen-wsl-clock-anchors-preflight.json) · [Sonda](../profiling/probe-wsl-clock-anchors.ps1)
+
+### Integridade dos artefatos do controle Bridge c1000
+
+Foram recalculados em disco os SHA-256 de 18 arquivos do 1×4, em
+1.358.468.048 bytes. Os oito hashes publicados no laudo conferiram.
+Também conferiram os três recortes de mídia, a captura SIP/NG, os
+três arquivos de gravação contínua e os três arquivos do sidecar de
+relógio. As referências desses dez hashes vêm do resultado e do
+replay cujos hashes foram verificados. A conferência preservou
+as capturas na bancada e não executou o replay dos diálogos.
+
+O controle ainda tem classificação bruta inválida pela ordem SIP/NG
+e segue útil como referência histórica adjudicada. O acervo não
+contém o braço Docker 2×2 equivalente. O preflight conferiu novamente
+as fontes, as duas imagens e os executáveis da candidata, com o
+Khomp ativo. A comparação de capacidade e eficiência continua
+pendente da execução válida desse braço e da elegibilidade do par.
+
+[Evidências verificadas](ryzen-bridge-c1000-control-archive-integrity.json) · [Laudo histórico](ryzen-bridge-c1000-historical-control.json)
