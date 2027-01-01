@@ -718,3 +718,22 @@ O qualificador inicialmente recusou a seleção `trunk_affinity` desse perfil
 e foi corrigido para seguir o contrato RC.1 expandido. O mesmo replay, com
 hash confirmado, gerou o laudo independente que preserva a reprovação de mídia
 e o resultado bruto `INVALID_MEASUREMENT`. [Hashes e revisões](../EXECUTION_STATE.json)
+
+### Referências para a competição G.729 pass-through
+
+| Máquina e perfil | Patamar | Oferta e duração | vCPUs e gerador | SIP/RTP p99 ou p99 RTP | Situação |
+| --- | ---: | --- | --- | --- | --- |
+| Ryzen legado Perfil F 1×4 | 624 | 10 CAPS, 300 s | 4 SBC, SIPp 3.7.9 em oito shards | 2,014/0,538 ms | Maior 1×4 aprovado no perfil com p99 RTP direcional até 5 ms |
+| Ryzen Perfil F 4×1 | 624 | 10 CAPS, 300 s | 4 SBC, mesmo gerador | 2,667/3,970 ms | Par aprovado. CPU por pacote NG 22,95% menor que 1×4, com RSS 98,28 MiB maior |
+| Ryzen RC.1 selada 4×1 | 1.640 | 10 CAPS, 600 s | 4 SBC + 4 gerador, SIPp 3.8.1 | 4,554/1,213 ms | Maior patamar com 600 s aprovado e auditado. CPU SBC 54,083%, RSS 516,33 MiB |
+| Hostinger legado | 1.000 | 10 CAPS, 3×1.800 s | 2 SBC + 2 gerador | RTP 5,586–7,044 ms | Sustentado pelo critério histórico. Acima de 5 ms |
+| Hostinger legado | 1.500 | 10 CAPS, 60 s | 2 SBC + 2 gerador, SIPp 3.7.9 | 121,619/19,368 ms | Exploração histórica. Recorte RTP de 1,032 s e steal médio de 18,358% |
+| Lightsail legado | 500 | 10 CAPS, 60 s | 1 SBC + 1 gerador | 122,244/20,020 ms | Exploração histórica. Este perfil da candidata ainda sem bancada de capacidade qualificada |
+
+O par c624 sustenta a redução de CPU por pacote nessa carga. A comparação percentual de
+capacidade entre c624 e c1640 exige o mesmo protocolo de admissão, pools, versão do gerador,
+duração, folga pré-BYE e observação do host. SIPp 3.8.1 alterou a partida do RTP reverso e
+o perfil RC.1 usa quatro shards. Hostinger c1500 e Lightsail c500 são referências de suas
+próprias máquinas. No par prospectivo c1720, ambos os braços são 4×1. Sua variável é a
+afinidade da API, e o controle compartilhado não representa o legado 1×4.
+Os hashes do par c624 e o replay c1640 constam do [estado da pesquisa](../EXECUTION_STATE.json).

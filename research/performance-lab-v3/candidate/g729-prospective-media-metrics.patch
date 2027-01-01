@@ -1,0 +1,53 @@
+diff --git a/research/performance-lab-v3/candidate/compare_g729_capacity_pair.py b/research/performance-lab-v3/candidate/compare_g729_capacity_pair.py
+index 2acc26d3..54ef8409 100644
+--- a/research/performance-lab-v3/candidate/compare_g729_capacity_pair.py
++++ b/research/performance-lab-v3/candidate/compare_g729_capacity_pair.py
+@@ -64,6 +64,9 @@ def recorder_inputs(run, result, replay, result_hash):
+         if (Path(name).name != name or sample["capture"] != name or sample["sha256"] != item["sha256"]
+                 or digest(bridge / name) != item["sha256"]):
+             raise ValueError("Recorte RTP não vinculado ao original")
++        delay = window["forwarding_delay_by_direction_ms"]
++        if sample["delay_p99_ms"] != {leg: delay[leg]["p99"] for leg in ("forward", "reverse")}:
++            raise ValueError("O p99 RTP do replay diverge do recorte declarado")
+         counts = [row["stream_delays"] for row in raw_audit["rows"]]
+         flow = sample["flow_p95"]
+         violations = sum(row["ssrcs_with_p95_above_5ms"] for row in counts)
+@@ -211,6 +214,24 @@ def prove_ng_ack_clock_inversion(run, result):
+     return proof
+ 
+ 
++def media_metrics(result, replay):
++    windows = result["rtp_samples"]
++    verified = replay["supplemental_media"]["payload_samples"]
++    return [{
++        "capture": audit["capture"],
++        "rtp_delay_by_direction_ms": {
++            leg: {key: delay[key] for key in ("p50", "p95", "p99")}
++            for leg, delay in sample["forwarding_delay_by_direction_ms"].items()
++        },
++        "jitter_by_leg_ms": {
++            leg: {"avg_per_flow": data["jitter_ms_avg_per_flow"], "max_per_flow": data["jitter_ms_max_per_flow"]}
++            for leg, data in sample["directions"].items()
++        },
++        "loss_by_direction": {"forward": sample["forward_loss_estimate"], "reverse": sample["reverse_loss_estimate"]},
++        "flow_p95": audit["flow_p95"],
++    } for sample, audit in zip(windows, verified, strict=True)]
++
++
+ def arm_result(run, replay_bytes, arm):
+     result = json.loads((run / "bridge/result.json").read_bytes())
+     replay = json.loads(replay_bytes)
+@@ -248,6 +269,13 @@ def arm_result(run, replay_bytes, arm):
+         active_calls=stats["active_avg"], caps_observed=stats["caps_observed"],
+         packets_per_s=stats["ng_relayedpackets_delta"] / actual_budget["measurement_wall_s"],
+         completed_calls=stats["successful_calls"],
++        requested_calls=result["parameters"]["target_calls"],
++        duration_s=result["window"]["duration_s"],
++        requested_caps=result["parameters"]["caps"],
++        sbc_rss_peak_mib=stats["sbc_rss_peak_mb"],
++        generator_cpu_pct_of_allocation=stats["gen_sipp_cpu_avg_pct"],
++        generator_rss_peak_mib=stats["sipp_rss_total_peak_mb"],
++        rtp_recuts=media_metrics(result, replay),
+     )
+     identity = {
+         "revision": inputs["revision"], "params": result["parameters"], "hashes": result["hashes_inputs"],

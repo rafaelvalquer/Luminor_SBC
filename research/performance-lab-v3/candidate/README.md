@@ -729,3 +729,8 @@ o laudo exige requisição e resposta anteriores ao marcador final em ordem de q
 Cada resposta invertida no relógio civil deve ter os mesmos datagramas vinculados em
 ordem estrita no coletor monotônico. Ausência de prova mantém o caso inelegível.
 A revisão de carga e o resultado bruto permanecem preservados.
+
+Aplique [as métricas de mídia do laudo](g729-prospective-media-metrics.patch) depois da prova de inversão NG.
+SHA-256 `df95ec2105aeddc416b7c96c1d73eb18403af9ec1875ded81d96039645eaef89`. Na revisão `dc0ebfa6`, o comparador confere o p99 por direção com o
+replay e publica percentis, jitter por perna, perdas, CPU e memória de ambos os braços.
+A revisão da carga permanece `115bf0fb`.
