@@ -1,5 +1,7 @@
 # Estado do projeto
 
+A Hostinger executa o Alpha `bc16261b` com o editor de interfaces em Ações, a seção DNS da máquina e as ações de edição e exclusão de rotas estáticas gerenciadas. O Chrome confirmou desktop e celular, o formulário de rota e três servidores DNS observados. O `systemd-resolved` em uso permanece disponível para consulta. Os seis serviços monitorados responderam e a topologia permaneceu igual. [Matriz de testes](TEST_MATRIX.md#edição-de-interfaces-dns-e-rotas-em-bc16261b)
+
 A Hostinger executa o Alpha `89d566fb` com criação de rotas estáticas pelas interfaces existentes `eth0` e `lum-v010`. O Chrome verificou os controles em desktop e celular pelo HTTPS público. O inventário, as rotas, o firewall, o WireGuard e os processos das engines conferiram antes e depois. A troca do IP de gestão e das rotas padrão foi comprovada no Debian isolado e permanece protegida na VPS, onde a transição por HTTPS ainda precisa de qualificação. [Evidências de rede](docs/development/console-v2/network-administration.md#validação-de-rotas-e-gateways-em-89d566fb)
 
 A Hostinger executa o Alpha `9a4c3256` com a Health Intelligence redesenhada. O Chrome confirmou seis serviços saudáveis, histórico atualizado com um incidente aberto, atualização automática em 15 segundos, atualização manual e detalhes do W2. A implantação preservou os processos SIP/RTP e o executor de Rede. [Validação do painel](docs/development/console-v2/operacao.md#health-intelligence--layout-operacional-revisado)

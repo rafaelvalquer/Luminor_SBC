@@ -4,6 +4,8 @@ Estado corrente da pesquisa de performance do SBC. Este arquivo é a memória de
 deve ser lido antes de cada iteração (inclusive após troca automática de modelo) e atualizado
 ao final dela.
 
+A revisão `bc16261b` validou edição de rede e DNS em Debian isolado e preservou a topologia e os PIDs de SIP e mídia na Hostinger. A hipótese, os baselines e o próximo passo da pesquisa permanecem registrados abaixo.
+
 A revisão `89d566fb` verificou aplicação e retorno das alterações de rede em Debian 13 isolado. A implantação e a inspeção na Hostinger preservaram os processos das engines e a configuração de rede. A hipótese, os baselines e o próximo passo da pesquisa permanecem registrados abaixo.
 
 A regressão da Health Intelligence na `develop` verificou a apresentação de coletas novas e do histórico no Chrome com dados controlados. A hipótese, os baselines e o próximo passo da pesquisa permanecem registrados abaixo.

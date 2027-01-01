@@ -78,3 +78,11 @@ A escrita está disponível em instalações Debian cujo NSS resolve DNS pelo ar
 - Em Automático, o `resolv.conf` gerenciado aponta para `automatic.conf`. Em Manual, o executor troca atomicamente o arquivo gerenciado pela lista manual. A instalação deve conferir consultas e rejeitar fontes incompatíveis antes de disponibilizar a escrita.
 - A seleção confirmada fica no journal do executor e é revalidada depois do boot. A seleção anterior é restaurada se o prazo vencer ou se a máquina reiniciar durante uma alteração pendente.
 - Antes de retornar a um Alpha anterior ao suporte de DNS, aplique e confirme o modo Automático, confira a resolução pela fonte da instalação e encerre qualquer operação pendente. O executor antigo não interpreta o modo DNS gravado no journal.
+
+### Evidências da revisão bc16261b
+
+A VM Debian 13 confirmou consultas reais de DNS em três boots. Passaram o modo manual exclusivo mesmo com atualização da fonte automática, a persistência, a reversão de uma alteração pendente após reboot, o retorno ao modo automático e a recuperação por timeout sem a Management API. O ensaio HTTPS autenticado, em namespace com PostgreSQL 17 descartável, comprovou a aplicação e confirmação por administrador, leitura e recusa de escrita ao operador e preservação de DNS quando o campo é omitido. TypeScript, Vite e 19 testes Playwright passaram.
+
+A Hostinger usa `systemd-resolved`, com `/etc/resolv.conf` ligado ao stub e NSS consultando `resolve`. O painel instalado mostra os três servidores observados em modo de consulta. O Chrome verificou desktop, celular, autenticação, disponibilidade dos controles de rotas e seis serviços saudáveis. Endereços, rotas, firewall, WireGuard, servidores e domínios DNS e os PIDs das engines conferiram antes e depois.
+
+O pacote `luminor-alpha-bc16261be1f9a00350aa6b2f73db5e7897f0a01d.tar.gz` tem SHA-256 `11795eb4ff8fd51f841c9d6fc0b5dfc9420804c6338428440996261cf48f6086`. O checkpoint na VPS é `/root/luminor-dns-update.T5eN1xmv` e permite o retorno ao Alpha `89d566fb`.

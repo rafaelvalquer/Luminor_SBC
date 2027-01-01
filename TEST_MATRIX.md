@@ -1610,3 +1610,13 @@ Os 46 itens reproduzem a seção 50 do plano mestre. ISOLADO indica evidência f
 | Persistência e recuperação | Três boots da VM Debian 13 validaram persistência da troca confirmada e restauração da configuração anterior após boot com troca pendente. |
 | Build e navegador | TypeScript, Vite, `go test -race` e `go vet` passaram nos componentes afetados. Passaram nove testes Playwright da página de rede. |
 | Hostinger | Alpha `89d566fb`. Os controles de rotas por `eth0` e `lum-v010` apareceram pelo HTTPS público. Seis serviços saudáveis, 401 para acesso anônimo e inventário preservado. A troca do IP de gestão permanece protegida até a qualificação local. |
+
+### Edição de interfaces, DNS e rotas em bc16261b
+
+| Verificação | Evidência |
+| --- | --- |
+| Console | TypeScript e Vite passaram. O Playwright aprovou 19 cenários de configuração e rede. O ensaio opcional de publicação SIP ficou desabilitado. |
+| Contrato e autorização | Go com detector de concorrência e `go vet` passaram nos cinco pacotes afetados. Em namespace, a API HTTPS e o PostgreSQL 17 reais confirmaram aplicação e confirmação de DNS pelo administrador, recusa de escrita ao operador e compatibilidade com propostas sem DNS. |
+| DNS no Debian 13 | Três boots em VM descartável confirmaram resolução exclusiva pelos servidores manuais, persistência, retorno após reboot antes da confirmação, Automático com a fonte atualizada e retorno pelo prazo sem API. |
+| Rotas existentes | Namespace isolado com Ethernet e WireGuard verificou criação, edição, exclusão e retorno. |
+| Hostinger | HTTPS público em desktop e celular confirmou três servidores DNS em consulta, seis serviços saudáveis, ausência de pesquisa e o novo rótulo de destino. A atualização preservou a configuração Linux e os PIDs de SIP e RTP. O IP público e os gateways ficaram protegidos e o adaptador de `systemd-resolved` permanece sem escrita qualificada. |
