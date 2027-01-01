@@ -1,5 +1,7 @@
 # Próxima ação
 
+Aplicar o patch de tracefs Bridge c1000 em um checkout separado e usar -SchedDiagnostic -SchedRtpSample 1 no perfil selado. O trace é de seis segundos, com cobertura da região do pico observado a +2,603 s da sustentação quando o relógio confirmar a correspondência. Aferir perdas do trace, custos e vínculo ao recorte antes de inferir causa. O Khomp exige uma janela autorizada para nova carga. [Admissão](results/ryzen-bridge-c1000-trace-admission.json)
+
 Para o diagnóstico Bridge 2×2, mire o intervalo inicial em torno de +2,603 s e acompanhe as duas NGs. A repetição já tinha 586 pares em trânsito 5 ms antes do pico e a cauda mais antiga ficou na NG 22250 naquele instante. A primeira rodada acumulou os pares antigos na NG 22251. Compare o despacho efetivo e o serviço por instância, preservando a mesma oferta. [Evidência](results/ryzen-bridge-c1000-global-peak-age.json)
 
 A exclusão dos intervalos de mudança de relógio não recuperou o p99 dos recortes Bridge c1000. Priorizar a distribuição temporal dos pares atrasados e o diagnóstico de ingresso e serviço de poller, com âncoras próximas do recorte. [Evidência](results/ryzen-bridge-c1000-clock-sensitivity.json)

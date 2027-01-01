@@ -1244,3 +1244,32 @@ ela não pausa ou retoma nenhum serviço. Todas as amostras precisam
 mostrar o mesmo contêiner pausado, sem outro Khomp ativo. Eventos
 de retomada, início, reinício ou renomeação continuam invalidando
 a cobertura. Os demais gates da bancada continuam aplicáveis.
+
+### Diagnóstico tracefs para Bridge 2×2 c1000
+
+Em um checkout isolado da revisão
+0b9acc60569177a1876ccb5e27100c6293b3ed57, aplique
+[bridge-c1000-2x2-sched-first-recut.patch](bridge-c1000-2x2-sched-first-recut.patch)
+com git apply. Use os mesmos insumos do perfil histórico selado.
+Ao chamar run-full-sbc-docker.ps1, acrescente -SchedDiagnostic
+-SchedRtpSample 1 ao perfil Bridge com 2 instâncias, 1.000 chamadas,
+10 CAPS e janela de 120 s. As três camadas continuam recusando
+outras combinações acima do teto histórico. Esse perfil está
+marcado como diagnóstico e o comparador de capacidade o rejeita.
+
+A coleta existente usa um tracefs próprio, com seis segundos
+ancorados ao primeiro recorte. O coletor seleciona os TIDs do
+OpenSIPS e das duas instâncias RTPengine e registra a porta NG
+de cada relay. A janela se destina a observar o pico por volta de
++2,603 s da sustentação. A combinação mantém os pollers em suas
+afinidades originais, sem observadores concorrentes. O trace
+diagnostica estados e espera observados no guest. A ocupação real
+no host ainda requer instrumentação própria.
+
+Confira o arquivo de perfil, a calibração do relógio, os TIDs
+registrados, a perda do trace e o custo observado antes de
+associar esperas a um recorte. O preflight offline não garante
+esses gates durante uma rodada. Mantenha o checkout histórico
+de capacidade e seus hashes preservados.
+
+[Admissão offline](../results/ryzen-bridge-c1000-trace-admission.json)

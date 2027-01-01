@@ -490,3 +490,5 @@ Replay offline Bridge 2×2 c1000 por NG e direção | 3/4 grupos acima do p99 de
 Sensibilidade do p99 RTP do Bridge c1000 ao relógio do guest | A reprovação permanece fora dos intervalos detectados. O controle histórico teve zero pares acima de 5 ms no recorte analisado. O cruzamento respeita a cadência de aproximadamente 1 s do sampler. [Evidência](results/ryzen-bridge-c1000-clock-sensitivity.json)
 
 Idade dos pares RTP no pico do Bridge c1000 | Diagnóstico offline | Dos 837 pares em trânsito no pico da repetição, 251 aguardavam havia mais de 5 ms. O controle histórico teve zero acima de 5 ms em seu pico. [Evidência](results/ryzen-bridge-c1000-global-peak-age.json)
+
+Tracefs Bridge 2×2 c1000/120 s a 10 CAPS | Admissão offline PASS em 33 verificações | Patch aplicado em arquivos temporários sobre revisão histórica. Execução, perdas de trace e custo em carga pendentes. Inelegível para capacidade. [Evidência](results/ryzen-bridge-c1000-trace-admission.json)

@@ -1,0 +1,59 @@
+diff --git a/research/performance-lab-v3/candidate/run-full-sbc-docker.ps1 b/research/performance-lab-v3/candidate/run-full-sbc-docker.ps1
+--- a/research/performance-lab-v3/candidate/run-full-sbc-docker.ps1
++++ b/research/performance-lab-v3/candidate/run-full-sbc-docker.ps1
+@@ -55,8 +55,13 @@
+     )
+ }
+ $Mode = $Mode.ToLowerInvariant()
+-if (($NgDiagnostic -or $SchedDiagnostic) -and ($Mode -cne 'bridge' -or $Caps -ne 10 -or $Calls -gt 752 -or $Window -gt 120)) {
+-    throw 'O diagnóstico exige Bridge, 10 CAPS, até c752 e até 120 s.'
++$bridgeC1000Trace = $SchedDiagnostic -and !$NgDiagnostic -and $Mode -ceq 'bridge' -and
++    $Instances -eq 2 -and $Calls -eq 1000 -and $Caps -eq 10 -and $Window -eq 120 -and
++    $SchedRtpSample -eq 1 -and !$RotateRelayCpus -and !$SchedCpuOccupancy -and
++    !$UdpStageDiagnostic -and !$SipProcessOrder
++if (($NgDiagnostic -or $SchedDiagnostic) -and !$bridgeC1000Trace -and
++    ($Mode -cne 'bridge' -or $Caps -ne 10 -or $Calls -gt 752 -or $Window -gt 120)) {
++    throw 'O diagnóstico exige Bridge a 10 CAPS até c752/120 s, ou tracefs c1000/120 s no primeiro recorte em 2×2.'
+ }
+ if ($RotateRelayCpus -and (!$SchedDiagnostic -or $Instances -ne 4)) {
+     throw 'A rotação de CPUs exige diagnóstico de escalonamento Bridge 4×1.'
+diff --git a/research/performance-lab-v3/candidate/docker-isolated.sh b/research/performance-lab-v3/candidate/docker-isolated.sh
+--- a/research/performance-lab-v3/candidate/docker-isolated.sh
++++ b/research/performance-lab-v3/candidate/docker-isolated.sh
+@@ -100,7 +100,11 @@
+ fi
+ if [[ $sched_diagnostic == 1 ]]; then
+     [[ $full == 1 && $profile == bridge && $caps == 10 && ${LUMINOR_DOCKER_CLOCK_CONTROL:-0} == 1 ]]
+-    ((calls <= 752 && window <= 120))
++    if ((calls > 752 || window > 120)); then
++        [[ $calls == 1000 && $window == 120 && $instances == 2 && $sched_rtp_sample == 1 &&
++            $rotate_relay_cpus == 0 && $cpu_occupancy == 0 && $sample_guard == 1 &&
++            $udp_stage_diagnostic == 0 && $sip_order == 0 && ${LUMINOR_DOCKER_NG_DIAGNOSTIC:-0} == 0 ]]
++    fi
+     if [[ $rotate_relay_cpus == 1 ]]; then
+         [[ $instances == 4 ]]
+         mode_args+=(--p4-rotate-relay-cpus)
+diff --git a/benchmarks/capacity-cps10/generator/experiment.py b/benchmarks/capacity-cps10/generator/experiment.py
+--- a/benchmarks/capacity-cps10/generator/experiment.py
++++ b/benchmarks/capacity-cps10/generator/experiment.py
+@@ -670,10 +670,18 @@
+         or args.rtpengine_p6_recv_batch or args.rtpengine_epoll_observer
+     ):
+         parser.error("--bridge-engine-sched exige Bridge exploratório em loopback e sem observadores de dataplane concorrentes")
+-    if args.bridge_engine_sched and args.p4_instances and (
++    bridge_c1000_trace = (
++        args.bridge_engine_sched and args.p4_full_services and args.p4_instances == 2
++        and args.calls == 1000 and args.window == 120 and args.caps == 10
++        and args.rtp_capture == "sample" and args.p4_sample_guard
++        and args.bridge_sched_rtp_sample == 1 and not args.bridge_sched_slice
++        and not args.p4_rotate_relay_cpus and not args.bridge_sched_cpu_occupancy
++        and args.bridge_udp_stage_so is None and not args.sip_process_order
++    )
++    if args.bridge_engine_sched and args.p4_instances and not bridge_c1000_trace and (
+         not args.p4_full_services or args.calls > 752 or args.window > 120 or args.caps != 10
+     ):
+-        parser.error("tracefs P4 exige SBC completo, 10 CAPS, até c752 e até 120 s")
++        parser.error("tracefs P4 exige SBC completo, 10 CAPS, até c752/120 s ou c1000/120 s 2×2 no primeiro recorte")
+     if args.bridge_sched_rtp_sample is not None and (
+         not args.bridge_engine_sched or not args.p4_full_services or args.bridge_sched_slice
+         or args.bridge_sched_rtp_sample > args.rtp_sample_count

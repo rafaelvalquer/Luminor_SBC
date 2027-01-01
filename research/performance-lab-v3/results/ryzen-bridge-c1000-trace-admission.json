@@ -1,0 +1,12 @@
+{
+  "scope": "bridge_c1000_2x2_first_recut_trace_offline_admission",
+  "historical_revision": "0b9acc60569177a1876ccb5e27100c6293b3ed57",
+  "patch_sha256": "69bab01d6e86793103f80804f65eb50cacce2ac06fd469aef33c7951e2966e29",
+  "checked_guard_cases": 33,
+  "patched_script_syntax": "PASS",
+  "patch_applies_to_historical_revision": true,
+  "diagnostic_trace_seconds": 6,
+  "contemporaneous_trace_qualified": false,
+  "capacity_eligible": false,
+  "new_sbc_load_started": false
+}
