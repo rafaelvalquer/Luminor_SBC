@@ -1,5 +1,7 @@
 # Matriz de verificação 3.0
 
+Controle G.729 1×4 c1720: PASS na reprodução offline de portas, CPUs, quatro trunks e renderização da admissão fechada. O launcher ainda restringe esse patamar em 1×4. [Escopo e reprodução](results/CONSOLIDACAO-FINAL.md#controle-1×4-para-uma-comparação-equivalente)
+
 G.729 c1720/300 s com recepção SIPp: todos os 4.772 diálogos dos dois braços tiveram recepção exata em ambas as pontas. CPU 6 PASS bruto e compartilhado INVALID_MEASUREMENT por cauda RTP. Replay integral ativo. [Métricas](results/CONSOLIDACAO-FINAL.md#par-g729-com-recepção-sipp-no-ryzen)
 
 Protocolo G.729 c1720 CPU 6: PASS na prova derivada de ordem para 86.538 datagramas pareados. 98 testes offline, com recusa de probes após a fronteira no PCAP ou no coletor monotônico. Replay integral e laudo de capacidade pendentes. [Reprodução](candidate/README.md#prova-de-ordem-de-probes-ng-no-arranque)

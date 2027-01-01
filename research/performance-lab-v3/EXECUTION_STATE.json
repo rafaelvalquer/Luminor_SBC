@@ -1,4 +1,36 @@
 {
+    "g729_single_relay_matched_offline_plan": {
+      "classification": "OFFLINE_PLAN_GENERATED_NATIVE_RUNNER_NOT_ADMITTED",
+      "reference_result_sha256": "174d000869412ef796313a732c080b110bd277361568c4ee47194f3f93cb078e",
+      "calls": 1720,
+      "caps": 10,
+      "sbc_cpus": [
+        16,
+        18,
+        20,
+        22
+      ],
+      "workers": 4,
+      "sip_shards": 4,
+      "control_pool": [
+        24000,
+        32607
+      ],
+      "control_set_id": 50,
+      "control_ng_port": 22250,
+      "reserved_calls": 432,
+      "port_slack_vs_minimum_single_plan": 8,
+      "draft_opensips_sha256": "0483ebc261baa9935654ed4e36dab9ab05869837c5f9d9623716f1f4d1de85f4",
+      "legacy_c624": {
+        "control_result_sha256": "e1a2ffae69042e91ce9b31b0799b566b4bb9830b4200cb4026f13cc1d2a99d0e",
+        "candidate_result_sha256": "1518053753cd37cfddd8b29d2655b7925883c7c22ef7db30b6ad701099ef918a",
+        "both_udp_receive_buffer_errors": 0,
+        "receiver_application_per_call_evidence": false
+      },
+      "load_started": false,
+      "pair_replay_session": 55557,
+      "c2000_conditional_queue_session": 87813
+    },
       "g729_sipp_rx_pair_costs": {
       "sbc_cpu_s": [
         773.21,

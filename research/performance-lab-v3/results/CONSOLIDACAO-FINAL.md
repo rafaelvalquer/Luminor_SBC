@@ -861,3 +861,26 @@ do SBC caiu 0,45 MiB. A economia observada ficou abaixo do filtro
 inicial de 5%. A fase do Console teve a maior diferença de latência RTP.
 
 [Gráfico de p99 RTP por direção e recorte](ryzen-g729-rtp-p99-recepcao-sipp.svg)
+
+### Controle 1×4 para uma comparação equivalente
+
+Os dois resultados manifestados do G.729 c624/300 s a 10 CAPS, SIPp
+3.7.9, registraram zero `RcvbufErrors`. A evidência histórica sustenta
+a comparação de CPU e encaminhamento nesse patamar. Os logs não
+registram recepção por aplicação e chamada. Uma comparação na carga
+c1720 precisa usar o mesmo SIPp com recepção comprovada nos dois braços.
+
+O [planejador offline](../capacity/preview_g729_single_relay.py) reproduz
+o 4×1 do resultado de referência e usa a configuração-base OpenSIPS
+com o hash registrado na RC.1. Informe o diretório c1720 como argumento
+e faça `PYTHONPATH` apontar para `research/performance-lab-v3/multi-instance`
+do checkout experimental. O controle proposto associa quatro trunks a
+um daemon com quatro workers nas mesmas CPUs 16, 18, 20 e 22. Mantém o
+pool 24000–32607 e 432 reservas. Oito portas são mantidas para igualar
+o arredondamento do 4×1. O rascunho já inclui a admissão fechada.
+
+O executor selado restringe a expansão c1720 ao 4×1. A qualificação
+do controle exige um perfil próprio que preserve a fronteira de
+admissão, a afinidade administrativa, o gerador, as capturas e a
+recepção em ambos os braços. O plano offline ainda não comprova que a
+instância única sustenta c1720. [Hashes e plano](../EXECUTION_STATE.json)
