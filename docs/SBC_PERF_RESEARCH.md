@@ -1,6 +1,6 @@
 # SBC_PERF_RESEARCH.md
 
-A fixture Debian do preflight RC.1 foi recompilada e selada. O ensaio isolado está na fila após o replay G.729 e verificará a mídia do mesmo diálogo, as invocações e o CDR durante a checagem. O manifesto, o pacote e os insumos de boot passaram na admissão. [Evidência](../research/performance-lab-v3/results/rc1-generic-return-vm-admission.json)
+A VM Debian do preflight RC.1 passou com uma chamada G.729 ativa, oito pacotes por direção antes e depois, invocações preservadas e CDR conciliado em PostgreSQL. O pedido de prova encerrou mantendo o deployment RC.1 ativo. A transferência do runtime continua pendente. [Evidência](../research/performance-lab-v3/results/rc1-generic-return-vm-live-dialogue.json)
 
 O preflight RC.1 de retorno ao executor genérico passou nos testes isolados de Go, Python e PostgreSQL 17.12. O comando verifica a autorização, o destino no Node Agent e a origem selada com listener SIP e invocações sob os locks locais. A execução completa na VM e a transferência do runtime permanecem pendentes. [Evidência](../research/performance-lab-v3/results/rc1-generic-return-preflight.json)
 

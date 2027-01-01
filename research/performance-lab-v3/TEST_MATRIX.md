@@ -1,6 +1,6 @@
 # Matriz de verificação 3.0
 
-RC.1 preflight na VM Debian com diálogo G.729 ativo | PASS do manifesto, pacote, runtime e insumos de boot. VM na fila após o replay G.729. Prova de SIP, RTP, CDR e invocações em execução pendente. [Admissão](results/rc1-generic-return-vm-admission.json)
+RC.1 preflight na VM Debian com diálogo G.729 ativo | PASS funcional no mesmo diálogo. Oito quadros por direção antes e depois, listener SIP verificado, invocações preservadas e CDR em PostgreSQL. Deployment RC.1 permaneceu ativo. [Evidência](results/rc1-generic-return-vm-live-dialogue.json)
 
 RC.1 preflight do retorno ao executor genérico | PASS dos componentes Go, Python e PostgreSQL 17.12. Verificação do vínculo do alvo, da origem selada e do listener SIP por endereço. A prova do comando completo em VM e a transferência de runtime seguem pendentes. [Evidência](results/rc1-generic-return-preflight.json)
 

@@ -230,10 +230,15 @@ entregar RTP bidirecional antes e depois de `check-return`, com as mesmas
 invocações. A fixture encerra essa chamada por SIP, confirma o CDR e fecha
 apenas o pedido de prova, conservando o deployment RC.1 ativo.
 
-O pacote experimental `0.1.0+rc1lab.a742df62` e os insumos selados passaram
-na checagem de integridade. A VM sem NIC ficou na fila para rodar depois do
-replay offline G.729. O ensaio completo na VM permanece pendente.
-[Patch da fixture](../candidate/rc1-generic-return-vm-fixture.patch) · [Admissão](rc1-generic-return-vm-admission.json)
+O pacote experimental `0.1.0+rc1lab.a742df62` passou na VM sem NIC, com
+systemd 257 e Node Agent real. O mesmo diálogo G.729 na NG 22250 entregou
+oito pacotes por direção antes e depois da checagem. A sinalização e a
+invocação da mídia permaneceram estáveis e o spool conciliou 50 eventos
+e 50 marcos de 10 sessões no PostgreSQL. O pedido 7 terminou com o
+deployment RC.1 6 ainda ativo. Instalação, recusa de purga durante o uso e
+purga após parada também passaram. A transferência efetiva do runtime
+genérico e sua validação de capacidade seguem pendentes.
+[Patch da fixture](../candidate/rc1-generic-return-vm-fixture.patch) · [Admissão](rc1-generic-return-vm-admission.json) · [Resultado](rc1-generic-return-vm-live-dialogue.json)
 
 A alternativa em revisão usa uma operação explícita na fila compartilhada,
 reivindicada pelo executor RC.1. O pedido fixa o ID ativo esperado e uma

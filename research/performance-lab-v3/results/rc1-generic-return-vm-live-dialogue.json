@@ -1,0 +1,40 @@
+{
+  "fixture_revision": "a742df62048091b04678f2078b5975a3df05c193",
+  "package_sha256": "a60863fbd96e5f27fc819b63034f4ff69b04adf1b4d0e76cf42c540408828380",
+  "status": "PASS_VM_CHECK_RETURN_WITH_LIVE_DIALOGUE",
+  "environment": [
+    "kernel 6.12.122+deb13-amd64",
+    "systemd systemd 257 (257.13-1~deb13u1)"
+  ],
+  "qemu_exit": 0,
+  "guest_exit": 0,
+  "return_preflight_deployment": 7,
+  "active_rc1_deployment_unchanged": 6,
+  "same_dialogue": {
+    "after_rtp": [
+      8,
+      8
+    ],
+    "before_rtp": [
+      8,
+      8
+    ],
+    "ng_port": 22250
+  },
+  "effective_sip_listener_verified": true,
+  "rc1_media_invocations_unchanged": 1,
+  "cdr_postgres": {
+    "events": 50,
+    "milestones": 50,
+    "sessions": 10
+  },
+  "package_install_and_purge": "PASS",
+  "runtime_handoff": false,
+  "capacity_eligible": false,
+  "sha256": {
+    "inputs.sha256": "d788264f14a7a864e50237573dec1fc3fddf50471c0c49de2201b5c019ec8019",
+    "proof/vm-exercise.log": "8f6352a71c12258fd2ebc63fb42de0e6f1ba17b88ae0d732851cd4d15d149e97",
+    "proof/queue-result.json": "96a8fdad073e753377a10d4172f6365a3ec569377bff1ad27b5b8dd6b4616c8d",
+    "proof/package-result.txt": "ffaf79ec90fd7fd837fc1c5951b1cc3c74744bf38dd4a96f349efae12da3b669"
+  }
+}
