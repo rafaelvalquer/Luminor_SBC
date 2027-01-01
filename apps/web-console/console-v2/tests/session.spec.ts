@@ -57,11 +57,10 @@ test("login inválido conserva o usuário e limpa credenciais", async ({ page })
 
 test("primeiro acesso troca a senha antes de montar o painel", async ({ page }) => {
   const expiresAt = new Date(Date.now() + 60_000).toISOString();
-  const activationCode = "a".repeat(64);
   const replacementToken = "console-v2-replacement-token";
   let systemRequests = 0;
   await page.route("**/api/v1/auth/login", (route) => {
-    expect(route.request().postDataJSON()).toEqual({ username: "admin", password: "luminor", activation_code: activationCode });
+    expect(route.request().postDataJSON()).toEqual({ username: "admin", password: "luminor" });
     return route.fulfill({ json: {
       access_token: testToken, expires_at: expiresAt, user: { username: "admin", role: "admin" },
       password_change_required: true,
@@ -82,8 +81,7 @@ test("primeiro acesso troca a senha antes de montar o painel", async ({ page }) 
   await page.goto("/#/users");
   await page.getByLabel("Usuário").fill("admin");
   await page.getByLabel("Senha", { exact: true }).fill("luminor");
-  await page.getByText("Primeiro acesso", { exact: true }).click();
-  await page.getByLabel("Código de ativação").fill(activationCode);
+  await expect(page.locator('[name="activation_code"]')).toHaveCount(0);
   await page.getByRole("button", { name: "Entrar" }).click();
   await expect(page.getByRole("heading", { name: "Troque a senha inicial" })).toBeVisible();
   await expect(page.getByRole("navigation", { name: "Console administrativo" })).toHaveCount(0);

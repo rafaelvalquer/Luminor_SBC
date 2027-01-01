@@ -37,41 +37,38 @@ if ((!validate_management)); then
 fi
 management_env=$config/management.env
 management_address=${LUMINOR_ALPHA_MANAGEMENT_ADDRESS:-}
-activation_source=${LUMINOR_ALPHA_ACTIVATION_SOURCE:-}
 if [[ -e $management_env || -L $management_env ]]; then
     [[ -f $management_env && ! -L $management_env &&
        $(stat -c '%u:%g:%a:%h' "$management_env") == 0:0:600:1 ]] || exit 69
     mapfile -t management_values <"$management_env"
-    if ((${#management_values[@]} != 2)) ||
-       [[ ${management_values[0]} != LUMINOR_ALPHA_MANAGEMENT_ADDRESS=* ||
-          ${management_values[1]} != LUMINOR_ALPHA_ACTIVATION_SOURCE=* ]]; then
+    if [[ ${management_values[0]:-} != LUMINOR_ALPHA_MANAGEMENT_ADDRESS=* ]] ||
+       ((${#management_values[@]} > 2)) ||
+       { ((${#management_values[@]} == 2)) &&
+         [[ ${management_values[1]} != LUMINOR_ALPHA_ACTIVATION_SOURCE=* ]]; }; then
         echo 'Configuração da interface de gestão inválida.' >&2
         exit 69
     fi
     retained_address=${management_values[0]#*=}
-    retained_source=${management_values[1]#*=}
-    if [[ (${management_address:-$retained_address} != "$retained_address") ||
-          (${activation_source:-$retained_source} != "$retained_source") ]]; then
-        echo 'Reconfigure os endereços de gestão e a confiança TLS em uma janela de manutenção.' >&2
+    if [[ ${management_address:-$retained_address} != "$retained_address" ]]; then
+        echo 'Reconfigure o endereço de gestão e a confiança TLS em uma janela de manutenção.' >&2
         exit 69
     fi
     management_address=$retained_address
-    activation_source=$retained_source
 fi
 previous=$(readlink "$root/current" || :)
 discover_management=0
-if [[ ! $management_address && ! $activation_source && ! $previous &&
+if [[ ! $management_address && ! $previous &&
       ! -e $management_env && ! -e $config/db-url && ! ${LUMINOR_ALPHA_EXPECT_CURRENT+x} ]]; then
     discover_management=1
 fi
-if [[ $management_address || $activation_source ]] || ((discover_management)); then
-    management=$(python3 - "$management_address" "$activation_source" "$discover_management" <<'PY'
+if [[ $management_address ]] || ((discover_management)); then
+    management=$(python3 - "$management_address" "$discover_management" <<'PY'
 import ipaddress
 import json
 import subprocess
 import sys
 
-address, source, discover = sys.argv[1:]
+address, discover = sys.argv[1:]
 private = tuple(map(ipaddress.IPv4Network, ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16")))
 
 
@@ -103,20 +100,11 @@ except ipaddress.AddressValueError:
     sys.exit("Informe um IPv4 para LUMINOR_ALPHA_MANAGEMENT_ADDRESS.")
 if not (is_public(listener) or is_private(listener)) or listener not in assigned:
     sys.exit("O IPv4 de gestão precisa estar atribuído a uma interface ativa.")
-if not source and is_public(listener):
-    source = "any"
-if source != "any":
-    try:
-        client = ipaddress.IPv4Address(source)
-    except ipaddress.AddressValueError:
-        sys.exit("Informe o IPv4 privado da estação de ativação ou use any para ativação por HTTPS.")
-    if not is_private(client) or client == listener:
-        sys.exit("A estação de ativação precisa ter um IPv4 privado distinto.")
-print(listener, source)
+print(listener)
 PY
     )
     if [[ $management ]]; then
-        read -r management_address activation_source <<<"$management"
+        management_address=$management
     fi
 fi
 if ((validate_management)); then exit 0; fi
@@ -137,6 +125,25 @@ fi
 
 (cd "$source" && sha256sum --strict --check --quiet SHA256SUMS)
 [[ $(cat "$source/COMMIT") == "$release" ]]
+management_dropin=/etc/systemd/system/$api.d/management.conf
+legacy_credential='LoadCredential=initial_activation_code:/etc/luminor/sbc/alpha/initial-activation-code'
+password_only=0
+if [[ -f $source/installer/first-access-https-v2 ]]; then
+    grep -Fxq 'first-access-https-v2' "$source/installer/first-access-https-v2"
+    grep -Eq '^[0-9a-f]{64}  installer/first-access-https-v2$' "$source/SHA256SUMS"
+    password_only=1
+fi
+if [[ $management_address && (-e $management_dropin || -L $management_dropin) ]]; then
+    [[ -f $management_dropin && ! -L $management_dropin &&
+       $(stat -c '%u:%g:%a:%h' "$management_dropin") == 0:0:644:1 ]] || exit 69
+fi
+if [[ $management_address ]] && ((!password_only)); then
+    if [[ ! -f $management_dropin || ! -f $config/initial-activation-code ]] ||
+       ! grep -Fxq "$legacy_credential" "$management_dropin"; then
+        echo 'O Alpha anterior requer configuração legada de primeiro acesso. Use um pacote compatível com HTTPS sem código.' >&2
+        exit 69
+    fi
+fi
 for path in bin/goose bin/luminor-admin-bootstrap bin/luminor-management-api bin/luminor-node-agent \
     web/index.html opensips/compile-trunks.py opensips/templates/p0.cfg fixtures/p1-trunks.example.json \
     "units/$api" "units/$agent"; do
@@ -497,8 +504,16 @@ if [[ ${LUMINOR_ALPHA_EXPECT_CURRENT+x} ]] &&
     echo 'A revisão Alpha ativa não passou na checagem de saúde para retorno.' >&2
     exit 69
 fi
+management_backup=
 restore_api() {
     local status=$?
+    if ((status != 0)) && [[ $management_backup ]]; then
+        if ! mv -Tf -- "$management_backup" "$management_dropin" || ! systemctl daemon-reload; then
+            systemctl stop "${administrative_units[@]}" || :
+            echo 'Falha ao recuperar o perfil HTTPS anterior.' >&2
+            exit "$status"
+        fi
+    fi
     if ((status != 0 && (ng_identity_runtime || registrant))); then
         systemctl stop "${administrative_units[@]}" || :
         if ((previous_ng_verified)) && select_release "$previous" &&
@@ -632,9 +647,6 @@ create_if_absent() {
 create_if_absent "$config/db-url" printf '%s\n' "host=$socket port=5432 dbname=$db user=$role sslmode=disable"
 create_if_absent "$config/totp-key" openssl rand -hex 32
 if [[ $management_address ]]; then
-    create_if_absent "$config/initial-activation-code" openssl rand -hex 32
-    [[ -f $config/initial-activation-code && ! -L $config/initial-activation-code &&
-       $(stat -c '%u:%g:%a:%h' "$config/initial-activation-code") == 0:0:600:1 ]] || exit 69
     if [[ ! -e $config/management-cert.pem && ! -e $config/management-key.pem ]]; then
         tls_tmp=$(mktemp -d "$config/.management-tls.XXXXXXXX")
         if ! openssl req -x509 -newkey rsa:3072 -sha256 -nodes -days 365 -subj '/CN=Luminor SBC' \
@@ -657,14 +669,13 @@ if [[ $management_address ]]; then
         [[ -f $config/$tls_file && ! -L $config/$tls_file &&
            $(stat -c '%u:%g:%a:%h' "$config/$tls_file") == "0:0:$tls_mode:1" ]] || exit 69
     done
-    create_if_absent "$management_env" printf '%s\n' "LUMINOR_ALPHA_MANAGEMENT_ADDRESS=$management_address" \
-        "LUMINOR_ALPHA_ACTIVATION_SOURCE=$activation_source"
+    create_if_absent "$management_env" printf '%s\n' "LUMINOR_ALPHA_MANAGEMENT_ADDRESS=$management_address"
 fi
 if [[ $(psql -At --dbname="$db" -c 'SELECT count(*) FROM luminor.users') == 0 ]]; then
     bootstrap="$destination/bin/luminor-admin-bootstrap"
     create_if_absent "$config/initial-admin-password" openssl rand -hex 32
     if [[ $management_address ]]; then
-        # Retain the historical backup format; managed activation uses its own credential.
+        # Retain the historical backup format. The HTTPS bootstrap has its own policy.
         pg_root env PGDATABASE="$db" PGUSER=postgres "$bootstrap" --username admin --require-password-change
     else
         pg_root env PGDATABASE="$db" PGUSER=postgres "$bootstrap" --username admin <"$config/initial-admin-password"
@@ -854,8 +865,16 @@ chmod 0644 "/etc/systemd/system/$target" "/etc/systemd/system/$api.d/alpha.conf"
     "/etc/systemd/system/$agent.d/alpha.conf" "/etc/systemd/system/$cluster.d/luminor-alpha.conf"
 fi
 
-management_dropin=/etc/systemd/system/$api.d/management.conf
-if [[ $management_address ]]; then
+if [[ $management_address && -f $management_dropin ]] && ((password_only)) &&
+   grep -Fxq "$legacy_credential" "$management_dropin"; then
+    temporary=$(mktemp "${management_dropin%/*}/.management.XXXXXXXX")
+    backup=$(mktemp "${management_dropin%/*}/.previous.XXXXXXXX")
+    cp -p -- "$management_dropin" "$backup"
+    management_backup=$backup
+    awk -v credential="$legacy_credential" '$0 != credential' "$management_dropin" >"$temporary"
+    chmod 0644 "$temporary"
+    mv -Tf -- "$temporary" "$management_dropin"
+elif [[ $management_address && ! -e $management_dropin && ! -L $management_dropin ]]; then
     install -d -m 0755 -- "${management_dropin%/*}"
     temporary=$(mktemp "${management_dropin%/*}/.management.XXXXXXXX")
     cat >"$temporary" <<'UNIT'
@@ -865,14 +884,12 @@ After=network-online.target
 
 [Service]
 EnvironmentFile=/etc/luminor/sbc/alpha/management.env
-LoadCredential=initial_activation_code:/etc/luminor/sbc/alpha/initial-activation-code
 LoadCredential=management_cert:/etc/luminor/sbc/alpha/management-cert.pem
 LoadCredential=management_key:/etc/luminor/sbc/alpha/management-key.pem
 UNIT
     chmod 0644 "$temporary"
     mv -Tf "$temporary" "$management_dropin"
 fi
-
 select_release "releases/$release"
 systemctl daemon-reload
 systemd-analyze verify "$agent" "$api" "$target"
@@ -903,11 +920,7 @@ if [[ $management_address ]]; then
     printf '%s\n' "Console de gestão: https://$management_address:8080" \
         "Certificado público: $config/management-cert.pem"
     if [[ $(psql -At --dbname="$db" -c 'SELECT count(*) FROM luminor.users WHERE password_change_required') != 0 ]]; then
-        if [[ $activation_source == any ]]; then
-            printf '%s\n' "Ativação pendente por HTTPS. Código de ativação em $config/initial-activation-code."
-        else
-            printf '%s\n' "Ativação pendente a partir de $activation_source. Código de ativação em $config/initial-activation-code."
-        fi
+        printf '%s\n' 'Entre como admin com a senha inicial e troque-a imediatamente.'
     fi
 else
     [[ $listeners == 127.0.0.1:8080 ]]
@@ -926,3 +939,4 @@ systemctl is-active "$target" "$api" "$agent" "$cluster"
 if [[ ! ${LUMINOR_ALPHA_EXPECT_CURRENT+x} ]]; then systemctl is-enabled "$target"; fi
 printf 'Release instalada: %s\n' "$release"
 trap - EXIT
+if [[ $management_backup ]]; then rm -f -- "$management_backup"; fi

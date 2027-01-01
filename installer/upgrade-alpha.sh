@@ -56,7 +56,7 @@ previous=$(readlink -- "$root/current") || die 'a atualização requer uma revis
 [[ $previous =~ ^releases/[0-9a-f]{40}$ && -d $root/$previous &&
    $(realpath -e -- "$root/$previous") == "$root/$previous" ]] ||
     die 'a revisão Alpha atual não usa o caminho canônico'
-installed_helper=/usr/lib/luminor/sbc/recovery/install-alpha-console.sh
+installed_helper=$(dirname -- "$(realpath -e -- "${BASH_SOURCE[0]}")")/install-alpha-console.sh
 [[ -f $installed_helper && ! -L $installed_helper && $(stat -c '%u:%g:%a:%h' "$installed_helper") == 0:0:644:1 ]] ||
     die 'instalador administrativo empacotado indisponível'
 

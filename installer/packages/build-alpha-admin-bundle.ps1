@@ -33,6 +33,11 @@ if ($LASTEXITCODE -ne 0) { throw 'Falha ao inspecionar o executor de captura' }
 if ($packetCapture) { $units += 'luminor-packet-capture.service' }
 $sourcePaths = @('go.mod', 'go.sum', 'apps', 'internal', 'database', 'engines/opensips', 'installer/opensips-runtime.sh')
 $sourcePaths += 'docs/development/cli-v2/banner/99-luminor-banner.sh', 'docs/development/cli-v2/banner/banner.conf.example'
+$firstAccess = git -C $repo ls-tree --name-only $commit -- installer/first-access-https-v2
+if ($LASTEXITCODE -ne 0) { throw 'Falha ao inspecionar o primeiro acesso' }
+if ($firstAccess) {
+    $sourcePaths += 'installer/first-access-https-v2', 'installer/upgrade-alpha.sh', 'lab/install-alpha-console.sh'
+}
 $sourcePaths += $units | ForEach-Object { "infrastructure/systemd/$_" }
 if ($packetCapture) { $sourcePaths += 'infrastructure/sysusers/luminor-packet-capture.conf' }
 Invoke-Checked git (@('-C', $repo, 'archive', '-o', $snapshot, $commit) + $sourcePaths)
@@ -92,6 +97,13 @@ foreach ($name in '99-luminor-banner.sh', 'banner.conf.example') {
     $content = [IO.File]::ReadAllText((Join-Path $bannerSource $name)) -replace "`r`n", "`n"
     $targetName = $name -replace '\.example$', ''
     [IO.File]::WriteAllText((Join-Path $banner.FullName $targetName), $content)
+}
+if ($firstAccess) {
+    $helpers = New-Item -ItemType Directory -Path (Join-Path $release 'installer')
+    foreach ($helper in 'installer/first-access-https-v2', 'installer/upgrade-alpha.sh', 'lab/install-alpha-console.sh') {
+        $content = [IO.File]::ReadAllText((Join-Path $source $helper)) -replace "`r`n", "`n"
+        [IO.File]::WriteAllText((Join-Path $helpers.FullName (Split-Path $helper -Leaf)), $content)
+    }
 }
 Copy-Item "$source/database/migrations/*.sql" "$release/migrations"
 if (Test-Path -LiteralPath "$source/database/migrate-alpha.sh" -PathType Leaf) {

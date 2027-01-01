@@ -65,7 +65,6 @@ export function Login({ open, notice, theme, setTheme }: {
     const form = event.currentTarget;
     const values = new FormData(form);
     const otp = String(values.get("otp") ?? "");
-    const activationCode = String(values.get("activation_code") ?? "").trim();
     const controller = new AbortController();
     active.current = controller;
     setPending(true);
@@ -76,7 +75,6 @@ export function Login({ open, notice, theme, setTheme }: {
         body: {
           username: String(values.get("username") ?? ""), password: String(values.get("password") ?? ""),
           ...(otp ? { otp } : {}),
-          ...(activationCode ? { activation_code: activationCode } : {}),
         },
       });
       if (!controller.signal.aborted) open(session);
@@ -85,7 +83,6 @@ export function Login({ open, notice, theme, setTheme }: {
       setError(errorMessage(error));
       (form.elements.namedItem("password") as HTMLInputElement).value = "";
       (form.elements.namedItem("otp") as HTMLInputElement).value = "";
-      (form.elements.namedItem("activation_code") as HTMLInputElement).value = "";
     } finally {
       active.current = null;
       if (!controller.signal.aborted) setPending(false);
@@ -103,11 +100,6 @@ export function Login({ open, notice, theme, setTheme }: {
           <Field label="Senha" name="password" type="password" autoComplete="current-password" maxLength={512} required />
           <Field label="Código TOTP" hint="Se ativado na sua conta" name="otp" inputMode="numeric"
             autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} />
-          <details>
-            <summary>Primeiro acesso</summary>
-            <Field label="Código de ativação" hint="Use o código entregue na instalação."
-              name="activation_code" type="password" autoComplete="off" maxLength={64} />
-          </details>
           {error && <Notice tone="danger">{error}</Notice>}
           <Button type="submit" tone="primary" busy={pending}>{pending ? "Entrando…" : "Entrar"}</Button>
         </fieldset>

@@ -13,8 +13,7 @@ import (
 )
 
 const (
-	alphaUpgradeHelper = recoveryDirectory + "/upgrade-alpha.sh"
-	alphaUpgradeScope  = "debian13_alpha_only"
+	alphaUpgradeScope = "debian13_alpha_only"
 )
 
 var errAlphaUpgradeUnavailable = errors.New("O executor empacotado de atualização Alpha não pôde ser iniciado.")
@@ -105,14 +104,46 @@ func executeAlphaUpgrade(ctx context.Context, out io.Writer, asJSON bool, direct
 	return nil
 }
 
-func runAlphaUpgrade(ctx context.Context, directory string, digest [sha256.Size]byte) error {
-	parent, err := os.Lstat(recoveryDirectory)
-	if err != nil || !parent.IsDir() || !ownedBundleParent(parent) {
-		return errAlphaUpgradeUnavailable
+func alphaUpgradeExecutor() (string, error) {
+	const root = "/opt/luminor/sbc/alpha"
+	link, err := os.Readlink(filepath.Join(root, "current"))
+	if err != nil {
+		return "", errAlphaUpgradeUnavailable
 	}
-	helper, err := os.Lstat(alphaUpgradeHelper)
-	if err != nil || !helper.Mode().IsRegular() || !ownedBundleParent(helper) {
-		return errAlphaUpgradeUnavailable
+	revision, ok := strings.CutPrefix(link, "releases/")
+	if !ok || !backupRevision.MatchString(revision) {
+		return "", errAlphaUpgradeUnavailable
+	}
+	directory := filepath.Join(root, link, "installer")
+	parent, err := os.Lstat(directory)
+	if errors.Is(err, os.ErrNotExist) {
+		// Older Alpha payloads use the fixed executor in the Debian package.
+		directory = recoveryDirectory
+		parent, err = os.Lstat(directory)
+	}
+	if err != nil || !parent.IsDir() || !ownedBundleParent(parent) {
+		return "", errAlphaUpgradeUnavailable
+	}
+	// Check the path from the host root so a writable ancestor or a second
+	// symlink cannot redirect execution to a different script.
+	for path := filepath.Dir(directory); path != "/"; path = filepath.Dir(path) {
+		info, err := os.Lstat(path)
+		if err != nil || !info.IsDir() || !ownedBundleParent(info) {
+			return "", errAlphaUpgradeUnavailable
+		}
+	}
+	helper := filepath.Join(directory, "upgrade-alpha.sh")
+	info, err := os.Lstat(helper)
+	if err != nil || !info.Mode().IsRegular() || !ownedBundleParent(info) {
+		return "", errAlphaUpgradeUnavailable
+	}
+	return helper, nil
+}
+
+func runAlphaUpgrade(ctx context.Context, directory string, digest [sha256.Size]byte) error {
+	helper, err := alphaUpgradeExecutor()
+	if err != nil {
+		return err
 	}
 	stage, err := os.MkdirTemp("/run", "luminor-upgrade-alpha-")
 	if err != nil {
@@ -125,7 +156,7 @@ func runAlphaUpgrade(ctx context.Context, directory string, digest [sha256.Size]
 	if _, err := verifyUpgradeReleaseTo(ctx, directory, digest, stage); err != nil {
 		return err
 	}
-	command := exec.Command("/usr/bin/bash", "--", alphaUpgradeHelper, stage)
+	command := exec.Command("/usr/bin/bash", "--", helper, stage)
 	command.Dir = "/"
 	command.Env = []string{"PATH=/usr/sbin:/usr/bin:/sbin:/bin", "LC_ALL=C.UTF-8"}
 	return runRecoveryProcess(ctx, command)
