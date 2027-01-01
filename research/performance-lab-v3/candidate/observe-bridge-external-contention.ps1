@@ -48,6 +48,20 @@ function Get-BridgeWslSnapshot([string]$ExcludeDistribution) {
     }
 }
 
+function Test-BridgeFrozenKhompProcess($Process, [string]$ContainerId) {
+    if ($Process.distro -cne 'docker-desktop' -or $ContainerId -cnotmatch '^[0-9a-f]{64}$') { return $false }
+    $probe = @'
+set -eu
+entry=$(cat "/proc/$1/cgroup")
+case "$entry" in 0::/*) group=${entry#0::} ;; *) exit 2 ;; esac
+case "$group" in */"$2"|*/docker-"$2".scope) ;; *) exit 1 ;; esac
+grep -qx 'frozen 1' "/sys/fs/cgroup$group/cgroup.events"
+'@
+    $verification = Invoke-LabNativeCommand 'wsl.exe' @('-d','docker-desktop','--exec','sh','-c',($probe -replace '\r',''),'bridge-freezer',
+        [string]$Process.pid,$ContainerId) 4
+    return !$verification.TimedOut -and $verification.ExitCode -eq 0
+}
+
 $stop = Join-Path $OutputDirectory 'stop'
 $samples = Join-Path $OutputDirectory 'external-contention-samples.jsonl'
 $started = [DateTimeOffset]::UtcNow
@@ -81,6 +95,18 @@ try {
         $khomp = @($contenders | Where-Object { $_ -cnotin $paused })
         $pauseMissing = $PausedKhomp -and $paused.Count -ne 1
         $wsl = Get-BridgeWslSnapshot $HistoricalDistribution
+        $frozenProcesses = @()
+        if ($paused.Count -eq 1 -and $wsl.Status -eq 0 -and @($wsl.Details | Where-Object distro -CEQ 'docker-desktop').Count) {
+            $inspect = Invoke-LabNativeCommand 'docker.exe' @('inspect','--format','{{.Id}} {{.State.Paused}}',$PausedKhomp) 4
+            if (!$inspect.TimedOut -and $inspect.ExitCode -eq 0 -and $inspect.Lines.Count -eq 1 -and
+                $inspect.Lines[0] -cmatch '^([0-9a-f]{64}) true$') {
+                $containerId = $Matches[1]
+                $frozenProcesses = @($wsl.Details | Where-Object { Test-BridgeFrozenKhompProcess $_ $containerId })
+                $wsl.Details = @($wsl.Details | Where-Object { $_ -notin $frozenProcesses })
+                $wsl.Origins = @($wsl.Details | ForEach-Object { "$($_.distro)/$($_.pid)" })
+                $wsl.Status = [int]($wsl.Details.Count -eq 0)
+            }
+        }
         $timestamp = [DateTimeOffset]::UtcNow
         $sampleStatus = if ($khomp.Count -or $pauseMissing -or $wsl.Status -eq 0) { 'busy' }
                         elseif ($docker.TimedOut -or $docker.ExitCode -ne 0 -or $wsl.Status -ne 1) { 'unknown' }
@@ -92,6 +118,7 @@ try {
             paused_khomp = $paused
             wsl = @($wsl.Origins)
             wsl_process_details = @($wsl.Details)
+            frozen_khomp_wsl_processes = $frozenProcesses
             wsl_probe_status = $wsl.Status
             docker_exit_code = $docker.ExitCode
         }

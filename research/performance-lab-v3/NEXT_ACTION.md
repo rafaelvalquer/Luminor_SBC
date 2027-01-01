@@ -1,5 +1,7 @@
 # Próxima ação
 
+Após autorização da próxima pausa, confirme a ausência de QEMU externo e execute o Bridge 2×2 c1000/120 s a 10 CAPS com dois traces. O observador deve registrar o QEMU do Khomp separadamente apenas com o cgroup congelado. Se o disco ou a exclusividade falhar, preserve os artefatos parciais e confirme a retomada do Khomp. [Evidência](results/ryzen-bridge-khomp-qemu-ownership.json)
+
 Reverificar se os processos QEMU já deixaram as distros WSL antes de abrir outra janela. O observador agora liga PID, pai, nome e estado em uma única amostra e mantém a recusa quando registra concorrência. Aguarde a autorização de nova pausa do Khomp antes da carga. [Evidência](results/ryzen-bridge-wsl-snapshot-preflight.json)
 
 O C: foi recuperado para 1.307 MiB livres sem excluir arquivos. O Bridge 2×2 com dois traces passou no preflight com três amostras WSL quietas. Retomar após autorização da pausa do Khomp, conservando o monitor de disco e a confirmação de retomada. [Evidência](results/ryzen-workspace-disk-headroom-recovery.json)

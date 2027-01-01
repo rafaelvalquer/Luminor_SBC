@@ -1,5 +1,7 @@
 # Matriz de verificação 3.0
 
+Bridge Docker Ryzen, identidade do QEMU do Khomp | PASS de cgroup e namespaces, seis cenários simulados, recusa real com Khomp ativo. Verificação do congelamento real pendente da próxima janela autorizada. [Evidência](results/ryzen-bridge-khomp-qemu-ownership.json)
+
 Bridge Docker, observador adicional de concorrência | PASS de fixture quieta e detecção real do Khomp. Cobertura de uma execução completa permanece pendente. Os 17 hashes históricos continuam conferidos.
 
 Bridge 2×2 c1000/120 s, Docker Ryzen | PASS de insumos e 17 hashes de fontes. BLOCKED para carga enquanto o Khomp vSBC usar a mesma bancada. Sem execução ou comparação nova.

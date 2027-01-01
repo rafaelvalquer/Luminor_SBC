@@ -1,0 +1,35 @@
+{
+  "experiment": "ryzen-bridge-khomp-qemu-ownership",
+  "revision_control": "057e5552",
+  "observer_working_copy_sha256": "cbdab15fa9c4fa8c4093d155fe33c06fb20ffe65d95090a64163ecf0e6bc464b",
+  "runtime": {
+    "profile": "Ryzen Docker Desktop WSL",
+    "container": "khomp-lab-vsbc-1",
+    "qemu_namespace_pids": [
+      840,
+      794,
+      7
+    ],
+    "docker_init_namespace_pids": [
+      784,
+      738,
+      1
+    ],
+    "qemu_cgroup_matches_exact_docker_id": true,
+    "cgroup_frozen_running": 0,
+    "active_qemu_rejected_by_live_probe": true,
+    "prior_foreign_qemu_pid": 84699,
+    "prior_foreign_qemu_still_present": false
+  },
+  "fixtures": {
+    "verified_frozen": "quiet with separate process record",
+    "unfrozen": "busy",
+    "foreign_cgroup": "busy",
+    "probe_timeout": "busy",
+    "docker_reports_running": "busy",
+    "same_pid_in_other_distribution": "busy with the other distribution retained"
+  },
+  "new_pause": false,
+  "new_load": false,
+  "live_frozen_probe_status": "pending authorized window"
+}
