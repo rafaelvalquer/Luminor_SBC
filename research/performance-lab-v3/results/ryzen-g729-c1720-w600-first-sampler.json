@@ -1,0 +1,258 @@
+{
+  "scope": "initial_sustained_sbc_media_cpu_intervals_from_native_sampler",
+  "raw_result_sha256": "4caefbb9ce984faa460d42fb180debb6221ac86acda9211c018827b1c8bf39d3",
+  "sampler_sha256": "87a575ac55b832135bf2dd9b041cbe7071ab428e33147c0bb7a8eb6e63e15bae",
+  "cpu_fields": [
+    "busy_pct_excluding_idle_and_iowait",
+    "softirq_pct",
+    "steal_ticks"
+  ],
+  "process_cpu_unit": "percent_of_one_linux_cpu",
+  "window_sampler_resolution_s": 1,
+  "rtp_backlog_peak_after_start_s": 2.797639,
+  "first_cdr_query_start_after_s": 0.117635,
+  "first_cdr_query_end_after_s": 0.318328,
+  "console_start_after_s": 298.106494,
+  "active_cdr_query_start_after_s": 300.18441,
+  "active_cdr_query_end_after_s": 300.387246,
+  "windows": [
+    {
+      "begin_s": -0.311,
+      "end_s": 0.689,
+      "cpus": {
+        "16": [
+          68.644,
+          13.559,
+          0
+        ],
+        "18": [
+          67.826,
+          10.435,
+          0
+        ],
+        "20": [
+          67.797,
+          15.254,
+          0
+        ],
+        "22": [
+          61.0,
+          13.0,
+          0
+        ]
+      },
+      "processes": {
+        "cdr-spool/16,18,20,22": 3.0,
+        "management-api/6": 0.0,
+        "rtpengine/16": 61.001,
+        "rtpengine/18": 60.001,
+        "rtpengine/20": 60.001,
+        "rtpengine/22": 60.001
+      }
+    },
+    {
+      "begin_s": 0.689,
+      "end_s": 1.6893,
+      "cpus": {
+        "16": [
+          69.298,
+          14.912,
+          0
+        ],
+        "18": [
+          69.565,
+          18.261,
+          0
+        ],
+        "20": [
+          69.231,
+          13.675,
+          0
+        ],
+        "22": [
+          62.626,
+          16.162,
+          0
+        ]
+      },
+      "processes": {
+        "cdr-spool/16,18,20,22": 3.999,
+        "management-api/6": 0.0,
+        "rtpengine/16": 62.98,
+        "rtpengine/18": 62.98,
+        "rtpengine/20": 60.98,
+        "rtpengine/22": 60.98
+      }
+    },
+    {
+      "begin_s": 1.6893,
+      "end_s": 2.689,
+      "cpus": {
+        "16": [
+          68.421,
+          12.281,
+          0
+        ],
+        "18": [
+          67.544,
+          15.789,
+          0
+        ],
+        "20": [
+          67.826,
+          12.174,
+          0
+        ],
+        "22": [
+          63.366,
+          11.881,
+          0
+        ]
+      },
+      "processes": {
+        "cdr-spool/16,18,20,22": 4.001,
+        "management-api/6": 0.0,
+        "rtpengine/16": 61.019,
+        "rtpengine/18": 61.019,
+        "rtpengine/20": 61.019,
+        "rtpengine/22": 60.019
+      }
+    },
+    {
+      "begin_s": 2.689,
+      "end_s": 3.6891,
+      "cpus": {
+        "16": [
+          75.652,
+          17.391,
+          0
+        ],
+        "18": [
+          75.439,
+          14.035,
+          0
+        ],
+        "20": [
+          75.893,
+          16.071,
+          0
+        ],
+        "22": [
+          71.717,
+          11.111,
+          0
+        ]
+      },
+      "processes": {
+        "cdr-spool/16,18,20,22": 4.0,
+        "management-api/6": 0.0,
+        "rtpengine/16": 71.998,
+        "rtpengine/18": 69.998,
+        "rtpengine/20": 70.998,
+        "rtpengine/22": 69.998
+      }
+    },
+    {
+      "begin_s": 3.6891,
+      "end_s": 4.6891,
+      "cpus": {
+        "16": [
+          68.142,
+          12.389,
+          0
+        ],
+        "18": [
+          68.966,
+          15.517,
+          0
+        ],
+        "20": [
+          68.376,
+          13.675,
+          0
+        ],
+        "22": [
+          61.616,
+          12.121,
+          0
+        ]
+      },
+      "processes": {
+        "cdr-spool/16,18,20,22": 3.0,
+        "management-api/6": 0.0,
+        "rtpengine/16": 61.0,
+        "rtpengine/18": 62.0,
+        "rtpengine/20": 60.0,
+        "rtpengine/22": 59.0
+      }
+    },
+    {
+      "begin_s": 4.6891,
+      "end_s": 5.6873,
+      "cpus": {
+        "16": [
+          68.644,
+          15.254,
+          0
+        ],
+        "18": [
+          68.376,
+          13.675,
+          0
+        ],
+        "20": [
+          67.521,
+          8.547,
+          0
+        ],
+        "22": [
+          62.0,
+          15.0,
+          0
+        ]
+      },
+      "processes": {
+        "cdr-spool/16,18,20,22": 4.0,
+        "management-api/6": 0.0,
+        "rtpengine/16": 59.996,
+        "rtpengine/18": 60.996,
+        "rtpengine/20": 61.996,
+        "rtpengine/22": 60.996
+      }
+    },
+    {
+      "begin_s": 5.6873,
+      "end_s": 6.6872,
+      "cpus": {
+        "16": [
+          67.521,
+          15.385,
+          0
+        ],
+        "18": [
+          67.521,
+          11.966,
+          0
+        ],
+        "20": [
+          67.521,
+          11.111,
+          0
+        ],
+        "22": [
+          60.396,
+          11.881,
+          0
+        ]
+      },
+      "processes": {
+        "cdr-spool/16,18,20,22": 4.0,
+        "management-api/6": 0.0,
+        "rtpengine/16": 60.007,
+        "rtpengine/18": 60.007,
+        "rtpengine/20": 59.007,
+        "rtpengine/22": 57.006
+      }
+    }
+  ]
+}

@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="940" height="474" viewBox="0 0 940 474" role="img" aria-labelledby="title description">
+<title id="title">G.729 no Ryzen · maior p99 RTP por recorte</title>
+<desc id="description">SBC completo 4×1 · 1.720 chamadas · API na CPU 6 · 10 CAPS Linha tracejada em 5 ms. A rodada de 600 s excedeu o limite no primeiro recorte.</desc>
+<rect width="940" height="474" fill="#f7f9fc"/>
+<g font-family="Inter, Segoe UI, sans-serif">
+<text x="34" y="54" font-size="30" fill="#172a47" font-weight="700" text-anchor="start">G.729 no Ryzen · maior p99 RTP por recorte</text>
+<text x="35" y="86" font-size="16" fill="#475870" font-weight="400" text-anchor="start">SBC completo 4×1 · 1.720 chamadas · API na CPU 6 · 10 CAPS</text>
+<line x1="367" x2="367" y1="120" y2="390" stroke="#d9e1ec"/>
+<text x="367" y="414" font-size="13" fill="#475870" font-weight="400" text-anchor="middle">0 ms</text>
+<line x1="460" x2="460" y1="120" y2="390" stroke="#d9e1ec"/>
+<text x="460" y="414" font-size="13" fill="#475870" font-weight="400" text-anchor="middle">2 ms</text>
+<line x1="553" x2="553" y1="120" y2="390" stroke="#d9e1ec"/>
+<text x="553" y="414" font-size="13" fill="#475870" font-weight="400" text-anchor="middle">4 ms</text>
+<line x1="647" x2="647" y1="120" y2="390" stroke="#d9e1ec"/>
+<text x="647" y="414" font-size="13" fill="#475870" font-weight="400" text-anchor="middle">6 ms</text>
+<line x1="740" x2="740" y1="120" y2="390" stroke="#d9e1ec"/>
+<text x="740" y="414" font-size="13" fill="#475870" font-weight="400" text-anchor="middle">8 ms</text>
+<line x1="833" x2="833" y1="120" y2="390" stroke="#d9e1ec"/>
+<text x="833" y="414" font-size="13" fill="#475870" font-weight="400" text-anchor="middle">10 ms</text>
+<text x="35" y="150" font-size="15" fill="#172a47" font-weight="400" text-anchor="start">Inicial · 300 s</text>
+<rect x="367" y="132" width="141" height="25" rx="4" fill="#06756f"/>
+<text x="517" y="150" font-size="15" fill="#172a47" font-weight="650" text-anchor="start">3,03 ms</text>
+<text x="35" y="193" font-size="15" fill="#172a47" font-weight="400" text-anchor="start">Inicial · 600 s</text>
+<rect x="367" y="175" width="363" height="25" rx="4" fill="#a2412b"/>
+<text x="739" y="193" font-size="15" fill="#172a47" font-weight="650" text-anchor="start">7,79 ms</text>
+<text x="35" y="236" font-size="15" fill="#172a47" font-weight="400" text-anchor="start">Central · 300 s</text>
+<rect x="367" y="218" width="197" height="25" rx="4" fill="#06756f"/>
+<text x="573" y="236" font-size="15" fill="#172a47" font-weight="650" text-anchor="start">4,23 ms</text>
+<text x="35" y="279" font-size="15" fill="#172a47" font-weight="400" text-anchor="start">Central · 600 s</text>
+<rect x="367" y="261" width="190" height="25" rx="4" fill="#a2412b"/>
+<text x="566" y="279" font-size="15" fill="#172a47" font-weight="650" text-anchor="start">4,08 ms</text>
+<text x="35" y="322" font-size="15" fill="#172a47" font-weight="400" text-anchor="start">Final · 300 s</text>
+<rect x="367" y="304" width="119" height="25" rx="4" fill="#06756f"/>
+<text x="495" y="322" font-size="15" fill="#172a47" font-weight="650" text-anchor="start">2,56 ms</text>
+<text x="35" y="365" font-size="15" fill="#172a47" font-weight="400" text-anchor="start">Final · 600 s</text>
+<rect x="367" y="347" width="91" height="25" rx="4" fill="#a2412b"/>
+<text x="467" y="365" font-size="15" fill="#172a47" font-weight="650" text-anchor="start">1,95 ms</text>
+<line x1="600" x2="600" y1="120" y2="390" stroke="#833c2a" stroke-width="2" stroke-dasharray="5 5"/>
+<text x="35" y="452" font-size="14" fill="#475870" font-weight="400" text-anchor="start">Linha tracejada em 5 ms. A rodada de 600 s excedeu o limite no primeiro recorte.</text>
+</g>
+</svg>

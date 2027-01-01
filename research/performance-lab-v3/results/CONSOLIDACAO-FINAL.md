@@ -1007,3 +1007,43 @@ Os 132 testes offline e o preflight de insumos confirmaram a configuração
 e os critérios do comparador. A capacidade da instância única em c1720
 continua pendente de comparação no SBC completo, com a mesma revisão
 e a API na CPU 6 em ambos os braços. [Hashes e plano](../EXECUTION_STATE.json)
+
+### Confirmação G.729 c1720 de dez minutos no Ryzen
+
+O SBC completo 4×1 com a API na CPU 6 manteve 1.720 a 1.723 chamadas
+ativas a 10,0017 CAPS durante 600 segundos. Concluiu 7.772 chamadas,
+sem falhas SIP e sem sessões residuais. Cada ponta registrou 8.600
+quadros G.729 por chamada, com zero erros de buffer UDP. O SBC
+consumiu em média 63,494% do orçamento de quatro CPUs e atingiu
+525,22 MiB de RSS. O gerador consumiu 47,646% do seu orçamento de
+quatro CPUs. O p99 de estabelecimento foi 42,391 ms no UAC e
+0,614 ms no UAS. [Métricas agregadas](ryzen-g729-c1720-w600-raw-summary.json)
+
+| Recorte | p99 RTP ida | p99 RTP volta | Direções com p95 acima de 5 ms | Pico de pares RTP em trânsito |
+| --- | ---: | ---: | ---: | ---: |
+| Inicial | 7,787 ms | 5,483 ms | 332 | 1.178 |
+| Central | 4,082 ms | 2,817 ms | 0 | 511 |
+| Final | 1,945 ms | 1,562 ms | 0 | 342 |
+
+![Maior p99 RTP por recorte nas janelas de 300 e 600 segundos](ryzen-g729-c1720-confirmacao-rtp.svg)
+
+O resultado bruto ficou `INVALID_MEASUREMENT`. As três capturas
+registraram zero descartes de kernel e ficaram abaixo do teto de
+pacotes. No primeiro recorte, 330 das 332 direções acima do limite
+concentraram-se no shard 3. O pico de pares em trânsito ocorreu
+cerca de 2,798 s após o início da sustentação. As entradas pareadas
+por milissegundo atingiram 338 no primeiro recorte, 337 no centro
+e 339 no fim. [Pareamento dos recortes](ryzen-g729-c1720-w600-rtp-backlog.json)
+
+A primeira consulta CDR terminou em +0,318 s. A sonda do Console
+iniciou em +298,106 s. No intervalo de aproximadamente 1 s que
+contém o pico inicial, a vCPU 22, do shard 3, teve 71,717% de
+ocupação e 11,111% em softirq. A observação externa registrou 333
+amostras sem processos concorrentes detectados. A resolução dessas
+amostras deixa em aberto esperas curtas de CPU e filas internas.
+[Correlação temporal do sampler](ryzen-g729-c1720-w600-first-sampler.json)
+
+O replay integral segue na sessão 71634. O 4×1 c1720/300 s continua
+como o maior patamar experimental aprovado com recepção por
+aplicação nas duas pontas. O c1640/600 s permanece como evidência
+anterior de dez minutos com auditoria de encaminhamento.

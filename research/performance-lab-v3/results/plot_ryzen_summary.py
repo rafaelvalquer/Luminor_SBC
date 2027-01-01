@@ -264,15 +264,41 @@ def draw_g729_application_pair(state):
     )
 
 
+def draw_g729_confirmation(state):
+    reference = state["g729_sipp_rx_both_arms_complete"]["cpu6"]["rtp_p99_by_sample_ms"]
+    confirmation = json.loads(
+        (RESULTS / "ryzen-g729-c1720-w600-raw-summary.json").read_text(encoding="utf-8")
+    )
+    rows = []
+    for index, (phase, recut) in enumerate(zip(
+        ("Inicial", "Central", "Final"), confirmation["samples"], strict=True
+    )):
+        rows.extend((
+            (f"{phase} · 300 s", max(reference[index]), "#06756f"),
+            (f"{phase} · 600 s", max(recut["p99_forward_ms"], recut["p99_reverse_ms"]), "#a2412b"),
+        ))
+    draw(
+        "ryzen-g729-c1720-confirmacao-rtp.svg",
+        "G.729 no Ryzen · maior p99 RTP por recorte",
+        "SBC completo 4×1 · 1.720 chamadas · API na CPU 6 · 10 CAPS",
+        rows, 10, 2, suffix=" ms", reference=5,
+        footnote="Linha tracejada em 5 ms. A rodada de 600 s excedeu o limite no primeiro recorte.",
+    )
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     modes = parser.add_mutually_exclusive_group()
     modes.add_argument("--g729-only", action="store_true", help="atualiza somente o gráfico de capacidade G.729")
     modes.add_argument("--g729-application-pair", action="store_true", help="atualiza os recortes RTP do par com recepção SIPp")
+    modes.add_argument("--g729-confirmation", action="store_true", help="compara os recortes RTP de 300 s e 600 s")
     args = parser.parse_args()
     state = json.loads((RESULTS.parent / "EXECUTION_STATE.json").read_text(encoding="utf-8"))
     if args.g729_application_pair:
         draw_g729_application_pair(state)
+        return
+    if args.g729_confirmation:
+        draw_g729_confirmation(state)
         return
     draw_g729_capacity(state)
     if args.g729_only:
