@@ -1,4 +1,21 @@
 {
+    "g729_corrected_pair_in_progress": {
+      "classification": "SHARED_PREFLIGHT_PASS_RUNTIME_STARTED",
+      "run_tag": "20270101-072002",
+      "runtime_revision": "5e33f1c747915d581e1a2a6975cd806c1e50a034",
+      "calls": 1720,
+      "window_s": 300,
+      "caps": 10,
+      "pair_session": 29854,
+      "c2000_conditional_session": 18981,
+      "c2000_queue_bound_to_run_tag": true,
+      "c2000_started": false,
+      "previous_replay_session": 30942,
+      "previous_replay_exit": 0,
+      "previous_shared_strict_replay_sha256": "9309a1f7a3e2d0410eda5e4a7ad15fcef7f37af79198a84b8175683eea6b66a8",
+      "previous_pair_verdict_sha256": "2ca5a21e59a7341626015ebab801c251fcc1472b36329757c02323d70be74581",
+      "previous_pair_verdict_accepted_by_current_c2000_gate": false
+    },
     "bridge_archive_ready_wait_overlap": {
       "classification": "DIAGNOSTIC_OVERLAP_NO_CAPACITY",
       "run_id": "bridge-c1000-w120-4x1-native-udp-20270101-032017-852",
