@@ -150,8 +150,32 @@ test("registro indisponível tem motivo e operador consulta sem editar", async (
   await expect(other.getByRole("button", { name: "Registro SIP de origem", exact: true })).toHaveCount(0);
   await expect(other.getByRole("button", { name: "Registro SIP de operadora-tcp", exact: true })).toHaveCount(0);
   await other.getByRole("button", { name: "Editar operadora", exact: true }).click();
-  const editor = other.getByRole("dialog", { name: "Editar operadora" });
-  await editor.getByText("Registro SIP", { exact: true }).click();
+  const editor = other.getByRole("region", { name: "Editar operadora", exact: true });
   await expect(editor.getByText("O serviço de registro SIP ainda não foi provisionado neste SBC.")).toBeVisible();
   await expect(editor.getByRole("button", { name: "Configurar registro SIP" })).toHaveCount(0);
+});
+
+
+test("admin desabilita o envio mantendo a conta e a senha existentes", async ({ page }) => {
+  await openSIPTrunks(page);
+  let enabled = true;
+  let writes = 0;
+  await page.route("**/api/v1/sip/trunks/operadora/registration", (route) => {
+    if (route.request().method() === "PUT") {
+      expect(route.request().postDataJSON()).toMatchObject({ enabled: false });
+      expect(route.request().postDataJSON()).not.toHaveProperty("password");
+      enabled = false;
+      writes++;
+    }
+    return route.fulfill({ json: { ...registration, enabled, status: enabled ? "registered" : "disabled" } });
+  });
+  await page.getByRole("button", { name: "Editar operadora", exact: true }).click();
+  const editor = page.getByRole("region", { name: "Editar operadora", exact: true });
+  await editor.getByRole("button", { name: "Editar registro SIP" }).click();
+  await expect(editor.getByLabel("Enviar registro")).toBeChecked();
+  await editor.getByLabel("Enviar registro").uncheck();
+  await editor.getByRole("button", { name: "Aplicar registro SIP" }).click();
+  const section = editor.getByRole("region", { name: "Registro", exact: true });
+  await expect(section.getByRole("status")).toHaveText("Desabilitado");
+  expect(writes).toBe(1);
 });

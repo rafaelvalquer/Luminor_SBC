@@ -58,10 +58,12 @@ function normalize(text: string) {
 }
 
 function readPage(role: string) {
-  const id = window.location.hash.slice(2);
+  const location = window.location.hash.slice(2);
+  const trunkEditor = /^configuration\/trunks\/(new|edit\/[a-z][a-z0-9_-]{0,31})$/.exec(location)?.[1];
+  const id = trunkEditor ? "configuration" : location;
   const known = window.location.hash.startsWith("#/") && ids.includes(id as Page);
   const denied = known && !enabled(id as Page, role);
-  return { page: known && !denied ? id as Page : "overview" as const, denied };
+  return { page: known && !denied ? id as Page : "overview" as const, denied, trunkEditor };
 }
 
 async function collectEngineStatus(token: string, signal: AbortSignal) {
@@ -73,7 +75,7 @@ async function collectEngineStatus(token: string, signal: AbortSignal) {
 export function Shell({ session, expire, signOut, theme, setTheme }: {
   session: Session; expire: () => void; signOut: () => void; theme: Theme; setTheme: (theme: Theme) => void;
 }) {
-  const [{ page, denied }, setPage] = useState(() => readPage(session.user.role));
+  const [{ page, denied, trunkEditor }, setPage] = useState(() => readPage(session.user.role));
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [query, setQuery] = useState("");
@@ -115,7 +117,7 @@ export function Shell({ session, expire, signOut, theme, setTheme }: {
       heading.current?.focus();
       focusOnChange.current = false;
     }
-  }, [page, denied]);
+  }, [page, denied, trunkEditor]);
 
   const overviewReport = overview.points.at(-1)?.data;
   const overviewHealth = overviewReport?.health ?? [];
@@ -200,7 +202,7 @@ export function Shell({ session, expire, signOut, theme, setTheme }: {
         {page === "overview" && <Dashboard sample={overview} headingRef={heading}
           canConfigure={enabled("configuration", session.user.role)} onRefresh={() => setRefresh((value) => value + 1)} />}
         {page === "network" && <Network access={access} refresh={refresh} canEdit={session.user.role === "admin"} />}
-        {page === "configuration" && <Configuration access={access} refresh={refresh} canEdit={session.user.role === "admin"} />}
+        {page === "configuration" && <Configuration access={access} refresh={refresh} canEdit={session.user.role === "admin"} editorPath={trunkEditor} />}
         {page === "routing" && <Routing access={access} refresh={refresh} canEdit={session.user.role === "admin"} />}
         {page === "simulation" && <SimulationPage access={access} />}
         {page === "calls" && <Calls access={access} refresh={refresh} />}

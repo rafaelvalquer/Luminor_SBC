@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { APIError, request } from "../../../src/api";
 import type { Access } from "../../../src/resources";
-import { Button, Field } from "../design/controls";
+import { Button, Check, Field } from "../design/controls";
 import { Notice } from "../design/operations";
 
 type Registration = {
   available: boolean;
   configured: boolean;
+  enabled?: boolean;
   user?: string;
   auth_user?: string;
   expiry?: number;
@@ -43,8 +44,8 @@ const statusLabels: Record<string, string> = {
 };
 
 function publicRegistration(response: Registration): Registration {
-  const { available, configured, user, auth_user, expiry, status, reason } = response;
-  return { available, configured, user, auth_user, expiry, status, reason };
+  const { available, configured, enabled, user, auth_user, expiry, status, reason } = response;
+  return { available, configured, enabled, user, auth_user, expiry, status, reason };
 }
 
 function getStatus(data: Registration) {
@@ -64,6 +65,7 @@ export function TrunkRegistration({ access, trunkID, canEdit }: {
   const [saveError, setSaveError] = useState("");
   const [uncertain, setUncertain] = useState(false);
   const [editing, setEditing] = useState(false);
+  const [send, setSend] = useState(true);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
   const writer = useRef<AbortController | null>(null);
@@ -133,7 +135,8 @@ export function TrunkRegistration({ access, trunkID, canEdit }: {
     try {
       await request<unknown>(path, {
         method: "PUT", token, signal: controller.signal, timeoutMs: 40_000,
-        body: { user, auth_user: authUser, expiry, ...(secret ? { password: secret } : {}) },
+        body: { user, auth_user: authUser, expiry, ...(typeof data.enabled === "boolean" ? { enabled: send } : {}),
+          ...(secret ? { password: secret } : {}) },
       });
       if (!controller.signal.aborted) {
         setData(null);
@@ -179,12 +182,14 @@ export function TrunkRegistration({ access, trunkID, canEdit }: {
       <div><dt>Expiração</dt><dd>{data.expiry} segundos</dd></div>
     </dl>}
     {canEdit && data.available && !editing && <div>
-      <Button tone="primary" onClick={() => { setSaved(false); setUncertain(false); setEditing(true); }}>
+      <Button tone="primary" onClick={() => { setSaved(false); setUncertain(false); setSend(data.enabled !== false); setEditing(true); }}>
         {data.configured ? "Editar registro SIP" : "Configurar registro SIP"}
       </Button>
     </div>}
     {canEdit && editing && data.available && <form className="stack" autoComplete="off" onSubmit={apply}>
       <p className="muted">Ao aplicar, o OpenSIPS usa as credenciais neste trunk da revisão aplicada.</p>
+      {typeof data.enabled === "boolean" && <Check label="Enviar registro" checked={send}
+        onChange={(event) => setSend(event.target.checked)} />}
       <Field name="user" label="Usuário" defaultValue={data.user ?? ""} maxLength={64} required readOnly={data.configured}
         hint={data.configured ? "O usuário SIP identifica o registro existente." : undefined} />
       <Field name="auth_user" label="Usuário de autorização" defaultValue={data.auth_user ?? ""} maxLength={64} required />
@@ -200,12 +205,4 @@ export function TrunkRegistration({ access, trunkID, canEdit }: {
       </div>
     </form>}
   </div>;
-}
-
-export function RegistrationDisclosure(props: Parameters<typeof TrunkRegistration>[0]) {
-  const [open, setOpen] = useState(false);
-  return <details onToggle={(event) => setOpen(event.currentTarget.open)}>
-    <summary>Registro SIP</summary>
-    {open && <TrunkRegistration {...props} />}
-  </details>;
 }

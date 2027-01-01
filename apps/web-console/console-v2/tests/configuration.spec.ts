@@ -66,15 +66,14 @@ test("inventário observado e configuração por revisão têm fontes distintas"
   await page.getByLabel("Pesquisar trunk").fill("192.168.60.10");
   await page.getByRole("button", { name: "pbx", exact: true }).press("Enter");
   await expect(page.getByRole("dialog")).toContainText("Digest SHA-256");
-  await expect(page.getByRole("dialog").getByText("pcma", { exact: true })).toBeVisible();
+  await expect(page.getByRole("table", { name: "Mídia por rota e tentativa" }).getByRole("cell", { name: "pcma", exact: true })).toBeVisible();
   await expect(page.getByRole("dialog")).not.toContainText(/identidade-fixture-privada|LUMINOR_FIXTURE_ENV_REF|artefato-fixture-privado/);
   await expect(page.getByRole("button", { name: "Editar", exact: true })).toHaveCount(0);
-  await page.getByRole("button", { name: "Fechar" }).click();
-  await page.getByRole("tab", { name: "SIP Listeners" }).click();
-  await expect(page.getByRole("table", { name: "Listeners da revisão" })).toContainText("5060");
-  await page.getByRole("tab", { name: "IP Groups" }).click();
-  await expect(page.getByRole("table", { name: "Grupos IP da revisão" })).toContainText("filiais");
-  await page.getByRole("tab", { name: "Perfis de mídia" }).click();
+  await expect(page.getByRole("tab", { name: "SIP Listeners" })).toHaveCount(0);
+  await expect(page.getByRole("tab", { name: "IP Groups" })).toHaveCount(0);
+  await expect(page.getByRole("tab", { name: "Perfis de mídia" })).toHaveCount(0);
+  await expect(page.getByRole("table", { name: "Listeners compatíveis" })).toContainText("5060");
+  await expect(page.getByRole("table", { name: "Grupos IP de admissão" })).toContainText("filiais");
   const media = page.getByRole("table", { name: "Perfis de mídia da revisão" });
   await expect(media).toContainText("PCMA");
   for (const [name, label] of [
@@ -184,14 +183,12 @@ test("perfil nomeado mostra os binds e preserva o FQDN usado no grupo de origens
     return route.fulfill({ status: 201, json: { ...revision, id: 13 } });
   });
   await page.getByRole("link", { name: "SIP Trunks", exact: true }).click();
-  await page.getByRole("tab", { name: "SIP Listeners" }).click();
-  const listeners = page.getByRole("table", { name: "Listeners da revisão" });
+  await page.getByRole("button", { name: "Editar pbx", exact: true }).click();
+  await expect(page).toHaveURL(/#\/configuration\/trunks\/edit\/pbx$/);
+  const listeners = page.getByRole("table", { name: "Listeners compatíveis" });
   await expect(listeners.getByRole("row", { name: /acesso/ })).toContainText("192.0.2.20:6062");
   await expect(listeners.getByRole("row", { name: /operadora/ })).toContainText("5072");
-  await page.getByRole("tab", { name: "IP Groups" }).click();
-  await expect(page.getByRole("table", { name: "Grupos de origens da revisão" })).toContainText("198.51.100.32/28");
-  await page.getByRole("tab", { name: "SIP Trunks", exact: true }).click();
-  await page.getByRole("button", { name: "Editar pbx", exact: true }).click();
+  await expect(page.getByText(/regional · .*198.51.100.32\/28/)).toBeVisible();
   await page.getByLabel("Domínio", { exact: true }).fill("203.0.113.10");
   await expect(page.getByLabel("Grupo de origens adicional", { exact: true })).toHaveValue("regional");
   await page.getByLabel("Origens do grupo").fill([...current.network_groups.regional, "site.invalid=203.0.113.14"].join("\n"));
@@ -324,7 +321,9 @@ test("lista configuração aplicada e cria trunk de saída preservando o perfil 
   await expect(page.getByText("Configuração por revisão", { exact: true })).toHaveCount(0);
   await expect(page.getByRole("table", { name: "SIP Trunks" })).toContainText("SIP OPTIONS · 90 s");
   await page.getByRole("button", { name: "Adicionar SIP Trunk" }).click();
-  const editor = page.getByRole("dialog");
+  await expect(page).toHaveURL(/#\/configuration\/trunks\/new$/);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  const editor = page.getByRole("region", { name: "Adicionar SIP Trunk", exact: true });
   await expect(editor.getByLabel("Direção")).toHaveValue("outbound");
   await editor.getByLabel("Nome").fill("novo");
   await editor.getByLabel("Domínio", { exact: true }).fill("192.168.60.40");
@@ -366,11 +365,11 @@ test("Direção oferece Entrada, Saída e Bidirecional e cadastra ambas as perna
   });
   await page.getByRole("link", { name: "SIP Trunks", exact: true }).click();
   await page.getByRole("button", { name: "Adicionar SIP Trunk" }).click();
-  const newTrunk = page.getByRole("dialog", { name: "Adicionar SIP Trunk" });
+  const newTrunk = page.getByRole("region", { name: "Adicionar SIP Trunk", exact: true });
   await expect(newTrunk.getByLabel("Direção", { exact: true }).locator("option")).toHaveText(["Entrada", "Saída", "Bidirecional"]);
   await newTrunk.getByRole("button", { name: "Cancelar" }).click();
   await page.getByRole("button", { name: "Editar operadora", exact: true }).click();
-  const dialog = page.getByRole("dialog", { name: "Editar operadora" });
+  const dialog = page.getByRole("region", { name: "Editar operadora", exact: true });
   const selector = dialog.getByLabel("Direção", { exact: true });
   await expect(selector.locator("option")).toHaveText(["Saída", "Bidirecional"]);
   await selector.selectOption("bidirectional");
@@ -388,4 +387,110 @@ test("Direção oferece Entrada, Saída e Bidirecional e cadastra ambas as perna
   await expect(publish).toBeEnabled();
   await publish.click();
   await expect.poll(() => published).toBe(1);
+});
+
+
+test("editor integrado altera apenas o listener exclusivo e as opções de ingresso solicitadas", async ({ page }) => {
+  const current = {
+    ...profile,
+    sip_listeners: {
+      acesso: { bind: profile.listener, port: 5062, transport: "udp", advertised_ip: "192.0.2.20", advertised_port: 6062 },
+      operadora: { bind: "192.168.60.21", port: 5072, transport: "udp" },
+    },
+    trunks: [{ ...profile.trunks[0], listener: "acesso" }, { ...profile.trunks[1], listener: "operadora" }],
+  };
+  await login(page);
+  await page.route("**/api/v1/config/versions/12", (route) => route.fulfill({ json: { ...revision, profile: current } }));
+  await page.route("**/api/v1/network/interfaces", (route) => route.fulfill({ json: { interfaces: [
+    { index: 2, name: "ens5", flags: ["up"], addresses: [{ address: "192.168.60.20" }, { address: "192.168.60.21" }] },
+  ] } }));
+  let created = 0;
+  await page.route("**/api/v1/config/drafts", (route) => {
+    created++;
+    expect(route.request().postDataJSON().profile).toEqual({
+      ...current,
+      trunks: [{ ...current.trunks[0], source_user_match: "request_uri", ignore_source_port: true }, current.trunks[1]],
+      sip_listeners: { ...current.sip_listeners, acesso: { ...current.sip_listeners.acesso, port: 5063, advertised_port: 6063 } },
+    });
+    return route.fulfill({ status: 201, json: { ...revision, id: 13 } });
+  });
+
+  await page.getByRole("link", { name: "SIP Trunks", exact: true }).click();
+  await page.getByRole("button", { name: "Editar pbx", exact: true }).click();
+  const edit = page.getByRole("region", { name: "Editar pbx", exact: true });
+  const jump = edit.getByRole("button", { name: "Rede, listeners e NAT", exact: true });
+  await jump.press("Enter");
+  await expect(edit.getByRole("heading", { name: "Rede, listeners e NAT", exact: true })).toBeFocused();
+  await expect(edit.getByRole("table", { name: "Listeners compatíveis" })).toContainText("ens5");
+  await edit.getByLabel("Editar o listener deste trunk").check();
+  await expect(edit.getByLabel("Interface e endereço IP de sinalização")).toHaveValue("192.168.60.20");
+  await edit.getByLabel("Porta local de escuta SIP").fill("5063");
+  await edit.getByLabel("Porta SIP anunciada").fill("6063");
+  await edit.getByLabel("Aceitar este SIP Trunk como origem").selectOption("request_uri");
+  await edit.getByLabel("Ignorar porta de origem").check();
+  await edit.getByRole("button", { name: "Revisar alterações" }).click();
+  await expect(edit.getByText("192.168.60.20:5063 · Anúncio 192.0.2.20:6063")).toBeVisible();
+  await edit.getByRole("button", { name: "Criar rascunho" }).click();
+  await expect(edit.getByText(/Rascunho #13 criado/)).toBeVisible();
+  expect(created).toBe(1);
+});
+
+test("preserva listener compartilhado e copia perfil apenas para a rota direta selecionada", async ({ page }) => {
+  const baseRoute = profile.routing_v2.routes[0];
+  const current = {
+    ...profile,
+    trunks: profile.trunks.map((trunk) => ({ ...trunk, listener: "acesso" })),
+    sip_listeners: { acesso: { bind: profile.listener, port: 5062, transport: "udp" } },
+    routing_v2: { routes: [baseRoute, { ...baseRoute, name: "Rota adicional", id: "adicional", priority: 110 }] },
+  };
+  await login(page);
+  await page.route("**/api/v1/config/versions/12", (route) => route.fulfill({ json: { ...revision, profile: current } }));
+  let created = 0;
+  await page.route("**/api/v1/config/drafts", (route) => {
+    created++;
+    expect(route.request().postDataJSON().profile).toEqual({
+      ...current,
+      media_profiles: { ...current.media_profiles, pcma_ajustado: { ...current.media_profiles.pcma, telephone_event: false } },
+      routing_v2: { routes: [{ ...baseRoute, media_profile: "pcma_ajustado" }, current.routing_v2.routes[1]] },
+    });
+    return route.fulfill({ status: 201, json: { ...revision, id: 13 } });
+  });
+  await page.getByRole("link", { name: "SIP Trunks", exact: true }).click();
+  await page.getByRole("button", { name: "Editar pbx", exact: true }).click();
+  const edit = page.getByRole("region", { name: "Editar pbx", exact: true });
+  await expect(edit.getByText("Este listener é compartilhado.", { exact: false })).toBeVisible();
+  await expect(edit.getByLabel("Editar o listener deste trunk")).toHaveCount(0);
+  await expect(edit.getByRole("table", { name: "Perfis de mídia da revisão" })).toContainText("Compartilhado em 2 destinos de rota");
+  await edit.getByLabel("Rota direta para ajustar mídia").selectOption({ label: "Rota principal · pbx → operadora" });
+  await edit.getByLabel("Perfil da rota selecionada").selectOption({ label: "Criar cópia do perfil para esta rota" });
+  await edit.getByLabel("Nome da cópia do perfil").fill("pcma_ajustado");
+  await edit.getByLabel("Formato DTMF").selectOption("off");
+  await edit.getByRole("button", { name: "Revisar alterações" }).click();
+  await expect(edit.getByText("pcma_ajustado · pbx → operadora")).toBeVisible();
+  await edit.getByRole("button", { name: "Criar rascunho" }).click();
+  await expect(edit.getByText(/Rascunho #13 criado/)).toBeVisible();
+  expect(created).toBe(1);
+});
+
+test("página completa funciona em celular e o cancelamento mantém a lista", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await login(page);
+  await page.goto("/#/configuration");
+  await expect(page.getByRole("table", { name: "SIP Trunks" })).toBeVisible();
+  if (process.env.NAP_SCREENSHOTS) {
+    await page.screenshot({ path: process.env.NAP_SCREENSHOTS + "/trunks-lista-celular.png" });
+  }
+  await page.getByRole("button", { name: "Adicionar SIP Trunk", exact: true }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  const editor = page.getByRole("region", { name: "Adicionar SIP Trunk", exact: true });
+  await expect(editor.getByLabel("Nome", { exact: true })).toBeVisible();
+  await expect(editor.getByRole("navigation", { name: "Seções do SIP Trunk" }).getByRole("button")).toHaveCount(10);
+  expect(await page.locator("body").evaluate((body) => body.scrollWidth <= window.innerWidth)).toBe(true);
+  if (process.env.NAP_SCREENSHOTS) {
+    await page.screenshot({ path: process.env.NAP_SCREENSHOTS + "/trunk-editor-celular.png" });
+  }
+  await editor.getByLabel("Nome", { exact: true }).fill("rascunho-local");
+  await editor.getByRole("button", { name: "Cancelar", exact: true }).click();
+  await expect(page).toHaveURL(/#\/configuration$/);
+  await expect(page.getByRole("table", { name: "SIP Trunks" })).not.toContainText("rascunho-local");
 });

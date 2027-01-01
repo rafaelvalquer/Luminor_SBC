@@ -1,0 +1,26 @@
+.v2-trunk-editor > [hidden] {
+  display: none;
+}
+
+.v2-trunk-jumps,
+.v2-trunk-grid {
+  display: grid;
+  gap: var(--space-3, 12px);
+}
+
+.v2-trunk-jumps {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 145px), 1fr));
+}
+
+.v2-trunk-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr));
+}
+
+.v2-trunk-section {
+  padding-block: 12px;
+  border-block-start: 1px solid var(--line, currentColor);
+}
+
+.v2-trunk-section h3 {
+  scroll-margin-block-start: 18px;
+}

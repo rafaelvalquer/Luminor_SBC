@@ -1,14 +1,39 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { APIError, request, type Revision } from "../../../src/api";
 import { errorMessage, type Access } from "../../../src/resources";
 import type { Profile } from "../../../src/routing-v2-model";
 import { Button, Check, Field, Select } from "../design/controls";
 import { CodeEditor, Notice } from "../design/operations";
 import { allowedPeerIPv4, record, type ProfileRevision } from "./profile";
+import { TrunkRegistration } from "./trunk-registration";
+import { ListenerDraftControl, newListenerValue, readListenerChange, type ListenerChange } from "./trunk-listener-draft";
+import { mediaAssignments, TrunkMediaContext, TrunkSourceContext } from "./trunk-resources";
+import { applyMediaChange, MediaDraftControl, type MediaChange } from "./trunk-media-draft";
 import { logicalTrunks, updateTrunkDirection, type TrunkDirection, type TrunkPair } from "./trunk-pairs";
 
 type Trunk = Profile["trunks"][number];
-type Changes = { address: string; port: number; max_sessions?: number; max_caps?: number; listener?: string; transport?: Trunk["transport"] };
+type Changes = {
+  address: string; port: number; max_sessions?: number; max_caps?: number; listener?: string; transport?: Trunk["transport"];
+  source_user_match?: SourceMode; ignore_source_port?: boolean;
+};
+const sections = [
+  ["general", "Geral"], ["register", "Registro"], ["source", "Identificação de origem"], ["sip", "Opções SIP"],
+  ["limits", "Limites e timeouts"], ["keepalive", "Keep Alive"], ["network", "Rede, listeners e NAT"],
+  ["media", "Mídia"], ["transport", "Transporte"], ["advanced", "Avançado"],
+] as const;
+type Section = typeof sections[number][0];
+const sources = [
+  { value: "always", label: "Sempre" }, { value: "from", label: "Se usuário presente no header From" },
+  { value: "to", label: "Se usuário presente no header To" }, { value: "request_uri", label: "Se usuário presente na Request-URI" },
+  { value: "from_or_to", label: "Se usuário presente no header From ou To" },
+] as const;
+type SourceMode = typeof sources[number]["value"];
+function TrunkSection({ name, children }: { name: Section; children: ReactNode }) {
+  const label = sections.find(([key]) => key === name)?.[1];
+  return <section className="v2-trunk-section stack" aria-labelledby={"nap-" + name}>
+    <h3 id={"nap-" + name} tabIndex={-1}>{label}</h3>{children}
+  </section>;
+}
 type Probe = { enabled: boolean; interval?: number };
 type SourceGroup = { name: string; members: string[]; bindings: Record<string, string> };
 
@@ -18,10 +43,12 @@ function dnsHostname(value: string): boolean {
     labels.every((label) => /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(label));
 }
 
-export function TrunkDraft({ access, revision, trunk, logicalID, pair, onSaved, close }: {
-  access: Access; revision: ProfileRevision; trunk?: Trunk; logicalID?: string; pair?: TrunkPair; onSaved: (item: Revision) => void; close: () => void;
+export function TrunkDraft({ access, revision, trunk, logicalID, pair, registrationID, onSaved, close }: {
+  access: Access; revision: ProfileRevision; trunk?: Trunk; logicalID?: string; pair?: TrunkPair; registrationID?: string; onSaved: (item: Revision, trunkID: string) => void; close: () => void;
 }) {
+  const form = useId();
   const original = record(trunk);
+  const mediaReader = useRef<((data: FormData) => MediaChange | undefined) | undefined>(undefined);
   const originalAddress = String(original.address ?? "");
   const [name, setName] = useState(logicalID ?? trunk?.id ?? "");
   const [direction, setDirection] = useState<TrunkDirection>(pair ? "bidirectional" : trunk?.direction ?? "outbound");
@@ -34,14 +61,30 @@ export function TrunkDraft({ access, revision, trunk, logicalID, pair, onSaved, 
   const allowedListeners = namedListeners.filter(([, item]) => record(item).transport === transport);
   const groups = record(revision.profile.network_groups);
   const originalGroup = typeof original.source_group === "string" ? original.source_group : "";
-  const canEditGroup = hasIngress && namedListeners.length > 0 &&
+  const sharedSource = !!originalGroup && revision.profile.trunks.some((item) =>
+    !editedIDs.has(item.id) && record(item).source_group === originalGroup);
+  const canEditGroup = hasIngress && !sharedSource && namedListeners.length > 0 &&
     (transport !== "tls" || original.reuse_tls_flow === true);
   const allowPublic = namedListeners.length > 0 && revision.profile.allow_public_sip_peers === true;
   const ipLabel = allowPublic ? "IPv4" : "IPv4 privado";
   const [address, setAddress] = useState(originalAddress);
   const [approved, setApproved] = useState(String(record(revision.profile.resolved_endpoints)[originalAddress] ?? ""));
   const [listener, setListener] = useState(String(original.listener ?? ""));
+  const [listenerEdit, setListenerEdit] = useState(false);
+  const originalListenerFields = record(record(revision.profile.sip_listeners)[String(original.listener ?? "")]);
+  const [listenerBind, setListenerBind] = useState(String(originalListenerFields.bind ?? ""));
+  const [listenerAnnounce, setListenerAnnounce] = useState(typeof originalListenerFields.advertised_ip === "string");
+  const [sourceMatch, setSourceMatch] = useState<SourceMode>(sources.find(({ value }) =>
+    value === original.source_user_match)?.value ?? "always");
+  const [ignorePort, setIgnorePort] = useState(original.ignore_source_port === true);
   const [group, setGroup] = useState(originalGroup);
+  const admissionGroups = record(revision.profile.ip_groups);
+  const oldIngress = pair?.ingress ?? (trunk?.direction === "inbound" ? trunk.id : undefined);
+  const previousAdmission = Object.entries(admissionGroups).find(([, entry]) => {
+    const members = record(entry).members;
+    return Array.isArray(members) && members.includes(oldIngress);
+  })?.[0] ?? "";
+  const [admission, setAdmission] = useState(previousAdmission);
   const [membersText, setMembersText] = useState(() => {
     const existing = groups[originalGroup];
     return Array.isArray(existing) ? existing.join("\n") : "";
@@ -57,7 +100,7 @@ export function TrunkDraft({ access, revision, trunk, logicalID, pair, onSaved, 
   const [probeEnabled, setProbeEnabled] = useState(wasProbed);
   const [channelUnlimited, setChannelUnlimited] = useState(original.max_sessions === undefined);
   const [proposed, setProposed] = useState<{
-    id: string; changes: Changes; approved?: string; sourceGroup?: SourceGroup | null; probe?: Probe;
+    id: string; changes: Changes; approved?: string; sourceGroup?: SourceGroup | null; probe?: Probe; listenerChange?: ListenerChange; mediaChange?: MediaChange;
   } | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -148,17 +191,39 @@ export function TrunkDraft({ access, revision, trunk, logicalID, pair, onSaved, 
     }
     const changes: Changes = { address: endpoint, port };
     if (!trunk || (trunk.transport ?? "udp") !== transport) changes.transport = transport;
+    let listenerChange: ListenerChange | undefined;
+    let selectedListener = listener;
     if (namedListeners.length > 0) {
-      if (!allowedListeners.some(([name]) => name === listener)) {
+      if (listener === newListenerValue || listenerEdit) {
+        try {
+          listenerChange = readListenerChange(data, transport, record(revision.profile.sip_listeners),
+            listenerEdit ? listener : undefined);
+          selectedListener = listenerChange.name;
+          if (listenerEdit && originalListenerFields.bind === revision.profile.listener && listenerChange.bind !== revision.profile.listener &&
+              !namedListeners.some(([name, item]) => name !== listener && record(item).bind === revision.profile.listener)) {
+            throw new Error("O listener primário precisa manter o endereço de bind do perfil.");
+          }
+        } catch (failure) {
+          setError(failure instanceof Error ? failure.message : errorMessage(failure));
+          return;
+        }
+      }
+      if (!listenerChange && !allowedListeners.some(([name]) => name === listener)) {
         setError("Selecione o listener SIP do trunk.");
         return;
       }
-      if (trunk && listener !== original.listener && !revision.profile.trunks.some((item) =>
+      if (trunk && selectedListener !== original.listener && !revision.profile.trunks.some((item) =>
         !editedIDs.has(item.id) && record(item).listener === original.listener)) {
         setError("A troca deixaria o listener anterior sem trunks. Faça a alteração em uma revisão conjunta.");
         return;
       }
-      changes.listener = listener;
+      changes.listener = selectedListener;
+    }
+    if (hasIngress && (sourceMatch !== "always" || original.source_user_match !== undefined)) {
+      changes.source_user_match = sourceMatch;
+    }
+    if (hasIngress && transport === "udp" && (ignorePort || original.ignore_source_port !== undefined)) {
+      changes.ignore_source_port = ignorePort;
     }
     let sourceGroup: SourceGroup | null | undefined;
     if (!hasIngress && originalGroup) sourceGroup = null;
@@ -192,8 +257,20 @@ export function TrunkDraft({ access, revision, trunk, logicalID, pair, onSaved, 
     const changedInterval = probeEnabled && interval !== undefined && interval !== (previousOverride ?? sharedInterval);
     const probe = (hasEgress && (probeEnabled !== wasProbed || changedInterval)) || (!hasEgress && wasProbed)
       ? { enabled: hasEgress && probeEnabled, interval: changedInterval ? interval : undefined } : undefined;
+    const previousMembers = record(admissionGroups[previousAdmission]).members;
+    if (admission !== previousAdmission && previousAdmission && Array.isArray(previousMembers) && previousMembers.length === 1) {
+      setError("O trunk é o único membro do grupo de admissão atual. Troque o grupo em uma revisão que preserve a política compartilhada.");
+      return;
+    }
+    let mediaChange: MediaChange | undefined;
+    try {
+      mediaChange = mediaReader.current?.(data);
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : errorMessage(failure));
+      return;
+    }
     setError("");
-    setProposed({ id, changes, approved: approvedIP, sourceGroup, probe });
+    setProposed({ id, changes, approved: approvedIP, sourceGroup, probe, listenerChange, mediaChange });
   }
 
   async function save() {
@@ -202,12 +279,12 @@ export function TrunkDraft({ access, revision, trunk, logicalID, pair, onSaved, 
     active.current = controller;
     setBusy(true);
     setError("");
-    const { id, changes, approved: approvedIP, sourceGroup, probe } = proposed;
+    const { id, changes, approved: approvedIP, sourceGroup, probe, listenerChange, mediaChange } = proposed;
     const apply = (item: Trunk): Trunk => {
       const updated = { ...record(item), ...item, ...changes };
       if (pair || direction === "bidirectional") updated.transport = transport;
       if (item.direction === "outbound") {
-        for (const key of ["max_sessions", "max_caps", "source_group", "reuse_tls_flow", "digest", "caller_id"]) {
+        for (const key of ["max_sessions", "max_caps", "source_group", "reuse_tls_flow", "digest", "caller_id", "source_user_match", "ignore_source_port"]) {
           delete (updated as Record<string, unknown>)[key];
         }
       } else {
@@ -217,6 +294,7 @@ export function TrunkDraft({ access, revision, trunk, logicalID, pair, onSaved, 
         }
         if (changes.max_sessions === undefined) delete updated.max_sessions;
         if (changes.max_caps === undefined) delete updated.max_caps;
+        if (transport !== "udp") delete (updated as Record<string, unknown>).ignore_source_port;
       }
       return updated;
     };
@@ -238,6 +316,19 @@ export function TrunkDraft({ access, revision, trunk, logicalID, pair, onSaved, 
       updatedProbes = members.length ? { ...settings, trunks: members, interval: sharedInterval,
         ...(Object.keys(intervals).length ? { intervals } : {}) } : undefined;
     }
+    const ingress = hasIngress ? selected?.ingress ?? retained : undefined;
+    const changedAdmission = admission !== previousAdmission && ingress;
+    const updatedAdmission = { ...admissionGroups };
+    if (changedAdmission && previousAdmission) {
+      const previous = record(admissionGroups[previousAdmission]);
+      if (Array.isArray(previous.members)) {
+        updatedAdmission[previousAdmission] = { ...previous, members: previous.members.filter((id) => id !== oldIngress) };
+      }
+    }
+    if (changedAdmission && admission) {
+      const next = record(admissionGroups[admission]);
+      if (Array.isArray(next.members)) updatedAdmission[admission] = { ...next, members: [...next.members, ingress] };
+    }
     const bindings = { ...record(resolved_endpoints) };
     const updatedGroups = { ...record(network_groups) };
     if (sourceGroup !== undefined) {
@@ -252,15 +343,19 @@ export function TrunkDraft({ access, revision, trunk, logicalID, pair, onSaved, 
       if (!trunks.some((item) => record(item).address === name) &&
           !Object.values(updatedGroups).some((members) => Array.isArray(members) && members.includes(name))) delete bindings[name];
     }
-    const profile = { ...otherProfile, trunks, ...(Object.keys(updatedGroups).length ? { network_groups: updatedGroups } : {}),
+    const listenerSettings = listenerChange ? (() => {
+      const { name: listenerName, ...value } = listenerChange;
+      return { sip_listeners: { ...record(revision.profile.sip_listeners), [listenerName]: value } };
+    })() : {};
+    const profile = applyMediaChange({ ...otherProfile, ...listenerSettings, ...(changedAdmission ? { ip_groups: updatedAdmission } : {}), trunks, ...(Object.keys(updatedGroups).length ? { network_groups: updatedGroups } : {}),
       ...(Object.keys(bindings).length ? { resolved_endpoints: bindings } : {}),
       ...(updatedProbes !== undefined ? { trunk_probes: updatedProbes } : {}),
-      ...(Object.keys(pairs).length ? { trunk_pairs: pairs } : {}) };
+      ...(Object.keys(pairs).length ? { trunk_pairs: pairs } : {}) }, mediaChange);
     try {
       const saved = await request<Revision>("/config/drafts", { token: access.token, method: "POST", signal: controller.signal,
         body: { description: `Trunk ${id} a partir da revisão #${revision.id}`, profile },
         validationDetails: true });
-      if (!controller.signal.aborted) onSaved(saved);
+      if (!controller.signal.aborted) onSaved(saved, id);
     } catch (failure) {
       if (controller.signal.aborted) return;
       if (failure instanceof APIError && failure.status === 401) access.expire();
@@ -272,78 +367,144 @@ export function TrunkDraft({ access, revision, trunk, logicalID, pair, onSaved, 
     }
   }
 
-  return <div className="stack">
+  const relatedMedia = mediaAssignments(revision.profile).filter(({ inbound, outbound }) =>
+    editedIDs.has(inbound) || editedIDs.has(outbound));
+  return <div className="stack v2-trunk-editor">
     {error && <Notice tone="danger">{error}</Notice>}
-    <form onSubmit={prepare} className="stack" hidden={!!proposed}>
-      <h3>Geral</h3>
+    <form id={form} onSubmit={prepare} />
+    <div className="stack" hidden={!!proposed}>
+      <p role="status">Configuração em edição</p>
+      <nav className="v2-trunk-jumps" aria-label="Seções do SIP Trunk">{sections.map(([id, label]) =>
+        <Button key={id} onClick={() => {
+          const heading = document.getElementById("nap-" + id);
+          heading?.focus();
+          heading?.scrollIntoView({ block: "start" });
+        }}>{label}</Button>)}</nav>
+      <TrunkSection name="general">
+      <div className="v2-trunk-grid">
       <Field label="Nome" hint={trunk ? "Identificador usado pelas rotas, grupos e políticas SIP." : "Use um identificador único em minúsculas."}
-        value={name} maxLength={32} required readOnly={!!trunk} onChange={(event) => setName(event.target.value)} />
+        value={name} form={form} maxLength={32} required readOnly={!!trunk} onChange={(event) => setName(event.target.value)} />
       <Select label="Direção" value={direction} onChange={setDirection}
         options={[
           ...(!trunk || (!pair && trunk.direction === "inbound") ? [{ value: "inbound" as const, label: "Entrada" }] : []),
           ...(!trunk || (!pair && trunk.direction === "outbound") ? [{ value: "outbound" as const, label: "Saída" }] : []),
           ...(transport === "tls" ? [] : [{ value: "bidirectional" as const, label: "Bidirecional" }]),
         ]} />
-      {trunk && <p className="muted">A direção existente é preservada porque pode estar vinculada a rotas ou ao REGISTER.</p>}
+      {trunk && <p className="muted">A perna existente permanece com o mesmo nome e direção. Ao tornar o trunk bidirecional, o editor acrescenta a outra perna.</p>}
       {direction === "bidirectional" && <p className="muted">Recebe e envia chamadas pelo mesmo ponto SIP. As rotas de entrada e saída são configuradas separadamente.</p>}
       {transport === "tls" && <p className="muted">Para TLS, configure trunks separados para cada direção.</p>}
-      <Field label="Domínio" name="address" hint={transport === "tls" ? ipLabel : `${ipLabel} ou FQDN. O FQDN exige um IPv4 aprovado.`}
+      {pair && <p className="muted">Referências nas rotas · Entrada {pair.ingress} · Saída {pair.egress}.</p>}
+      <Field label="Domínio" form={form} name="address" hint={transport === "tls" ? ipLabel : `${ipLabel} ou FQDN. O FQDN exige um IPv4 aprovado.`}
         value={address} maxLength={transport === "tls" ? 15 : 253} onChange={(event) => {
           const next = event.target.value;
           setAddress(next);
           setApproved(String(record(revision.profile.resolved_endpoints)[next.trim()] ?? ""));
         }} required />
       {transport !== "tls" && dnsHostname(address.trim()) &&
-        <Field label={`${ipLabel} aprovado`} name="approved_ip" value={approved} maxLength={15}
+        <Field label={`${ipLabel} aprovado`} name="approved_ip" form={form} value={approved} maxLength={15}
           onChange={(event) => setApproved(event.target.value)} required />}
-      <Field label={hasEgress ? "Porta do domínio" : "Porta de origem"} name="port"
+      <Field label={hasEgress ? "Porta do domínio" : "Porta de origem"} name="port" form={form}
         type="number" min={1024} max={65535} defaultValue={String(original.port ?? 5060)} required
         hint={transport === "udp" && hasIngress
           ? (hasEgress ? "Identifica a origem UDP e define o destino das chamadas de saída." : "Porta de origem usada para identificar o ingresso UDP.")
           : hasEgress ? "Porta de destino para a saída. O ingresso TCP ou TLS usa IP, transporte e listener."
           : "O ingresso usa IP, transporte e listener. A porta de origem TCP ou TLS pode ser efêmera."} />
-      <h3>Transporte</h3>
-      <Select label="Tipo de transporte SIP" value={transport} disabled={trunk?.transport === "tls"} onChange={(value) => {
-        setTransport(value);
-        if (!namedListeners.some(([key, item]) => key === listener && record(item).transport === value)) setListener("");
-      }} options={trunk?.transport === "tls" ? [{ value: "tls", label: "TLS" }] :
-        [{ value: "udp", label: "UDP" }, { value: "tcp", label: "TCP" }]} />
-      <h3>Rede e NAT</h3>
-      {namedListeners.length > 0 && <Select label="Listener SIP" value={listener} onChange={setListener}
-        options={[{ value: "", label: "Selecione" }, ...allowedListeners.map(([name]) => ({ value: name, label: name }))]} />}
-      {canEditGroup && <>
-        <Field label="Grupo de origens adicional" value={group} maxLength={32} onChange={(event) => setGroup(event.target.value)} />
-        <CodeEditor label="Origens do grupo (IPv4, CIDR ou FQDN=IPv4, uma por linha)" value={membersText} onChange={setMembersText} />
-      </>}
+      </div>
+      </TrunkSection>
+      <TrunkSection name="register">
+        {registrationID && transport === "udp" ? <TrunkRegistration key={registrationID} trunkID={registrationID} access={access} canEdit /> :
+          <p>{hasEgress && transport === "udp"
+            ? "Publique o trunk de saída UDP para cadastrar o registro SIP nesta seção."
+            : "O registro é compatível com trunks de saída UDP aplicados."}</p>}
+      </TrunkSection>
+      <TrunkSection name="source">
+        {hasIngress ? <>
+          <Select label="Aceitar este SIP Trunk como origem" value={sourceMatch} options={sources} onChange={setSourceMatch} />
+          <p className="muted">A opção verifica se o usuário da URI selecionada existe no INVITE inicial. A regra é avaliada após os controles de origem e autenticação. As ACLs continuam obrigatórias.</p>
+          <TrunkSourceContext profile={revision.profile} trunk={trunk} editedIDs={editedIDs} />
+          {Object.keys(admissionGroups).length > 0 && <Select label="Grupo de admissão IP" value={admission} onChange={setAdmission}
+            options={[{ value: "", label: "Sem grupo de admissão" }, ...Object.entries(admissionGroups).map(([value, item]) => ({
+              value, label: value + " · " + String(record(item).max_sessions) + " sessões compartilhadas",
+            }))]} />}
+          {canEditGroup && <>
+            <Field label="Grupo de origens adicional" value={group} maxLength={32} onChange={(event) => setGroup(event.target.value)} />
+            <CodeEditor label="Origens do grupo (IPv4, CIDR ou FQDN=IPv4, uma por linha)" value={membersText} onChange={setMembersText} />
+          </>}
+          {sharedSource && <p className="muted">O grupo de origens é compartilhado. As entradas atuais são preservadas.</p>}
+        </> : <p>A autorização da origem é configurada na perna de entrada.</p>}
+      </TrunkSection>
+      <TrunkSection name="sip">
+        {hasIngress && transport === "udp" && <Check label="Ignorar porta de origem" checked={ignorePort}
+          onChange={(event) => setIgnorePort(event.target.checked)} />}
+        {hasIngress && transport === "udp" &&
+          <p className="muted">Ignorar a porta mantém os controles por IP, transporte e listener. Conflitos de origem impedem a publicação.</p>}
+        <p className="muted">Controles individuais de HOLD, uso do endereço de origem do pacote, proxy de entrada, destino de requisições no lugar de Contact, número chamado da URI, Route, balanceamento, transferência, Refer-To e P-Asserted-Identity ainda indisponíveis.</p>
+      </TrunkSection>
+      <TrunkSection name="limits">
       {hasIngress && <>
-        <h3>Limites e timeouts</h3>
         <Check label="Ilimitado" checked={channelUnlimited} onChange={(event) => setChannelUnlimited(event.target.checked)} />
-        <Field label="Limite de canais alocados" name="max_sessions" type="number" min={1} max={2147483647}
+        <Field label="Limite de canais alocados" name="max_sessions" form={form} type="number" min={1} max={2147483647}
           hint="Limite de chamadas simultâneas no ingresso."
           defaultValue={String(original.max_sessions ?? "")} disabled={channelUnlimited} required={!channelUnlimited} />
-        <Field label="Limite de CPS" name="max_caps" type="number" min={1} max={2147483647}
+        <Field label="Limite de CPS" name="max_caps" form={form} type="number" min={1} max={2147483647}
           defaultValue={String(original.max_caps ?? "")} />
       </>}
-      {hasEgress && <>
-        <h3>Keep Alive</h3>
+        <p className="muted">Fallback segue a política da rota. Os temporizadores de transferência, inatividade e duração não estão disponíveis por trunk.</p>
+        {!hasIngress && <p className="muted">Os limites individuais de canais e CPS se aplicam à perna de ingresso.</p>}
+      </TrunkSection>
+      <TrunkSection name="keepalive">
+      {hasEgress ? <>
         <Select label="Modo de operação" value={probeEnabled ? "options" : "off"} onChange={(value) => setProbeEnabled(value === "options")}
           options={[{ value: "off", label: "Desativado" }, { value: "options", label: "SIP OPTIONS" }]} />
-        {probeEnabled && <Field label="Intervalo entre verificações" name="probe_interval" type="number"
+        {probeEnabled && <Field label="Intervalo entre verificações" name="probe_interval" form={form} type="number"
           min={1} max={60} required={!legacyLongInterval}
           defaultValue={legacyLongInterval ? "" : String(previousOverride ?? Math.min(sharedInterval, 60))}
           hint={legacyLongInterval ? `Intervalo legado de ${sharedInterval} s. Deixe em branco para preservá-lo ou informe de 1 a 60 s.` :
             "Em segundos. Alterar o intervalo afeta apenas este trunk."} />}
-      </>}
-      {!trunk && hasEgress && transport === "udp" && <p className="muted">Após publicar o trunk, abra Registro SIP na lista para cadastrar as credenciais.</p>}
-      <TrunkUnavailable direction={direction} />
+      </> : <p>SIP OPTIONS está disponível na perna de saída.</p>}
+      </TrunkSection>
+      <TrunkSection name="network">
+        <ListenerDraftControl access={access} profile={revision.profile} form={form} transport={transport} listener={listener}
+          editedIDs={editedIDs} original={typeof original.listener === "string" ? original.listener : undefined}
+          change={setListener} edit={listenerEdit} changeEdit={setListenerEdit} bind={listenerBind} changeBind={setListenerBind}
+          announce={listenerAnnounce} changeAnnounce={setListenerAnnounce} />
+        <p className="muted">STUN e IP externo RTP por trunk estão indisponíveis. O anúncio SIP é configurado no listener.</p>
+      </TrunkSection>
+      <TrunkSection name="media">
+        <TrunkMediaContext profile={revision.profile} editedIDs={editedIDs} />
+        <MediaDraftControl profile={revision.profile} form={form} assignments={relatedMedia}
+          change={(read) => { mediaReader.current = read; }} />
+      </TrunkSection>
+      <TrunkSection name="transport">
+        <Select label="Tipo de transporte SIP" value={transport} disabled={trunk?.transport === "tls"} onChange={(value) => {
+          setTransport(value);
+          setListenerEdit(false);
+          if (!namedListeners.some(([key, item]) => key === listener && record(item).transport === value)) setListener("");
+        }} options={trunk?.transport === "tls" ? [{ value: "tls", label: "TLS" }] :
+          [{ value: "udp", label: "UDP" }, { value: "tcp", label: "TCP" }]} />
+        <p className="muted">A configuração exige um transporte SIP selecionado. RTP e SRTP seguem a rota. RTP sobre TCP e RTCP mux por trunk estão indisponíveis.</p>
+      </TrunkSection>
+      <TrunkSection name="advanced">
+        <p className="muted">A política HMR da rota é preservada. Os controles individuais de User-Agent e From ainda estão indisponíveis.</p>
+      </TrunkSection>
       <div className="inline"><Button onClick={close}>Cancelar</Button>
-        <Button type="submit">Revisar alterações</Button></div>
-    </form>
+        <Button type="submit" form={form} tone="primary">Revisar alterações</Button></div>
+    </div>
     {proposed && <div className="stack">
       <p>Revise os valores antes de criar um novo rascunho para o trunk <strong>{proposed.id}</strong>.</p>
       <dl className="v2-details"><div><dt>Direção</dt><dd>{direction === "bidirectional" ? "Bidirecional" : direction === "inbound" ? "Entrada" : "Saída"}</dd></div><div><dt>Endereço e porta</dt><dd>{proposed.changes.address}:{proposed.changes.port}</dd></div>
         {proposed.approved && <div><dt>{ipLabel} aprovado</dt><dd>{proposed.approved}</dd></div>}
         {proposed.changes.listener && <div><dt>Listener SIP</dt><dd>{proposed.changes.listener}</dd></div>}
+        {proposed.listenerChange && <div><dt>Bind do listener</dt>
+          <dd>{proposed.listenerChange.bind}:{proposed.listenerChange.port}
+            {proposed.listenerChange.advertised_ip && " · Anúncio " + proposed.listenerChange.advertised_ip + ":" + proposed.listenerChange.advertised_port}</dd></div>}
+        {proposed.mediaChange && <div><dt>Perfil da rota {proposed.mediaChange.route.route}</dt>
+          <dd>{proposed.mediaChange.name} · {proposed.mediaChange.route.inbound} → {proposed.mediaChange.route.outbound}</dd></div>}
+        {proposed.changes.source_user_match && <div><dt>Identificação de origem</dt>
+          <dd>{sources.find(({ value }) => value === proposed.changes.source_user_match)?.label}</dd></div>}
+        {admission !== previousAdmission && <div><dt>Grupo de admissão IP</dt><dd>{admission || "Sem grupo de admissão"}</dd></div>}
+        {proposed.changes.ignore_source_port !== undefined && <div><dt>Ignorar porta de origem</dt>
+          <dd>{proposed.changes.ignore_source_port ? "Sim" : "Não"}</dd></div>}
         {proposed.sourceGroup !== undefined && <div><dt>Grupo de origens adicional</dt>
           <dd>{proposed.sourceGroup ? `${proposed.sourceGroup.name} · ${proposed.sourceGroup.members.join(", ")}` : "Sem grupo adicional"}</dd></div>}
         {proposed.probe && <div><dt>Keep Alive</dt><dd>{proposed.probe.enabled
@@ -357,18 +518,4 @@ export function TrunkDraft({ access, revision, trunk, logicalID, pair, onSaved, 
         <Button tone="primary" busy={busy} onClick={() => void save()}>{busy ? "Salvando…" : "Criar rascunho"}</Button></div>
     </div>}
   </div>;
-}
-
-function TrunkUnavailable({ direction }: { direction: TrunkDirection }) {
-  return <details>
-    <summary>Opções ainda indisponíveis no editor</summary>
-    <dl className="v2-details">
-      <div><dt>Identificação por usuário</dt><dd>From, To e Request-URI não substituem os controles de origem. A seleção por usuário adicional ainda está indisponível.</dd></div>
-      <div><dt>Opções</dt><dd>HOLD, escolha de proxy, origem do pacote, porta de origem, Contact, número da URI, Route, balanceamento, Refer-To e P-Asserted-Identity ainda não têm controle individual neste editor.</dd></div>
-      <div><dt>Limites e timeouts</dt><dd>Os temporizadores de fallback, transferência, inatividade e duração de sessão ainda não são configurados por este editor.{direction === "outbound" && " O limite individual de canais está disponível para trunks de ingresso."}</dd></div>
-      <div><dt>Rede e NAT</dt><dd>A interface de mídia segue a política da rota. O STUN e os endereços externos por trunk ainda estão indisponíveis. Os endereços anunciados existentes podem ser conferidos em SIP Listeners.</dd></div>
-      <div><dt>Transporte</dt><dd>O perfil de mídia da rota preserva RTP e SRTP. RTP sobre TCP, RTCP mux e aceitação irrestrita de transportes ainda não estão disponíveis neste editor.</dd></div>
-      <div><dt>Avançado</dt><dd>As regras HMR existentes são preservadas. Controles individuais de User-Agent e From ainda estão indisponíveis.</dd></div>
-    </dl>
-  </details>;
 }
