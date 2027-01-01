@@ -2,6 +2,7 @@
 
 | ID | Estado | Evidência e inferência |
 | --- | --- | --- |
+| G.729 RC.1 c1720, Management API na CPU 6 | EM EXECUÇÃO DIAGNÓSTICA | Mesmo conjunto total de CPUs e canário a +148 s. 46 testes offline e preflight aprovados. [Revisão e configuração](EXECUTION_STATE.json) |
 | G.729 RC.1 c1720, horários do canário do Console | INVALID_MEASUREMENT | Quatro pausas verificadas durante o login e antes da telemetria SSE. P99 do segundo recorte 6,058/5,695 ms. Replay SIP/NG e CDR PASS. [Evidência](results/CONSOLIDACAO-FINAL.md#horários-do-login-e-pausas-rtp-g729-c1720) |
 | G.729 RC.1 c1720, fase do Console | INVALID_MEASUREMENT | A cauda acompanhou a fase do canário do primeiro para o segundo recorte. P99 RTP de 14,005/11,829 ms no segundo recorte. SIP/NG e CDR passaram. [Evidência](results/CONSOLIDACAO-FINAL.md#contraprova-da-fase-do-console-g729-c1720) |
 | G.729 RC.1 c1720, rotação de CPUs | INVALID_MEASUREMENT | 4.772 concluídas sem falhas SIP. P99 de 7,105/6,631 ms no primeiro recorte. Cauda ainda concentrada nos shards 0–1. [Comparação e evidência](results/CONSOLIDACAO-FINAL.md#contraprova-g729-c1720-com-rotação-de-cpus) |

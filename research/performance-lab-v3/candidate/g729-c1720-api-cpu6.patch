@@ -1,0 +1,502 @@
+diff --git a/benchmarks/capacity-cps10/generator/experiment.py b/benchmarks/capacity-cps10/generator/experiment.py
+index 0df37c13..608328c3 100644
+--- a/benchmarks/capacity-cps10/generator/experiment.py
++++ b/benchmarks/capacity-cps10/generator/experiment.py
+@@ -624,6 +624,8 @@ def main() -> int:
+                         help="troca os pares de CPUs dos relays apenas no diagnóstico nativo G.729 RC.1 c1720")
+     parser.add_argument("--p4-g729-c1720-console-delay", action="store_true",
+                         help="inicia o Console após 148 s de sustentação no diagnóstico nativo G.729 RC.1 c1720")
++    parser.add_argument("--p4-g729-c1720-api-cpu6", action="store_true",
++                        help="isola a Management API na CPU 6 durante o diagnóstico G.729 c1720 do Console")
+     parser.add_argument("--p4-rc1-ports", action="store_true", help="usa os pools fixos da candidata RC.1 G.729")
+     parser.add_argument("--p4-rc1-mi-module", type=Path, help="qualifica o gate selado no G.729 nativo RC.1")
+     parser.add_argument("--p4-port-reserve-pct", type=int, default=25,
+@@ -645,6 +647,9 @@ def main() -> int:
+         parser.error("--p4-g729-c1720-console-delay exige o executor nativo selado")
+     if args.p4_g729_c1720_swap_relay_cpus and args.p4_g729_c1720_console_delay:
+         parser.error("A troca de pares de CPU e o atraso do Console exigem execuções separadas")
++    if (args.p4_g729_c1720_api_cpu6 != globals().get("P4_G729_C1720_API_CPU6", False)
++            or (args.p4_g729_c1720_api_cpu6 and not args.p4_g729_c1720_console_delay)):
++        parser.error("--p4-g729-c1720-api-cpu6 exige o executor selado de fase do Console")
+     c1720_diagnostic = args.p4_g729_c1720_swap_relay_cpus or args.p4_g729_c1720_console_delay
+     if not math.isfinite(args.opensips_startup_timeout) or args.opensips_startup_timeout <= 0:
+         parser.error("--opensips-startup-timeout deve ser finito e positivo")
+@@ -962,6 +967,8 @@ def main() -> int:
+         result["p4_relay_cpu_rotation"] = 2
+     if args.p4_g729_c1720_console_delay:
+         result["p4_console_delay_s"] = P4_CONSOLE_DELAY_S
++    if args.p4_g729_c1720_api_cpu6:
++        result["p4_management_api_cpu"] = 6
+     if c1720_diagnostic:
+         result["capacity_eligible"] = False
+ 
+@@ -1240,6 +1247,7 @@ def main() -> int:
+     arm_sched_trace = None
+     services = None
+     console_started = False
++    api_affinity_checked = False
+     cdr_probes = {}
+     sip_order_log = None
+     udp_stage = None
+@@ -1255,7 +1263,8 @@ def main() -> int:
+             sbc_cpus = parse_cpus(args.sbc_cpus)
+             services = CapacityServices(p4_layout, out, arm, sbc_cpus, browser_cpu=6,
+                                         cdr_nice=args.p4_cdr_nice,
+-                                        management_api_nice=args.p4_management_api_nice)
++                                        management_api_nice=args.p4_management_api_nice,
++                                        management_api_cpu=6 if args.p4_g729_c1720_api_cpu6 else None)
+             services.configure(out / "opensips.cfg", rc1_mi_module=args.p4_rc1_mi_module)
+             cdr_reader = trace_stack.enter_context(ThreadPoolExecutor(max_workers=1, thread_name_prefix="p4-cdr"))
+ 
+@@ -1658,6 +1667,9 @@ def main() -> int:
+                 if console_started and services.console.poll() is not None and "console" not in services.evidence:
+                     services.check_console(timeout=0)
+                     services.evidence["console_seen_by_epoch"] = time.time()
++                if args.p4_g729_c1720_api_cpu6 and not api_affinity_checked and now_epoch >= measurement_start + args.window - 2:
++                    services.check_management_api_affinity("window_end")
++                    api_affinity_checked = True
+                 for phase, scheduled in (("cdr_at_window_start", measurement_start), ("active_cdr", topology_at)):
+                     if phase not in cdr_probes and now_epoch >= scheduled:
+                         cdr_probes[phase] = cdr_reader.submit(observe_active_cdr)
+@@ -1827,6 +1839,8 @@ def main() -> int:
+             if tcpdump_proc.returncode != 0:
+                 raise RuntimeError("captura SIP/NG P4 encerrou com falha")
+             if services is not None:
++                if args.p4_g729_c1720_api_cpu6 and not api_affinity_checked:
++                    raise RuntimeError("Afinidade da Management API não verificada no fim da sustentação")
+                 required = ("console_seen_by_epoch", "cdr_at_window_start", "active_cdr")
+                 if any(item not in services.evidence for item in required):
+                     raise RuntimeError("perfil completo sem observação de Console e CDR durante a carga")
+diff --git a/research/performance-lab-v3/candidate/audit_docker_pair.py b/research/performance-lab-v3/candidate/audit_docker_pair.py
+index ef89fcd4..2fb85922 100644
+--- a/research/performance-lab-v3/candidate/audit_docker_pair.py
++++ b/research/performance-lab-v3/candidate/audit_docker_pair.py
+@@ -197,6 +197,7 @@ def inspect(audit, *, require_host_coverage=False, require_clock=False):
+     for marker, description in (
+         ("p4_relay_cpu_rotation", "rotação diagnóstica de CPUs"),
+         ("p4_console_delay_s", "deslocamento diagnóstico do Console"),
++        ("p4_management_api_cpu", "afinidade diagnóstica da Management API"),
+     ):
+         if marker in declarations or (result is not None and marker in result):
+             raise ValueError(f"{run}: {description} fora da comparação de capacidade")
+diff --git a/research/performance-lab-v3/candidate/docker-isolated.sh b/research/performance-lab-v3/candidate/docker-isolated.sh
+index 62a71f17..27dc66ba 100644
+--- a/research/performance-lab-v3/candidate/docker-isolated.sh
++++ b/research/performance-lab-v3/candidate/docker-isolated.sh
+@@ -22,6 +22,7 @@ management_api_nice=${LUMINOR_DOCKER_P4_MANAGEMENT_API_NICE:-}
+ rotate_relay_cpus=${LUMINOR_DOCKER_ROTATE_RELAY_CPUS:-0}
+ swap_relay_cpus=${LUMINOR_DOCKER_G729_C1720_SWAP_RELAY_CPUS:-0}
+ console_delay=${LUMINOR_DOCKER_G729_C1720_CONSOLE_DELAY:-0}
++api_cpu6=${LUMINOR_DOCKER_G729_C1720_API_CPU6:-0}
+ cpu_occupancy=${LUMINOR_DOCKER_SCHED_CPU_OCCUPANCY:-0}
+ sched_rtp_sample=${LUMINOR_DOCKER_SCHED_RTP_SAMPLE:-0}
+ udp_stage_diagnostic=${LUMINOR_DOCKER_UDP_STAGE_DIAGNOSTIC:-0}
+@@ -96,6 +97,10 @@ else
+     exit 2
+ fi
+ 
++if [[ $api_cpu6 != 0 && ! ( $api_cpu6 == 1 && $console_delay == 1 && $swap_relay_cpus == 0 ) ]]; then
++    echo 'A CPU administrativa 6 exige o diagnóstico selado de fase do Console G.729 c1720.' >&2
++    exit 2
++fi
+ if [[ $swap_relay_cpus != 0 || $console_delay != 0 ]]; then
+     if [[ ! ( ( $swap_relay_cpus == 1 && $console_delay == 0 ) ||
+               ( $swap_relay_cpus == 0 && $console_delay == 1 ) ) || $machine != ryzen-wsl2-native || $profile != passthrough_g729 ||
+@@ -118,6 +123,7 @@ if [[ $swap_relay_cpus != 0 || $console_delay != 0 ]]; then
+         mode_args+=(--p4-g729-c1720-swap-relay-cpus)
+     else
+         mode_args+=(--p4-g729-c1720-console-delay)
++        if [[ $api_cpu6 == 1 ]]; then mode_args+=(--p4-g729-c1720-api-cpu6); fi
+     fi
+ fi
+ 
+diff --git a/research/performance-lab-v3/candidate/docker-run.py b/research/performance-lab-v3/candidate/docker-run.py
+index 71956b32..241d571c 100644
+--- a/research/performance-lab-v3/candidate/docker-run.py
++++ b/research/performance-lab-v3/candidate/docker-run.py
+@@ -188,9 +188,10 @@ def record_ng_diagnostic(instances):
+ 
+ G729_C1720_SWAP_OPTION = "--p4-g729-c1720-swap-relay-cpus"
+ G729_C1720_CONSOLE_OPTION = "--p4-g729-c1720-console-delay"
++G729_C1720_API_CPU6_OPTION = "--p4-g729-c1720-api-cpu6"
+ 
+ 
+-def validate_g729_c1720_diagnostic(argv, clock_enabled, ng_enabled, early_ingress, sched_profile, option, label):
++def validate_g729_c1720_diagnostic(argv, clock_enabled, ng_enabled, early_ingress, sched_profile, option, label, *, api_cpu6=False):
+     values = {
+         "--machine": "ryzen-wsl2-native",
+         "--mode": "passthrough_g729",
+@@ -222,6 +223,8 @@ def validate_g729_c1720_diagnostic(argv, clock_enabled, ng_enabled, early_ingres
+         "--p4-sample-guard", "--keep-full-pcap", "--strict-measurement", "--exploration",
+         option,
+     }
++    if api_cpu6:
++        flags.add(G729_C1720_API_CPU6_OPTION)
+     options = [argument for argument in argv if argument.startswith("--")]
+     arguments = dict(zip(argv, argv[1:]))
+     if (
+@@ -324,6 +327,14 @@ def main():
+         raise SystemExit("A prioridade da Management API aceita 0 ou 5 e exige o tracefs G.729 c2000.")
+     swap_relay_cpus = os.environ.get("LUMINOR_DOCKER_G729_C1720_SWAP_RELAY_CPUS", "0")
+     console_delay = os.environ.get("LUMINOR_DOCKER_G729_C1720_CONSOLE_DELAY", "0")
++    api_cpu6 = os.environ.get("LUMINOR_DOCKER_G729_C1720_API_CPU6", "0")
++    if (api_cpu6 not in {"0", "1"}
++            or (api_cpu6 == "1" and (console_delay != "1" or swap_relay_cpus != "0"))
++            or (api_cpu6 == "0" and any(
++                G729_C1720_API_CPU6_OPTION.startswith(argument.partition("=")[0])
++                for argument in sys.argv[1:] if argument.startswith("--p4-g729-c1720-api")
++            ))):
++        raise SystemExit("A CPU administrativa 6 exige o diagnóstico selado de fase do Console G.729 c1720.")
+     if swap_relay_cpus == console_delay == "1":
+         raise SystemExit("A troca de pares de CPU e o atraso do Console exigem execuções separadas.")
+     for value, option, label in (
+@@ -332,7 +343,7 @@ def main():
+     ):
+         if value == "1":
+             validate_g729_c1720_diagnostic(sys.argv[1:], clock_enabled, ng_enabled, early_ingress, sched_profile,
+-                                          option, label)
++                                          option, label, api_cpu6=api_cpu6 == "1")
+         elif value != "0" or any(
+             option.startswith(argument.partition("=")[0])
+             for argument in sys.argv[1:] if argument.startswith("--p4-g")
+@@ -390,6 +401,8 @@ def main():
+         trial_metadata = {"P4_G729_C1720_SWAP_RELAY_CPUS": True}
+     elif console_delay == "1":
+         trial_metadata = {"P4_G729_C1720_CONSOLE_DELAY": True}
++        if api_cpu6 == "1":
++            trial_metadata["P4_G729_C1720_API_CPU6"] = True
+     try:
+         with clock, recorder as wire, ng_diagnostic:
+             try:
+diff --git a/research/performance-lab-v3/candidate/run-full-sbc-native.sh b/research/performance-lab-v3/candidate/run-full-sbc-native.sh
+index 9de8b185..238f0801 100644
+--- a/research/performance-lab-v3/candidate/run-full-sbc-native.sh
++++ b/research/performance-lab-v3/candidate/run-full-sbc-native.sh
+@@ -38,7 +38,12 @@ early_ingress=${LUMINOR_NATIVE_CLOCK_EARLY_INGRESS:-0}
+ sched_diagnostic=${LUMINOR_NATIVE_SCHED_DIAGNOSTIC:-0}
+ swap_relay_cpus=${LUMINOR_NATIVE_G729_C1720_SWAP_RELAY_CPUS:-0}
+ console_delay=${LUMINOR_NATIVE_G729_C1720_CONSOLE_DELAY:-0}
++api_cpu6=${LUMINOR_NATIVE_G729_C1720_API_CPU6:-0}
+ sched_profile=
++if [[ $api_cpu6 != 0 && ! ( $api_cpu6 == 1 && $console_delay == 1 && $swap_relay_cpus == 0 ) ]]; then
++    echo 'A CPU administrativa 6 exige o diagnóstico selado de fase do Console G.729 c1720.' >&2
++    exit 2
++fi
+ [[ $rc1_ports == 0 || ( $rc1_ports == 1 && $1 == passthrough_g729 && $4 == 4 &&
+    $5 == 10 && $shard_count == 4 && $udp_diagnostic == 0 && -n $external ) ]]
+ if [[ -n $rc1_mi ]]; then
+@@ -165,6 +170,7 @@ cp -- "${root%/*}/packages.tsv" "$evidence/native-rootfs-packages.tsv"
+     printf 'udp_stage_diagnostic %s\n' "$udp_diagnostic"
+     if [[ $swap_relay_cpus == 1 ]]; then printf 'p4_relay_cpu_rotation 2\n'; fi
+     if [[ $console_delay == 1 ]]; then printf 'p4_console_delay_s 148\n'; fi
++    if [[ $api_cpu6 == 1 ]]; then printf 'p4_management_api_cpu 6\n'; fi
+     if [[ -n $sched_profile ]]; then printf 'sched_diagnostic_profile %s\n' "$sched_profile"; fi
+     if [[ $early_ingress == passive-c2000 ]]; then
+         printf 'clock_control_tap ETH_P_ALL\nclock_control_profile passive-c2000\n'
+@@ -349,7 +355,7 @@ enter sbc "$sbc_cpus" \
+     LUMINOR_DOCKER_P4_FULL=1 LUMINOR_DOCKER_P4_SHARD_COUNT="$shard_count" \
+     LUMINOR_DOCKER_P4_RTP_QUIET=1 LUMINOR_DOCKER_P4_SAMPLE_GUARD=1 LUMINOR_DOCKER_WIRE_BUFFER_KIB=131072 \
+     LUMINOR_DOCKER_ROTATE_RELAY_CPUS=0 LUMINOR_DOCKER_SIP_PROCESS_ORDER="$sip_order" LUMINOR_DOCKER_NG_DIAGNOSTIC=0 \
+-    LUMINOR_DOCKER_G729_C1720_CONSOLE_DELAY="$console_delay" \
++    LUMINOR_DOCKER_G729_C1720_API_CPU6="$api_cpu6" LUMINOR_DOCKER_G729_C1720_CONSOLE_DELAY="$console_delay" \
+     LUMINOR_DOCKER_G729_C1720_SWAP_RELAY_CPUS="$swap_relay_cpus" \
+     LUMINOR_DOCKER_P4_CDR_NICE="$cdr_nice" LUMINOR_DOCKER_P4_RC1_PORTS="$rc1_ports" \
+     LUMINOR_DOCKER_P4_RC1_MI_MODULE="$rc1_mi_guest" "${diagnostic_env[@]}" \
+diff --git a/research/performance-lab-v3/candidate/test_docker_run.py b/research/performance-lab-v3/candidate/test_docker_run.py
+index e2338a43..18f5e14f 100644
+--- a/research/performance-lab-v3/candidate/test_docker_run.py
++++ b/research/performance-lab-v3/candidate/test_docker_run.py
+@@ -158,6 +158,37 @@ class ClockLaunchTest(unittest.TestCase):
+         wire.assert_not_called()
+         experiment.assert_not_called()
+ 
++    def test_c1720_api_cpu6_is_sealed_to_the_console_arm(self):
++        console = docker_run.G729_C1720_CONSOLE_OPTION
++        isolated = docker_run.G729_C1720_API_CPU6_OPTION
++        key = "LUMINOR_DOCKER_G729_C1720_API_CPU6"
++        console_env = dict(C1720_ENV, LUMINOR_DOCKER_G729_C1720_CONSOLE_DELAY="1")
++        args = [*C1720_ARGS, console, isolated]
++        env = dict(console_env, **{key: "1"})
++        code, clock, wire, experiment = self.run_wrapper(args, env)
++        self.assertEqual(code, 0)
++        clock.assert_called_once_with(4, docker_run.MARKER_PORT, immediate=False, early_ingress=False)
++        wire.assert_called_once_with(1720, 300, True, True, 131072)
++        experiment.assert_called_once_with(
++            "experiment.py",
++            init_globals={"P4_G729_C1720_CONSOLE_DELAY": True, "P4_G729_C1720_API_CPU6": True},
++            run_name="__main__",
++        )
++        for other_args, other_env in (
++            (args, console_env),
++            (args[:-1], env),
++            ([*args, isolated], env),
++            ([*C1720_ARGS, isolated], dict(C1720_ENV, **{key: "1"})),
++            (args, dict(env, **{key: "2"})),
++            (replace_option(args, "--sbc-cpus", "6,18,20,22"), env),
++        ):
++            with self.subTest(args=other_args, env=other_env):
++                code, clock, wire, experiment = self.run_wrapper(other_args, other_env)
++                self.assertIsInstance(code, str)
++                clock.assert_not_called()
++                wire.assert_not_called()
++                experiment.assert_not_called()
++
+     def test_management_api_priority_arms_keep_identical_recorders(self):
+         for priority in ("0", "5"):
+             with self.subTest(priority=priority):
+diff --git a/research/performance-lab-v3/multi-instance/capacity_services.py b/research/performance-lab-v3/multi-instance/capacity_services.py
+index d799773e..3c2da946 100644
+--- a/research/performance-lab-v3/multi-instance/capacity_services.py
++++ b/research/performance-lab-v3/multi-instance/capacity_services.py
+@@ -25,6 +25,7 @@ OPENSIPS_MODULES = Path("/usr/lib/x86_64-linux-gnu/opensips/modules")
+ CONSOLE_BROWSER = Path("/usr/local/bin/p4-console-browser")
+ CONSOLE_PROBE = Path("/browser/probe/p4_console_probe.cjs")
+ CPUSET_EFFECTIVE = Path("/sys/fs/cgroup/cpuset.cpus.effective")
++MANAGEMENT_API_ISOLATION_CPU = 6
+ 
+ 
+ def _available_cpus():
+@@ -83,7 +84,8 @@ class CapacityServices:
+     """Mantém a fixture privada. O executor é responsável pelos processos registrados."""
+ 
+     def __init__(self, layout, out, arm, sbc_cpus, browser_cpu, assets_dir=Path("/bin-lab"),
+-                 credentials_root=Path("/shared"), web=Path("/web"), *, cdr_nice=0, management_api_nice=None):
++                 credentials_root=Path("/shared"), web=Path("/web"), *, cdr_nice=0, management_api_nice=None,
++                 management_api_cpu=None):
+         self.daemons = tuple(getattr(layout, "daemons", layout))
+         self.out = Path(out)
+         self.sbc_cpus = list(sbc_cpus)
+@@ -102,7 +104,15 @@ class CapacityServices:
+         self.credentials = Path(credentials_root) / arm
+         self.web = Path(web).resolve()
+         self.cdr_dsn = validate_cdr_credentials(self.credentials, arm)
+-        if not self.daemons or browser_cpu in self.sbc_cpus or browser_cpu not in _available_cpus():
++        available_cpus = _available_cpus()
++        if management_api_cpu is not None and (
++            type(management_api_cpu) is not int or management_api_cpu != MANAGEMENT_API_ISOLATION_CPU
++            or management_api_cpu != browser_cpu or management_api_cpu in self.sbc_cpus
++            or management_api_cpu not in available_cpus
++        ):
++            raise ValueError("O isolamento da Management API exige a CPU efetiva 6 do navegador fora das CPUs SBC.")
++        self.management_api_cpu = management_api_cpu
++        if not self.daemons or browser_cpu in self.sbc_cpus or browser_cpu not in available_cpus:
+             raise ValueError("O perfil completo exige sets RTPengine e uma CPU separada para o navegador.")
+         if not (self.web / "index.html").is_file():
+             raise ValueError("O perfil completo exige o Console compilado.")
+@@ -216,6 +226,7 @@ class CapacityServices:
+         self.evidence["health"] = health
+         self.check_live()
+         self._check_priorities("startup")
++        self.check_management_api_affinity("startup")
+ 
+     def _check_priorities(self, phase):
+         for name, (key, expected) in self.nice_targets.items():
+@@ -234,6 +245,32 @@ class CapacityServices:
+                 "epoch": time.time(), "threads": len(priorities), "nice": expected,
+             }
+ 
++    def check_management_api_affinity(self, phase):
++        """Registra uma amostra completa de afinidade das threads da API."""
++        if self.management_api_cpu is None:
++            return
++        expected = {self.management_api_cpu}
++        proc = self.processes["management_api"]
++        task_dir = Path(f"/proc/{proc.pid}/task")
++        for _ in range(3):
++            if proc.poll() is not None:
++                break
++            try:
++                tids = {int(task.name) for task in task_dir.iterdir()}
++                for tid in tids:
++                    if os.sched_getaffinity(tid) != expected:
++                        raise RuntimeError(f"Afinidade efetiva das threads da Management API diverge em {phase}.")
++                stable = tids == {int(task.name) for task in task_dir.iterdir()}
++            except (FileNotFoundError, ProcessLookupError):
++                continue
++            if stable and proc.pid in tids and proc.poll() is None:
++                self.evidence["management_api_cpu"] = self.management_api_cpu
++                self.evidence.setdefault("management_api_cpu_checks", {})[phase] = {
++                    "epoch": time.time(), "threads": len(tids), "cpus": [self.management_api_cpu],
++                }
++                return
++        raise RuntimeError(f"Não foi possível verificar todas as threads da Management API em {phase}.")
++
+     def start_console(self, spawn, expect_sessions, *, phase_timing=False):
+         if self.console is not None or type(expect_sessions) is not int or expect_sessions < 1:
+             raise ValueError("A sonda Console requer um limiar positivo e uma execução por rodada.")
+@@ -241,6 +278,7 @@ class CapacityServices:
+             raise RuntimeError("O perfil completo precisa passar pelo preflight antes do Console.")
+         self.check_live()
+         self._check_priorities("sustained")
++        self.check_management_api_affinity("console_start")
+         argv = ["--expect-sessions", str(expect_sessions), "--minimum-sessions"]
+         if phase_timing:
+             argv.append("--phase-timing")
+@@ -274,6 +312,7 @@ class CapacityServices:
+             timing = result.get("phase_timing")
+             _validate_console_phase_timing(timing)
+             evidence["phase_timing"] = timing
++        self.check_management_api_affinity("console_complete")
+         self.evidence["console"] = evidence
+         return evidence
+ 
+@@ -298,6 +337,8 @@ class CapacityServices:
+             _, priority = self.nice_targets[name]
+             if priority:
+                 cmd = ["/usr/bin/nice", "-n", str(priority), *cmd]
++        if name == "management_api" and self.management_api_cpu is not None:
++            cpus = [self.management_api_cpu]
+         proc = spawn(name, cmd, f"{name}.log",
+                      self.sbc_cpus if cpus is None else cpus, clean_libs=True, **kwargs)
+         self.processes[name] = proc
+diff --git a/research/performance-lab-v3/multi-instance/test_capacity_services_console.py b/research/performance-lab-v3/multi-instance/test_capacity_services_console.py
+index b6ef09c8..5fee43d4 100644
+--- a/research/performance-lab-v3/multi-instance/test_capacity_services_console.py
++++ b/research/performance-lab-v3/multi-instance/test_capacity_services_console.py
+@@ -4,7 +4,7 @@ import json
+ import tempfile
+ import unittest
+ from pathlib import Path
+-from unittest.mock import Mock
++from unittest.mock import Mock, call, patch
+ 
+ from capacity_services import CapacityServices
+ 
+@@ -37,6 +37,7 @@ class CapacityServicesConsoleTest(unittest.TestCase):
+         self.services.nice_targets = {}
+         self.services.processes = {}
+         self.services.browser_cpu = 5
++        self.services.management_api_cpu = None
+         self.services.executables = {"console_browser": Path("/probe/browser")}
+         (self.services.credentials / "password").touch()
+         self.spawn = Mock()
+@@ -50,6 +51,7 @@ class CapacityServicesConsoleTest(unittest.TestCase):
+         self.assertEqual(self.spawn.call_args.args[1][1:], ["--expect-sessions", "8", "--minimum-sessions"])
+         self.write_result(RESULT)
+         self.assertEqual(self.services.check_console(), {**RESULT, "minimum_sessions": 8})
++        self.assertNotIn("management_api_cpu_checks", self.services.evidence)
+ 
+     def test_opt_in_preserves_single_login_and_retry(self):
+         self.services.start_console(self.spawn, 8, phase_timing=True)
+@@ -62,6 +64,17 @@ class CapacityServicesConsoleTest(unittest.TestCase):
+                                  {**RESULT, "minimum_sessions": 8, "phase_timing": timing})
+                 self.assertEqual(self.services.evidence["console"]["phase_timing"], timing)
+ 
++    def test_affinity_checks_bracket_a_successful_canary(self):
++        self.services.management_api_cpu = 6
++        self.services.browser_cpu = 6
++        with patch.object(self.services, "check_management_api_affinity") as check_affinity:
++            self.services.start_console(self.spawn, 8)
++            self.assertEqual(self.spawn.call_args.args[3], [6])
++            check_affinity.assert_called_once_with("console_start")
++            self.write_result(RESULT)
++            self.services.check_console()
++        self.assertEqual(check_affinity.call_args_list, [call("console_start"), call("console_complete")])
++
+     def test_rejects_missing_or_untrusted_timing(self):
+         self.services.start_console(self.spawn, 8, phase_timing=True)
+         for changes in ({"monotonic_ns": 53561499200}, {"navigation_end_us": True}, {"epoch_bracket_us": -1},
+diff --git a/research/performance-lab-v3/multi-instance/test_capacity_services_priority.py b/research/performance-lab-v3/multi-instance/test_capacity_services_priority.py
+index 7fc6e21f..0f90b855 100644
+--- a/research/performance-lab-v3/multi-instance/test_capacity_services_priority.py
++++ b/research/performance-lab-v3/multi-instance/test_capacity_services_priority.py
+@@ -1,7 +1,7 @@
+-"""Contrato de prioridade dos serviços sem sinalização ou tráfego de mídia."""
++"""Contrato de prioridade e afinidade dos serviços sem tráfego de mídia."""
+ 
+ import os
+-from pathlib import Path
++from pathlib import Path, PurePosixPath
+ from types import SimpleNamespace
+ import unittest
+ from unittest.mock import Mock, patch
+@@ -13,13 +13,14 @@ class CapacityServicesPriorityTest(unittest.TestCase):
+     def setUp(self):
+         self.services = CapacityServices.__new__(CapacityServices)
+         self.services.executables = {
+-            "cdr_spool": Path("/bin-lab/cdr-spool"),
+-            "management_api": Path("/bin-lab/management-api"),
+-            "node_agent": Path("/bin-lab/node-agent"),
++            "cdr_spool": PurePosixPath("/bin-lab/cdr-spool"),
++            "management_api": PurePosixPath("/bin-lab/management-api"),
++            "node_agent": PurePosixPath("/bin-lab/node-agent"),
+         }
+         self.services.processes = {}
+         self.services.evidence = {}
+         self.services.sbc_cpus = [16, 18, 20, 22]
++        self.services.management_api_cpu = None
+ 
+     def test_only_requested_services_change_priority_and_keep_affinity(self):
+         cases = (
+@@ -48,7 +49,8 @@ class CapacityServicesPriorityTest(unittest.TestCase):
+         self.services.nice_targets = {"management_api": ("management_api_nice", 0)}
+         self.services.processes["management_api"] = SimpleNamespace(pid=71)
+         with (patch.object(Path, "iterdir", return_value=[Path("71"), Path("72")]),
+-              patch.object(os, "getpriority", side_effect=[0, 0, 0, 0, 0, 5]) as getpriority):
++              patch.object(os, "PRIO_PROCESS", 0, create=True),
++              patch.object(os, "getpriority", side_effect=[0, 0, 0, 0, 0, 5], create=True) as getpriority):
+             self.services._check_priorities("startup")
+             self.services._check_priorities("sustained")
+             with self.assertRaisesRegex(RuntimeError, "management_api"):
+@@ -63,7 +65,60 @@ class CapacityServicesPriorityTest(unittest.TestCase):
+         self.services.nice_targets = {"management_api": ("management_api_nice", 5)}
+         self.services.processes["management_api"] = SimpleNamespace(pid=71)
+         with (patch.object(Path, "iterdir", return_value=[Path("71")]),
+-              patch.object(os, "getpriority", side_effect=ProcessLookupError)):
++              patch.object(os, "PRIO_PROCESS", 0, create=True),
++              patch.object(os, "getpriority", side_effect=ProcessLookupError, create=True)):
+             with self.assertRaisesRegex(RuntimeError, "management_api"):
+                 self.services._check_priorities("startup")
+         self.assertFalse(self.services.evidence)
++
++    def test_isolation_rejects_any_cpu_outside_the_reserved_browser_cpu(self):
++        cases = (
++            (8, 6, [16], {6, 8, 16}),
++            (6.0, 6, [16], {6, 16}),
++            (6, 8, [16], {6, 8, 16}),
++            (6, 6, [6, 16], {6, 16}),
++            (6, 6, [16], {8, 16}),
++        )
++        with patch("capacity_services.validate_cdr_credentials"):
++            for cpu, browser_cpu, sbc_cpus, available in cases:
++                with (self.subTest(cpu=cpu, browser_cpu=browser_cpu, sbc_cpus=sbc_cpus, available=available),
++                      patch("capacity_services._available_cpus", return_value=available),
++                      self.assertRaisesRegex(ValueError, "CPU efetiva 6")):
++                    CapacityServices([object()], Path("."), "4x1", sbc_cpus, browser_cpu, management_api_cpu=cpu)
++
++    def test_isolation_changes_only_management_api_affinity(self):
++        self.services.management_api_cpu = 6
++        self.services.nice_targets = {"cdr_spool": ("cdr_nice", 5)}
++        spawn = Mock()
++        for name in self.services.executables:
++            self.services._spawn(spawn, name, [])
++        self.assertEqual([(call.args[0], call.args[3]) for call in spawn.call_args_list],
++                         [("cdr_spool", [16, 18, 20, 22]), ("management_api", [6]), ("node_agent", [16, 18, 20, 22])])
++
++    def test_isolation_samples_a_complete_thread_set_and_rejects_drift(self):
++        self.services.management_api_cpu = 6
++        self.services.processes["management_api"] = SimpleNamespace(pid=71, poll=lambda: None)
++        tasks = [Path("71"), Path("72")]
++        with (patch.object(Path, "iterdir", autospec=True, return_value=tasks) as iterdir,
++              patch.object(os, "sched_getaffinity", return_value={6}, create=True) as getaffinity,
++              patch("capacity_services.time.time", return_value=1_800_000_000.0)):
++            self.services.check_management_api_affinity("startup")
++            self.assertEqual([call.args[0].as_posix() for call in iterdir.call_args_list],
++                             ["/proc/71/task", "/proc/71/task"])
++            self.assertEqual({call.args[0] for call in getaffinity.call_args_list}, {71, 72})
++            getaffinity.side_effect = lambda tid: {6} if tid == 71 else {6, 8}
++            with self.assertRaisesRegex(RuntimeError, "diverge em window_end"):
++                self.services.check_management_api_affinity("window_end")
++        self.assertEqual(self.services.evidence, {
++            "management_api_cpu": 6,
++            "management_api_cpu_checks": {"startup": {"epoch": 1_800_000_000.0, "threads": 2, "cpus": [6]}},
++        })
++
++    def test_isolation_rejects_a_partial_sample_after_thread_disappearance(self):
++        self.services.management_api_cpu = 6
++        self.services.processes["management_api"] = SimpleNamespace(pid=71, poll=lambda: None)
++        with (patch.object(Path, "iterdir", return_value=[Path("71"), Path("72")]),
++              patch.object(os, "sched_getaffinity", side_effect=ProcessLookupError, create=True),
++              self.assertRaisesRegex(RuntimeError, "todas as threads")):
++            self.services.check_management_api_affinity("startup")
++        self.assertFalse(self.services.evidence)

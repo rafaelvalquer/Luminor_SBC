@@ -31,7 +31,7 @@ def verify_console_timing_replay(replay, result, result_sha256):
         raise ValueError("O replay SIP/NG e CDR não está vinculado à rodada diagnóstica.")
 
 
-def inspect_run(root, cpus, *, rotated=False, console_delay_s=None, sip_ng_replay=None):
+def inspect_run(root, cpus, *, rotated=False, console_delay_s=None, sip_ng_replay=None, api_cpu=None):
     for marker in ("docker-control-interrupted.json", "invalidated-host-observation.txt"):
         if (root / marker).exists():
             raise ValueError(f"{root.name}: execução invalidada ({marker})")
@@ -42,6 +42,8 @@ def inspect_run(root, cpus, *, rotated=False, console_delay_s=None, sip_ng_repla
     expected_delay = str(console_delay_s) if console_delay_s is not None else None
     if inputs.get("p4_console_delay_s") != expected_delay:
         raise ValueError("Declaração de fase do Console divergente")
+    if inputs.get("p4_management_api_cpu") != (str(api_cpu) if api_cpu is not None else None):
+        raise ValueError("Declaração de afinidade da Management API divergente")
     raw = (root / "bridge/result.json").read_bytes()
     digest = sha256(raw).hexdigest()
     if f"{digest}  result.json" not in (root / "bridge/manifest.sha256").read_text().splitlines():
@@ -56,7 +58,9 @@ def inspect_run(root, cpus, *, rotated=False, console_delay_s=None, sip_ng_repla
         raise ValueError("Rotação ausente ou inesperada no resultado")
     if result.get("p4_console_delay_s") != console_delay_s:
         raise ValueError("Fase do Console ausente ou inesperada no resultado")
-    if (rotated or console_delay_s is not None) and result.get("capacity_eligible") is not False:
+    if result.get("p4_management_api_cpu") != api_cpu:
+        raise ValueError("Afinidade de Management API não corresponde ao perfil")
+    if (rotated or console_delay_s is not None or api_cpu is not None) and result.get("capacity_eligible") is not False:
         raise ValueError("Resultado diagnóstico exige exclusão explícita da capacidade")
 
     for external, prefix in ((False, "native"), (True, "native-external")):
@@ -80,6 +84,16 @@ def inspect_run(root, cpus, *, rotated=False, console_delay_s=None, sip_ng_repla
         layout.append(keyed(daemon, "set_id ng_port port_min port_max"))
 
     services = result["p4_full_services"]
+    if api_cpu is not None:
+        checks = services["management_api_cpu_checks"]
+        phases = ("startup", "console_start", "console_complete", "window_end")
+        if (services.get("management_api_cpu") != api_cpu or set(checks) != set(phases)
+                or any(checks[phase]["cpus"] != [api_cpu] or checks[phase]["threads"] <= 0 for phase in phases)):
+            raise ValueError("Afinidade efetiva da API não comprovada em todas as fases")
+        event_times = [checks[phase]["epoch"] for phase in phases]
+        window_end = result["window"]["end_epoch"]
+        if event_times != sorted(event_times) or not window_end - 2 <= event_times[-1] <= window_end:
+            raise ValueError("Verificação de afinidade da API fora das fases previstas")
     identity = {
         "parameters": params,
         "inputs": keyed(inputs, "rootfs_packages_sha256 rc1_mi_datagram_sha256"),

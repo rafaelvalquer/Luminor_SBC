@@ -1,4 +1,25 @@
 {
+  "g729_c1720_management_api_cpu6": {
+    "classification": "RUNNING_DIAGNOSTIC",
+    "capacity_eligible": false,
+    "parent_revision": "706528ffd08a915957f8d9757ee8b1acb34fb78d",
+    "tested_revision": "7d5c7ce962d4859e1f3221cb84a4e9283e8841fe",
+    "patch_sha256": "652d0dbf21604678f6e00eaca2cba4f900e9dc72abebb6bec7f9936573bf29c9",
+    "process_session": 79894,
+    "calls": 1720,
+    "caps": 10,
+    "window_s": 300,
+    "api_cpu": 6,
+    "console_cpu": 6,
+    "rtpengine_cpus": [
+      16,
+      18,
+      20,
+      22
+    ],
+    "p4_console_delay_s": 148,
+    "control_result_sha256": "6322464ccbbe3975510690f3f3fe177591dc4413b8203e36acc226425e984f93"
+  },
   "g729_c1720_console_timing": {
     "classification": "INVALID_MEASUREMENT",
     "capacity_eligible": false,

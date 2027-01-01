@@ -29,24 +29,44 @@ def phase_offsets(timing, start_epoch):
     return {name: anchor_ms + elapsed_us / 1_000 for name, elapsed_us in boundaries.items()}
 
 
-def inspect_pair(control, measured, sip_ng_replay):
-    control_id, baseline = inspect_run(control, RELAY_CPUS, console_delay_s=148)
-    measured_id, diagnostic = inspect_run(measured, RELAY_CPUS, console_delay_s=148, sip_ng_replay=sip_ng_replay)
+def load_case(path, replay, *, api_cpu=None):
+    identity, summary = inspect_run(path, RELAY_CPUS, console_delay_s=148, sip_ng_replay=replay, api_cpu=api_cpu)
+    result = json.loads((path / "bridge/result.json").read_bytes())
+    if result["p4_full_services"]["console"]["status"] != "PASS":
+        raise ValueError("A sonda precisa aprovar login, telemetria e logout.")
+    return identity, summary, result
+
+
+def inspect_pair(control, measured, sip_ng_replay, *, control_replay=None, api_cpu=None):
+    control_id, baseline, control_result = load_case(control, control_replay)
+    measured_id, diagnostic, result = load_case(measured, sip_ng_replay, api_cpu=api_cpu)
     expected = control_id["services"]["component_sha256"].pop(PROBE)
     instrumented = measured_id["services"]["component_sha256"].pop(PROBE)
-    if expected == instrumented or control_id != measured_id:
-        raise ValueError("A comparação exige o mesmo perfil +148 s com alteração apenas na sonda do Console.")
-    result = json.loads((measured / "bridge/result.json").read_bytes())
+    if (expected == instrumented) != (api_cpu is not None) or control_id != measured_id:
+        raise ValueError("Identidades incompatíveis para comparar a sonda ou a afinidade da API.")
     services = result["p4_full_services"]
-    if services["console"]["status"] != "PASS":
-        raise ValueError("A sonda precisa aprovar login, telemetria e logout.")
-    timing = services["console"]["phase_timing"]
-    offset_ms = phase_offsets(timing, result["window"]["start_epoch"])
+    offsets = phase_offsets(services["console"]["phase_timing"], result["window"]["start_epoch"])
     start_ms = 1_000 * diagnostic["console_start_offset_s"]
     end_ms = 1_000 * diagnostic["console_seen_offset_s"]
-    if not all(start_ms <= stamp <= end_ms for stamp in offset_ms.values()):
+    if not all(start_ms <= stamp <= end_ms for stamp in offsets.values()):
         raise ValueError("Eventos do navegador fora do intervalo observado pelo executor.")
-    return baseline, diagnostic, result, offset_ms, {"control": expected, "diagnostic": instrumented}
+    return baseline, diagnostic, result, offsets, {"control": expected, "diagnostic": instrumented}, control_result
+
+
+def operational_metrics(result):
+    system = result["system"]
+    api = system["sbc_services"]["management-api"]
+    if api["processes"] != 1 or api["cpu_s"] <= 0:
+        raise ValueError("A contabilidade de CPU da Management API ficou incompleta.")
+    return {
+        "metrics": {key: result["metrics_row"][key] for key in (
+            "successful_calls", "failed_calls", "active_avg", "caps_observed", "setup_p99_ms",
+            "sbc_rss_peak_mb", "host_busy_avg_pct", "ng_calls_after_bye",
+        )},
+        "sbc_cpu_s_including_management_api": system["cpu"]["sbc_process_cpu_s"],
+        "measurement_wall_s": system["cpu"]["allocated_wall_s"],
+        "management_api": api,
+    }
 
 
 def pause_offsets(report, diagnostic, result, phases):
@@ -81,15 +101,27 @@ def main():
     parser.add_argument("measured", type=Path)
     parser.add_argument("pause_reports", type=Path, nargs="*")
     parser.add_argument("--sip-ng-replay", type=Path, required=True)
+    parser.add_argument("--api-cpu6", action="store_true", help="compara o mesmo canário com API na CPU 6")
+    parser.add_argument("--control-sip-ng-replay", type=Path)
     args = parser.parse_args()
+    if args.api_cpu6 != (args.control_sip_ng_replay is not None):
+        parser.error("--api-cpu6 requer --control-sip-ng-replay")
     replay = args.sip_ng_replay.read_bytes()
-    baseline, diagnostic, result, phases, probe_hash = inspect_pair(args.control, args.measured, json.loads(replay))
+    control_replay = args.control_sip_ng_replay.read_bytes() if args.control_sip_ng_replay else None
+    baseline, diagnostic, result, phases, probe_hash, control_result = inspect_pair(
+        args.control, args.measured, json.loads(replay),
+        control_replay=json.loads(control_replay) if control_replay else None,
+        api_cpu=6 if args.api_cpu6 else None,
+    )
     print(json.dumps({
         "capacity_eligible": False,
         "clock_scope": "playwright_callback_delivery_wall_anchored_from_monotonic_deltas",
         "browser_epoch_bracket_us": result["p4_full_services"]["console"]["phase_timing"]["epoch_bracket_us"],
         "probe_sha256": probe_hash,
         "diagnostic_sip_ng_replay_sha256": sha256(replay).hexdigest(),
+        "metrics": {"control": operational_metrics(control_result), "diagnostic": operational_metrics(result)},
+        "control_sip_ng_replay_sha256": sha256(control_replay).hexdigest() if control_replay else None,
+        "management_api_cpu_checks": result["p4_full_services"].get("management_api_cpu_checks"),
         "controls": baseline,
         "diagnostic": diagnostic,
         "browser_events_offset_ms": {name: round(ms, 3) for name, ms in phases.items()},

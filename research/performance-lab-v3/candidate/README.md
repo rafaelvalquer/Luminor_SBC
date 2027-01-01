@@ -659,3 +659,17 @@ o mesmo `PYTHONPATH` do comparador anterior. Execute `python3 -B -m audit_g729_c
 de um diretório fora dos checkouts. O controle é a rodada +148 s sem o patch de horários. O auditor exige
 mesmos runtime, serviços, afinidades e perfis, com hash distinto somente para a sonda entre os componentes
 executados. O replay deve vincular SIP/NG e CDR ao resultado e à captura original. O auditor preserva a classificação bruta e recusa usar esta comparação para capacidade.
+
+### Management API na CPU administrativa do G.729 c1720
+
+Aplique [o patch de afinidade da API](g729-c1720-api-cpu6.patch) após instrumentar o canário.
+SHA-256 `652d0dbf21604678f6e00eaca2cba4f900e9dc72abebb6bec7f9936573bf29c9`. Reutilize o perfil do canário em +148 s e acrescente
+`LUMINOR_NATIVE_G729_C1720_API_CPU6=1`. A CPU 6 permanece reservada ao navegador nos dois braços.
+Apenas a Management API é movida para essa CPU. O Node Agent, CDR, PostgreSQL, captura, Compressor, SIPp
+e os quatro relays preservam suas afinidades. O executor verifica todas as threads da API na partida,
+no início e no fim do canário e nos dois segundos finais da sustentação. A medição soma os segundos
+de CPU da API ao SBC mesmo fora das quatro vCPUs dos relays.
+
+Com os manifestos fechados, produza os replays SIP/NG e CDR vinculados para ambos os braços. Execute
+`audit_g729_console_timing` com `--api-cpu6 --control-sip-ng-replay CONTROLE.json --sip-ng-replay API_CPU6.json`.
+O controle usa o mesmo canário instrumentado. O laudo preserva as classificações dos braços.
