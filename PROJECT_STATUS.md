@@ -1,6 +1,6 @@
 # Estado do projeto
 
-A Hostinger executa o Alpha `c4b3b3bf`. Pela porta HTTPS pública 8080, passaram o login inicial sem código, o bloqueio de administração até a troca, a troca da senha e a revogação da credencial inicial. Os PIDs de sinalização e mídia conferiram antes e depois. [Verificação na Hostinger](docs/installation/luminor-support-access.md#primeiro-acesso-sem-código-na-hostinger)
+A Hostinger executa o Alpha `0487c150` com a nova Visão Geral. [Atualização e evidências](docs/development/console-v2/operacao.md#publicação-da-visão-geral-na-hostinger) Pela porta HTTPS pública 8080, passaram o login inicial sem código, o bloqueio de administração até a troca, a troca da senha e a revogação da credencial inicial. Os PIDs de sinalização e mídia conferiram antes e depois. [Verificação na Hostinger](docs/installation/luminor-support-access.md#primeiro-acesso-sem-código-na-hostinger)
 
 A linha comercial foi consolidada em `develop` a partir da integração `d9fafd62`. A `main` é a branch padrão estável e a pesquisa permanece na `research/luminor-sbc-performance-v3`. [Estratégia e auditoria](docs/development/branch-consolidation.md)
 

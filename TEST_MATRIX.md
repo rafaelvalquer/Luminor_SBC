@@ -1554,3 +1554,5 @@ Os 46 itens reproduzem a seção 50 do plano mestre. ISOLADO indica evidência f
 | Indicadores Linux e saúde | Testes Go validam CPU agregada, RAM, RX e TX, reset de contadores e classificação independente das sondas Standard e W2. |
 | SIP Trunks | PostgreSQL 17 descartável confirmou ASR de 50% para saída e 100% para entrada e a exclusão de tentativa pendente, perfil divergente e chamada fora da janela. Status e sessões sem fonte inequívoca continuam desconhecidos. |
 | Layout responsivo | Playwright em Chromium verifica seis indicadores e as duas tabelas em 1440 px no tema escuro e 390 px no tema claro. |
+| Bancada Debian 13 | CPU, memória, montagem do disco, RX e TX reais e seis sondas confirmados. Uma chamada SIP estabelecida apareceu uma vez. O tempo de espera de BYE da fixture expirou antes do encerramento, sem prova de drenagem neste ensaio. |
+| Hostinger no IPv4 público | Alpha 0487c150, HTTPS conferido, JavaScript igual ao pacote, 401 sem sessão, API autenticada, seis componentes e histórico preservado após novo login. |
