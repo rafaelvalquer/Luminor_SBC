@@ -1,5 +1,7 @@
 # Matriz de verificação 3.0
 
+G.729 c2000/300 s com SOCK_DIAG central | INVALID_DIAGNOSTIC por 266/300 amostras da sonda. O tracefs passou e o SBC teve p99 RTP central de 14,169 ms, com recepção SIPp exata. [Laudo](results/ryzen-g729-c2000-sockdiag-central-diagnostic-summary.json)
+
 O diagnóstico G.729 c2000/300 s com tracefs e SOCK_DIAG da NG 22253 no recorte central iniciou na sessão 67679, rodada 20270101-125512. O preflight confirmou bancada livre e observador isolado na CPU 0. Passaram 136 verificações offline na extensão do seletor. O objetivo é observar o acúmulo central, mantendo o perfil e os gates de mídia, captura e cobertura.
 
 SOCK_DIAG c2000 API6, repetição | INVALID_DIAGNOSTIC por max_gap 60,198 ms. Resultado SBC FAIL, com 1.998/1.999 ativas nas pernas, 5.052 concluídas, quatro pernas com déficit e p99 central de 72,401 ms. [Resumo](results/ryzen-g729-c2000-sockdiag-repeat-coverage-failure.json)

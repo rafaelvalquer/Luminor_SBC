@@ -1,4 +1,19 @@
 {
+    "g729_sockdiag_central_terminal": {
+      "tag": "20270101-125512",
+      "session": 67679,
+      "session_terminal": true,
+      "rtp_recut": 2,
+      "raw_result_sha256": "e8d1bedc3e6edc9a681cbc514adc44885063ac858a4dc5d27b579795dd904a97",
+      "raw_sbc_verdict": "INVALID_MEASUREMENT",
+      "scheduler_audit": "PASS",
+      "queue_observer_verdict": "INVALID_DIAGNOSTIC",
+      "queue_samples": 266,
+      "queue_samples_required": 270,
+      "central_rtp_p99_max_ms": 14.169,
+      "central_rtp_pending_peak": 1140,
+      "summary": "results/ryzen-g729-c2000-sockdiag-central-diagnostic-summary.json"
+    },
     "g729_sockdiag_central_live_started": {
       "tag": "20270101-125512",
       "session": 67679,
