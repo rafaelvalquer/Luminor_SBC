@@ -1,5 +1,7 @@
 # SBC_PERF_RESEARCH.md
 
+O relatório privado da VM RC.1 confirmou o hash publicado e os deployments 1, 5 e 6. A revisão do código mostrou que o rollback 1×4 do deployment 6 mantém a propriedade da fila na RC.1. A prova pendente de retorno ao executor genérico agora explicita os gates de runtime, reconciliação, chamada ativa, concorrência e remoção do pacote. [Revisão e gates](../research/performance-lab-v3/results/RC1-G729-PREFLIGHT.md#retorno-da-rc1-ao-executor-genérico)
+
 O diagnóstico offline G.729 c1720/600 s usa a revisão histórica 20f258e1 e registra os limites dos maiores hiatos por direção. A versão atual do auditor recusou o vínculo SIP/NG para esta captura. O replay histórico está em execução sob a trava de laboratório, sem nova carga. O comparador exige que o relatório seja idêntico ao arquivado após retirar os intervalos adicionados. [Procedimento](../research/performance-lab-v3/profiling/G729-GAP-INTERVALS.md)
 
 O C: voltou a 1.744 MiB livres por compressão NTFS reversível de oito cópias históricas. Conferiram 8.224 hashes. O preflight do Bridge 2×2 passou após a recuperação, com o Khomp ativo. A rodada d5231fc28b segue inválida e a repetição com dois recortes aguarda nova janela de pausa. [Evidência](../research/performance-lab-v3/results/ryzen-bridge-disk-recovery-r3-verified.json)

@@ -163,6 +163,63 @@ Em Linux com Go e `dpkg-deb`, use `bash installer/packages/build-rc1-lab-deb.sh 
 
 O pacote `0.1.0~dev1+rc1lab1` passou na VM com systemd 257. O script de remoção recusou a primeira purga enquanto a sinalização 1×4 estava ativa. O SBC completou nova chamada G.729 depois da recusa. A troca e a reconciliação ocorreram pela operação 4, sem mudança das invocações durante a reconciliação. A operação 5 restaurou o 1×4. Oito diálogos produziram 40 registros CDR e o teardown liberou os listeners. A purga final removeu o pacote, o executável e as unidades. A prova cobre o pacote de laboratório e seu perfil isolado. Instalação integrada ao serviço genérico de produção e homologação de capacidade continuam pendentes. [Hashes e ambiente](../EXECUTION_STATE.json)
 
+## Retorno da RC.1 ao executor genérico
+
+A revisão independente do pacote `2c57e292` confirmou que o rollback 1×4
+termina com a operação `rc1_rollback`. A fila deriva o executor da última
+operação aplicada e o pedido genérico permanece recusado. O teardown e a
+purga da VM comprovam a retirada das unidades de laboratório. O retorno
+integrado ao executor genérico segue pendente.
+
+A rechecagem do JSON privado confirmou o SHA-256 publicado
+`a83ee2d59833c49db900e89784145a323f6c80159e786294a802e18671a6d2d8`.
+A baseline é o deployment 1, a ativação RC.1 é o deployment 5 e o rollback
+RC.1 é o deployment 6, com execução em systemd e evidência de CDR, drenagem
+e teardown. A revisão do código da fixture identificou o pedido genérico
+recusado antes do rollback e a ausência do handback depois dele.
+
+A alternativa em revisão usa uma operação explícita na fila compartilhada,
+reivindicada pelo executor RC.1. O pedido fixa o ID ativo esperado e uma
+revisão genérica aprovada e aplicada anteriormente, com seu vínculo de
+validação e hashes. A operação conserva seu tipo no histórico. Só um
+recibo verificável e a confirmação durável no banco permitem que a nova
+linha ativa seja tratada como genérica. Uma entrada RC.1 posterior exige
+vínculo explícito da baseline. Reutilizar o rollback ou mudar diretamente
+a linha ativa perderia a distinção entre prova de runtime e propriedade
+da fila.
+
+O diário existente pressupõe duas gerações RC.1. A transferência exige
+registrar as fases de drenagem e parada da RC.1, intenção de ativar o
+genérico, verificação do runtime, confirmação do banco e limpeza local.
+O slot da fila e os locks locais devem ordenar a troca com a implantação
+genérica. As políticas de autostart precisam obedecer à propriedade após
+reinício da VM. Durante a transição ou recuperação, preserve a guarda de
+execução local e a recusa de purga. A remoção do pacote tem seu próprio
+gate após confirmação da propriedade genérica e do desarme da RC.1.
+O ensaio inicial pode manter o pacote instalado para provar a transferência
+com as guardas atuais.
+
+Se o genérico já estiver atendendo e o resultado do commit for incerto,
+reconcilie o mesmo pedido pelo ID ativo, recibo, revisão e invocações
+observadas antes de qualquer novo efeito. O teste deve manter uma chamada
+genérica em andamento nessa reconciliação e confirmar que a invocação do
+serviço e a mídia da chamada sobrevivem. Uma troca incompleta ou um
+runtime sem identidade comprovada mantém a fila em `recovery_required`.
+Restaurar a RC.1 depois de o genérico admitir chamadas exige a drenagem
+do genérico. Revogação da aprovação durante essa janela também deve
+preservar os diálogos enquanto o estado é reconciliado.
+
+O gate funcional exige Debian descartável com PostgreSQL e systemd reais.
+Comece pelo executor genérico em serviço, ative a RC.1 pela fila e execute
+o retorno. Verifique a drenagem, a parada das unidades RC.1 e os hashes,
+invocações e listeners da sinalização e mídia genéricas. Confirme uma chamada
+G.729 com RTP bidirecional e CDR e reaplique uma revisão ordinária com mudança
+observável pelo executor genérico. Inclua concorrência, pedido com ativo
+obsoleto, perda de confirmação do banco, falha parcial e reinício entre a
+ativação genérica e a confirmação da fila. Preserve as guardas de autorização
+e o recibo do mesmo pedido durante a recuperação. A revisão descrita aqui é
+pré-diff. Esse ensaio e a medição de capacidade do pacote continuam pendentes.
+
 ## Confirmação nativa c1500 com admissão selada
 
 A primeira execução G.729 4×1 a 10 CAPS abriu a admissão somente após os quatro NG prontos e registrou SIP 503 no arranque fechado. Estabeleceu 1.626 chamadas, das quais 124 concluíram antes do encerramento. A observação externa marcou `unknown` no começo da janela e o guardião encerrou a carga. A classificação é `INVALID_MEASUREMENT`. A revisão seguinte dá até oito segundos por consulta do WSL e registra separadamente qual consulta falhou. O limite de 15 segundos de cobertura e a invalidação por qualquer observação desconhecida continuam aplicados. [Manifesto](../EXECUTION_STATE.json) · [Monitor](https://github.com/rafaelvalquer/Luminor_SBC/commit/f9671e11)
