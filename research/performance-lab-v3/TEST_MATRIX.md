@@ -1,5 +1,7 @@
 # Matriz de verificação 3.0
 
+Bridge Ryzen c1000/120 s 1×4 | PASS de repetição do replay monotônico, 45.040.002 registros RTP, 2.252 CDRs e três recortes vinculados. Executor histórico INVALID_MEASUREMENT. 2×2 de mesma configuração-base falhou RTP. [Evidência](results/ryzen-bridge-c1000-control-replay-revalidated.json)
+
 Bridge Ryzen c1000, correlação das sondas administrativas | PASS de integridade de cinco resultados e 15 recortes. No pior central os 21.044 pares acima de 5 ms ficaram fora das janelas CDR/Console observadas. Causa da fila RTP em aberto. [Evidência](results/ryzen-bridge-c1000-service-overlap.json)
 
 Bridge Ryzen 2×2 com afinidade por poller | PASS de isolamento após falha injetada de daemon, encerramento SIP/MI, mídia e nova chamada no set saudável, máscaras preservadas e drenagem. Capacidade pendente. [Evidência](results/ryzen-bridge-pinned-daemon-failure-functional.json)

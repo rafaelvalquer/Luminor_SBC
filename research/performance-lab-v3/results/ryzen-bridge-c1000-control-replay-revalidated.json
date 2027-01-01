@@ -1,0 +1,60 @@
+{
+  "scope": "Revalidação do controle histórico Bridge c1000/120 s a 10 CAPS no Ryzen Docker",
+  "archived_and_reproduced_reports_semantically_equal": true,
+  "control_replay_sha256": "b155b57fd5b36bffeee73ccfe9bfa5197cae0a9db9a7380b5a4a5e0b427e1512",
+  "archived_control_replay_sha256": "d6d650cf7b3d424d0f804eceaf3c71026735f1a19f829a3f9974251b2f517eeb",
+  "auditor_sha256": "ef4cb5a2adbf720647846983eca8e7c44aaf3388b0fd71c693d1f377f88fb6bb",
+  "replay_flags": [
+    "--media",
+    "--bind-original",
+    "--validate-payload",
+    "--verify-cdr"
+  ],
+  "control_status": "PASS_REPLAY_MONOTONIC_HISTORICAL",
+  "control_raw_status": "INVALID_MEASUREMENT",
+  "control_automatic_capacity_eligible": false,
+  "control_media_records": 45040002,
+  "control_media_errors": {
+    "ingress_without_egress": 0,
+    "egress_without_ingress": 0,
+    "duplicates": 0,
+    "reordered": 0,
+    "ingress_sequence_gaps": 0,
+    "egress_sequence_gaps": 0,
+    "identity_discrepancies": 0,
+    "no_ingress": 0,
+    "no_egress": 0,
+    "coverage_gaps": 0,
+    "long_media_gap": 0
+  },
+  "control_cdr_origins": 2252,
+  "control_original_pcap_binding": "PASS",
+  "matched_historical_source_files": 17,
+  "differing_profile_fields": [
+    "instances"
+  ],
+  "unpinned_2x2_failed_rtp_gate": true,
+  "observed_2x2_cpu_relative_delta_pct": -22.17,
+  "observed_2x2_rss_delta_mib": 33.73,
+  "runs": [
+    {
+      "id": "9867f9c779",
+      "classification": "INVALID_MEASUREMENT",
+      "result_sha256": "44608c5cf683cf3cba7ea66f91d43ba6f9ba10e90388566b4b80bbd50ccbee35",
+      "completed_calls": 2252,
+      "worst_directional_rtp_p99_ms": 0.81,
+      "sbc_cpu_pct_four_vcpus": 52.563,
+      "sbc_rss_mib": 370.17
+    },
+    {
+      "id": "86faf4dc8b",
+      "classification": "INVALID_MEASUREMENT",
+      "result_sha256": "e7f7740f393c2517d59248cd32ee16cafbd6a9881e96168dbed4247871143705",
+      "completed_calls": 2252,
+      "worst_directional_rtp_p99_ms": 9.472,
+      "sbc_cpu_pct_four_vcpus": 40.91,
+      "sbc_rss_mib": 403.9
+    }
+  ],
+  "limits": "Comparação histórica de perfis e diagnóstico da regressão de qualidade. A redução de CPU sem qualidade aprovada não valida a candidata. As observações dos hosts têm o escopo dos monitores arquivados em cada rodada."
+}
