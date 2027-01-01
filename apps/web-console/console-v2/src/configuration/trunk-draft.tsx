@@ -82,9 +82,12 @@ export function TrunkDraft({ access, revision, trunk, logicalID, pair, registrat
   const admissionGroups = record(revision.profile.ip_groups);
   const oldIngress = pair?.ingress ?? (trunk?.direction === "inbound" ? trunk.id : undefined);
   const originalHoldIn = record(revision.profile.trunks.find(({ id }) => id === oldIngress)).hold_forwarding !== false;
-  const originalHoldOut = record(revision.profile.trunks.find(({ id }) => id === oldEgress)).hold_forwarding !== false;
+  const originalEgress = record(revision.profile.trunks.find(({ id }) => id === oldEgress));
+  const originalHoldOut = originalEgress.hold_forwarding !== false;
+  const originalRtcpMux = originalEgress.rtcp_mux === true;
   const [holdIn, setHoldIn] = useState(originalHoldIn);
   const [holdOut, setHoldOut] = useState(originalHoldOut);
+  const [rtcpMux, setRtcpMux] = useState(originalRtcpMux);
   const previousAdmission = Object.entries(admissionGroups).find(([, entry]) => {
     const members = record(entry).members;
     return Array.isArray(members) && members.includes(oldIngress);
@@ -107,7 +110,7 @@ export function TrunkDraft({ access, revision, trunk, logicalID, pair, registrat
   const [channelUnlimited, setChannelUnlimited] = useState(original.max_sessions === undefined);
   const [proposed, setProposed] = useState<{
     id: string; changes: Changes; approved?: string; sourceGroup?: SourceGroup | null; probe?: Probe; listenerChange?: ListenerChange; mediaChange?: MediaChange;
-    hold: HoldChange;
+    hold: HoldChange; rtcpMux?: boolean;
   } | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -282,7 +285,8 @@ export function TrunkDraft({ access, revision, trunk, logicalID, pair, registrat
     if (hasIngress && holdIn !== originalHoldIn) hold.inbound = holdIn;
     if (hasEgress && holdOut !== originalHoldOut) hold.outbound = holdOut;
     setError("");
-    setProposed({ id, changes, approved: approvedIP, sourceGroup, probe, listenerChange, mediaChange, hold });
+    setProposed({ id, changes, approved: approvedIP, sourceGroup, probe, listenerChange, mediaChange, hold,
+      rtcpMux: hasEgress && rtcpMux !== originalRtcpMux ? rtcpMux : undefined });
   }
 
   async function save() {
@@ -291,10 +295,12 @@ export function TrunkDraft({ access, revision, trunk, logicalID, pair, registrat
     active.current = controller;
     setBusy(true);
     setError("");
-    const { id, changes, approved: approvedIP, sourceGroup, probe, listenerChange, mediaChange, hold } = proposed;
+    const { id, changes, approved: approvedIP, sourceGroup, probe, listenerChange, mediaChange, hold,
+      rtcpMux: proposedRtcpMux } = proposed;
     const apply = (item: Trunk): Trunk => {
       const holdForwarding = hold[item.direction];
       const updated = { ...record(item), ...item, ...changes,
+        ...(item.direction === "outbound" && proposedRtcpMux !== undefined ? { rtcp_mux: proposedRtcpMux } : {}),
         ...(holdForwarding !== undefined ? { hold_forwarding: holdForwarding } : {}) };
       if (pair || direction === "bidirectional") updated.transport = transport;
       if (item.direction === "outbound") {
@@ -302,6 +308,7 @@ export function TrunkDraft({ access, revision, trunk, logicalID, pair, registrat
           delete (updated as Record<string, unknown>)[key];
         }
       } else {
+        delete (updated as Record<string, unknown>).rtcp_mux;
         if (sourceGroup !== undefined) {
           if (sourceGroup) (updated as Record<string, unknown>).source_group = sourceGroup.name;
           else delete (updated as Record<string, unknown>).source_group;
@@ -460,6 +467,12 @@ export function TrunkDraft({ access, revision, trunk, logicalID, pair, registrat
         <p className="muted">Ao desmarcar, o SBC recusa pedidos de HOLD iniciados nessa perna durante a chamada.
           Todos os membros de um grupo de saída precisam usar a mesma política.
           O bloqueio exige um runtime OpenSIPS com suporte à política por perna.</p>
+        {hasEgress && <>
+          <Check label="Solicitar RTCP mux na saída" checked={rtcpMux}
+            onChange={(event) => setRtcpMux(event.target.checked)} />
+          <p className="muted">Na saída, RTP e RTCP compartilham a mesma porta se o destino aceitar a oferta.
+            Caso contrário, continuam em portas separadas.</p>
+        </>}
         <p className="muted">Controles individuais de uso do endereço de origem do pacote, proxy de entrada, destino de requisições no lugar de Contact, número chamado da URI, Route, balanceamento, transferência, Refer-To e P-Asserted-Identity ainda indisponíveis.</p>
       </TrunkSection>
       <TrunkSection name="limits">
@@ -507,7 +520,7 @@ export function TrunkDraft({ access, revision, trunk, logicalID, pair, registrat
           if (!namedListeners.some(([key, item]) => key === listener && record(item).transport === value)) setListener("");
         }} options={trunk?.transport === "tls" ? [{ value: "tls", label: "TLS" }] :
           [{ value: "udp", label: "UDP" }, { value: "tcp", label: "TCP" }]} />
-        <p className="muted">A configuração exige um transporte SIP selecionado. RTP e SRTP seguem a rota. RTP sobre TCP e RTCP mux por trunk estão indisponíveis.</p>
+        <p className="muted">A configuração exige um transporte SIP selecionado. RTP e SRTP seguem a rota com transporte UDP.</p>
       </TrunkSection>
       <TrunkSection name="advanced">
         <p className="muted">A política HMR da rota é preservada. Os controles individuais de User-Agent e From ainda estão indisponíveis.</p>
@@ -534,6 +547,8 @@ export function TrunkDraft({ access, revision, trunk, logicalID, pair, registrat
           <dd>{proposed.hold.inbound ? "Encaminhar" : "Recusar"}</dd></div>}
         {proposed.hold.outbound !== undefined && <div><dt>HOLD iniciado pela perna de saída</dt>
           <dd>{proposed.hold.outbound ? "Encaminhar" : "Recusar"}</dd></div>}
+        {proposed.rtcpMux !== undefined && <div><dt>RTCP mux na saída</dt>
+          <dd>{proposed.rtcpMux ? "Solicitar ao destino" : "Desativado"}</dd></div>}
         {proposed.sourceGroup !== undefined && <div><dt>Grupo de origens adicional</dt>
           <dd>{proposed.sourceGroup ? `${proposed.sourceGroup.name} · ${proposed.sourceGroup.members.join(", ")}` : "Sem grupo adicional"}</dd></div>}
         {proposed.probe && <div><dt>Keep Alive</dt><dd>{proposed.probe.enabled

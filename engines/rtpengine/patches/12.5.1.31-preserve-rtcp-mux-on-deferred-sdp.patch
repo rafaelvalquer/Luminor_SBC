@@ -1,0 +1,86 @@
+--- a/daemon/call_interfaces.c
++++ b/daemon/call_interfaces.c
+@@ -2329,13 +2329,13 @@
+ }
+ G_DEFINE_AUTO_CLEANUP_CLEAR_FUNC(offer_sdp_plans, clear_offer_sdp_plans)
+ 
+-static bool plain_audio_media(const struct call_media *media, const struct stream_params *sp) {
++static bool plain_audio_media(const struct call_media *media, const struct stream_params *sp, bool preserve_mux) {
+ 	if (!media || media->index != sp->index || media->type_id != MT_AUDIO
+ 			|| media->protocol != &transport_protocols[PROTO_RTP_AVP]
+ 			|| media->streams.length != 2 || !!media->media_id.s != !!sp->media_id.s
+ 			|| (sp->media_id.s && str_cmp_str(&media->media_id, &sp->media_id))
+ 			|| media->sdp_attributes.length || media->ice_agent || media->t38_gateway
+-			|| MEDIA_ISSET(media, RTCP_MUX) || MEDIA_ISSET(media, ICE)
++			|| (!preserve_mux && MEDIA_ISSET(media, RTCP_MUX)) || MEDIA_ISSET(media, ICE)
+ 			|| MEDIA_ISSET(media, DTLS) || MEDIA_ISSET(media, SDES)
+ 			|| MEDIA_ISSET(media, LEGACY_OSRTP) || MEDIA_ISSET(media, LEGACY_OSRTP_REV)
+ 			|| MEDIA_ISSET(media, PASSTHRU) || MEDIA_ISSET(media, GENERATOR)
+@@ -2345,7 +2345,7 @@
+ }
+ 
+ static bool can_prepare_offer_sdp(const struct call_dialogue_plan *dialogue,
+-		const sdp_streams_q *streams, const sdp_ng_flags *flags)
++		const sdp_streams_q *streams, const sdp_ng_flags *flags, bool preserve_mux)
+ {
+ 	if (!streams->length || streams->length > OFFER_SDP_MAX_MEDIA
+ 			|| flags->siprec || flags->fragment || flags->record_call
+@@ -2369,9 +2369,11 @@
+ 				|| sp->sdes_params.length || sp->fingerprint.hash_func
+ 				|| !!sp->rtp_endpoint.port != !node->next || sp->num_ports != 2
+ 				|| is_addr_unspecified(&sp->rtp_endpoint.address)
+-				|| SP_ISSET(sp, RTCP_MUX) || SP_ISSET(sp, LEGACY_OSRTP) || SP_ISSET(sp, LEGACY_OSRTP_REV))
++				|| (!preserve_mux && SP_ISSET(sp, RTCP_MUX))
++				|| SP_ISSET(sp, LEGACY_OSRTP) || SP_ISSET(sp, LEGACY_OSRTP_REV))
+ 			return false;
+-		if (!plain_audio_media(sender, sp) || !plain_audio_media(recipient, sp)
++		if (!plain_audio_media(sender, sp, preserve_mux) || !plain_audio_media(recipient, sp, preserve_mux)
++				|| (preserve_mux && !!SP_ISSET(sp, RTCP_MUX) != !!MEDIA_ISSET(sender, RTCP_MUX))
+ 				|| recipient->media_subscriptions.length != 1 || sender->media_subscriptions.length != 1
+ 				|| recipient->media_subscriptions.head->data->media != sender
+ 				|| sender->media_subscriptions.head->data->media != recipient)
+@@ -2418,6 +2420,7 @@
+ 		/* The view borrows selected sockets under the write lock. A rejected
+ 		 * section retains its codec list and has no selected socket. */
+ 		bf_copy_same(&media[i].media_flags, &sp->sp_flags, SP_FLAG_SEND | SP_FLAG_RECV);
++		bf_copy_same(&media[i].media_flags, &active->media_flags, SHARED_FLAG_RTCP_MUX);
+ 		rtcp[i] = (struct packet_stream) { .media = &media[i], .selected_sfd = plan->rtcp };
+ 		rtp[i] = (struct packet_stream) {
+ 			.media = &media[i], .selected_sfd = plan->rtp, .rtcp_sibling = &rtcp[i],
+@@ -2601,6 +2604,9 @@
+ 	if (sinks->length != 1)
+ 		return false;
+ 	const struct sink_handler *sink = sinks->head->data;
++	/* The RTCP destination is the RTP socket when the peer negotiated mux. */
++	if (peer->component == 2 && MEDIA_ISSET(peer->media, RTCP_MUX))
++		peer = peer->media->streams.head->data;
+ 	return sink->sink == peer && !!sink->attrs.transcoding == transcoding && !sink->attrs.egress
+ 		&& !sink->attrs.block_media && !sink->attrs.silence_media;
+ }
+@@ -2784,6 +2790,8 @@
+ 			|| !direction_subscriber_matches(source, dest, transcoding)
+ 			|| !direction_subscriber_matches(dest, source, transcoding)
+ 			|| src_rtp->rtp_mirrors.length || dst_rtp->rtp_mirrors.length
++			|| !direction_sink_matches(&src_rtp->rtcp_sinks, dst_rtcp, MEDIA_ISSET(source, RTCP_MUX), transcoding)
++			|| !direction_sink_matches(&dst_rtp->rtcp_sinks, src_rtcp, MEDIA_ISSET(dest, RTCP_MUX), transcoding)
+ 			|| src_rtp->rtcp_sibling != src_rtcp || dst_rtp->rtcp_sibling != dst_rtcp
+ 			|| PS_ISSET(src_rtp, ZERO_ADDR) || PS_ISSET(dst_rtp, ZERO_ADDR)
+ 			|| PS_ISSET(src_rtcp, ZERO_ADDR) || PS_ISSET(dst_rtcp, ZERO_ADDR)
+@@ -3205,7 +3213,7 @@
+ 					defer && !offer && rtpe_config.homer_rtcp_monologues, defer && !offer)
+ 			|| ((project_negotiated || projection == DEFERRED_PROJECTION_G722_TRANSCODE)
+ 				&& !CALL_ISSET(call, STRICT_PAYLOADS))
+-			|| !can_prepare_offer_sdp(&dialogue, streams, flags))
++			|| !can_prepare_offer_sdp(&dialogue, streams, flags, true))
+ 		return "Codec defer requires a stable userspace audio dialogue";
+ 	if (call->medias.length != 2)
+ 		return "Codec defer requires exactly two media legs";
+@@ -3593,7 +3601,7 @@
+ 	bool prepare_sdp = check_render && opmode == OP_OFFER && !flags.block_dtmf
+ 		&& call->codec_direction && !call->codec_direction->transaction
+ 		&& call->codec_direction->last_transaction && !call->recording
+-		&& can_prepare_offer_sdp(&dialogue, &streams, &flags);
++		&& can_prepare_offer_sdp(&dialogue, &streams, &flags, false);
+ 	bool has_codec_plan = (want_codec_plan || want_call_plan || want_peak || admission)
+ 		&& dtmf_get_block_mode(call, NULL) == BLOCK_DTMF_OFF
+ 		&& call_plan_codec_usage(call, &dialogue, &streams, &flags, &codec_plan,

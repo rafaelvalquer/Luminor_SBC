@@ -15,7 +15,7 @@ A página usa a revisão aplicada como referência. A edição cria um rascunho 
 
 ## Configurações com integração pendente
 
-- O transporte de mídia é definido pelos perfis de mídia das rotas. RTP sobre TCP e RTCP mux por trunk exigem negociação e suporte da composição Standard/W2. Os transportes e perfis TLS/SRTP existentes continuam sujeitos às políticas configuradas.
+- O transporte de mídia é definido pelos perfis de mídia das rotas. RTCP mux pode ser negociado no egresso com o conjunto descrito nesta página. RTP sobre TCP permanece indisponível. Os transportes e perfis TLS/SRTP existentes continuam sujeitos às políticas configuradas.
 - Interfaces de mídia, STUN, endereços externos, seleção de proxies e balanceamento precisam de contrato e prova próprios para configuração por trunk. O roteamento por grupos, a escolha de perfis de mídia e o NAT já existente mantêm seus fluxos próprios.
 - Alterações de Contact, P-Asserted-Identity, REFER, temporizadores e sobrescritas de User-Agent e From precisam de semântica e ensaios específicos para controle por trunk. A configuração existente de identidade, HMR e temporizadores continua em vigor.
 
@@ -83,7 +83,7 @@ As provas incluem 25 INVITEs de admissão no OpenSIPS 3.6.11, com 403 por falta 
 
 A ativação numa instalação existente depende de provar diferença restrita ao bloco REGISTER, backup, prontidão de OpenSIPS e PostgreSQL, revisão auditada e retorno coordenado. A inspeção atual da Hostinger encontrou o Alpha `4433cd39`, a revisão 2 com seu hash aplicado, OpenSIPS 3.6.11 e seu driver PostgreSQL da mesma versão, PostgreSQL 17.12 e sinalização com usuário estático `opensips`. O banco dedicado, a seleção do runtime e o contrato de vínculos estavam ausentes. O firewall, o HTTPS, o agente e a sinalização responderam. A inspeção não alterou o servidor. A instalação limpa pode passar um JSON privado com `{"registrations":[]}` ao provisionador. Se houver registros armazenados, a proteção continua recusando uma entrada que os omita.
 
-Proxy de ingresso, substituição do destino Contact pela origem IP, RTCP mux, Route para proxies, pool de proxies, controles de transferência, identidade por P-Asserted-Identity, temporizadores individuais, STUN, RTP sobre TCP e sobrescrita de User-Agent ou From exigem contratos ou validações próprios. A capacidade de SDP, failover, HMR ou re-INVITE em outros fluxos não comprova essas políticas por trunk.
+Proxy de ingresso, substituição do destino Contact pela origem IP, Route para proxies, pool de proxies, controles de transferência, identidade por P-Asserted-Identity, temporizadores individuais, STUN, RTP sobre TCP e sobrescrita de User-Agent ou From exigem contratos ou validações próprios. A capacidade de SDP, failover, HMR ou re-INVITE em outros fluxos não comprova essas políticas por trunk.
 
 ## Editor completo do SIP Trunk
 
@@ -163,7 +163,7 @@ O HTTPS autenticado mostrou a opção de exibição em desktop e celular, os doi
 | Ignorar porta de origem | Disponível em ingresso UDP. A origem, o listener e o transporte continuam obrigatórios. O laboratório confirmou a porta alternativa e recusou IP e socket incorretos. |
 | Usar IP de origem em vez de Contact | Depende de validar a construção do destino no diálogo, a topologia NAT, as retransmissões e as duas pernas. |
 | Usar número chamado da URI | A seleção existente parte do usuário da Request-URI e da política de numeração da rota. Um modo alternativo ainda precisa de semântica e validação próprias. |
-| Solicitar RTCP mux na saída | Standard e W2 passaram no ensaio direto de negociação NG, com aceite e recusa do peer. A seleção por NAP no OpenSIPS, as revisões do SDP e o editor permanecem pendentes. |
+| Solicitar RTCP mux na saída | O editor ajusta a política da perna de saída. As chamadas Standard e W2 passaram em laboratório, com aceite, recusa, failover e reofertas nos dois sentidos. A instalação tem validação própria. |
 | Adicionar proxy ao cabeçalho Route | O proxy de transporte do B2BUA e o cabeçalho Route têm efeitos distintos. A opção depende de comprovar o cabeçalho no fio e o próximo salto aplicado. |
 | Balancear entre proxies ativos | Depende do cadastro de proxies e de evidências de sondagem, seleção, falha e recuperação. A seleção de trunks por grupos permanece no gerenciador de rotas. |
 | Aguardar timeout de desconexão da transferência | Depende de identificar e acompanhar a perna que concluiu a transferência. |
@@ -210,6 +210,18 @@ O reteste abriu uma cópia da VM instalada, reiniciou os serviços e aguardou o 
 
 O ensaio `lab/verify-rtcp-mux-relay.py` testou RTPengine Standard da revisão Debian `12.5.1.31-1+deb13u1` e o W2 pareado. O roteiro compara o modo desativado, uma oferta aceita e uma oferta recusada. A oferta habilitada solicita multiplexação na saída e mantém RTP e RTCP em portas separadas no ingresso. Quando o destino aceita, RTP e RTCP usam a mesma porta de saída. Quando o destino responde sem multiplexação, as duas portas continuam separadas. Nos seis casos houve RTP e RTCP nos dois sentidos e zero sessões após o DELETE.
 
-A prova usa SDP e tráfego UDP real dentro de um namespace descartável. Ela chama o controle NG diretamente. O teste SIP da política por NAP ainda precisa confirmar a seleção do destino efetivo, as ofertas e respostas em diálogo e a convivência com os perfis de mídia.
+A prova usa SDP e tráfego UDP real dentro de um namespace descartável e chama diretamente o controle NG.
 
 No ensaio SIP com OpenSIPS 3.6.11 e W2, colocar `rtcp-mux-offer rtcp-mux-demux` nas flags gerais ou nas flags da perna de origem fez o relay oferecer multiplexação também em um re-INVITE da saída para a entrada. As flags da perna remota não enviaram a oferta inicial. A integração precisa distinguir a perna de destino em cada oferta. O log SIP desse ensaio local está em `LuminorP7Recovery:/var/tmp/luminor-sip-mux-flag-probe`.
+
+### RTCP mux na saída do SIP Trunk
+
+Em **Opções SIP**, **Solicitar RTCP mux na saída** aparece na perna de saída, inclusive em trunks bidirecionais e quando a sinalização usa TCP. A opção negocia o transporte de RTCP na mídia. A marcação solicita que RTP e RTCP compartilhem a porta na perna de saída. Se o destino recusar, a chamada usa portas separadas. Desativar a opção ou omitir `rtcp_mux` conserva o comportamento anterior.
+
+O compilador leva a configuração da NAP selecionada para a primeira oferta e para cada tentativa alternativa. O módulo do OpenSIPS escolhe os flags conforme a direção da oferta no B2BUA. Um re-INVITE iniciado no egresso mantém a negociação do peer no retorno e deixa o ingresso com RTP e RTCP separados no perfil ensaiado. A configuração habilitada exige o trio Debian com os módulos OpenSIPS 3.6.11 e o W2 `negotiated-v5` corrigidos, identificado abaixo. As variantes W2 anteriores a `negotiated-v5` não incluem o controle.
+
+O ensaio SIP `lab/verify-trunk-rtcp-mux.py` conferiu a igualdade do artefato legado com a opção explicitamente desativada, o aceite e a recusa do destino, os re-INVITEs nas duas direções e a alternância da política em failover por SIP 503. Os seis casos passaram separadamente com os relays Standard e W2 usando a reoferta comum. A chamada levou RTP PCMA e RTCP nos dois sentidos e encerrou sem sessões residuais. A prova de compilação abrange grupo ponderado, listeners e ordem da autorização Digest. No Console com API simulada, 17 cenários passaram e um opt-in preexistente ficou sem execução.
+
+O primeiro ensaio com reofertas diferidas do W2 retornou SIP 503 porque o preparo de SDP recusava mídia multiplexada. A correção no W2 mantém as portas, os sockets e o estado de mux já negociados por perna durante o preparo e a confirmação, com as transações de codec ativas. Quando o peer recusa mux no estabelecimento, a reoferta diferida conserva as portas separadas. Uma nova tentativa de failover negocia conforme a política do destino alternativo. O reteste passou nos seis casos com identidade B2B ativa e confirmou a continuidade da mídia após um SIP 488 ao re-INVITE. O caso combinado de failover conferiu também a URI do proxy, o listener nomeado e o cabeçalho HMR no fio.
+
+O trio Debian `0.1.0~sipinventory2.rtporder1.sec2.nap2+w2pcma2+w2deferred5` foi conferido em `LuminorP7Recovery:/var/tmp/luminor-w2-mux-package.KjtkKp3s/qualification.3AIPUkGw/PAIR.sha256`. Os SHA-256 do OpenSIPS, do W2 e do pacote de configuração são, respectivamente, `6d0f33e6893de6f8056c843db5f52c6f7e67ef3d310a5c5eff69e3416f6642e3`, `b2a819050b2a53b120540fc0ae20c78023a342ca194f5e18f910040910e50a3d` e `f300fd30df44b156503f4e7486dc183adea1b34aab737e15b83a7caf469dd414`. As chamadas dos relays Standard e W2 diferido foram repetidas com os executáveis extraídos dos pacotes. Cada saída estruturada teve SHA-256 `2260f07449557cb41c3d8a8929389789720ce9e3f451e6235010d33dcacd8000`. Em `opensips -C`, o módulo anterior recusou o perfil habilitado ao encontrar a propriedade de contexto desconhecida.

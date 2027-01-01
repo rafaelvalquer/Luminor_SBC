@@ -135,6 +135,7 @@ if [[ $pcma_remote_ports == 1 ]]; then
 fi
 if [[ $g722_fixed == 1 ]]; then
     patch -F0 -p1 < "$patches/12.5.1.31-order-w2-timed-rtp-output.patch"
+    patch -F0 -p1 < "$patches/12.5.1.31-preserve-rtcp-mux-on-deferred-sdp.patch"
 fi
 if [[ $fixed_g722_lab == 1 ]]; then
     printf '%s\n' 'fixed-g722-lab' >"$out/INSTRUMENTED"

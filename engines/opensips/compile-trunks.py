@@ -615,7 +615,7 @@ def read_trunks(rows, listener, sip_listeners=None, endpoints=None, *, groups=No
         if isinstance(row, dict) and "reuse_tls_flow" in row:
             fields += ("reuse_tls_flow",)
         if isinstance(row, dict):
-            fields += tuple(field for field in ("max_caps", "max_sessions", "caller_id", "source_group", "source_user_match", "ignore_source_port", "hold_forwarding") if field in row)
+            fields += tuple(field for field in ("max_caps", "max_sessions", "caller_id", "source_group", "source_user_match", "ignore_source_port", "hold_forwarding", "rtcp_mux") if field in row)
         require_fields(row, fields)
         name = row["id"]
         if not isinstance(name, str) or not re.fullmatch(r"[a-z][a-z0-9_-]{0,31}", name) or name in trunks:
@@ -681,6 +681,8 @@ def read_trunks(rows, listener, sip_listeners=None, endpoints=None, *, groups=No
                 raise ValueError(f"{name}: ignore_source_port requires an inbound UDP trunk and a Boolean value")
         if "hold_forwarding" in row and type(row["hold_forwarding"]) is not bool:
             raise ValueError(f"{name}: hold_forwarding requires a Boolean value")
+        if "rtcp_mux" in row and (direction != "outbound" or type(row["rtcp_mux"]) is not bool):
+            raise ValueError(f"{name}: rtcp_mux requires an outbound trunk and a Boolean value")
         if "caller_id" in row:
             if direction != "inbound":
                 raise ValueError(f"{name}: caller_id is supported only on inbound trunks")
@@ -1382,7 +1384,7 @@ def close_probe_selection(lines, trunk, trace_evaluation):
 
 
 def render_tariff_selection(group, called_number="$rU", *, international=False, member_var=None, availability_trace=None,
-                            trace_provenance=False, trace_evaluation=False, trunk_listeners=None):
+                            trace_provenance=False, trace_evaluation=False, trunk_listeners=None, rtcp_mux=None):
     # Compare compact ranks in OpenSIPS while preserving exact integer prices.
     ranks = {key: rank for rank, key in enumerate(sorted({
         (cost, member.priority, member.trunk)
@@ -1406,6 +1408,8 @@ def render_tariff_selection(group, called_number="$rU", *, international=False, 
                           f'    $var(tariff_target) = "{member.target}";'])
         if member_var is not None:
             candidate.append(f'    $var({member_var}) = "{member.trunk}";')
+        if rtcp_mux is not None:
+            candidate.append(f'    $var(nap_rtcp_mux) = {int(member.trunk in rtcp_mux)};')
         if trace_provenance:
             candidate.append(f'    $var(trace_selected_trunk) = "{member.trunk}";')
         if trunk_listeners:
@@ -1430,7 +1434,7 @@ def reject_no_healthy_trunk(condition, availability_trace):
 
 
 def render_weighted_selection(group, *, member_var=None, availability_trace=None, trace_provenance=False, trace_evaluation=False,
-                              trunk_listeners=None):
+                              trunk_listeners=None, rtcp_mux=None):
     if group.availability == "probe":
         lines = ["$var(weight_total) = 0;"]
         # Keep the same eligible weights when computing the slot and boundaries.
@@ -1453,6 +1457,8 @@ def render_weighted_selection(group, *, member_var=None, availability_trace=None
             ])
             if member_var is not None:
                 lines.append(f'    $var({member_var}) = "{member.trunk}";')
+            if rtcp_mux is not None:
+                lines.append(f'    $var(nap_rtcp_mux) = {int(member.trunk in rtcp_mux)};')
             if trace_provenance:
                 lines.append(f'    $var(trace_selected_trunk) = "{member.trunk}";')
             if trunk_listeners:
@@ -1470,6 +1476,8 @@ def render_weighted_selection(group, *, member_var=None, availability_trace=None
         selection = f'$var(weighted_target) = "{member.target}";'
         if member_var is not None:
             selection += f' $var({member_var}) = "{member.trunk}";'
+        if rtcp_mux is not None:
+            selection += f' $var(nap_rtcp_mux) = {int(member.trunk in rtcp_mux)};'
         if trace_provenance:
             selection += f' $var(trace_selected_trunk) = "{member.trunk}";'
         if trunk_listeners:
@@ -1479,7 +1487,7 @@ def render_weighted_selection(group, *, member_var=None, availability_trace=None
 
 
 def render_probe_selection(route, number_uri, domain_proxy, *, member_var=None, availability_trace=None,
-                           trace_provenance=False, trace_evaluation=False, trunk_listeners=None):
+                           trace_provenance=False, trace_evaluation=False, trunk_listeners=None, rtcp_mux=None):
     lines = ['$var(healthy_target) = "";']
     if member_var is None:
         lines.append('$var(healthy_queue) = "";')
@@ -1502,6 +1510,8 @@ def render_probe_selection(route, number_uri, domain_proxy, *, member_var=None, 
         ])
         if member_var is not None:
             lines.append(f'        $var({member_var}) = "{member.trunk}";')
+        if rtcp_mux is not None:
+            lines.append(f'        $var(nap_rtcp_mux) = {int(member.trunk in rtcp_mux)};')
         if trace_provenance:
             lines.append(f'        $var(trace_selected_trunk) = "{member.trunk}";')
         if trunk_listeners:
@@ -1512,7 +1522,7 @@ def render_probe_selection(route, number_uri, domain_proxy, *, member_var=None, 
         if reserve_alternate:
             if member_var is None:
                 suffix = render_retry_suffix(route, member, domain_proxy)
-                entry = render_retry_start(member.trunk, number_uri, trunk_listeners)
+                entry = render_retry_start(member.trunk, number_uri, trunk_listeners, rtcp_mux)
                 assignment = f'$var(healthy_queue) = $var(healthy_queue) + {entry} + "{suffix}";'
             else:
                 # Capture the same live health decision for later number processing.
@@ -1742,12 +1752,15 @@ def render_retry_suffix(route, member, domain_proxy):
     return f"{target}{route.uri_parameters}{proxy}|"
 
 
-def render_retry_start(trunk, uri, trunk_listeners):
-    return f'"{trunk_listeners[trunk][0]}#" + {uri}' if trunk_listeners else uri
+def render_retry_start(trunk, uri, trunk_listeners, rtcp_mux=None):
+    prefix = str(int(trunk in rtcp_mux)) if rtcp_mux is not None else ""
+    if trunk_listeners:
+        prefix += trunk_listeners[trunk][0] + "#"
+    return f'"{prefix}" + {uri}' if prefix else uri
 
 
 def render_v2_retry_queue(route, domain_proxy, caller_id, listener, *, trace_provenance=False, trace_evaluation=False,
-                          trunk_listeners=None):
+                          trunk_listeners=None, rtcp_mux=None):
     # Only the contiguous valid prefix can be tried. Exhausting it leaves the last
     # SIP final reply to the existing B2BUA handler.
     lines = ['$var(routing_v2_retry_queue) = "";', '$var(routing_v2_retry_open) = 1;']
@@ -1773,7 +1786,7 @@ def render_v2_retry_queue(route, domain_proxy, caller_id, listener, *, trace_pro
         invalid = "$var(routing_v2_b_alternate) == NULL"
         number_uri = f'"{route.scheme}:" + $var(routing_v2_b_alternate)'
         append_uri = ('        $var(routing_v2_retry_queue) = $var(routing_v2_retry_queue) + '
-                      + render_retry_start(member.trunk, number_uri, trunk_listeners))
+                      + render_retry_start(member.trunk, number_uri, trunk_listeners, rtcp_mux))
         if route.uses_retry_caller_id:
             source_a = policy.a if policy is not None else None
             lines.extend(f"    {line}" for line in render_v2_number(
@@ -1845,7 +1858,7 @@ def nap_hold_policy(route, blocked):
 def render_routes(routes, listener, digest, caller_id, b2b_profiles, domain_proxy, session_policies, direction_caps,
                   number_normalization, capture_hmr, *, source_user_matches=None, sip_inventory=False, routing_trace=False, routing_unmatched=False, routing_availability=False,
                   trace_provenance=False, trace_evaluation=False, advertised_ip=None, setup_timeout=None,
-                  trunk_listeners=None, hold_blocked=None):
+                  trunk_listeners=None, hold_blocked=None, rtcp_mux=None):
     destination_check = f'$rd != "{listener}"'
     if advertised_ip is not None:
         destination_check += f' && $rd != "{advertised_ip}"'
@@ -1923,16 +1936,16 @@ def render_routes(routes, listener, digest, caller_id, b2b_profiles, domain_prox
                 if weighted:
                     selection = render_weighted_selection(route.group, member_var=member_var,
                                                           availability_trace=availability_trace, trace_provenance=trace_provenance,
-                                                          trace_evaluation=trace_evaluation, trunk_listeners=trunk_listeners)
+                                                          trace_evaluation=trace_evaluation, trunk_listeners=trunk_listeners, rtcp_mux=rtcp_mux)
                 elif tariffed:
                     selection = render_tariff_selection(route.group, "$var(routing_v2_b_normalized)",
                                                         international=True, member_var=member_var,
                                                         availability_trace=availability_trace, trace_provenance=trace_provenance,
-                                                        trace_evaluation=trace_evaluation, trunk_listeners=trunk_listeners)
+                                                        trace_evaluation=trace_evaluation, trunk_listeners=trunk_listeners, rtcp_mux=rtcp_mux)
                 else:
                     selection = render_probe_selection(route, number_uri, domain_proxy, member_var=member_var,
                                                        availability_trace=availability_trace, trace_provenance=trace_provenance,
-                                                       trace_evaluation=trace_evaluation, trunk_listeners=trunk_listeners)
+                                                       trace_evaluation=trace_evaluation, trunk_listeners=trunk_listeners, rtcp_mux=rtcp_mux)
                 lines.extend(f"    {line}" for line in selection)
             lines.extend(f"    {line}" for line in render_v2_egress(route, caller_id[route.inbound], listener))
         elif route.selector != "number" and regex_rule:
@@ -1965,16 +1978,18 @@ def render_routes(routes, listener, digest, caller_id, b2b_profiles, domain_prox
         if probed and not (weighted or tariffed or member_selected_early):
             lines.extend(f"    {line}" for line in render_probe_selection(
                 route, number_uri, domain_proxy, member_var=member_var, availability_trace=availability_trace,
-                trace_provenance=trace_provenance, trace_evaluation=trace_evaluation, trunk_listeners=trunk_listeners))
+                trace_provenance=trace_provenance, trace_evaluation=trace_evaluation,
+                trunk_listeners=trunk_listeners, rtcp_mux=rtcp_mux))
         elif weighted and not member_selected_early:
             lines.extend(f'    {line}' for line in render_weighted_selection(
                 route.group, member_var=member_var, availability_trace=availability_trace, trace_provenance=trace_provenance,
-                trace_evaluation=trace_evaluation, trunk_listeners=trunk_listeners))
+                trace_evaluation=trace_evaluation, trunk_listeners=trunk_listeners, rtcp_mux=rtcp_mux))
         elif tariffed and not member_selected_early:
             called_number = "$var(routing_v2_b_normalized)" if route.v2 else "$rU"
             lines.extend(f'    {line}' for line in render_tariff_selection(
                 route.group, called_number, international=route.v2 is not None, member_var=member_var,
-                availability_trace=availability_trace, trace_provenance=trace_provenance, trace_evaluation=trace_evaluation, trunk_listeners=trunk_listeners))
+                availability_trace=availability_trace, trace_provenance=trace_provenance,
+                trace_evaluation=trace_evaluation, trunk_listeners=trunk_listeners, rtcp_mux=rtcp_mux))
         elif trunk_listeners and not (weighted or tariffed or probed):
             lines.append(f'    {trunk_listeners[route.outbound][1].force()}')
         failover = route.group and route.group.failover_retries
@@ -1988,9 +2003,9 @@ def render_routes(routes, listener, digest, caller_id, b2b_profiles, domain_prox
             if route.v2 and (route.group_egress_policies or route.dynamic_egress_policies):
                 lines.extend(f"    {line}" for line in render_v2_retry_queue(
                     route, domain_proxy, caller_id[route.inbound], listener, trace_provenance=trace_provenance,
-                    trace_evaluation=trace_evaluation, trunk_listeners=trunk_listeners))
+                    trace_evaluation=trace_evaluation, trunk_listeners=trunk_listeners, rtcp_mux=rtcp_mux))
             elif not probed:
-                queue = ' + '.join(f'{render_retry_start(member.trunk, number_uri, trunk_listeners)} + '
+                queue = ' + '.join(f'{render_retry_start(member.trunk, number_uri, trunk_listeners, rtcp_mux)} + '
                                    f'"{render_retry_suffix(route, member, domain_proxy)}"'
                                    for member in alternatives)
                 lines.append(f'    $b2b_logic.ctx(failover_uris) = {queue};')
@@ -2013,6 +2028,11 @@ def render_routes(routes, listener, digest, caller_id, b2b_profiles, domain_prox
         if probed and not (weighted or tariffed):
             uri = f'{number_uri} + $var(healthy_target) + "{route.uri_parameters}"'
         lines.extend([f'    $ru = {uri};', f'    $var(media_profile) = "{route.media}";'])
+        if rtcp_mux is not None:
+            if weighted or tariffed or probed:
+                lines.append('    $rtp_relay_ctx(nap_rtcp_mux) = $var(nap_rtcp_mux);')
+            elif route.outbound in rtcp_mux:
+                lines.append('    $rtp_relay_ctx(nap_rtcp_mux) = 1;')
         if hold_blocked:
             block_ingress, block_egress = nap_hold_policy(route, hold_blocked)
             if block_ingress:
@@ -2050,7 +2070,7 @@ def render_routes(routes, listener, digest, caller_id, b2b_profiles, domain_prox
 
 
 def render_b2b_policy(config, profiles, domain_proxy=False, *, retry_caller_id=False, setup_timeout=None,
-                      retry_listeners=None):
+                      retry_listeners=None, rtcp_mux=False):
     start = '    if (!b2b_init_request("top hiding")) {'
     if config.count(start) != 1:
         raise ValueError("missing B2BUA setup in the template")
@@ -2337,6 +2357,12 @@ route[luminor_fixed_opus_offer] {
             $rtp_relay_peer = $b2b_logic.ctx(transcode_caller_flags);
         }
 ''' if transcode_profiles else ""
+    restore_rtcp_mux = '''        if ($b2b_logic.ctx(failover_rtcp_mux) == "1") {
+            $rtp_relay_ctx(nap_rtcp_mux) = 1;
+        } else {
+            $rtp_relay_ctx(nap_rtcp_mux) = 0;
+        }
+''' if rtcp_mux else ""
     config += '''
 route[luminor_failover_request] {
 ''' + info_requests + request_checks + '''    b2b_pass_request();
@@ -2374,7 +2400,7 @@ local_route {
             $rtp_relay_peer(type) = $b2b_logic.ctx(failover_rtp_type);
             $rtp_relay_ctx(flags) = $b2b_logic.ctx(failover_rtp_flags);
         }
-''' + restore_transcode + '''        rtp_relay_engage("rtpengine");
+''' + restore_transcode + restore_rtcp_mux + '''        rtp_relay_engage("rtpengine");
     }
 }
 '''
@@ -2383,14 +2409,21 @@ local_route {
         config = config.replace('        if (!b2b_server_new("inbound") || !b2b_client_new("primary", $ru) ||',
                                 '        if ($du == NULL) { $du = $ru; }\n'
                                 '        if (!b2b_server_new("inbound") || !b2b_client_new("primary", $ru, $du) ||', 1)
-    if domain_proxy or retry_caller_id or retry_listeners:
+    if domain_proxy or retry_caller_id or retry_listeners or rtcp_mux:
         parse_entry = ['$var(retry_entry) = $(b2b_logic.ctx(failover_uris){s.select,0,|});']
         destination = "retry_entry"
+        if rtcp_mux:
+            # The compiler prefixes every alternative with its transport policy bit.
+            parse_entry.extend([
+                '$b2b_logic.ctx(failover_rtcp_mux) = $(var(retry_entry){s.substr,0,1});',
+                '$var(retry_mux_target) = $(var(retry_entry){s.substr,1,0});',
+            ])
+            destination = "retry_mux_target"
         if retry_listeners:
             # Listener names and generated SIP URI components exclude '#'.
             parse_entry.extend([
-                '$var(retry_listener) = $(var(retry_entry){s.select,0,#});',
-                '$var(retry_endpoint) = $(var(retry_entry){s.select,1,#});',
+                f'$var(retry_listener) = $(var({destination}){{s.select,0,#}});',
+                f'$var(retry_endpoint) = $(var({destination}){{s.select,1,#}});',
             ])
             destination = "retry_endpoint"
         if retry_caller_id:
@@ -3512,6 +3545,7 @@ def compile_profile(profile, config, *, ng_context_identity=False, rc2_affinity=
     response_rules = [rule for rule in header_rules if rule.response]
     mappings = read_response_code_map(profile.get("response_code_map", {}))
     hold_blocked = {row["id"] for row in profile["trunks"] if row.get("hold_forwarding") is False}
+    rtcp_mux = {row["id"] for row in profile["trunks"] if row.get("rtcp_mux") is True} or None
     source_user_matches = {row["id"]: row["source_user_match"] for row in profile["trunks"]
                            if "source_user_match" in row}
     ignore_source_ports = {row["id"] for row in profile["trunks"] if row.get("ignore_source_port")}
@@ -3521,7 +3555,7 @@ def compile_profile(profile, config, *, ng_context_identity=False, rc2_affinity=
                                  routing_unmatched=routing_unmatched, routing_availability=routing_availability,
                                  trace_provenance=trace_provenance, trace_evaluation=trace_evaluation, advertised_ip=advertised_ip,
                                  setup_timeout=setup_timeout, trunk_listeners=trunk_listeners,
-                                 hold_blocked=hold_blocked)
+                                 hold_blocked=hold_blocked, rtcp_mux=rtcp_mux)
     retry_caller_id = any(route.v2 and route.uses_retry_caller_id for route in routes)
     failover_trunks = {member.trunk for route in routes if route.group and route.group.failover_retries
                        for member in route.group.members[1:]}
@@ -3533,6 +3567,7 @@ def compile_profile(profile, config, *, ng_context_identity=False, rc2_affinity=
         config = render_b2b_policy(
             config, {name: profiles[name] for name in b2b_profiles}, domain_proxy,
             retry_caller_id=retry_caller_id, setup_timeout=setup_timeout, retry_listeners=retry_listeners,
+            rtcp_mux=rtcp_mux is not None,
         )
     if any(media.rtp_to_sip_info or media.dtmf_info_leg for media in profiles.values()):
         config = config.replace('loadmodule "rtpengine.so"\n',

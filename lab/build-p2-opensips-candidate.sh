@@ -234,6 +234,9 @@ fi
 if [[ $upstream == 3.6.11 ]]; then
     patch --batch -F0 -p1 < "$repo/engines/opensips/patches/3.6.11-pinned-uac-lifecycle.patch"
     patch --batch -F0 -p1 < "$repo/engines/opensips/patches/3.6.11-reject-nap-hold-before-sdp.patch"
+    if [[ $negotiated_v5 == 1 ]]; then
+        patch --batch -F0 -p1 < "$repo/engines/opensips/patches/3.6.11-negotiate-nap-egress-rtcp-mux.patch"
+    fi
 fi
 if [[ $ordered_shutdown == 1 ]]; then
     if ! make -j2 opensips >"$out/core-build.log" 2>&1; then

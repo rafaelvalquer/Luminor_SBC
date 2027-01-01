@@ -1,0 +1,153 @@
+--- a/modules/rtp_relay/rtp_relay.c
++++ b/modules/rtp_relay/rtp_relay.c
+@@ -696,6 +696,7 @@
+ 	RTP_RELAY_CTX_TO_TAG,
+ 	RTP_RELAY_CTX_FLAGS,
+ 	RTP_RELAY_CTX_DELETE,
++	RTP_RELAY_CTX_NAP_RTCP_MUX,
+ 	RTP_RELAY_CTX_UNKNOWN,
+ };
+ 
+@@ -717,6 +718,8 @@
+ 		return RTP_RELAY_CTX_FLAGS;
+ 	if (str_casematch_nt(in, "delete"))
+ 		return RTP_RELAY_CTX_DELETE;
++	if (str_casematch_nt(in, "nap_rtcp_mux"))
++		return RTP_RELAY_CTX_NAP_RTCP_MUX;
+ 	return RTP_RELAY_CTX_UNKNOWN;
+ }
+ 
+@@ -768,10 +771,17 @@
+ 		case RTP_RELAY_CTX_DELETE:
+ 			sync = &ctx->delete;
+ 			break;
++		case RTP_RELAY_CTX_NAP_RTCP_MUX:
++			break;
+ 		default:
+ 			LM_BUG("unhandled flag %d\n", flag);
+ 			break;
+ 	}
++	if (flag == RTP_RELAY_CTX_NAP_RTCP_MUX) {
++		pv_get_sintval(msg, param, val, !!(ctx->state & RTP_RELAY_CTX_STATE_NAP_RTCP_MUX));
++		RTP_RELAY_CTX_UNLOCK(ctx);
++		return 0;
++	}
+ 	if (sync && sync->len) {
+ 		val->rs = *sync;
+ 		val->flags = PV_VAL_STR;
+@@ -822,10 +832,23 @@
+ 		case RTP_RELAY_CTX_DELETE:
+ 			sync = &ctx->delete;
+ 			break;
++		case RTP_RELAY_CTX_NAP_RTCP_MUX:
++			break;
+ 		default:
+ 			LM_BUG("unhandled flag %d\n", flag);
+ 			break;
+ 	}
++	if (flag == RTP_RELAY_CTX_NAP_RTCP_MUX) {
++		if (val && pvv_is_int(val) && (val->ri == 0 || val->ri == 1)) {
++			if (val->ri)
++				ctx->state |= RTP_RELAY_CTX_STATE_NAP_RTCP_MUX;
++			else
++				ctx->state &= ~RTP_RELAY_CTX_STATE_NAP_RTCP_MUX;
++			ret = 1;
++		}
++		RTP_RELAY_CTX_UNLOCK(ctx);
++		return ret;
++	}
+ 	if (sync) {
+ 		if (val && !(val->flags & PV_VAL_NULL)) {
+ 			if (pvv_is_int(val))
+--- a/modules/rtp_relay/rtp_relay_ctx.c
++++ b/modules/rtp_relay/rtp_relay_ctx.c
+@@ -3423,15 +3423,24 @@
+ 	return 0;
+ }
+ 
+-static int rtp_relay_generation_flags(const str *base, long long generation, int final, str *flags)
++static int rtp_relay_generation_flags(const str *base, long long generation, int final,
++		const str *mux, str *flags)
+ {
+ 	int len = base ? base->len : 0;
+-	flags->s = pkg_malloc(len + 80);
++	int mux_len = mux ? mux->len : 0;
++
++	flags->s = pkg_malloc(len + mux_len + 80);
+ 	if (!flags->s)
+ 		return -1;
+ 	if (len)
+ 		memcpy(flags->s, base->s, len);
+-	flags->len = len + snprintf(flags->s + len, 80, " codec-transaction=%lld codec-final=%d", generation, final);
++	if (mux_len) {
++		memcpy(flags->s + len, mux->s, mux_len);
++		len += mux_len;
++	}
++	if (generation)
++		len += snprintf(flags->s + len, 80, " codec-transaction=%lld codec-final=%d", generation, final);
++	flags->len = len;
+ 	return 0;
+ }
+ 
+@@ -3439,6 +3448,9 @@
+ 		struct rtp_relay_ctx *ctx, struct rtp_relay_sess *sess,
+ 		int leg, str *body, long long generation)
+ {
++	static const str mux_offer = str_init(" rtcp-mux-offer rtcp-mux-demux");
++	static const str mux_demux = str_init(" rtcp-mux-demux");
++	const str *mux = NULL;
+ 	str ret_body, transaction_flags;
+ 	struct rtp_relay_media_exchange capture = {0};
+ 	struct luminor_rtcp_window window;
+@@ -3496,8 +3508,11 @@
+ 			RTP_RELAY_FLAGS_S(leg, RTP_RELAY_FLAGS_SELF),
+ 			RTP_RELAY_FLAGS_S(RTP_RELAY_PEER(leg), RTP_RELAY_FLAGS_PEER));
+ 
+-	if (generation) {
+-		if (rtp_relay_generation_flags(global_flags, generation, 0, &transaction_flags) < 0)
++	if (ctx && (ctx->state & RTP_RELAY_CTX_STATE_NAP_RTCP_MUX) &&
++			str_match(&sess->relay->name, &rtpengine_provider_name))
++		mux = leg == RTP_RELAY_CALLER ? &mux_offer : &mux_demux;
++	if (generation || mux) {
++		if (rtp_relay_generation_flags(global_flags, generation, 0, mux, &transaction_flags) < 0)
+ 			return -1;
+ 		global_flags = &transaction_flags;
+ 	}
+@@ -3527,7 +3542,7 @@
+ 	if (uses_standard_set(ctx) && !ctx->established && !rtp_relay_ctx_established(ctx) &&
+ 			!rtp_sess_pending(sess)) {
+ 		if (ctx->standard_setup_cleanup || !owns_standard_initial_offer(ctx, sess)) {
+-			if (generation)
++			if (generation || mux)
+ 				pkg_free(transaction_flags.s);
+ 			info->flags &= ~(RTP_RELAY_SESS_MEDIA_CAPTURE | RTP_RELAY_SESS_RTCP_WINDOW |
+ 					RTP_RELAY_SESS_OFFER_REFUSAL);
+@@ -3553,7 +3568,7 @@
+ 	info->media = NULL;
+ 	if (ret >= 0 && capture.window)
+ 		media_attempt_receipt(sess, LUMINOR_RTCP_WINDOW_CUT, capture.window_decoded ? &window : NULL);
+-	if (generation)
++	if (generation || mux)
+ 		pkg_free(transaction_flags.s);
+ 	if (ret < 0) {
+ 		if (capture.key && capture.offer_refusal == LUMINOR_MEDIA_OFFER_TRANSCODING_QUOTA &&
+@@ -3647,7 +3662,7 @@
+ 			RTP_RELAY_FLAGS_S(leg, RTP_RELAY_FLAGS_SELF),
+ 			RTP_RELAY_FLAGS_S(RTP_RELAY_PEER(leg), RTP_RELAY_FLAGS_PEER));
+ 	if (generation) {
+-		if (rtp_relay_generation_flags(global_flags, generation, final, &transaction_flags) < 0)
++		if (rtp_relay_generation_flags(global_flags, generation, final, NULL, &transaction_flags) < 0)
+ 			return -1;
+ 		global_flags = &transaction_flags;
+ 	}
+--- a/modules/rtp_relay/rtp_relay_ctx.h
++++ b/modules/rtp_relay/rtp_relay_ctx.h
+@@ -33,6 +33,8 @@
+ #define RTP_RELAY_CTX_STATE_PENDING		(1<<2)
+ #define RTP_RELAY_CTX_STATE_B2B			(1<<3)
+ 
++#define RTP_RELAY_CTX_STATE_NAP_RTCP_MUX (1<<4)
++
+ #define RTP_RELAY_LEG_DISABLED			(1<<0)
+ 
+ #define RTP_RELAY_SESS_STATE_PENDING	(1<<1)

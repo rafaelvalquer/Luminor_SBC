@@ -94,6 +94,34 @@ class NetworkGroupsTest(unittest.TestCase):
         settings["trunks"][2]["hold_forwarding"] = False
         self.assertIn('ctx(nap_hold_out) = "1"', compile_profile(settings))
 
+    def test_rtcp_mux_tracks_group_attempt_and_keeps_digest_and_listener(self):
+        settings = profile()
+        original = compile_profile(settings)
+        settings["trunks"][2]["rtcp_mux"] = False
+        self.assertEqual(compile_profile(settings), original)
+
+        settings["trunks"][2]["rtcp_mux"] = True
+        config = compile_profile(settings)
+        self.assertIn('"1access#" + "sip:7000" + "@203.0.113.31:5060|"', config)
+        self.assertIn('$(var(retry_mux_target){s.select,0,#})', config)
+        self.assertIn('$b2b_logic.ctx(failover_rtcp_mux) = $(var(retry_entry){s.substr,0,1});', config)
+        self.assertIn('$rtp_relay_ctx(nap_rtcp_mux) = 1;', config)
+        self.assertIn('$rtp_relay_ctx(nap_rtcp_mux) = 0;', config)
+        self.assertIn('proxy_authorize("lab.invalid")', config)
+
+    def test_rtcp_mux_follows_weighted_egress_selection(self):
+        settings = profile()
+        group = settings["route_groups"]["carrier"]
+        group["strategy"] = "weighted"
+        group.pop("failover")
+        for member in group["members"]:
+            member["weight"] = 1
+        settings["trunks"][2]["rtcp_mux"] = True
+        config = compile_profile(settings)
+        self.assertIn('$var(weighted_target) = "@203.0.113.30:5060"; $var(nap_rtcp_mux) = 0;', config)
+        self.assertIn('$var(weighted_target) = "@203.0.113.31:5060"; $var(nap_rtcp_mux) = 1;', config)
+        self.assertIn('$rtp_relay_ctx(nap_rtcp_mux) = $var(nap_rtcp_mux);', config)
+
     def test_invalid_ingress_policy_is_rejected(self):
         for index, field, value in (
             (0, "source_user_match", ["from"]),
@@ -101,6 +129,8 @@ class NetworkGroupsTest(unittest.TestCase):
             (1, "source_user_match", "from"),
             (0, "ignore_source_port", 1),
             (0, "hold_forwarding", 0),
+            (0, "rtcp_mux", True),
+            (1, "rtcp_mux", "true"),
             (1, "ignore_source_port", True),
         ):
             with self.subTest(trunk=index, field=field, value=value):
