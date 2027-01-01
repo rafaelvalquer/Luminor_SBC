@@ -1,0 +1,117 @@
+{
+  "scope": "full_sbc_bridge_2x2_docker_ryzen",
+  "classification": "INVALID_MEASUREMENT",
+  "capacity_eligible": false,
+  "recorded_reasons": [
+    "processo do SBC ocupado (151.134% de um nucleo)",
+    "evidência incompleta de NG, drenagem ou mídia por shard"
+  ],
+  "requested_calls": 1000,
+  "sustained_s": 120.0,
+  "observed_caps": 10.0,
+  "completed_calls": 2252,
+  "failed_calls": 0,
+  "active_avg": 1001.021,
+  "active_min": 1001,
+  "active_max": 1002,
+  "cpu_sbc_pct_of_four_vcpus": 39.429,
+  "cpu_generator_pct_of_four_vcpus": 40.019,
+  "sbc_rss_mib": 404.64,
+  "sip_p99_ms": 24.445,
+  "sip_retransmissions_in": 0,
+  "sip_retransmissions_out": 0,
+  "ng_residual": 0,
+  "ng_packet_errors": 0,
+  "cdr": "PASS",
+  "console": "PASS",
+  "result_sha256": "ccd89492b01f2c9ab0480bc97af2a4fcbc6f591826fd07a3717870e0c4130a4b",
+  "profile_sha256": "8233fb3723f078f6df448caf22f589539aadc74eedf80f8e7c07b078276f375d",
+  "external_observer_status_sha256": "db075cc360cf6020f3938b675ea2507837362571f85d19fea6778532622e28a1",
+  "external_observer_samples_sha256": "764cdce548301a5a1f26fcb1968c452e020c777416393722c3b48a6c0c5c1d03",
+  "external_observer_status": "INVALID_MEASUREMENT",
+  "external_observer_busy_wsl_processes": 9,
+  "external_observer_busy_lead_s": 15.509,
+  "external_observer_khomp_still_paused_at_busy_sample": true,
+  "khomp_resumed_utc": "2027-01-01T18:04:49.9248183Z",
+  "old_volume_removed": true,
+  "backup_sha256": "6b25af4ad5e3071dad8f05ef6c29ef9b75f564c9ee4a86545c3d8d7e38b4362a",
+  "rtp_p99_limit_ms": 5,
+  "rtp_recuts": [
+    {
+      "sha256": "8cff6a540661f2570e4f798bde7033b619894f8e890a3740bad27a425a9408a7",
+      "p95_forward_ms": 1.529,
+      "p95_reverse_ms": 1.831,
+      "p99_forward_ms": 2.112,
+      "p99_reverse_ms": 2.337,
+      "forward_loss_estimate": 0,
+      "reverse_loss_estimate": 0,
+      "capture_drop_report": "0 packets dropped by kernel"
+    },
+    {
+      "sha256": "ed8972700effb5a56ad3603f3305ae74e6cbcbeb8adeb3b71f523f696fbe6c1c",
+      "p95_forward_ms": 1.914,
+      "p95_reverse_ms": 2.55,
+      "p99_forward_ms": 4.718,
+      "p99_reverse_ms": 6.808,
+      "forward_loss_estimate": 0,
+      "reverse_loss_estimate": 0,
+      "capture_drop_report": "0 packets dropped by kernel"
+    },
+    {
+      "sha256": "2e10e7513c6aff18e2cd31ef1eb17c0024c5d83254cfaa6508fdb2fba3b1ab5d",
+      "p95_forward_ms": 1.438,
+      "p95_reverse_ms": 1.741,
+      "p99_forward_ms": 2.134,
+      "p99_reverse_ms": 2.777,
+      "forward_loss_estimate": 0,
+      "reverse_loss_estimate": 0,
+      "capture_drop_report": "0 packets dropped by kernel"
+    }
+  ],
+  "independent_replay": {
+    "sha256": "86da738cbed8f37641bfc6fb58daf47f474123637ccd115bde701fdf55f28b45",
+    "sip_ng_status": "PASS",
+    "cdr_status": "PASS",
+    "media_status": "FAIL",
+    "sip_monotonic_sustained_ms": {
+      "inbound": {
+        "p50_ms": 4.022311,
+        "p95_ms": 7.31536,
+        "p99_ms": 10.744838
+      },
+      "outbound": {
+        "p50_ms": 0.188994,
+        "p95_ms": 0.35347,
+        "p99_ms": 0.7251
+      }
+    },
+    "headers_status": "PASS",
+    "rtp_headers": 45040002,
+    "stable_directions": 4362,
+    "continuity_counts": {
+      "ingress_without_egress": 0,
+      "egress_without_ingress": 0,
+      "duplicates": 0,
+      "reordered": 0,
+      "ingress_sequence_gaps": 0,
+      "egress_sequence_gaps": 0,
+      "identity_discrepancies": 0,
+      "no_ingress": 0,
+      "no_egress": 0,
+      "coverage_gaps": 0,
+      "long_media_gap": 0
+    },
+    "ng_delete_discrepancies": 0,
+    "payload_recuts_complete": [
+      true,
+      false,
+      true
+    ]
+  },
+  "rtp_jitter_max_ms_by_leg": {
+    "uac_sbc": 13.104,
+    "sbc_uas": 13.371,
+    "uas_sbc": 12.501,
+    "sbc_uac": 12.577
+  }
+}

@@ -1266,3 +1266,34 @@ Khomp ativo. A comparação de capacidade e eficiência continua
 pendente da execução válida desse braço e da elegibilidade do par.
 
 [Evidências verificadas](ryzen-bridge-c1000-control-archive-integrity.json) · [Laudo histórico](ryzen-bridge-c1000-historical-control.json)
+
+### Bridge 2×2 c1000 no Docker do Ryzen
+
+O caso de 1.000 chamadas por 120 s a 10 CAPS terminou com
+2.252 chamadas concluídas, 1.001,021 ativas em média e mínimo de
+1.001. CDR, Console e drenagem passaram. As NGs 22250 e 22251
+encerraram 1.126 sessões cada, com zero sessão residual. O SIP p99
+de parede foi 24,445 ms, sem retransmissões nas duas pernas.
+O SBC usou 39,429% de quatro vCPUs, o gerador 40,019% de quatro
+vCPUs próprias e o RSS de pico do SBC foi de 404,64 MiB.
+
+A captura não reportou descartes nos três recortes. O par p99
+ida/volta central foi 4,718/6,808 ms. O pico de retorno superou o
+limite de 5 ms. O observador externo reportou nove processos
+correspondentes ao filtro do laboratório no WSL e encerrou cerca
+de 15,509 s antes do início da janela sustentada. O Khomp ainda
+aparecia pausado naquela amostra. Os dados não atribuem a cauda
+RTP aos processos detectados. A medição é inválida para comparação
+de capacidade e CPU com o controle histórico 1×4.
+
+O Khomp voltou à execução ao término do executor. A cópia em E:
+do volume retirado conservou o SHA-256 verificado.
+
+[Resultado agregado](ryzen-bridge-c1000-i2-docker-8af52ff93e.json)
+
+O replay independente aprovou a ordem monotônica SIP/NG e a
+conciliação CDR. O p99 SIP monotônico de ingresso foi 10,745 ms.
+A auditoria dos 45.040.002 registros RTP conferiu 4.362 direções
+estáveis, sem perda, duplicação, reordenação ou discrepância nos
+DELETEs. O recorte central reprovou a qualidade de RTP. O replay
+mantém a classificação inválida para a decisão sobre a candidata.

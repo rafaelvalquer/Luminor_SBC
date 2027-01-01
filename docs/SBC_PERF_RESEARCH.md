@@ -1,5 +1,7 @@
 # SBC_PERF_RESEARCH.md
 
+O Bridge Docker 2×2 c1000/120 s a 10 CAPS executou 2.252 chamadas, com mínimo de 1.001 ativas, SIP p99 de 24,445 ms, CPU SBC de 39,429% das quatro vCPUs e RSS de 404,64 MiB. CDR, Console e drenagem passaram, mas o recorte central ultrapassou o gate com p99 RTP de retorno de 6,808 ms. O observador também encerrou por atividade em outra distro WSL 15,509 s antes da sustentação. A medição não é elegível. O Khomp foi retomado e o volume autorizado foi removido com a cópia preservada em E:. [Evidência](../research/performance-lab-v3/results/ryzen-bridge-c1000-i2-docker-8af52ff93e.json)
+
 O teste de recuperação da cópia do volume antigo restaurou 20 entradas em tmpfs e conferiu tipo, permissões, proprietário, atributos e conteúdo contra o original somente leitura. O único item fora do arquivo é o socket Unix abandonado do PostgreSQL. O Khomp e o volume original continuam intactos. A próxima ação de carga depende da decisão sobre o volume. [Preflight](../research/performance-lab-v3/results/ryzen-bridge-c1000-i2-preflight-old-volume.json)
 
 O usuário autorizou pausar o Khomp para o Bridge 2×2 c1000. O executor bloqueou no preflight pelo volume destacado do G.729 c600, sem abrir chamadas. O Khomp voltou a executar após 8,87 s. O volume antigo tem cópia privada de SHA-256 conferido em duas leituras. A revisão automática preservou o original e exige autorização específica para removê-lo. [Preflight](../research/performance-lab-v3/results/ryzen-bridge-c1000-i2-preflight-old-volume.json)

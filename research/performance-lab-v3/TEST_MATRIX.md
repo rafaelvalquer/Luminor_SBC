@@ -478,3 +478,7 @@ A admissão de um único contêiner já congelado passou em quatro casos offline
 Bridge 2×2 c1000/120 s a 10 CAPS | BLOCKED no preflight | Volume destacado da campanha G.729 c600. Zero chamadas. O Khomp foi retomado em 8,87 s e o volume ficou preservado. [Preflight](results/ryzen-bridge-c1000-i2-preflight-old-volume.json)
 
 A restauração do volume de benchmark antigo passou em tmpfs. As 20 entradas persistentes conferiram com a origem montada somente para leitura. O socket Unix abandonado foi o único item omitido. O volume original permanece presente. [Evidência](results/ryzen-bridge-c1000-i2-preflight-old-volume.json)
+
+Bridge 2×2 c1000/120 s a 10 CAPS | INVALID_MEASUREMENT | 2.252 chamadas concluídas, mínimo de 1.001 ativas, CDR e drenagem aprovados. RTP p99 de retorno de 6,808 ms no recorte central íntegro. O observador externo detectou atividade no WSL antes da janela. [Evidência](results/ryzen-bridge-c1000-i2-docker-8af52ff93e.json)
+
+Replay independente do Bridge 2×2 c1000 | SIP/NG, CDR e continuidade aprovados. Gate RTP reprovado. | 45.040.002 registros RTP e 4.362 direções estáveis. O recorte central confirmou p99 de 6,808 ms. [Evidência](results/ryzen-bridge-c1000-i2-docker-8af52ff93e.json)
