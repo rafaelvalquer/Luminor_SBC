@@ -1,5 +1,7 @@
 # Próxima ação
 
+Manter c1720/300 s como aprovação experimental com recepção por aplicação. Poller 16 c2000 não liberou c2400. Reutilizar a evidência Bridge c1000 e os limites c2000 históricos para preparar a próxima comparação independente, preservando a investigação do p99 central G.729.
+
 A candidata G.729 4×1 com `poller-size=16` iniciou a competição c2000/300 s a 10 CAPS na sessão 19720, rodada 20270101-133538. O mesmo ELF apresentou maxevents 128 no controle e 16 no preflight da candidata, com cinco leituras por braço. Passaram 44 testes offline. O ensaio mantém API na CPU 6, recepção SIPp exata e o orçamento de quatro CPUs, sem sondas do escalonador ou de filas.
 
 Validar admissão e aplicação de `--poller-size=16` nos quatro RTPengines. Usar o SBC completo G.729 c2000/300 s a 10 CAPS, API CPU 6, SIPp exato e o mesmo binário, sem histograma nem SOCK_DIAG. Se a candidata passar integralmente, verificar equivalência com o controle habitual antes de testar c2400.

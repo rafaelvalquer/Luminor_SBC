@@ -1,5 +1,7 @@
 # SBC_PERF_RESEARCH.md
 
+O SBC G.729 4×1 com poller 16 encerrou c2000/300 s a 10 CAPS com mínimo de 2.001 chamadas em ambas as pernas, 5.052 concluídas, zero resíduos e recepção exata de 10.000 quadros por ponta. O recorte central reprovou com p99 RTP de 16,596 ms e 4.001 direções acima do p95 de 5 ms. No controle histórico de 128 eventos, o maior p99 foi 50,733 ms no primeiro recorte e houve três déficits SIPp. Mesmo ELF, SIPp, OpenSIPS e CPUs, com CPU do SBC de 74,455% no poller 16 contra 74,732% no controle. A triagem não aprova capacidade e não justifica c2400.
+
 A candidata G.729 4×1 com `poller-size=16` iniciou a competição c2000/300 s a 10 CAPS na sessão 19720, rodada 20270101-133538. O mesmo ELF apresentou maxevents 128 no controle e 16 no preflight da candidata, com cinco leituras por braço. Passaram 44 testes offline. O ensaio mantém API na CPU 6, recepção SIPp exata e o orçamento de quatro CPUs, sem sondas do escalonador ou de filas.
 
 O diagnóstico epoll G.729 c2000/300 s encerrou com histograma íntegro e 77.054 retornos positivos. Foram 15.707 acima de 16 FDs prontos (20,384%). Cada poller atingiu 128 e teve entre 13,842% e 26,428% de retornos acima de 16, sem perda ou retorno de erro. O SBC completou 5.052 chamadas com recepção SIPp exata, mas reprovou p99 RTP central de 9,546 ms. A evidência justifica testar `poller-size=16` em candidata reversível no mesmo ELF e orçamento de CPU.

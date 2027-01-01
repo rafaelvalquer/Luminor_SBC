@@ -1141,3 +1141,22 @@ O primeiro recorte ficou abaixo de 5 ms nas duas direções, e o
 central teve p99 de até 9,546 ms. O ensaio concluiu 5.052 chamadas
 com recepção SIPp exata. Seus números qualificam a observação dos
 pollers, e a rodada permanece inelegível para capacidade.
+
+### Triagem de poller 16 no SBC G.729
+
+O poller 16 foi aplicado aos quatro RTPengines c2000/300 s a 10 CAPS.
+O controle histórico e a candidata usaram os mesmos ELF de SIPp,
+OpenSIPS e RTPengine, CPUs de mídia e gerador e afinidade da API.
+[Triagem, hashes e critérios](ryzen-g729-c2000-poller16-screen.json)
+
+| Braço | Mínimo simultâneo por perna | CPU do SBC | RSS | p99 RTP máximo | Recepção SIPp | Qualidade |
+| --- | ---: | ---: | ---: | ---: | --- | --- |
+| Padrão 128, controle histórico | 2.000 | 74,732% | 547,22 MiB | 50,733 ms no primeiro recorte | 3 pernas com déficit | FAIL |
+| 16, candidata | 2.001 | 74,455% | 548,29 MiB | 16,596 ms no centro | 10.000 quadros por ponta | FAIL |
+
+A candidata concluiu 5.052 chamadas, drenou para zero e passou no
+primeiro e no último recortes. No centro, 4.001 direções superaram
+o p95 de 5 ms. A triagem observou −0,371% de CPU relativa e
++1,07 MiB de RSS. A diferença entre as duas rodadas não demonstra
+ganho reproduzível. O perfil padrão permanece em uso, e a aprovação
+de 1.720/300 s continua como maior resultado com recepção exata.

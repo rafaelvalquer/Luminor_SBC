@@ -1,0 +1,165 @@
+{
+  "scope": "g729_full_sbc_c2000_poller16_single_arm_screen_with_historical_control",
+  "capacity_eligible": false,
+  "candidate_passed_rtp_quality": false,
+  "same_rtpengine_binary": true,
+  "same_sipp_binary": true,
+  "same_opensips_binary": true,
+  "same_sbc_cpu_allocation": true,
+  "same_generator_cpu_allocation": true,
+  "candidate_less_control_cpu_percent_points": -0.277,
+  "candidate_less_control_cpu_relative_percent": -0.371,
+  "candidate_less_control_rss_mib": 1.07,
+  "arms": [
+    {
+      "arm": "default_poller",
+      "raw_result_sha256": "a920b6bedd6f7a899e955ae204b7fcffbfac1a1d3ec79bdea42a7dd44c626499",
+      "raw_classification": "INVALID_MEASUREMENT",
+      "cpu_percent_of_four": 74.732,
+      "rss_mib": 547.22,
+      "generator_cpu_percent": 55.924,
+      "calls_min": [
+        2000,
+        2000
+      ],
+      "completed": 5052,
+      "caps": 10.0033,
+      "target": 2000,
+      "duration_s": 300.0,
+      "receiver_proof": "FAIL",
+      "udp_buffer_errors": 0,
+      "residual_calls": 0,
+      "p99_rtp_by_recut_ms": [
+        {
+          "forward": 50.733,
+          "reverse": 49.316
+        },
+        {
+          "forward": 4.005,
+          "reverse": 4.004
+        },
+        {
+          "forward": 7.376,
+          "reverse": 8.013
+        }
+      ],
+      "directions_over_p95_5ms": [
+        3993.0,
+        0.0,
+        1093.0
+      ],
+      "sbc_cpus": [
+        16,
+        18,
+        20,
+        22
+      ],
+      "generator_cpus": [
+        24,
+        26,
+        28,
+        30
+      ],
+      "rtpengine_sha256": "702e6f7fd98f1827bcea8fa7256316cd95bd05b7c9be1dbebc9282506a0356f8",
+      "sipp_sha256": "ef2e158727f8b197a24c2bde93a9bfd333bddab8876a9d11538ef28f0a8ef4a5",
+      "opensips_sha256": "29f2d909bf0d4443dd74f71d53913f2881d7866cae97d4376575114327534087",
+      "affinity_arm": "cpu6",
+      "poller_size_override": null,
+      "applied_poller_size_args": [
+        {
+          "ng_port": 22250,
+          "override": null
+        },
+        {
+          "ng_port": 22251,
+          "override": null
+        },
+        {
+          "ng_port": 22252,
+          "override": null
+        },
+        {
+          "ng_port": 22253,
+          "override": null
+        }
+      ],
+      "receiver_frames_per_leg": 10000,
+      "receiver_frame_count_mismatches": 3
+    },
+    {
+      "arm": "poller16",
+      "raw_result_sha256": "dd73e87fa3416b0d2ece582923a4b174c7f5e73a37963a72a5d1764a279d5ce0",
+      "raw_classification": "INVALID_MEASUREMENT",
+      "cpu_percent_of_four": 74.455,
+      "rss_mib": 548.29,
+      "generator_cpu_percent": 55.974,
+      "calls_min": [
+        2001,
+        2001
+      ],
+      "completed": 5052,
+      "caps": 10.0,
+      "target": 2000,
+      "duration_s": 300.0,
+      "receiver_proof": "PASS",
+      "udp_buffer_errors": 0,
+      "residual_calls": 0,
+      "p99_rtp_by_recut_ms": [
+        {
+          "forward": 1.233,
+          "reverse": 1.655
+        },
+        {
+          "forward": 15.807,
+          "reverse": 16.596
+        },
+        {
+          "forward": 1.991,
+          "reverse": 2.215
+        }
+      ],
+      "directions_over_p95_5ms": [
+        0.0,
+        4001.0,
+        0.0
+      ],
+      "sbc_cpus": [
+        16,
+        18,
+        20,
+        22
+      ],
+      "generator_cpus": [
+        24,
+        26,
+        28,
+        30
+      ],
+      "rtpengine_sha256": "702e6f7fd98f1827bcea8fa7256316cd95bd05b7c9be1dbebc9282506a0356f8",
+      "sipp_sha256": "ef2e158727f8b197a24c2bde93a9bfd333bddab8876a9d11538ef28f0a8ef4a5",
+      "opensips_sha256": "29f2d909bf0d4443dd74f71d53913f2881d7866cae97d4376575114327534087",
+      "affinity_arm": "cpu6",
+      "poller_size_override": 16,
+      "applied_poller_size_args": [
+        {
+          "ng_port": 22250,
+          "override": "--poller-size=16"
+        },
+        {
+          "ng_port": 22251,
+          "override": "--poller-size=16"
+        },
+        {
+          "ng_port": 22252,
+          "override": "--poller-size=16"
+        },
+        {
+          "ng_port": 22253,
+          "override": "--poller-size=16"
+        }
+      ],
+      "receiver_frames_per_leg": 10000,
+      "receiver_frame_count_mismatches": 0
+    }
+  ]
+}
