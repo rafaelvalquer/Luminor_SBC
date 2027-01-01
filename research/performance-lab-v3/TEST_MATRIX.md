@@ -1,5 +1,7 @@
 # Matriz de verificação 3.0
 
+Bridge Docker Ryzen, canário funcional de afinidade individual 2×2 c32/30 s a 10 CAPS | INVALID_MEASUREMENT por QEMU concorrente. Captura parcial preservada, recursos descartáveis limpos, Khomp ativo. [Evidência](results/ryzen-bridge-c32-poller-pin-attempt-9b94bd368f.json)
+
 G.729 Ryzen 4×1, faixa de capacidade | c1640/600 s PASS de encaminhamento; c1720/300 s PASS experimental com recepção SIPp exata; c1720/600 s e c1860/300 s fora do gate RTP apesar de recepção SIPp exata. [Revalidação](results/ryzen-g729-capacity-envelope-integrity.json)
 
 G.729 Ryzen c624/300 s, 1×4 e 4×1 a 10 CAPS | PASS de integridade dos três arquivos do par. CPU SBC por pacote −22,95%, RSS +98,28 MiB, p99 RTP direcional 0,538/3,970 ms. Uma ordem, ocupação do guest diferente. Controle fechado. [Evidência](results/ryzen-g729-c624-paired-archive-integrity.json)

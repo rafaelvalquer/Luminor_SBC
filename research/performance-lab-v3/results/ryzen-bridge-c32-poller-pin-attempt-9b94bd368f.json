@@ -1,0 +1,29 @@
+{
+  "scope": "Ryzen Docker, SBC completo Bridge 2×2, canário funcional c32/30 s a 10 CAPS",
+  "run_id": "9b94bd368f",
+  "status": "INVALID_MEASUREMENT",
+  "capacity_eligible": false,
+  "functional_eligible": false,
+  "pin_media_pollers_requested": true,
+  "affinity_runtime_evidence_exported": false,
+  "launch_profile_sha256": "45fc4b3b459c548af5e5e3473a10e2cebac810acfd01459ad180600efa880313",
+  "patch": "research/performance-lab-v3/candidate/bridge-c32-poller-pin-full-smoke.patch",
+  "patch_sha256": "3ad9dabeb8c3d3a9e9909b2611bd58e1fb81f1a563510fcd61000e59b12b30d0",
+  "patch_stack": [
+    "bridge-c1000-2x2-sched-two-recuts.patch",
+    "bridge-c1000-poller-pin.patch",
+    "bridge-c32-poller-pin-full-smoke.patch"
+  ],
+  "hashes": {
+    "launch-profile.json": "45fc4b3b459c548af5e5e3473a10e2cebac810acfd01459ad180600efa880313",
+    "host-observations.tsv": "5cc3458725ef9b08632c56fc9d5ba956dd6d9d1f4d3a337261743b3f7b6bc371",
+    "invalidated-host-observation.txt": "0b054c56e7260a6c8bed2eb8fdb39fb18b9d34e62b96810069bb04a6bb5be254",
+    "wire/rtp-headers.pcap.gz": "ca9ba9a55888359095d946d680377c2619ca5baa6269bb55e0e7ad3f942be372"
+  },
+  "stop_reason": "Observador do executor detectou QEMU concorrente no WSL e encerrou apenas o contêiner do canário",
+  "observed_qemu_pid": 29941,
+  "trial_containers_or_volumes_remaining": 0,
+  "khomp_state": "running",
+  "result_json_exported": false,
+  "raw_partial_capture_kept_private": true
+}

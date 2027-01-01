@@ -1,5 +1,7 @@
 # SBC_PERF_RESEARCH.md
 
+O canário funcional Bridge 2×2 c32/30 s com afinidade por poller abriu no Docker, mas um QEMU concorrente (PID 29941) surgiu no WSL. O monitor interrompeu o ensaio, preservou captura parcial e os recursos da rodada foram limpos. O Khomp continuou ativo. O canário não exportou resultado de afinidade, SIP ou CDR e precisa ser repetido quando o processo concorrente terminar. O controle Bridge c1000 continua pendente da janela autorizada. [Evidência](../research/performance-lab-v3/results/ryzen-bridge-c32-poller-pin-attempt-9b94bd368f.json)
+
 A regressão QEMU NAP no WSL encerrou antes da compressão NTFS de oito cópias duplicadas. O C: passou de 548 a 1.899 MiB livres. Conferiram 8.224 hashes e nenhum arquivo foi removido. O preflight do controle Bridge c1000 confirmou as fontes, imagens e executáveis, sem processo concorrente na distro de laboratório. O Khomp permanece ativo e a rodada com dois recortes aguarda a janela autorizada. [Evidência](../research/performance-lab-v3/results/ryzen-bridge-disk-headroom-revalidation.json)
 
 A auditoria G.729 conferiu sete hashes do c1640/600 s aprovado e reprocessou oito logs SIPp por rodada em c1720/300 s, c1720/600 s e c1860/300 s. A recepção exata passou nas três. O c1720/300 s manteve RTP p99 de 4,234 ms. O c1720/600 s excedeu o limite com 7,787 ms e o c1860/300 s com 5,796 ms. As conclusões terminais substituíram as marcações RUNNING no estado de execução. O limite de qualidade segue 5 ms. [Evidência](../research/performance-lab-v3/results/ryzen-g729-capacity-envelope-integrity.json)

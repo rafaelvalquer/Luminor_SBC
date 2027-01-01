@@ -1,0 +1,81 @@
+--- a/benchmarks/capacity-cps10/generator/experiment.py
++++ b/benchmarks/capacity-cps10/generator/experiment.py
+@@ -720,8 +720,18 @@
+         and not args.p4_rotate_relay_cpus and not args.bridge_sched_cpu_occupancy
+         and args.bridge_udp_stage_so is None and not args.sip_process_order
+     )
+-    if args.bridge_pin_media_pollers and not (bridge_c1000_trace and args.bridge_sched_first_and_central):
+-        parser.error("--bridge-pin-media-pollers exige o Bridge 2×2 c1000 com dois recortes")
++    bridge_pin_canary = (
++        args.bridge_pin_media_pollers and mode == "bridge" and args.exploration and not args.qualification
++        and args.p4_full_services and args.p4_instances == 2 and args.calls == 32
++        and args.window == 30 and args.caps == 10 and args.rtp_capture == "sample" and args.p4_sample_guard
++        and not args.bridge_engine_sched and not args.veth_generator_netns
++        and not args.rtpengine_p6_recv_batch and not args.rtpengine_epoll_observer
++        and not args.bridge_udp_stage_so and not args.sip_process_order
++    )
++    if args.bridge_pin_media_pollers and not (
++        bridge_pin_canary or (bridge_c1000_trace and args.bridge_sched_first_and_central)
++    ):
++        parser.error("--bridge-pin-media-pollers exige o canário Bridge c32 ou c1000 com dois recortes")
+     if args.bridge_engine_sched and args.p4_instances and not bridge_c1000_trace and (
+         not args.p4_full_services or args.calls > 752 or args.window > 120 or args.caps != 10
+     ):
+@@ -917,6 +927,9 @@
+         "events": [],
+         "errors": [],
+     }
++    if bridge_pin_canary:
++        result["bridge_poller_affinity_functional_only"] = True
++        result["capacity_eligible"] = False
+     if args.rtpengine_p6_tracefs:
+         result["rtpengine_p6_diagnostic"] = "tracefs_recvmmsg"
+     if args.bridge_engine_sched:
+--- a/research/performance-lab-v3/candidate/docker-isolated.sh
++++ b/research/performance-lab-v3/candidate/docker-isolated.sh
+@@ -18,7 +18,7 @@
+ sched_rtp_sample=${LUMINOR_DOCKER_SCHED_RTP_SAMPLE:-0}
+ sched_both=${LUMINOR_DOCKER_SCHED_FIRST_AND_CENTRAL:-0}
+ pin_media_pollers=${LUMINOR_DOCKER_PIN_MEDIA_POLLERS:-0}
+-[[ $pin_media_pollers == 0 || ( $pin_media_pollers == 1 && $sched_both == 1 ) ]]
++[[ $pin_media_pollers == 0 || $pin_media_pollers == 1 ]]
+ udp_stage_diagnostic=${LUMINOR_DOCKER_UDP_STAGE_DIAGNOSTIC:-0}
+ sip_order=${LUMINOR_DOCKER_SIP_PROCESS_ORDER:-0}
+ [[ $sip_order == 0 || $sip_order == 1 ]]
+@@ -60,6 +60,12 @@
+     exit 2
+ fi
+ 
++if [[ $pin_media_pollers == 1 && $sched_both == 0 ]]; then
++    [[ $profile == bridge && $full == 1 && $sample_guard == 1 && $sched_diagnostic == 0 &&
++        $calls == 32 && $window == 30 && $instances == 2 && $caps == 10 &&
++        $udp_stage_diagnostic == 0 && $sip_order == 0 && ${LUMINOR_DOCKER_NG_DIAGNOSTIC:-0} == 0 ]]
++    mode_args+=(--bridge-pin-media-pollers)
++fi
+ if [[ $udp_stage_diagnostic == 1 ]]; then
+     if [[ $profile != bridge || $full != 1 || $sample_guard != 1 || $sched_diagnostic != 1 ||
+         $sched_rtp_sample != 1 || $calls != 32 || $window != 30 || $instances != 4 || $caps != 10 ||
+--- a/research/performance-lab-v3/candidate/run-full-sbc-docker.ps1
++++ b/research/performance-lab-v3/candidate/run-full-sbc-docker.ps1
+@@ -74,8 +74,11 @@
+ if ($SchedFirstAndCentral -and (!$bridgeC1000Trace -or $SchedRtpSample)) {
+     throw 'Os dois recortes exigem tracefs Bridge 2×2 c1000 a 10 CAPS por 120 s, sem recorte único.'
+ }
+-if ($PinMediaPollers -and (!$bridgeC1000Trace -or !$SchedFirstAndCentral)) {
+-    throw 'A afinidade individual exige o diagnóstico Bridge 2×2 c1000 com dois recortes.'
++$bridgePinCanary = $PinMediaPollers -and $Mode -ceq 'bridge' -and $Instances -eq 2 -and
++    $Calls -eq 32 -and $Window -eq 30 -and $Caps -eq 10 -and !$SchedDiagnostic -and
++    !$NgDiagnostic -and !$UdpStageDiagnostic -and !$SipProcessOrder
++if ($PinMediaPollers -and !$bridgePinCanary -and (!$bridgeC1000Trace -or !$SchedFirstAndCentral)) {
++    throw 'A afinidade individual exige o canário Bridge 2×2 c32 ou c1000 com dois recortes.'
+ }
+ if ($SchedRtpSample -and !$SchedDiagnostic) {
+     throw 'A seleção de recorte RTP exige diagnóstico de escalonamento.'
+@@ -186,6 +189,7 @@
+     ng_diagnostic = [bool]$NgDiagnostic
+     sched_diagnostic = [bool]$SchedDiagnostic
+     pin_media_pollers = [bool]$PinMediaPollers
++    poller_affinity_functional_only = [bool]$bridgePinCanary
+     rotate_relay_cpus = [bool]$RotateRelayCpus
+     sched_cpu_occupancy = [bool]$SchedCpuOccupancy
+     sched_rtp_sample = $SchedRtpSample
