@@ -24,7 +24,7 @@ def load(path, expected):
     return json.loads(path.read_bytes())
 
 
-def compare_launch(package, vm_media, native_report):
+def compare_launch(package, vm_media, native_report, launch_profile):
     # Execute apenas os construtores argv do payload já validado por SHA-256.
     with tempfile.TemporaryDirectory(prefix="luminor-rc1-argv-") as temp:
         subprocess.run(["dpkg-deb", "-x", str(package), temp], check=True)
@@ -45,11 +45,12 @@ from pathlib import Path
 sys.path.insert(0, sys.argv[1])
 from rc1_systemd import media_argv, sip_argv
 rows = json.load(sys.stdin)
-print(json.dumps({"sip": sip_argv(Path("/fixture")), "media": {
-    str(row["ng_port"]): media_argv(row) for row in rows}}))
+args = (rows,) if sys.argv[2] == "c1640" else ()
+print(json.dumps({"sip": sip_argv(Path("/fixture"), *args), "media": {
+    str(row["ng_port"]): media_argv(row, *args) for row in rows}}))
 """
         planned = json.loads(subprocess.check_output(
-            [sys.executable, "-IB", "-c", command, str(module_path)],
+            [sys.executable, "-IB", "-c", command, str(module_path), launch_profile],
             input=json.dumps(vm_media["daemons"]), text=True))
     native_media = native_report["p4"]
     by_instance = {}
@@ -80,10 +81,16 @@ print(json.dumps({"sip": sip_argv(Path("/fixture")), "media": {
     }
 
 
-def audit(native, vm, package, state, check_launch=False):
+def audit(native, vm, package, state, check_launch=False, aligned=False):
     sustained = state["rc1_g729_sustained_10min"]
-    transition = state["rc1_debian_c1640_transition_rerun"]
-    package_sha = state["rc1_debian_g729_c1640_opt_in"]["package_sha256"]
+    if aligned:
+        transition = state["rc1_debian_c1640_aligned_transition"]
+        package_sha = transition["package_sha256"]
+        launch_profile = "c1640"
+    else:
+        transition = state["rc1_debian_c1640_transition_rerun"]
+        package_sha = state["rc1_debian_g729_c1640_opt_in"]["package_sha256"]
+        launch_profile = "historical"
     require(digest(package) == package_sha, "Pacote Debian divergente")
     require(digest(vm / "inputs.sha256") == transition["inputs_manifest_sha256"],
             "Manifesto de entrada da VM divergente")
@@ -157,7 +164,7 @@ def audit(native, vm, package, state, check_launch=False):
         "capacity_eligible": False,
     }
     if check_launch:
-        result["launch_comparison"] = compare_launch(package, vm_media, report)
+        result["launch_comparison"] = compare_launch(package, vm_media, report, launch_profile)
     return result
 
 
@@ -168,10 +175,13 @@ def main():
     parser.add_argument("--check-launch", action="store_true")
     parser.add_argument("--require-launch-parity", action="store_true",
                         help="retorna 2 se a SHM ou os argumentos do RTPengine divergirem")
+    parser.add_argument("--aligned-package", action="store_true",
+                        help="usa os hashes publicados para o pacote com os argumentos alinhados")
     args = parser.parse_args()
     try:
         report = audit(args.native, args.vm, args.package, json.loads(args.state.read_bytes()),
-                       check_launch=args.check_launch or args.require_launch_parity)
+                       check_launch=args.check_launch or args.require_launch_parity,
+                       aligned=args.aligned_package)
     except (OSError, ValueError, KeyError, subprocess.CalledProcessError) as error:
         parser.exit(1, f"Auditoria recusada: {error}\n")
     print(json.dumps(report, indent=2))

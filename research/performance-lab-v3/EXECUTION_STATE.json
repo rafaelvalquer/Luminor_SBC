@@ -1,4 +1,34 @@
-{  "p3_lightsail_native_userspace_control": {
+{
+  "rc1_debian_c1640_aligned_transition": {
+    "status": "PASS_FUNCTIONAL_INSTALL_TRANSITION_ROLLBACK_PURGE",
+    "revision": "f78b1b84e699b1f089ec6ae28725414e9f22d1a1",
+    "package": "luminor-sbc-rc1-lab_0.1.0+rc1lab.f78b1b84_amd64.deb",
+    "package_sha256": "37577826ef8afd7a22a1139f1a182f26e5ae8cc83d958eb413daaf8352f4a61a",
+    "source_tar_sha256": "858b07ab1be862a612e98caf94cfac854dba24866ef75bd71c73de076cb6721b",
+    "identical_offline_builds": 2,
+    "python_tests_passed": 38,
+    "inputs_manifest_sha256": "fa60643673a1d3687d1a15f37a8f703e559a57ed6f463efb57a21ff35d1cfbcd",
+    "package_result_sha256": "ffaf79ec90fd7fd837fc1c5951b1cc3c74744bf38dd4a96f349efae12da3b669",
+    "queue_proof_sha256": "8d5c833e72d52b76e96a897c51203c6a52d1b2c5e7c4cd0a1741fee91dad8daa",
+    "exercise_log_sha256": "92771c5ad77f9aa3d6d1bd6e7463137d48854c449c13b441b2ed349abacfcb05",
+    "journal_sha256": "64a8985a63a742a60bb0f0ac16e9eb9fba3d6b25fc52dea277538db6c6dc6162",
+    "guest_vcpus": 4,
+    "guest_ram_mib": 4096,
+    "guest_memtotal_kib": 4013360,
+    "guest_acceleration": "TCG",
+    "qemu_exit": 0,
+    "guest_exercise_exit": 0,
+    "compensated_deployment": 4,
+    "candidate_deployment": 5,
+    "rollback_deployment": 6,
+    "cdr_sessions": 9,
+    "cdr_events": 45,
+    "cdr_milestones": 45,
+    "lab_session": 66097,
+    "private_evidence": "LuminorP7Recovery:/var/tmp/luminor-rc1-systemd-transition.launch-20270102-012803-78442",
+    "capacity_eligible": false
+  },
+  "p3_lightsail_native_userspace_control": {
     "status": "PASS_NATIVE_USERSPACE_MEDIA_CONTROL",
     "evidence": "results/p3-lightsail-native-userspace-control.json",
     "sha256": "de87f7e5c6400306b285cc8a638216b54b63ae6a171f43296f23cbed4cd57dca"

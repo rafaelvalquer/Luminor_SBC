@@ -1,0 +1,64 @@
+{
+  "status": "PASS_COMPONENT_BINDING",
+  "package_sha256": "37577826ef8afd7a22a1139f1a182f26e5ae8cc83d958eb413daaf8352f4a61a",
+  "native_result_sha256": "b3167179092692878ae10e90332a9e9a9ab93abff41d6c218b88272aebec0912",
+  "native_seal_sha256": "26c429a69b8c953229c02621753d8da4eba14f1a2028afe91520bbe479a63ac1",
+  "vm_generation": "bf97546b4c38adb931ef10f09b1041107c355055ce055bf21a653204e57243f0",
+  "vm_seal_sha256": "3ff56454635ffcb4abb921af9fc67c34f6d0e4518058b1c400ce53379ba747d9",
+  "shared_sealed_inputs": {
+    "compile_trunks": "670f718ca20256db325f84e68fbc912ddc186515cca36921682be485eeb8d187",
+    "g729_encoder_lib": "3c8586e46fc25e4cfb5a7d4ad76c0861e45116e8960c8541005dda8c29810c2d",
+    "opensips": "29f2d909bf0d4443dd74f71d53913f2881d7866cae97d4376575114327534087",
+    "rtpengine": "702e6f7fd98f1827bcea8fa7256316cd95bd05b7c9be1dbebc9282506a0356f8"
+  },
+  "shared_cdr_spool_sha256": "09dbd2a25d34768d61e0b70d6a8eea1bfbe3bb4db91e8a86eaf8245c2870fdbc",
+  "shared_admission": true,
+  "shared_trunk_sets": true,
+  "shared_pools": [
+    [
+      24000,
+      26051
+    ],
+    [
+      26052,
+      28103
+    ],
+    [
+      28104,
+      30155
+    ],
+    [
+      30156,
+      32207
+    ]
+  ],
+  "same_affinity_ids": false,
+  "same_profile_sha256": false,
+  "same_rendered_opensips_sha256": false,
+  "capacity_eligible": false,
+  "launch_comparison": {
+    "opensips_shm": {
+      "native_mib": 2048,
+      "package_mib": 2048
+    },
+    "rtpengine_argument_differences": {
+      "22250": {
+        "native_only": [],
+        "package_only": []
+      },
+      "22251": {
+        "native_only": [],
+        "package_only": []
+      },
+      "22252": {
+        "native_only": [],
+        "package_only": []
+      },
+      "22253": {
+        "native_only": [],
+        "package_only": []
+      }
+    },
+    "compared_rtpengine_arguments_and_shm_match": true
+  }
+}
