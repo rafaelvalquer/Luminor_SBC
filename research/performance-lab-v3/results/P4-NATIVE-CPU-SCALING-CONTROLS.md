@@ -1,0 +1,33 @@
+# P4 — Controles de escala do SBC completo no Ryzen
+
+O executor experimental do Perfil F aceita três braços de uma instância RTPengine com seleção por trunk. O orçamento variável abrange OpenSIPS, RTPengine, API e writer de CDR. O PostgreSQL e o navegador continuam em CPUs auxiliares fixas. Registre o custo desses serviços à parte para interpretar a eficiência do conjunto.
+
+| Braço | CPUs lógicas WSL do orçamento variável | Pollers esperados |
+| --- | --- | --- |
+| 1×1 | 16 | 1 |
+| 1×2 | 16, 18 | 2 |
+| 1×4 | 16, 18, 20, 22 | 4 |
+
+Os três braços mantêm quatro shards SIPp nas CPUs 24, 26, 28 e 30, a captura na CPU 14, o PostgreSQL na CPU 4 e o navegador na CPU 6. Cada rodada cria um banco de trabalho equivalente e uma única fixture de CDR. A reserva de portas é de 25%. Em uma mesma carga, faixas de portas, destino NG, trunks e alvos por daemon são iguais.
+
+## Reprodução
+
+Use o [patch](../candidate/p4-native-scaling-controls.patch) sobre a revisão de runtime `20f258e134af41146debfe5f9f2414cec8f9d287`. A revisão local resultante é `b3e55b267b349e90013119b5a16dd6616acaa5cd`. O SHA-256 do patch é `18c9348c6cee9037877af3d46cb7e48befd71dd69d15c08cb1c2b780a1915f81`.
+
+```sh
+git apply --check "$PATCH"
+git apply "$PATCH"
+LUMINOR_NATIVE_SCALING_ARM=1x1 \
+LUMINOR_NATIVE_SHARD_COUNT=4 \
+LUMINOR_NATIVE_REVISION="$(git rev-parse HEAD)" \
+LUMINOR_NATIVE_EXTERNAL_OBSERVATIONS="$HOST_OBSERVER_TSV" \
+bash research/performance-lab-v3/candidate/run-full-sbc-native.sh \
+  "$ROOTFS" "$RUNTIME" "$SERVICES" "$CONSOLE" "$SIPP" "$EVIDENCE" \
+  "$MODE" "$CALLS" "$WINDOW" 1 10
+```
+
+Use o rootfs, o runtime, os serviços administrativos, o Console e o SIPp já selados para o Perfil F. Escolha `bridge`, `passthrough_g711` ou `passthrough_g729`, com chamadas divisíveis por quatro. Preserve o SHA-256 do patch quando usar uma árvore aplicada sem commit. Use um novo diretório de evidência por rodada, no mesmo pai do rootfs, e o observador Windows do Perfil F. Repita com `1x2` e `1x4` depois do canário funcional de cada braço. Confirme a afinidade aplicada, os pollers, os hashes dos binários carregados, a margem do gerador e os gates SIP, RTP e CDR. Na comparação de eficiência, use o maior PASS sustentado e comparável de cada braço e calcule `C(N) / (N × C(1))`. Registre a sobrecarga auxiliar fixa e a topologia física ou SMT antes de interpretar o resultado.
+
+## Estado da validação
+
+Passaram 21 testes de layout e reconciliação de CDR no Python do Windows. A nova regressão confirma a igualdade do plano de 1.000 chamadas nos três braços após desconsiderar unicamente a afinidade prevista, e a rejeição de duas instâncias em uma CPU. Passaram a análise sintática dos três scripts no Bash do Git, a análise AST do executor Python e o teste de aplicação inversa do patch. O WSL retornou timeout `0x8007274c` na tentativa de validação. A partida com PostgreSQL, a chamada funcional, a identidade física dos núcleos, a capacidade e a eficiência medida seguem pendentes. A extensão do mesmo Perfil F para 8, 16 e 32 CPUs permanece em aberto. As rodadas históricas de oito CPUs usam outras condições e ficam registradas separadamente.

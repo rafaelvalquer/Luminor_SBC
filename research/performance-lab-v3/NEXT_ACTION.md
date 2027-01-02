@@ -1,5 +1,7 @@
 # Próxima ação
 
+O Perfil F ganhou controles 1×1, 1×2 e 1×4 com uma instância, quatro shards SIPp e serviços auxiliares nas mesmas CPUs. Passaram 21 testes offline e a validação de sintaxe. O WSL retornou timeout. A próxima carga continua sendo o diagnóstico Bridge 2×2 c1000/120 s a 10 CAPS na janela autorizada. Depois, validar a partida e o canário dos braços de escala antes de medir capacidade comparável. [Receita e validação](results/P4-NATIVE-CPU-SCALING-CONTROLS.md)
+
 O controle PCMA no QEMU verificou 1.920 pacotes por braço e confirmou a seleção de userspace ou kernel pelos contadores NG. A instrumentação registrou afinidade, ticks por vCPU e eventos NET_RX/NET_TX. Nos dois braços, gerador e daemon compartilharam as vCPUs 0 e 1. O resultado qualifica a coleta e demonstra que a CPU total do guest inclui trabalho do gerador. A comparação de eficiência exige observação equivalente em Linux nativo com gerador separado. [Evidência](results/p3-qemu-cpu-distribution-control.json)
 
 No guest Debian 13 sem NIC, o RTPengine 12.5.1.31 manteve uma região compartilhada de 64 KiB em cada tabela 43 e 44. O mesmo binário em userspace com table=-1 registrou zero regiões de controle. A rodada confirmou também três diálogos simultâneos pelo OpenSIPS com 1.640 pacotes RTP e 20 RTCP verificados. A conferência cobriu 195 arquivos e as regras nftables do guest permaneceram iguais. A prova confirma o mapeamento de estatísticas em execução no QEMU. Capacidade e custo em Linux nativo seguem pendentes. [Evidência](results/p3-qemu-stats-mappings.json)

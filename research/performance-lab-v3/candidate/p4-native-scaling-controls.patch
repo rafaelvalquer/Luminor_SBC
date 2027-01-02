@@ -1,0 +1,152 @@
+diff --git a/benchmarks/capacity-cps10/generator/experiment.py b/benchmarks/capacity-cps10/generator/experiment.py
+index 6c23104c..e39905a8 100644
+--- a/benchmarks/capacity-cps10/generator/experiment.py
++++ b/benchmarks/capacity-cps10/generator/experiment.py
+@@ -553,2 +553,3 @@ def main() -> int:
+     parser.add_argument("--sbc-cpus", required=True)
++    parser.add_argument("--p4-scaling-control", action="store_true")
+     parser.add_argument("--gen-cpus", required=True)
+@@ -817,5 +818,13 @@ def main() -> int:
+     p4_layout = None
++    sbc_budget = tuple(parse_cpus(args.sbc_cpus))
++    if args.p4_scaling_control and (
++        not args.p4_full_services or args.p4_instances != 1 or args.shards != 4
++        or sbc_budget not in ((16,), (16, 18), (16, 18, 20, 22))
++        or args.p4_rc1_ports or args.bridge_engine_sched or args.sip_process_order
++        or args.p4_port_reserve_pct != 25
++    ):
++        parser.error("controle de escala exige uma instância, quatro shards, afinidade selada e Perfil F")
+     if args.p4_full_services and (mode not in P4_MODES or args.p4_instances not in (1, 2, 4)
+-                                  or args.p4_native_selection or len(parse_cpus(args.sbc_cpus)) != 4):
+-        parser.error("--p4-full-services exige P4 por trunk sem transcodificação com quatro CPUs do SBC")
++                                  or args.p4_native_selection or (len(sbc_budget) != 4 and not args.p4_scaling_control)):
++        parser.error("--p4-full-services exige P4 por trunk sem transcodificação e orçamento compatível")
+     if args.p4_rc1_ports and (
+@@ -1312,3 +1321,3 @@ def main() -> int:
+             from p4_cdr import read_load_cdr_counts, verify_load_cdr
+-            arm = f"{args.p4_instances}x{4 // args.p4_instances}"
++            arm = f"{args.p4_instances}x{len(sbc_budget) // args.p4_instances}"
+             sbc_cpus = parse_cpus(args.sbc_cpus)
+diff --git a/research/performance-lab-v3/candidate/docker-isolated.sh b/research/performance-lab-v3/candidate/docker-isolated.sh
+index d68eacce..65f60c7b 100644
+--- a/research/performance-lab-v3/candidate/docker-isolated.sh
++++ b/research/performance-lab-v3/candidate/docker-isolated.sh
+@@ -37,2 +37,11 @@ sip_order=${LUMINOR_DOCKER_SIP_PROCESS_ORDER:-0}
+ early_ingress=${LUMINOR_DOCKER_CLOCK_EARLY_INGRESS:-0}
++scaling_arm=${LUMINOR_DOCKER_SCALING_ARM:-}
++workload_cpus=16,18,20,22
++case "$scaling_arm" in
++    '') ;;
++    1x1) workload_cpus=16 ;;
++    1x2) workload_cpus=16,18 ;;
++    1x4) ;;
++    *) exit 2 ;;
++esac
+ [[ $sip_order == 0 || $sip_order == 1 ]]
+@@ -79,2 +88,6 @@ elif [[ ( $# == 4 || $# == 5 ) && ( $profile == bridge || $profile == passthroug
+     if [[ $full == 1 ]]; then mode_args+=(--p4-full-services); fi
++    if [[ -n $scaling_arm ]]; then
++        [[ $machine == ryzen-wsl2-native && $full == 1 && $instances == 1 && $shard_count == 4 ]]
++        mode_args+=(--p4-scaling-control)
++    fi
+     cdr_nice=${LUMINOR_DOCKER_P4_CDR_NICE:-0}
+@@ -265,3 +278,3 @@ exec "${launch[@]}" taskset -c 14 python3 -B /repo/research/performance-lab-v3/c
+     --machine "$machine" --run-id "$profile-c$calls" \
+-    --calls "$calls" --caps "$caps" --window "$window" --settle 5 --sbc-cpus 16,18,20,22 \
++    --calls "$calls" --caps "$caps" --window "$window" --settle 5 --sbc-cpus "$workload_cpus" \
+     --gen-cpus 24,26,28,30 --tcpdump-cpu 14 --tcpdump-user root \
+diff --git a/research/performance-lab-v3/candidate/run-full-sbc-native.sh b/research/performance-lab-v3/candidate/run-full-sbc-native.sh
+index 7f47827e..757c7565 100644
+--- a/research/performance-lab-v3/candidate/run-full-sbc-native.sh
++++ b/research/performance-lab-v3/candidate/run-full-sbc-native.sh
+@@ -43,2 +43,11 @@ api_pair=${LUMINOR_NATIVE_G729_API_PAIR:-}
+ sipp_receive_stats=${LUMINOR_NATIVE_SIPP_RECEIVE_STATS-0}
++scaling_arm=${LUMINOR_NATIVE_SCALING_ARM:-}
++case "$scaling_arm" in
++    '') ;;
++    1x1|1x2|1x4)
++        [[ $4 == 1 && $shard_count == 4 && $rc1_ports == 0 && -z $api_pair &&
++           $sched_diagnostic == 0 && $udp_diagnostic == 0 && $sip_order == 0 ]]
++        ;;
++    *) exit 2 ;;
++esac
+ sched_profile=
+@@ -197,2 +206,3 @@ cp -- "${root%/*}/packages.tsv" "$evidence/native-rootfs-packages.tsv"
+     printf 'revision %s\n' "${LUMINOR_NATIVE_REVISION:-unavailable}"
++    if [[ -n $scaling_arm ]]; then printf 'p4_scaling_arm %s\n' "$scaling_arm"; fi
+     printf 'rootfs_packages_sha256 %s\n' "$(sha256sum "$evidence/native-rootfs-packages.tsv" | cut -d ' ' -f 1)"
+@@ -352,3 +362,3 @@ if ! awk -F '\t' 'NR == 1 && $2 == "quiet" && $3 == "" {ready=1} END {exit !read
+ fi
+-enter postgres "$postgres_cpus" env PATH=/usr/lib/postgresql/17/bin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \
++enter postgres "$postgres_cpus" env LUMINOR_P4_SCALING_ARM="$scaling_arm" PATH=/usr/lib/postgresql/17/bin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \
+     sh -ec 'tr -d "\r" < /repo/research/performance-lab-v3/multi-instance/p4_inventory_postgres.sh > /tmp/p4-pg.sh
+@@ -391,3 +401,3 @@ enter sbc "$sbc_cpus" \
+     LUMINOR_DOCKER_P4_MANAGEMENT_API_NICE="$management_api_nice" \
+-    LUMINOR_DOCKER_P4_FULL=1 LUMINOR_DOCKER_P4_SHARD_COUNT="$shard_count" \
++    LUMINOR_DOCKER_SCALING_ARM="$scaling_arm" LUMINOR_DOCKER_P4_FULL=1 LUMINOR_DOCKER_P4_SHARD_COUNT="$shard_count" \
+     LUMINOR_DOCKER_P4_RTP_QUIET=1 LUMINOR_DOCKER_P4_SAMPLE_GUARD=1 LUMINOR_DOCKER_WIRE_BUFFER_KIB=131072 \
+diff --git a/research/performance-lab-v3/multi-instance/p4_inventory_postgres.sh b/research/performance-lab-v3/multi-instance/p4_inventory_postgres.sh
+index f1209cb2..0cbe80f9 100644
+--- a/research/performance-lab-v3/multi-instance/p4_inventory_postgres.sh
++++ b/research/performance-lab-v3/multi-instance/p4_inventory_postgres.sh
+@@ -7,2 +7,7 @@ bootstrap=${2:?binário admin-bootstrap}
+ long_snapshot=${LUMINOR_P4_CDR_LONG_SNAPSHOT:-0}
++case "${LUMINOR_P4_SCALING_ARM:-}" in
++    '') arms='1x4 2x2 4x1' ;;
++    1x1|1x2|1x4) arms=$LUMINOR_P4_SCALING_ARM ;;
++    *) printf '%s\n' 'Braço de escala inválido.' >&2; exit 2 ;;
++esac
+ case "$long_snapshot" in
+@@ -26,6 +31,7 @@ local all postgres peer
+ local all luminor_p4_api scram-sha-256
+-local luminor_p4_1x4 luminor_p4_cdr_1x4 scram-sha-256
+-local luminor_p4_2x2 luminor_p4_cdr_2x2 scram-sha-256
+-local luminor_p4_4x1 luminor_p4_cdr_4x1 scram-sha-256
+ HBA
++# Each scale measurement provisions one equal workload database and role.
++for arm in $arms; do
++    printf 'local luminor_p4_%s luminor_p4_cdr_%s scram-sha-256\n' "$arm" "$arm"
++done >> "$data/pg_hba.conf"
+ gosu postgres pg_ctl -D "$data" -o "-h '' -k /shared/socket" -l "$data/postgres.log" -w start >/dev/null
+@@ -41,3 +47,3 @@ CREATE ROLE luminor_p4_api LOGIN PASSWORD :'fixture_password';
+ SQL
+-for arm in 1x4 2x2 4x1; do
++for arm in $arms; do
+     export PGDATABASE="luminor_p4_$arm"
+@@ -164,3 +170,3 @@ SQL
+ while :; do
+-    for arm in 1x4 2x2 4x1; do
++    for arm in $arms; do
+         for mode in audit counts summary; do read_cdr_snapshot "$arm" "$mode"; done
+diff --git a/research/performance-lab-v3/multi-instance/plan.py b/research/performance-lab-v3/multi-instance/plan.py
+index 6b847a9c..6c4b3dd3 100644
+--- a/research/performance-lab-v3/multi-instance/plan.py
++++ b/research/performance-lab-v3/multi-instance/plan.py
+@@ -7,4 +7,4 @@ import json
+ def allocate(cpus, instances, target, first=32000, last=63999, reserve_pct=25):
+-    if len(cpus) not in (4, 8) or len(set(cpus)) != len(cpus) or min(cpus) < 0:
+-        raise ValueError("informe quatro ou oito CPUs lógicas distintas")
++    if len(cpus) not in (1, 2, 4, 8) or len(set(cpus)) != len(cpus) or min(cpus) < 0:
++        raise ValueError("informe 1, 2, 4 ou 8 CPUs lógicas distintas")
+     if instances < 1 or instances > len(cpus) or len(cpus) % instances:
+diff --git a/research/performance-lab-v3/multi-instance/test_capacity_config.py b/research/performance-lab-v3/multi-instance/test_capacity_config.py
+index c2e708dc..3ff9d5f2 100644
+--- a/research/performance-lab-v3/multi-instance/test_capacity_config.py
++++ b/research/performance-lab-v3/multi-instance/test_capacity_config.py
+@@ -16,2 +16,16 @@ class CapacityShardTests(unittest.TestCase):
+ class CapacityLayoutTest(unittest.TestCase):
++    def test_single_instance_scaling_preserves_generator_and_media_plan(self):
++        cpus = [16, 18, 20, 22]
++        control = capacity_layout(cpus, 1, 1000, shards=4).evidence()
++        for count in (1, 2, 4):
++            with self.subTest(cpus=count):
++                layout = capacity_layout(cpus[:count], 1, 1000, shards=4)
++                self.assertEqual(layout.shard_count, 4)
++                self.assertEqual(layout.daemons[0].cpus, tuple(cpus[:count]))
++                evidence = layout.evidence()
++                evidence["daemons"][0]["cpus"] = tuple(cpus)
++                self.assertEqual(evidence, control)
++        with self.assertRaises(ValueError):
++            capacity_layout(cpus[:1], 2, 1000, shards=4)
++
+     def test_rotating_four_relays_changes_only_cpu_assignment(self):
