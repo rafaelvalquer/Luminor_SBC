@@ -216,6 +216,45 @@ class MediaForwardingTest(unittest.TestCase):
                     with self.assertRaisesRegex(ValueError, error):
                         runtime.media_pair(runtime.read_pair_config(primary), runtime.read_pair_config(standard))
 
+    def test_named_pair_validates_all_binds_and_preserves_default_order(self):
+        interfaces = "inside/192.0.2.20;outside/192.0.2.21!198.51.100.20"
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            w2, standard, sip = (root / name for name in ("w2.conf", "standard.conf", "opensips.cfg"))
+            base = f"[rtpengine]\ninterface={interfaces}\n"
+            primary = base + "listen-ng=127.0.0.1:2223\nport-min=20000\nport-max=20199\ncodec-direction-limits=1,1,1,1\n"
+            secondary = base + "listen-ng=127.0.0.1:2224\nport-min=20200\nport-max=20399\n"
+            w2.write_text(primary, encoding="ascii")
+            standard.write_text(secondary, encoding="ascii")
+            sip.write_text("socket=udp:192.0.2.20:5060\n", encoding="ascii")
+            pair = runtime.read_pair_config(w2), runtime.read_pair_config(standard)
+            with patch.dict(runtime.os.environ, {}, clear=True), \
+                    patch.object(runtime, "verify_deferred_pair"), \
+                    patch.object(runtime, "DEFERRED_PAIR_RELEASE", True), \
+                    patch.object(runtime, "media_binary", return_value=str(runtime.LUMINOR_RTPENGINE)):
+                launch, _ = runtime.standard_command(standard, w2, "USERSPACE")
+            self.assertEqual([arg for arg in launch if arg.startswith("--interface=")],
+                             ["--interface=inside/192.0.2.20", "--interface=outside/192.0.2.21!198.51.100.20"])
+            inventory = runtime.media_pair(*pair, sip)
+            self.assertEqual(inventory["media_bind"], "192.0.2.20")
+            self.assertEqual(inventory["media_interfaces"], [
+                {"name": "inside", "bind": "192.0.2.20", "advertised_ip": None},
+                {"name": "outside", "bind": "192.0.2.21", "advertised_ip": "198.51.100.20"},
+            ])
+            sip.write_text("socket=udp:192.0.2.21:20200\n", encoding="ascii")
+            with self.assertRaisesRegex(ValueError, "overlaps an RTP range"):
+                runtime.media_pair(*pair, sip)
+            standard.write_text(secondary.replace(interfaces, ";".join(reversed(interfaces.split(";")))),
+                                encoding="ascii")
+            with self.assertRaisesRegex(ValueError, "common media interface"):
+                runtime.media_pair(pair[0], runtime.read_pair_config(standard))
+        for invalid in ("inside/192.0.2.20;192.0.2.21", "inside/192.0.2.20;inside/192.0.2.21",
+                        "inside/192.0.2.20;outside/192.0.2.20",
+                        "inside/192.0.2.20!198.51.100.20;outside/192.0.2.21!198.51.100.20",
+                        "outside/192.0.2.20!127.0.0.1", "outside:1/192.0.2.20", "outside/any"):
+            with self.subTest(interface=invalid), self.assertRaises(ValueError):
+                runtime.media_interfaces(invalid)
+
     def test_standard_pair_rejects_ambiguous_relay_configuration(self):
         with TemporaryDirectory() as directory:
             path = Path(directory) / "rtpengine.conf"

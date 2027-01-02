@@ -1,5 +1,7 @@
 # Estado do projeto
 
+O instalador Standard/W2 valida interfaces RTP nomeadas em ambos os relays e detecta colisões SIP/UDP em todos os binds. O gerador de firewall cobre os endereços adicionais, e a restauração compara a lista completa. O preflight offline e os relays reais confirmaram a configuração. [Contrato de instalação](docs/installation/config-deb.md#interfaces-rtp-nomeadas-no-par-standardw2)
+
 A seleção nativa da interface de egresso no `local_route` do OpenSIPS passou chamadas com NAT, reofertas originadas pelas duas pernas e failover de destino interno para externo em Standard e W2 nap9. O teste com índice numérico continua reproduzindo o 503. A integração da política por NAP e a validação do instalador seguem pendentes. [Resultados](docs/development/console-v2/sip-trunks.md#seleção-nativa-da-interface-de-egresso)
 
 A bancada do IP RTP externo por perna confirmou o SDP, a tradução e o RTP/RTCP bilateral em Standard e W2. A reoferta da chamada com interfaces distintas recebeu SIP 503 no OpenSIPS, enquanto ambas as reofertas passaram no controle. A edição por NAP depende da correção da associação da perna e da validação do instalador. [Resultados](docs/development/console-v2/sip-trunks.md#gate-de-ip-rtp-externo-por-perna)

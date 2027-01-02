@@ -49,6 +49,19 @@ class FirewallBindingsTest(unittest.TestCase):
         self.assertIn('iifname != "lo" ip daddr { 192.168.56.20, 192.168.56.21, 127.0.0.1 }'
                       ' udp dport { 2223, 2224 } counter drop', config)
 
+    def test_additional_media_bind_gets_rtp_and_ng_policy(self):
+        external = IPv4Address("192.168.56.22")
+        args = self.primary, self.sip_peers, self.media_peers, "20000-20199"
+        options = {"media_bind": self.media, "additional_media_binds": [external], "standard_ports": "20400-20599"}
+        config = render(*args, **options)
+        self.assertIn("ip daddr { 192.168.56.21, 192.168.56.22 } udp dport { 20000-20199, 20400-20599 }"
+                      " ip saddr != @media_peers", config)
+        self.assertIn('iifname != "lo" ip daddr { 192.168.56.20, 192.168.56.21, 192.168.56.22, 127.0.0.1 }'
+                      ' udp dport { 2223, 2224 } counter drop', config)
+        with self.assertRaisesRegex(ValueError, "UDP media range"):
+            render(*args, **options, sip_listeners=[sip_listener("udp:192.168.56.20:5060"),
+                                                   sip_listener("udp:192.168.56.22:20401")])
+
     def test_dual_relay_rejects_conflicting_ranges_and_listeners(self):
         addresses = self.primary, self.sip_peers, self.media_peers
         for standard in ("19900-20000", "20199-20299", "20001-20009"):

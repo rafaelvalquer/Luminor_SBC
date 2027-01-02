@@ -201,6 +201,21 @@ class ObservabilityCaptureContractTest(unittest.TestCase):
             listeners = ("socket=udp:192.0.2.20:5060\n", "socket=tls:192.0.2.21:5061\n")
             for file, content in zip(active, (primary, standard, "".join(listeners)), strict=True):
                 file.write_text(content, encoding="ascii")
+            named = "interface=inside/192.0.2.20;outside/192.0.2.21!198.51.100.20"
+            pair = tuple(item.replace("interface=192.0.2.20", named) for item in (primary, standard))
+            for file, content in zip(staged, (*pair, "".join(listeners)), strict=True):
+                file.write_text(content, encoding="ascii")
+            with self.assertRaisesRegex(RuntimeError, "resources differ from the provisioned destination"):
+                compare(active, staged)
+            for file, content in zip(active, (*pair, "".join(listeners)), strict=True):
+                file.write_text(content, encoding="ascii")
+            compare(active, staged)
+            for file, content in zip(staged[:2], pair, strict=True):
+                file.write_text(content.replace("198.51.100.20", "198.51.100.21"), encoding="ascii")
+            with self.assertRaisesRegex(RuntimeError, "resources differ from the provisioned destination"):
+                compare(active, staged)
+            for file, content in zip(active[:2], (primary, standard), strict=True):
+                file.write_text(content, encoding="ascii")
             for changed in (
                     (primary, standard, "".join(reversed(listeners))),
                     (primary.replace("interface=192.0.2.20", "interface=192.0.2.22"),

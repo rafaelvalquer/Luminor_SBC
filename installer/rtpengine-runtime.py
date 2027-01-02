@@ -119,7 +119,34 @@ def pair_rtp_range(section):
     return low, high
 
 
-def sip_sockets(path, media_bind, rtp_ranges):
+def media_interfaces(raw):
+    entries = raw.split(";")
+    if len(entries) > 16:
+        raise ValueError("the relay pair supports at most 16 media interfaces")
+    interfaces = []
+    for entry in entries:
+        name, named, address = entry.strip().partition("/")
+        if not named:
+            if len(entries) != 1:
+                raise ValueError("each media interface must have a name when more than one is configured")
+            address, name = name, None
+        elif not re.fullmatch(r"[a-z][a-z0-9_-]{0,31}", name):
+            raise ValueError("invalid logical media interface name")
+        bind, separator, advertised = address.partition("!")
+        for value in (bind, advertised) if separator else (bind,):
+            ip = IPv4Address(value)
+            if ip.packed[0] == 0 or ip.is_multicast or ip.is_loopback or ip.is_link_local or ip.is_reserved:
+                raise ValueError("the media interface requires unicast IPv4 outside loopback and link-local")
+        interfaces.append({"name": name, "bind": bind, "advertised_ip": advertised if separator else None})
+    for key in ("name", "bind"):
+        if len({interface[key] for interface in interfaces}) != len(interfaces):
+            raise ValueError(f"duplicate media interface {key}")
+    if len({interface["advertised_ip"] or interface["bind"] for interface in interfaces}) != len(interfaces):
+        raise ValueError("duplicate announced media address")
+    return interfaces
+
+
+def sip_sockets(path, media_binds, rtp_ranges):
     sockets = []
     for raw in path.read_text(encoding="utf-8").splitlines():
         line = raw.strip()
@@ -144,7 +171,7 @@ def sip_sockets(path, media_bind, rtp_ranges):
         if transport == "udp":
             if port in (2223, 2224):
                 raise ValueError("a compiled SIP socket uses an NG control port")
-            if host == media_bind and any(low <= port <= high for low, high in rtp_ranges):
+            if host in media_binds and any(low <= port <= high for low, high in rtp_ranges):
                 raise ValueError("a compiled SIP socket overlaps an RTP range on the media bind")
         if not address.is_loopback:
             sockets.append(f"{transport}:{address}:{port}")
@@ -169,20 +196,19 @@ def media_pair(primary, standard, signaling_path=None):
     interface = primary.get("interface", "")
     if interface != standard.get("interface"):
         raise ValueError("the relay pair requires one common media interface")
-    bind, separator, advertised = interface.partition("!")
-    for address in (bind, advertised) if separator else (bind,):
-        ip = IPv4Address(address)
-        if ip.packed[0] == 0 or ip.is_multicast or ip.is_loopback or ip.is_link_local or ip.is_reserved:
-            raise ValueError("the media interface requires unicast IPv4 outside loopback and link-local")
+    interfaces = media_interfaces(interface)
+    binds = [item["bind"] for item in interfaces]
     w2_low, w2_high = pair_rtp_range(primary)
     standard_low, standard_high = pair_rtp_range(standard)
     if w2_low <= standard_high and standard_low <= w2_high:
         raise ValueError("the W2 and Standard RTP ranges overlap")
-    resources = {"media_bind": bind, "w2_rtp": f"{w2_low}-{w2_high}",
+    resources = {"media_bind": binds[0], "w2_rtp": f"{w2_low}-{w2_high}",
                  "standard_rtp": f"{standard_low}-{standard_high}"}
+    if interfaces[0]["name"] is not None:
+        resources["media_interfaces"] = interfaces
     if signaling_path is not None:
         ranges = ((w2_low, w2_high), (standard_low, standard_high))
-        resources["sip_listeners"] = sip_sockets(signaling_path, bind, ranges)
+        resources["sip_listeners"] = sip_sockets(signaling_path, binds, ranges)
     return resources
 
 
@@ -204,7 +230,8 @@ def standard_command(config, primary_path, mode):
     if binary != str(LUMINOR_RTPENGINE):
         raise ValueError("the Standard relay requires the packaged Luminor RTPengine")
     launch = [binary, "--config-file=none", "--foreground", "--log-stderr", "--nftables-chain=", "--table=-1"]
-    launch.extend(f"--{key}={standard[key]}" for key in ("interface", "listen-ng", "port-min", "port-max"))
+    launch.extend(f"--interface={entry.strip()}" for entry in standard["interface"].split(";"))
+    launch.extend(f"--{key}={standard[key]}" for key in ("listen-ng", "port-min", "port-max"))
     if "delete-delay" in standard:
         launch.append(f"--delete-delay={int(standard['delete-delay'])}")
     return launch, "Standard relay in userspace"

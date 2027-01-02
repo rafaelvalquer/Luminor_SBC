@@ -103,11 +103,21 @@ def check_media_pair(primary, standard, signaling):
         if result.returncode:
             raise RuntimeError("invalid Standard/W2 signaling or relay configuration")
     inventory = json.loads(result.stdout)
-    if (not isinstance(inventory, dict) or inventory.keys() != {"media_bind", "w2_rtp", "standard_rtp", "sip_listeners"}
+    fields = {"media_bind", "w2_rtp", "standard_rtp", "sip_listeners"}
+    if (not isinstance(inventory, dict) or not fields <= inventory.keys() <= fields | {"media_interfaces"}
             or any(not isinstance(inventory[key], str) for key in ("media_bind", "w2_rtp", "standard_rtp"))
             or not isinstance(inventory["sip_listeners"], list)
             or any(not isinstance(listener, str) for listener in inventory["sip_listeners"])):
         raise RuntimeError("invalid Standard/W2 resource inventory")
+    if "media_interfaces" in inventory:
+        interfaces = inventory["media_interfaces"]
+        if (not isinstance(interfaces, list) or not 1 <= len(interfaces) <= 16
+                or any(not isinstance(item, dict) or item.keys() != {"name", "bind", "advertised_ip"}
+                       or not isinstance(item["name"], str) or not isinstance(item["bind"], str)
+                       or item["advertised_ip"] is not None and not isinstance(item["advertised_ip"], str)
+                       for item in interfaces)
+                or interfaces[0]["bind"] != inventory["media_bind"]):
+            raise RuntimeError("invalid Standard/W2 media interface inventory")
     inventory["sip_listeners"].sort()
     return inventory
 

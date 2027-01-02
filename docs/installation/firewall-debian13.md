@@ -11,7 +11,7 @@ python3 infrastructure/nftables/render-firewall.py --bind 192.168.56.20 \
 
 Se o pacote de configuração estiver instalado, o gerador também fica em `/usr/lib/luminor/sbc/render-firewall.py`. Use o IP local em `--bind`, inclusive em nuvem com NAT 1:1. Informe a faixa efetivamente configurada no RTPengine.
 
-Para validar a política da composição dual em bancada, acrescente `--standard-media-ports 20400-20599` ao comando. Use duas faixas disjuntas no mesmo IPv4 de mídia. O gerador aplica a mesma lista de peers RTP à união das faixas e protege UDP 2223 e 2224 nos endereços IPv4 do SBC. Os listeners UDP declarados precisam respeitar as reservas de portas. Os sockets NG dos daemons devem ser configurados no loopback.
+Para validar a política da composição dual em bancada, acrescente `--standard-media-ports 20400-20599` ao comando. Use duas faixas disjuntas para os relays. Com interfaces RTP nomeadas, informe o primeiro endereço local em `--media-bind` e repita `--additional-media-bind` para os demais binds locais. O gerador aplica a mesma lista de peers RTP à união das faixas e protege UDP 2223 e 2224 nos endereços IPv4 do SBC. Os listeners UDP declarados precisam respeitar as reservas de portas. Os sockets NG dos daemons devem ser configurados no loopback.
 
 Revise a tabela gerada com os binds, peers e faixas RTP da instalação. Execute `sudo nft --check --file /tmp/luminor-sbc.nft` antes de aplicar com `sudo nft --file /tmp/luminor-sbc.nft`. O arquivo substitui a tabela `inet luminor_sbc` em uma transação e preserva as outras tabelas. A política aplica bloqueios por origem às portas SIP e RTP no IP indicado. O controle NG continua restrito ao loopback. A política existente também precisa permitir o tráfego dos peers autorizados.
 

@@ -751,7 +751,7 @@ if ((standard_affinity)); then
         --signaling-config "$work/config/opensips.cfg" "$work/config/rtpengine.conf" >"$work/dual-media-resources.json"
 fi
 validate_bindings() {
-    python3 - "$work/config/rtpengine.conf" "$work/config/opensips.cfg" "$private_ip" "$media_ip" "${1:-$validate_only}" <<'PY'
+    python3 - "$work/config/rtpengine.conf" "$work/config/opensips.cfg" "$private_ip" "$media_ip" "${1:-$validate_only}" "$work/dual-media-resources.json" <<'PY'
 import configparser
 import ipaddress
 import json
@@ -760,7 +760,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-media, signaling, private, media_address, validate_only = sys.argv[1:]
+media, signaling, private, media_address, validate_only, pair = sys.argv[1:]
 try:
     address = str(ipaddress.IPv4Address(private))
     media_address = ipaddress.IPv4Address(media_address)
@@ -772,17 +772,25 @@ if (media_address.packed[0] == 0 or media_address.is_loopback or media_address.i
 settings = configparser.ConfigParser(interpolation=None)
 with open(media, encoding="utf-8") as stream:
     settings.read_file(stream)
-media_bind, separator, media_advertised = settings["rtpengine"].get("interface", "").partition("!")
+pair_inventory = Path(pair)
+inventory = json.loads(pair_inventory.read_text()) if pair_inventory.is_file() else {}
+interfaces = inventory.get("media_interfaces")
+if interfaces:
+    media_binds = {item["bind"] for item in interfaces}
+    media_bind = inventory["media_bind"]
+else:
+    media_bind, separator, media_advertised = settings["rtpengine"].get("interface", "").partition("!")
+    media_binds = {media_bind}
+    if separator:
+        try:
+            advertised_ip = ipaddress.IPv4Address(media_advertised)
+        except ipaddress.AddressValueError:
+            sys.exit("media advertised address must be an IPv4 address")
+        if (advertised_ip.packed[0] == 0 or advertised_ip.is_loopback or advertised_ip.is_link_local
+                or advertised_ip.is_multicast or advertised_ip.is_reserved):
+            sys.exit("media advertised address must be IPv4 unicast outside loopback and link-local")
 if media_bind != str(media_address):
     sys.exit("media interface does not match the selected RTPengine bind address")
-if separator:
-    try:
-        advertised_ip = ipaddress.IPv4Address(media_advertised)
-    except ipaddress.AddressValueError:
-        sys.exit("media advertised address must be an IPv4 address")
-    if (advertised_ip.packed[0] == 0 or advertised_ip.is_loopback or advertised_ip.is_link_local
-            or advertised_ip.is_multicast or advertised_ip.is_reserved):
-        sys.exit("media advertised address must be IPv4 unicast outside loopback and link-local")
 if settings["rtpengine"].get("listen-ng") != "127.0.0.1:2223":
     sys.exit("NG must use the local control socket")
 local = None
@@ -791,8 +799,8 @@ if validate_only == "0":
     local = {item["local"] for link in interfaces for item in link.get("addr_info", [])}
     if address not in local:
         sys.exit("private IP must already be configured")
-    if str(media_address) not in local:
-        sys.exit("media IP must already be configured")
+    if missing := media_binds - local:
+        sys.exit("media IP must already be configured: " + ", ".join(sorted(missing)))
 bindings = []
 advertised = []
 for line in Path(signaling).read_text().splitlines():

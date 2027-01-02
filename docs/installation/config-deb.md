@@ -20,6 +20,22 @@ O ensaio de PCMA restrito no modo Standard/W2 usa `--rtcp-w2-standard-pcma` nas 
 
 O opt-in de bancada `--rtcp-w2-standard-pcma-ports` acrescenta `+w2pcma2+w2deferred5` aos dois pacotes. Use a mesma opção nas duas engines, seguida do gerador de configuração com a versão e os hashes resultantes. O build inclui os patches da projeção 5 nos respectivos `.deb`. A prova cobre PCMA com mudança de portas remotas no W2, com endereços e sockets locais preservados. [Contrato de mídia](../architecture/standard-w2-media-composition.md#projeção-pcma-no-w2) · [Capturas](v0.1.0-qualification-report.md#porta-remota-pcma-no-w2)
 
+### Interfaces RTP nomeadas no par Standard/W2
+
+Os dois arquivos `rtpengine.conf` e `rtpengine-standard.conf` aceitam a mesma lista ordenada de interfaces lógicas. Cada item usa `nome/IPv4-local`, com `!IPv4-anunciado` opcional. Use ponto e vírgula entre itens na linha `interface`. O primeiro item é o padrão do RTPengine e corresponde a `--media-ip` do instalador. O formato legado de um único IPv4 continua disponível com a mesma saída de preflight. [Sintaxe das interfaces no RTPengine](https://rtpengine.readthedocs.io/en/mr12.5/rtpengine.html#interfaces)
+
+Exemplo para um SBC com segundo endereço de mídia local e NAT 1:1.
+
+```ini
+interface = inside/192.168.56.20;outside/192.168.57.20!198.51.100.20
+```
+
+O preflight valida nomes, endereços, igualdade e ordem da lista e conflito de sockets UDP em todos os binds. A instalação verifica no Linux apenas os endereços locais. A proteção de mídia deve cobrir todos os binds da lista e os peers autorizados. O gerador de firewall aceita `--additional-media-bind` uma vez por endereço adicional. A camada de backup e restauração compara os nomes, a ordem, os binds e os anúncios antes de restaurar.
+
+O preflight foi executado em Debian 13 sem rede com o pacote de configuração reconstruído para o ensaio e engines nap9. Os dois formatos passaram, com o inventário de pacotes do ambiente idêntico antes e depois. No namespace `LuminorP7Recovery:/var/tmp/luminor-named-bind-runtime.SegXV8Sn`, o W2 leu a lista do arquivo e o Standard recebeu um argumento por interface. O NG confirmou os dois binds e suas faixas nos dois processos. A ACL gerada permitiu a origem autorizada e descartou quatro datagramas de uma origem fora da lista, um por bind e faixa. SHA-256 de `relays.json` é `becd4f3a8aa1eaa3efcd59c25628924c8f9fec7c8e86809aa1491d4b8256cd85`. SHA-256 de `policy-applied.txt` é `63005d05cc73409a7e4e821a0055aad7976821c5f95d37d8177ff3e25c651748`.
+
+A seleção individual no Console depende da ligação entre o perfil SIP e as interfaces instaladas. Esta etapa valida o provisionamento dos relays e seus recursos.
+
 ### Preflight da capacidade confiável W2
 
 Com `install-v0.1.sh --offline --rtcp-w2-deferred --validate-input`, o preflight aceitou os trios `negotiated-v2` e `negotiated-v1` com o perfil fixo. O trio sem cabeçalho devolveu 78 para esse perfil. Capacidade desconhecida, seletor divergente, cabeçalho ausente em uma só engine, mistura de `negotiated-v1` e `negotiated-v2` com a mesma versão Debian e engine substituída devolveram 1. O build de configuração também recusou o par com capacidade divergente depois de conferir os SHA-256 dos arquivos de teste.
