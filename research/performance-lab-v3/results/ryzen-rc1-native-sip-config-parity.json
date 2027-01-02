@@ -1,0 +1,31 @@
+{
+  "status": "PASS_RC1_SIP_CONFIG_PARITY",
+  "scope": "sealed_and_effective_OpenSIPS_configuration",
+  "control": "rc1_g729_sustained_10min",
+  "installed": "rc1_debian_c1640_native_installed_transition",
+  "sealed": {
+    "control_sha256": "349410bd5e56d2edf5047ca15d53890074eef54c1a3b4552d726255eb03bea2c",
+    "installed_sha256": "2cbca578877c3764cdcb5d1697371af5d75a1fcc7911348dd873f8c9e14ee3dd",
+    "normalized_sha256": "c640a41b97f0dec1aa220c586370c971ef22bb5a674976b86e26314aeab1d6bc",
+    "normalized_fields": [
+      "module_directory"
+    ]
+  },
+  "effective": {
+    "control_sha256": "4cdf0e8a9c7f8032a920cead67761d4ae7591eb8a9f6de87ed5eb292af5a6a6b",
+    "installed_sha256": "ef363d347437300fb9122142dd53f9942bcfd1c9ee7e14b14ecdc8f9a16dc48b",
+    "normalized_sha256": "6ce35dc0f84688f9b4fcb0b7986d63d3af9099a8f55370c2d498d034de497b6b",
+    "normalized_fields": [
+      "module_directory",
+      "mi_module",
+      "mi_socket",
+      "cdr_boot",
+      "cdr_evi_socket",
+      "cdr_journal",
+      "cdr_node_avp",
+      "cdr_node_row"
+    ]
+  },
+  "negative_udp_workers": "REJECTED",
+  "capacity_eligible": false
+}

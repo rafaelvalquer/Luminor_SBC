@@ -1,0 +1,58 @@
+{
+  "status": "PASS_NATIVE_INSTALLED_RC1_CONSOLE_AND_SIPP_CANARY",
+  "source_revision": "888abc88",
+  "package_revision": "f5400661",
+  "sbc_cpus": [
+    16,
+    18,
+    20,
+    22
+  ],
+  "postgres_cpu": 4,
+  "capture_cpu": 14,
+  "sipp_cpus": [
+    24,
+    26,
+    28,
+    30
+  ],
+  "console": {
+    "status": "PASS",
+    "login": true,
+    "telemetry": "live",
+    "sessions": 4,
+    "logout": true,
+    "baseline_sessions": 0,
+    "cpu": 6,
+    "chromium_processes_verified": 9
+  },
+  "sipp_calls_completed": 4,
+  "rtp_packet_pairs": 400,
+  "capture_records": 2075,
+  "capture_dropped": 0,
+  "cdr": {
+    "events": 65,
+    "milestones": 65,
+    "sessions": 13
+  },
+  "pending_cdr_events": 0,
+  "listeners_released": true,
+  "isolated_rootfs_cleaned": true,
+  "capacity_eligible": false,
+  "private_evidence": "LuminorP7Recovery:/var/tmp/luminor-rc1-native-transition.console-20270102-024350-155253",
+  "hashes": {
+    "inputs.sha256": "9e9bcc538e46ce5378fa04121b21395bd4304827a5388d5057d5bb12b8136cbc",
+    "console-inputs.sha256": "94c5c433a21061f1f7c01e7facabb490060115b843d1b74c676e98530593706d",
+    "proof/console-browser.log": "8ed6f406eeb3f1cac38e9a4091803fc47d73f61da597db8d7649d496f98b22d2",
+    "proof/console.json": "3ecaff6ed4a91ad4027c66a2a6039912890ba1c8240c733794ad5b32e4f45f4d",
+    "proof/queue-result.json": "b70289446ee1bbda54d2bc8bf9a0d9c49f16d0936298f2273449b494ffaa1f0a",
+    "proof/sipp/media.json": "07220c476987c51aad366417109e64137fa48426a8b6e29c3acff0cc4d7c1a3d",
+    "proof/package-result.txt": "ffaf79ec90fd7fd837fc1c5951b1cc3c74744bf38dd4a96f349efae12da3b669",
+    "proof/rc1-mixed.pcap": "1015c326ef05ff4f01f82dcc68b79087a214fce650296abe1da112029b9ab34f"
+  },
+  "recovered_preflights": [
+    "WSL 0x8007274c",
+    "argumento de timing ausente na sonda histórica"
+  ],
+  "next_capacity_gate": "sustained_sipp_profile_and_external_host_observation"
+}
