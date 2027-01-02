@@ -1,0 +1,43 @@
+{
+  "status": "PASS_RC1_MONOTONIC_CONTROL_CANARY",
+  "machine": "Ryzen 9 5950X / WSL2",
+  "source_revision": "0c206517",
+  "package_revision": "f5400661",
+  "clock_cpu": 8,
+  "clock_records": 865,
+  "sip_records": 143,
+  "ng_records": 720,
+  "shared_markers": 2,
+  "capture_drops": 0,
+  "realtime_backsteps": 0,
+  "sampled_realtime_offset_shifts": [],
+  "ng_offer_answer_delete_counts": {
+    "22250": 7,
+    "22251": 2,
+    "22252": 2,
+    "22253": 2
+  },
+  "collector_matches_reference": true,
+  "collector_binary_sha256": "bc9b4f075f2fcdd4f8045daaaea9d49c827f6b8719027e776cc09fc5ca4b227b",
+  "protocol_report_sha256": "086a72ed2afff7c6529e47dea8bc819037ca73ebfc4292113511f7d11522f606",
+  "wire_report_sha256": "3c4e2dac6cb62fcdb864f66c1613c91ab024667eb6f3e87689af6b4f1ee84e2f",
+  "calls_replayed": 4,
+  "rtp_pairs_reconciled": 400,
+  "rollback_and_purge": "PASS",
+  "clock_unit_tests_passed": 37,
+  "rtp_sampling": {
+    "source_revision": "acffd502",
+    "status": "PASS_REFERENCE_PLAN_ONLY",
+    "payload_seconds": 1.2,
+    "guard_seconds": 0.25,
+    "offsets_seconds": [
+      1,
+      298.65,
+      596.3
+    ],
+    "packet_cap_per_sample": 2000000,
+    "buffer_kib": 131072,
+    "offline_plan_sha256": "901989a899bc928c5b9344d4592a90efaf5ff3c59b2c5f41973b1edd1f507d85"
+  },
+  "capacity_eligible": false
+}

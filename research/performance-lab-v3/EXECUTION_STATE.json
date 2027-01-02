@@ -1,4 +1,12 @@
 {
+  "rc1_debian_c1640_native_clock": {
+    "status": "PASS_RC1_MONOTONIC_CONTROL_CANARY",
+    "source_revision": "0c206517",
+    "sample_plan_revision": "acffd502",
+    "package_revision": "f5400661",
+    "evidence": "results/ryzen-rc1-native-monotonic-canary.json",
+    "capacity_eligible": false
+  },
   "rc1_debian_c1640_native_wire": {
     "status": "PASS_NATIVE_WIRE_CANARY",
     "source_revision": "489ef374",
