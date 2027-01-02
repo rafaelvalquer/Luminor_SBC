@@ -1,4 +1,11 @@
 {
+  "rc1_debian_c1640_native_installed_transition": {
+    "status": "PASS_NATIVE_INSTALLED_RC1_TRANSITION_ROLLBACK_PURGE",
+    "source_revision": "f5400661",
+    "package_sha256": "20b707f2c4bcdc7d09718e886531f7717bc71b9db34336fe84b0fe28aa229297",
+    "evidence": "results/ryzen-rc1-native-installed-transition.json",
+    "capacity_eligible": false
+  },
   "rc1_debian_c1640_aligned_transition": {
     "status": "PASS_FUNCTIONAL_INSTALL_TRANSITION_ROLLBACK_PURGE",
     "revision": "f78b1b84e699b1f089ec6ae28725414e9f22d1a1",

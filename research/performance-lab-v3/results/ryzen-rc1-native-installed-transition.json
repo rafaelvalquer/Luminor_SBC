@@ -1,0 +1,46 @@
+{
+  "status": "PASS_NATIVE_INSTALLED_RC1_TRANSITION_ROLLBACK_PURGE",
+  "package": "luminor-sbc-rc1-native-lab_0.1.0+rc1lab.native.f5400661_amd64.deb",
+  "package_sha256": "20b707f2c4bcdc7d09718e886531f7717bc71b9db34336fe84b0fe28aa229297",
+  "source_revision": "f5400661",
+  "source_archive_sha256": "c274965d69c7f1a7b56abd92d0bae0f18c93f950e64a6fe4d76ea509437d81cd",
+  "identical_offline_packages": 2,
+  "package_members_verified": 21,
+  "platform": "Ryzen 9 5950X / Debian 13 rootfs / WSL2 6.6.87.2",
+  "mode": "G.729 passthrough",
+  "sbc_cpus": [
+    16,
+    18,
+    20,
+    22
+  ],
+  "context_network": "private namespaces with loopback only",
+  "deployment": 5,
+  "rollback": 6,
+  "compensated": 4,
+  "same_invocations_after_reconcile": true,
+  "same_invocations_after_port_rejection": true,
+  "installed_generation": "04674b5a060858548f8fa6f41ee7dce996522aa0fac8a487ff94441769d0ec10",
+  "native_reference_seal_sha256": "26c429a69b8c953229c02621753d8da4eba14f1a2028afe91520bbe479a63ac1",
+  "shared_media_seal": true,
+  "shared_sealed_binaries_and_admission": true,
+  "same_generated_sip_config_sha256": false,
+  "cdr": {
+    "events": 45,
+    "milestones": 45,
+    "sessions": 9
+  },
+  "pending_cdr_events": 0,
+  "listeners_released": true,
+  "isolated_rootfs_cleaned": true,
+  "capacity_eligible": false,
+  "private_evidence": "LuminorP7Recovery:/var/tmp/luminor-rc1-native-transition.release-f5400661",
+  "hashes": {
+    "inputs.sha256": "5bac44f5269728f6a07dafa5908d7af56afcc23903cd0b80eb2cd61b8421c974",
+    "proof/package-result.txt": "ffaf79ec90fd7fd837fc1c5951b1cc3c74744bf38dd4a96f349efae12da3b669",
+    "proof/queue-result.json": "268730612b139a5161224faf5a0b2d3ab780f4cc3dff7b414024e57261f102bb",
+    "proof/native-exercise.log": "9d89a5a2f3a85a8a0b59cee542f93c04b6709bb46d66b298a4bef33e6ada9ca8",
+    "proof/sbc-journal.log": "4a848fc4535a4435d5187412179b72eeb139d4eab5e9dc8e7cb0570a2b57c630",
+    "proof/installed-native-admission.log": "42d6459a6ee148847af11be2747bc4cb423c6dc9fb008093865cd6eb83bbb378"
+  }
+}
