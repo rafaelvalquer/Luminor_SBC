@@ -1492,3 +1492,25 @@ e os recursos da rodada foram removidos.
 O replay Bridge 2×2 c1000 cruzou 120.083 pares RTP do recorte central com quatro esperas prontas de 5,696–6,206 ms. Com proteção de 0,603 ms por borda, três esperas coincidiram com 160 pacotes de ida acima de 5 ms. Houve encaminhamento nos dois sentidos dentro de todas as esperas. O p99 de ida dos fluxos da NG 22250 que chegaram durante a espera de 6,206 ms atingiu 7,043 ms. O recorte central agregado passou e a rodada original permanece inválida para capacidade. A primeira carga segue Bridge 2×2 c1000/120 s a 10 CAPS com dois recortes, após a janela de pausa autorizada. [Laudo](ryzen-bridge-c1000-central-poller-media.json)
 
 A captura não associa cada pacote ao TID que o encaminhou. Os pares que ingressaram e saíram durante a espera provam continuidade parcial da instância. Use a coincidência temporal como hipótese para testar a afinidade dos pollers com controle equivalente e avaliar se a redução da cauda é reproduzível.
+
+### Persistência do acúmulo RTP no recorte central Bridge 2×2 c1000
+
+O replay verificou os manifestos de seis recortes nas rodadas `5bdae0d1da` e `2d20dd9366`. Ele considerou cada par PCMA validado como envelhecido entre o instante em que ultrapassou 5 ms de trânsito e o egresso observado. Essa definição mede persistência entre os pontos de captura.
+
+| Recorte central | Tempo contínuo com par envelhecido | Pico de pares envelhecidos | Pares acima de 5 ms no recorte | P99 agregado do pareamento |
+| --- | ---: | ---: | ---: | ---: |
+| 5bdae0d1da | 209,816 ms | 2.734 | 21.044 | 53,670 ms |
+| 2d20dd9366 | 2,189 ms | 62 | 162 | 2,706 ms |
+
+No episódio degradado, iniciado aos 59,622 s da sustentação, houve períodos sem egresso pareado mesmo com pacotes acima de 5 ms pendentes no mesmo sentido.
+
+| Instância e direção | Maior intervalo nessas condições | Ingressos pareados no intervalo |
+| --- | ---: | ---: |
+| NG 22250, ida | 31,639 ms | 202 |
+| NG 22250, volta | 9,342 ms | 1 |
+| NG 22251, ida | 18,055 ms | 119 |
+| NG 22251, volta | 23,427 ms | 96 |
+
+Na ida, os intervalos das duas instâncias se sobrepuseram por 11,409 ms. O intervalo de ida da NG 22250 também se sobrepôs ao de volta da NG 22251 por 10,899 ms. Isso demonstra que o ingresso observado continuou para ambos os relays durante as pausas de egresso pareado. No recorte central com trace íntegro, o maior intervalo equivalente foi 0,710 ms.
+
+O episódio severo ficou fora das mudanças de relógio detectadas pelo sampler e fora dos seis segundos de trace. A resolução do sampler limita a conclusão sobre excursões entre âncoras. O replay cobre pares validados e não identifica a thread ou a fila responsável. A hipótese operacional é de degradação de serviço sobreposta entre relays. O próximo diagnóstico deve verificar os dois relays e os dois sentidos com a mesma base temporal, preservando os critérios de captura e a janela de 120 s. Os recortes são diagnósticos e não mudam o ranking de capacidade. [Agregados e hashes](ryzen-bridge-c1000-aged-backlog.json) · [Auditor](../profiling/audit_bridge_aged_backlog.py)

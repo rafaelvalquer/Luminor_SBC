@@ -1,5 +1,7 @@
 # Próxima ação
 
+No recorte central degradado Bridge 2×2 c1000, o replay encontrou 209,816 ms contínuos com pares RTP acima de 5 ms e pico de 2.734 pares nessa condição. As duas instâncias tiveram pausas de egresso sobrepostas com ingresso pareado ainda observado. O recorte de comparação com trace íntegro registrou 2,189 ms. A causa exige uma nova coleta no mesmo episódio. A próxima carga permanece Bridge 2×2 c1000/120 s a 10 CAPS na janela autorizada. [Evidência](results/ryzen-bridge-c1000-aged-backlog.json)
+
 A fixture RC.1 retomou o mesmo PostgreSQL, journal e cursor entre dois boots de uma VM sem NIC. Os hashes das tabelas e do spool coincidiram na transição e cada boot concluiu uma chamada G.729 com oito pacotes por direção. O segundo boot foi de 4 para 5 sessões e de 20 para 25 eventos e marcos. O ensaio preservou a exigência de volume separado do journal. O Bridge c1000 continua como a próxima carga na janela autorizada. [Evidência](results/rc1-handback-reboot-persistent-cdr.json)
 
 A fixture RC.1 inicializou o RTPengine e o OpenSIPS pelo alvo de boot, antes da sonda. Após o handback, uma chamada G.729 entregou oito pacotes por direção e drenou as sessões. O PostgreSQL reconstruído recebeu os cinco novos eventos e marcos. A base original temporária não está no disco arquivado. A partida do pacote de produção e a retomada de banco persistente continuam pendentes. O Bridge c1000 continua como a próxima carga na janela autorizada. [Evidência](results/rc1-handback-reboot-automatic-media.json)

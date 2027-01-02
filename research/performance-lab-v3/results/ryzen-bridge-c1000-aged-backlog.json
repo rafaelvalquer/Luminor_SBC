@@ -1,0 +1,374 @@
+{
+  "status": "OFFLINE_DIAGNOSTIC",
+  "capacity_eligible": false,
+  "cases": [
+    {
+      "label": "trace_on_first_recut",
+      "run_suffix": "5bdae0d1da",
+      "recuts": [
+        {
+          "recut": 1,
+          "capture_sha256": "8b4da8591602402548118c72bb365a3117247609c588a24809604276e317b56d",
+          "result_sha256": "860b602a49e8775c29184c4d10b2590d1d5c3461b560cf9c39bd80caba9034f2",
+          "sampler_sha256": "840b420f69560d2b42c13a3f058180f5c35de74a3b42d9e854116d6274a3a8a7",
+          "age_threshold_us": 5000,
+          "matched_pairs": 120134,
+          "ambiguous_keys_excluded": 0,
+          "inversions_excluded": 0,
+          "matched_p99_us": 3925,
+          "matched_above_age_threshold": 847,
+          "detected_clock_changes_intersecting_capture": 0,
+          "longest_episode": {
+            "start_after_sustained_us": 2161466,
+            "end_after_sustained_us": 2168849,
+            "duration_us": 7383,
+            "peak_aged_pairs": 79,
+            "intersects_detected_clock_change": false,
+            "by_ng_direction": {
+              "22250/forward": {
+                "ingress": 50,
+                "egress": 136,
+                "delayed_pairs_crossing_episode": 80,
+                "maximum_delay_us": 10838,
+                "longest_gap_with_own_aged_pairs": {
+                  "start_after_sustained_us": 2163278,
+                  "duration_us": 3568,
+                  "matched_ingress_during_gap": 0
+                }
+              },
+              "22250/reverse": {
+                "ingress": 118,
+                "egress": 251,
+                "delayed_pairs_crossing_episode": 0,
+                "maximum_delay_us": 0,
+                "longest_gap_with_own_aged_pairs": null
+              },
+              "22251/forward": {
+                "ingress": 0,
+                "egress": 0,
+                "delayed_pairs_crossing_episode": 0,
+                "maximum_delay_us": 0,
+                "longest_gap_with_own_aged_pairs": null
+              },
+              "22251/reverse": {
+                "ingress": 215,
+                "egress": 217,
+                "delayed_pairs_crossing_episode": 0,
+                "maximum_delay_us": 0,
+                "longest_gap_with_own_aged_pairs": null
+              }
+            }
+          }
+        },
+        {
+          "recut": 2,
+          "capture_sha256": "a902c94ab3602fd81c8140b6340baba5cdfe56474d13f488cbc95de02e6f5cbf",
+          "result_sha256": "860b602a49e8775c29184c4d10b2590d1d5c3461b560cf9c39bd80caba9034f2",
+          "sampler_sha256": "840b420f69560d2b42c13a3f058180f5c35de74a3b42d9e854116d6274a3a8a7",
+          "age_threshold_us": 5000,
+          "matched_pairs": 119827,
+          "ambiguous_keys_excluded": 0,
+          "inversions_excluded": 0,
+          "matched_p99_us": 53670,
+          "matched_above_age_threshold": 21044,
+          "detected_clock_changes_intersecting_capture": 0,
+          "longest_episode": {
+            "start_after_sustained_us": 59622091,
+            "end_after_sustained_us": 59831907,
+            "duration_us": 209816,
+            "peak_aged_pairs": 2734,
+            "intersects_detected_clock_change": false,
+            "by_ng_direction": {
+              "22250/forward": {
+                "ingress": 6229,
+                "egress": 6204,
+                "delayed_pairs_crossing_episode": 4416,
+                "maximum_delay_us": 64141,
+                "longest_gap_with_own_aged_pairs": {
+                  "start_after_sustained_us": 59642980,
+                  "duration_us": 31639,
+                  "matched_ingress_during_gap": 202
+                }
+              },
+              "22250/reverse": {
+                "ingress": 5573,
+                "egress": 5852,
+                "delayed_pairs_crossing_episode": 4049,
+                "maximum_delay_us": 50934,
+                "longest_gap_with_own_aged_pairs": {
+                  "start_after_sustained_us": 59674611,
+                  "duration_us": 9342,
+                  "matched_ingress_during_gap": 1
+                }
+              },
+              "22251/forward": {
+                "ingress": 5462,
+                "egress": 5528,
+                "delayed_pairs_crossing_episode": 4874,
+                "maximum_delay_us": 74912,
+                "longest_gap_with_own_aged_pairs": {
+                  "start_after_sustained_us": 59636334,
+                  "duration_us": 18055,
+                  "matched_ingress_during_gap": 119
+                }
+              },
+              "22251/reverse": {
+                "ingress": 5407,
+                "egress": 5529,
+                "delayed_pairs_crossing_episode": 5124,
+                "maximum_delay_us": 80502,
+                "longest_gap_with_own_aged_pairs": {
+                  "start_after_sustained_us": 59663720,
+                  "duration_us": 23427,
+                  "matched_ingress_during_gap": 96
+                }
+              }
+            }
+          }
+        },
+        {
+          "recut": 3,
+          "capture_sha256": "68e31c6b1b8da9904c7abb0e013d6333813afe29cd9f750838d80b9d38346cbb",
+          "result_sha256": "860b602a49e8775c29184c4d10b2590d1d5c3461b560cf9c39bd80caba9034f2",
+          "sampler_sha256": "840b420f69560d2b42c13a3f058180f5c35de74a3b42d9e854116d6274a3a8a7",
+          "age_threshold_us": 5000,
+          "matched_pairs": 120008,
+          "ambiguous_keys_excluded": 0,
+          "inversions_excluded": 0,
+          "matched_p99_us": 2163,
+          "matched_above_age_threshold": 272,
+          "detected_clock_changes_intersecting_capture": 0,
+          "longest_episode": {
+            "start_after_sustained_us": 117496912,
+            "end_after_sustained_us": 117506239,
+            "duration_us": 9327,
+            "peak_aged_pairs": 200,
+            "intersects_detected_clock_change": false,
+            "by_ng_direction": {
+              "22250/forward": {
+                "ingress": 125,
+                "egress": 407,
+                "delayed_pairs_crossing_episode": 105,
+                "maximum_delay_us": 10703,
+                "longest_gap_with_own_aged_pairs": {
+                  "start_after_sustained_us": 117501473,
+                  "duration_us": 679,
+                  "matched_ingress_during_gap": 0
+                }
+              },
+              "22250/reverse": {
+                "ingress": 86,
+                "egress": 283,
+                "delayed_pairs_crossing_episode": 92,
+                "maximum_delay_us": 10695,
+                "longest_gap_with_own_aged_pairs": {
+                  "start_after_sustained_us": 117502111,
+                  "duration_us": 1183,
+                  "matched_ingress_during_gap": 0
+                }
+              },
+              "22251/forward": {
+                "ingress": 0,
+                "egress": 82,
+                "delayed_pairs_crossing_episode": 64,
+                "maximum_delay_us": 10672,
+                "longest_gap_with_own_aged_pairs": {
+                  "start_after_sustained_us": 117497234,
+                  "duration_us": 4838,
+                  "matched_ingress_during_gap": 0
+                }
+              },
+              "22251/reverse": {
+                "ingress": 216,
+                "egress": 332,
+                "delayed_pairs_crossing_episode": 11,
+                "maximum_delay_us": 10279,
+                "longest_gap_with_own_aged_pairs": {
+                  "start_after_sustained_us": 117502044,
+                  "duration_us": 119,
+                  "matched_ingress_during_gap": 0
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "label": "trace_on_central_recut",
+      "run_suffix": "2d20dd9366",
+      "recuts": [
+        {
+          "recut": 1,
+          "capture_sha256": "66c6f50eff6bdb1582392d1154a32fcecb758a4fc2495a4c34f1dd8eaba7ad79",
+          "result_sha256": "6a524c0945dba3cff9d8d109ef9b3c95ab74567be00daef89525f813a421ea7e",
+          "sampler_sha256": "562266964e2e9d1ee6aefc8d6b4aeedffbdb286726ef7f8d8ed8e0e25b59eeeb",
+          "age_threshold_us": 5000,
+          "matched_pairs": 120046,
+          "ambiguous_keys_excluded": 0,
+          "inversions_excluded": 0,
+          "matched_p99_us": 4802,
+          "matched_above_age_threshold": 1116,
+          "detected_clock_changes_intersecting_capture": 0,
+          "longest_episode": {
+            "start_after_sustained_us": 2421417,
+            "end_after_sustained_us": 2429170,
+            "duration_us": 7753,
+            "peak_aged_pairs": 239,
+            "intersects_detected_clock_change": false,
+            "by_ng_direction": {
+              "22250/forward": {
+                "ingress": 0,
+                "egress": 0,
+                "delayed_pairs_crossing_episode": 0,
+                "maximum_delay_us": 0,
+                "longest_gap_with_own_aged_pairs": null
+              },
+              "22250/reverse": {
+                "ingress": 67,
+                "egress": 62,
+                "delayed_pairs_crossing_episode": 0,
+                "maximum_delay_us": 0,
+                "longest_gap_with_own_aged_pairs": null
+              },
+              "22251/forward": {
+                "ingress": 0,
+                "egress": 339,
+                "delayed_pairs_crossing_episode": 249,
+                "maximum_delay_us": 10728,
+                "longest_gap_with_own_aged_pairs": {
+                  "start_after_sustained_us": 2425346,
+                  "duration_us": 1506,
+                  "matched_ingress_during_gap": 0
+                }
+              },
+              "22251/reverse": {
+                "ingress": 35,
+                "egress": 150,
+                "delayed_pairs_crossing_episode": 150,
+                "maximum_delay_us": 10750,
+                "longest_gap_with_own_aged_pairs": {
+                  "start_after_sustained_us": 2423393,
+                  "duration_us": 1969,
+                  "matched_ingress_during_gap": 0
+                }
+              }
+            }
+          }
+        },
+        {
+          "recut": 2,
+          "capture_sha256": "7dcb051a519239872aea43d9d8c44fe45469eacf2e4d4a13b91d1df8dc4b6401",
+          "result_sha256": "6a524c0945dba3cff9d8d109ef9b3c95ab74567be00daef89525f813a421ea7e",
+          "sampler_sha256": "562266964e2e9d1ee6aefc8d6b4aeedffbdb286726ef7f8d8ed8e0e25b59eeeb",
+          "age_threshold_us": 5000,
+          "matched_pairs": 120083,
+          "ambiguous_keys_excluded": 0,
+          "inversions_excluded": 0,
+          "matched_p99_us": 2706,
+          "matched_above_age_threshold": 162,
+          "detected_clock_changes_intersecting_capture": 0,
+          "longest_episode": {
+            "start_after_sustained_us": 59358584,
+            "end_after_sustained_us": 59360773,
+            "duration_us": 2189,
+            "peak_aged_pairs": 62,
+            "intersects_detected_clock_change": false,
+            "by_ng_direction": {
+              "22250/forward": {
+                "ingress": 0,
+                "egress": 151,
+                "delayed_pairs_crossing_episode": 137,
+                "maximum_delay_us": 5874,
+                "longest_gap_with_own_aged_pairs": {
+                  "start_after_sustained_us": 59359548,
+                  "duration_us": 26,
+                  "matched_ingress_during_gap": 0
+                }
+              },
+              "22250/reverse": {
+                "ingress": 0,
+                "egress": 0,
+                "delayed_pairs_crossing_episode": 0,
+                "maximum_delay_us": 0,
+                "longest_gap_with_own_aged_pairs": null
+              },
+              "22251/forward": {
+                "ingress": 0,
+                "egress": 89,
+                "delayed_pairs_crossing_episode": 16,
+                "maximum_delay_us": 6047,
+                "longest_gap_with_own_aged_pairs": {
+                  "start_after_sustained_us": 59359852,
+                  "duration_us": 710,
+                  "matched_ingress_during_gap": 0
+                }
+              },
+              "22251/reverse": {
+                "ingress": 0,
+                "egress": 85,
+                "delayed_pairs_crossing_episode": 0,
+                "maximum_delay_us": 0,
+                "longest_gap_with_own_aged_pairs": null
+              }
+            }
+          }
+        },
+        {
+          "recut": 3,
+          "capture_sha256": "87917aacd1d0d559d4b4a295702597e5f353024c7c9b10d1b7f1da8bfa7c1442",
+          "result_sha256": "6a524c0945dba3cff9d8d109ef9b3c95ab74567be00daef89525f813a421ea7e",
+          "sampler_sha256": "562266964e2e9d1ee6aefc8d6b4aeedffbdb286726ef7f8d8ed8e0e25b59eeeb",
+          "age_threshold_us": 5000,
+          "matched_pairs": 120185,
+          "ambiguous_keys_excluded": 0,
+          "inversions_excluded": 0,
+          "matched_p99_us": 2966,
+          "matched_above_age_threshold": 182,
+          "detected_clock_changes_intersecting_capture": 1,
+          "longest_episode": {
+            "start_after_sustained_us": 117377888,
+            "end_after_sustained_us": 117381570,
+            "duration_us": 3682,
+            "peak_aged_pairs": 115,
+            "intersects_detected_clock_change": true,
+            "by_ng_direction": {
+              "22250/forward": {
+                "ingress": 0,
+                "egress": 36,
+                "delayed_pairs_crossing_episode": 0,
+                "maximum_delay_us": 0,
+                "longest_gap_with_own_aged_pairs": null
+              },
+              "22250/reverse": {
+                "ingress": 0,
+                "egress": 0,
+                "delayed_pairs_crossing_episode": 0,
+                "maximum_delay_us": 0,
+                "longest_gap_with_own_aged_pairs": null
+              },
+              "22251/forward": {
+                "ingress": 0,
+                "egress": 190,
+                "delayed_pairs_crossing_episode": 115,
+                "maximum_delay_us": 7813,
+                "longest_gap_with_own_aged_pairs": {
+                  "start_after_sustained_us": 117379504,
+                  "duration_us": 623,
+                  "matched_ingress_during_gap": 0
+                }
+              },
+              "22251/reverse": {
+                "ingress": 0,
+                "egress": 100,
+                "delayed_pairs_crossing_episode": 0,
+                "maximum_delay_us": 0,
+                "longest_gap_with_own_aged_pairs": null
+              }
+            }
+          }
+        }
+      ]
+    }
+  ]
+}
