@@ -1,0 +1,196 @@
+diff --git a/research/performance-lab-v3/candidate/systemd/exercise.sh b/research/performance-lab-v3/candidate/systemd/exercise.sh
+index 43e5a6b0..b79a08fb 100644
+--- a/research/performance-lab-v3/candidate/systemd/exercise.sh
++++ b/research/performance-lab-v3/candidate/systemd/exercise.sh
+@@ -99,7 +99,7 @@ status=$?
+ set -e
+ journalctl --no-pager -b -u 'luminor-rc1-lab-*' > /proof/sbc-journal.log
+ if [[ -f $fixture/return-runtime ]]; then
+-    journalctl --no-pager -b -u luminor-sbc-signaling.service -u luminor-sbc-media.service > /proof/ordinary-journal.log
++    journalctl --no-pager -b -u luminor-sbc-signaling.service -u luminor-sbc-media.service -u luminor-sbc-cdr-spool.service > /proof/ordinary-journal.log
+ fi
+ if [[ $status == 0 && $unit_dir == /usr/lib/systemd/system ]]; then
+     for unit in "${live_units[@]}"; do
+diff --git a/research/performance-lab-v3/candidate/systemd/setup-ordinary-return-cdr-v1.sh b/research/performance-lab-v3/candidate/systemd/setup-ordinary-return-cdr-v1.sh
+index 7b3868ab..8bbc2783 100644
+--- a/research/performance-lab-v3/candidate/systemd/setup-ordinary-return-cdr-v1.sh
++++ b/research/performance-lab-v3/candidate/systemd/setup-ordinary-return-cdr-v1.sh
+@@ -15,9 +15,13 @@ fi
+ for group in luminor-sbc-evi luminor-cdr-metrics; do
+     if ! getent group "$group" >/dev/null; then groupadd --system "$group"; fi
+ done
++[[ ! -e /proof/ordinary-observability ]]
+ install -d -m 0755 "$storage" /etc/luminor/sbc
+-mount -t tmpfs -o nodev,nosuid,noexec,size=32m,mode=0755 tmpfs "$storage"
+-[[ $(stat -c %d "$storage") != "$(stat -c %d /var/lib)" ]]
++mkdir -m 0755 /proof/ordinary-observability
++mount --bind /proof/ordinary-observability "$storage"
++mountpoint -q "$storage"
++[[ $(stat -c '%d:%i' "$storage") == "$(stat -c '%d:%i' /proof/ordinary-observability)" &&
++   $(stat -c %d "$storage") != "$(stat -c %d /var/lib)" ]]
+ install -d -m 0750 -o opensips -g luminor-sbc-evi "$storage/cdr"
+ install -m 0640 -o opensips -g luminor-sbc-evi /dev/null "$storage/cdr/events.log"
+ install -d -m 0750 -o luminor-rc1-cdr -g luminor-sbc-evi /run/luminor-sbc-evi
+diff --git a/research/performance-lab-v3/candidate/systemd/verify-ordinary-cdr-v1-proof.py b/research/performance-lab-v3/candidate/systemd/verify-ordinary-cdr-v1-proof.py
+new file mode 100644
+index 00000000..d3e4aa7b
+--- /dev/null
++++ b/research/performance-lab-v3/candidate/systemd/verify-ordinary-cdr-v1-proof.py
+@@ -0,0 +1,66 @@
++"""Replay the ordinary v1 CDR journal retained by the isolated handback VM."""
++import argparse
++from hashlib import sha256
++import json
++from pathlib import Path
++import sys
++
++sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "multi-instance"))
++from p4_cdr import parse_journal, read_limited
++
++
++def verify(directory):
++    proof = directory / "proof"
++    if (directory / "qemu.status").read_text().strip() != "0" or (proof / "vm-exercise.status").read_text().strip() != "0":
++        raise ValueError("a VM não concluiu a prova")
++    queue_bytes = read_limited(proof / "queue-result.json")
++    result = json.loads(queue_bytes)
++    ordinary = result["runtime_evidence"]["ordinary_cdr_v1"]
++    journal = read_limited(proof / "ordinary-observability/cdr/events.log")
++    cursor_bytes = read_limited(proof / "ordinary-cdr-cursor.json")
++    if sha256(journal).hexdigest() != ordinary["journal_sha256"] or sha256(cursor_bytes).hexdigest() != ordinary["cursor_sha256"]:
++        raise ValueError("journal ou cursor extraído diverge da prova da VM")
++    journal_format, rows = parse_journal(journal)
++    if journal_format != "v1" or ordinary["journal_format"] != journal_format:
++        raise ValueError("prova fora do formato CDR v1")
++    phases = {(0, "cdr.started", None), (0, "cdr.answered", 200), (0, "cdr.ended", 200),
++              (1, "cdr.started", None), (1, "cdr.ended", 200)}
++    by_origin = {}
++    for row in rows:
++        if row["node"] != "ordinary-systemd-lab":
++            raise ValueError("journal contém evento fora da instância genérica")
++        by_origin.setdefault(row["origin"], []).append((row["attempt"], row["phase"], row["sip_response"]))
++    if len(by_origin) != 3 or any(len(events) != len(phases) or set(events) != phases for events in by_origin.values()):
++        raise ValueError("faltam marcos ou há duplicação nas três origens SIP")
++    if ordinary["postgres"] != {"sessions": len(by_origin), "events": len(rows), "milestones": len(rows)}:
++        raise ValueError("contagens gravadas do PostgreSQL divergem do journal")
++    linked = ordinary["sip_to_journal"]
++    if linked["origins"] != len(by_origin) or linked["records"] != len(rows) or linked["sha256"] != ordinary["journal_sha256"]:
++        raise ValueError("a conciliação SIP não identifica o journal extraído")
++    cursor = json.loads(cursor_bytes)
++    identity = ordinary["stable_identity"]
++    expected_cursor = (identity["device"], identity["inode"], len(journal))
++    if (cursor["Device"], cursor["Inode"], cursor["Offset"]) != expected_cursor:
++        raise ValueError("cursor extraído não identifica o fim do inode utilizado na VM")
++    if (cursor.get("FrameGaps") or cursor.get("FrameGapBytes") or cursor.get("FrameSeparatorPending")
++            or ordinary["drain"] != {"cursor_bytes": len(journal), "journal_bytes": len(journal), "pending_events": 0}):
++        raise ValueError("o spool registrou lacuna ou não drenou a fila")
++    handback = result["runtime_evidence"]["return_runtime"]
++    if (result["status"] != "PASS" or ordinary["status"] != "PASS" or handback["status"] != "PASS"
++            or not handback["same_dialogue_during_reconcile"]
++            or not handback["ordinary_worker_fenced_after_db_commit_before_local_ack"]):
++        raise ValueError("resultado da transferência ou do ACK incompleto")
++    return {"status": "PASS_OFFLINE_ORDINARY_V1_REPLAY", "queue_sha256": sha256(queue_bytes).hexdigest(),
++            "journal_sha256": ordinary["journal_sha256"], "cursor_sha256": ordinary["cursor_sha256"],
++            "sessions": len(by_origin), "events": len(rows), "cursor_bytes": len(journal),
++            "postgres_projection_verified_in_guest": True}
++
++
++def main():
++    parser = argparse.ArgumentParser(description=__doc__)
++    parser.add_argument("vm_output", type=Path)
++    print(json.dumps(verify(parser.parse_args().vm_output), sort_keys=True))
++
++
++if __name__ == "__main__":
++    main()
+diff --git a/research/performance-lab-v3/candidate/verify-rc1-admin-queue.py b/research/performance-lab-v3/candidate/verify-rc1-admin-queue.py
+index 0869f4d9..d329308e 100644
+--- a/research/performance-lab-v3/candidate/verify-rc1-admin-queue.py
++++ b/research/performance-lab-v3/candidate/verify-rc1-admin-queue.py
+@@ -411,7 +411,14 @@ def main():
+     assert pending["validation_id"] == newer["id"]
+     post(route, request, 409, admin)
+     runtime_result = None
+-    if SYSTEMD:
++    if durable_target is not None:
++        applied = runtime_executor("apply")
++        assert applied["deployment_id"] == pending["id"] and applied["status"] == "applied"
++        assert deployment_status(pending["id"]) == "applied" and backend.selected() == ids["4"]
++        rows = backend.validate(ids["4"])[1]
++        runtime_result = {"direct_candidate_media": suite["smoke"]("admin-direct-4x1", rows, origins),
++                          "candidate_spool_priority": suite["rc1_systemd"].cdr_spool_priority()}
++    elif SYSTEMD:
+         pending, runtime_result = verify_runtime(admin, route, request, pending, ids, runtime)
+     else:
+         claim("candidate")
+@@ -428,22 +435,30 @@ def main():
+         claim("mark-candidate-applied", pending["id"])
+     post("config/publish", {"revision_id": revision, "restart_authorized": True,
+                             "expected_active_deployment_id": pending["id"]}, 409, admin)
+-    renewed = post("config/validate", {"revision_id": revision}, 200, admin)
+-    assert renewed["id"] > newer["id"] and renewed["result"] == "approved"
+-    sql("UPDATE luminor.configuration_rc1_generations SET validation_id=:'validation';", validation=renewed["id"])
+-    rollback = post("config/rc1-lab/rollback", {"target_generation": ids["1"],
+-                    "expected_active_deployment_id": pending["id"], "restart_authorized": True}, 202, admin)
+-    assert rollback["previous_generation"] == ids["4"] and rollback["target_generation"] == ids["1"]
+-    assert rollback["validation_id"] == renewed["id"]
++    rollback = None
++    renewed = None
++    source_deployment = pending["id"]
++    if durable_target is None:
++        renewed = post("config/validate", {"revision_id": revision}, 200, admin)
++        assert renewed["id"] > newer["id"] and renewed["result"] == "approved"
++        sql("UPDATE luminor.configuration_rc1_generations SET validation_id=:'validation';", validation=renewed["id"])
++        rollback = post("config/rc1-lab/rollback", {"target_generation": ids["1"],
++                        "expected_active_deployment_id": pending["id"], "restart_authorized": True}, 202, admin)
++        assert rollback["previous_generation"] == ids["4"] and rollback["target_generation"] == ids["1"]
++        assert rollback["validation_id"] == renewed["id"]
++        if SYSTEMD:
++            applied = runtime_executor("apply")
++            assert applied["deployment_id"] == rollback["id"] and applied["status"] == "applied"
++            assert deployment_status(rollback["id"]) == "applied" and backend.selected() == ids["1"]
++            suite["smoke"]("admin-rollback", backend.validate(ids["1"])[1], origins)
++        else:
++            claim("rollback")
++        source_deployment = rollback["id"]
+     if SYSTEMD:
+-        applied = runtime_executor("apply")
+-        assert applied["deployment_id"] == rollback["id"] and applied["status"] == "applied"
+-        assert deployment_status(rollback["id"]) == "applied" and backend.selected() == ids["1"]
+-        suite["smoke"]("admin-rollback", backend.validate(ids["1"])[1], origins)
+         if RETURN_RUNTIME:
+             target_id, target_profile, target_hash = durable_target or (baseline["id"], profile, base["opensips_sha256"])
+             runtime_result["return_runtime"] = ordinary.verify_return(
+-                admin, target_profile, rollback["id"], target_id, target_hash,
++                admin, target_profile, source_deployment, target_id, target_hash,
+                 post, sql, claim, runtime_executor, deployment_status)
+             if durable_target:
+                 cdr = cdr_spool_projection(ordinary_fixture["ORDINARY_CDR_JOURNAL"],
+@@ -452,7 +467,12 @@ def main():
+                 assert cdr["journal_format"] == "v1"
+                 cdr["sip_to_journal"] = suite["cdr_proof"](ordinary.origins, ordinary_fixture["ORDINARY_CDR_JOURNAL"])
+                 cdr["stable_identity"] = ordinary.cdr_identity()
+-                cdr["journal_sha256"] = digest(ordinary_fixture["ORDINARY_CDR_JOURNAL"].read_bytes())
++                raw_journal = ordinary_fixture["ORDINARY_CDR_JOURNAL"].read_bytes()
++                cdr["journal_sha256"] = digest(raw_journal)
++                assert digest((EVIDENCE / "ordinary-observability/cdr/events.log").read_bytes()) == cdr["journal_sha256"]
++                cursor = (ordinary_fixture["ORDINARY_CDR_STATE"] / ".evi-journal-cursor").read_bytes()
++                (EVIDENCE / "ordinary-cdr-cursor.json").write_bytes(cursor)
++                cdr["cursor_sha256"] = digest(cursor)
+                 assert cdr["stable_identity"] == ordinary.spool_start
+                 runtime_result["ordinary_cdr_v1"] = cdr
+         elif RETURN_PREFLIGHT:
+@@ -470,12 +490,10 @@ def main():
+             if any(p["identity"] != spool_start["identity"] for p in cdr["priority"].values()):
+                 raise RuntimeError("a unidade CDR reiniciou durante a troca ou retorno")
+             runtime_result["cdr_spool"] = cdr
+-    else:
+-        claim("rollback")
+     (EVIDENCE / "queue-result.json").write_text(json.dumps({
+         "status": "PASS", "deployment_id": pending["id"], "validation_id": newer["id"], "active_id": baseline["id"],
+         "actor": "admin", "generations": ids, "publish_status": publish_state,
+-        "rollback_id": rollback["id"], "rollback_validation_id": renewed["id"],
++        "rollback_id": rollback["id"] if rollback else None, "rollback_validation_id": renewed["id"] if renewed else None,
+         "runtime_completion": "systemd" if SYSTEMD else "fixture_simulated",
+         "runtime_evidence": runtime_result,
+     }, sort_keys=True) + "\n")

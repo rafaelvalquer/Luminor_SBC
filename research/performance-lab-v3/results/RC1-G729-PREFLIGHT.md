@@ -440,6 +440,27 @@ Aplique o patch sobre `ef4e1aaa` e use `prepare-fixture.py --return-runtime
 [Patch v1](../candidate/rc1-generic-return-ordinary-cdr-v1.patch) ·
 [Laudo da VM](rc1-generic-return-ordinary-cdr-v1.json)
 
+### Retorno direto 4×1 e replay após desligamento
+
+A tentativa `fdc89c37` detectou RTP incompleto no canário após o
+rollback interno para 1×4 e foi encerrada antes do retorno ao CDR
+genérico. A tentativa seguinte partiu diretamente da candidata 4×1.
+Os quatro trunks tiveram oito quadros por direção antes do retorno. A
+reconciliação confirmou o mesmo diálogo genérico e a revisão seguinte.
+O spool genérico conciliou 15 eventos de três chamadas. O spool RC.1
+conciliou outros 30 eventos de seis chamadas.
+
+O journal v1 foi gravado no disco ext4 de evidências. Depois do
+desligamento, `verify-ordinary-cdr-v1-proof.py` reconferiu os hashes, as
+cinco fases por origem, o inode e o cursor ao fim do journal. O controle
+com uma cópia alterada do cursor foi rejeitado. Aplique o patch
+complementar sobre `42d195aa` para reproduzir a trilha direta. A prova
+cobre a retenção e o replay após desligamento. A recuperação do spool
+após reboot continua separada.
+
+[Patch complementar](../candidate/rc1-cdr-v1-4x1-replay.patch) ·
+[Laudo](rc1-cdr-v1-4x1-replay.json)
+
 ## Confirmação nativa c1500 com admissão selada
 
 A primeira execução G.729 4×1 a 10 CAPS abriu a admissão somente após os quatro NG prontos e registrou SIP 503 no arranque fechado. Estabeleceu 1.626 chamadas, das quais 124 concluíram antes do encerramento. A observação externa marcou `unknown` no começo da janela e o guardião encerrou a carga. A classificação é `INVALID_MEASUREMENT`. A revisão seguinte dá até oito segundos por consulta do WSL e registra separadamente qual consulta falhou. O limite de 15 segundos de cobertura e a invalidação por qualquer observação desconhecida continuam aplicados. [Manifesto](../EXECUTION_STATE.json) · [Monitor](https://github.com/rafaelvalquer/Luminor_SBC/commit/f9671e11)

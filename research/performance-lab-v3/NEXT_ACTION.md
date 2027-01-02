@@ -1,5 +1,7 @@
 # Próxima ação
 
+O CDR genérico v1 está comprovado para o retorno direto da RC.1 4×1, incluindo replay em disco. Bridge 2×2 c1000/120 s a 10 CAPS com dois recortes permanece como próxima carga na janela autorizada, após revalidar disco e exclusividade. Persistência por reboot, CDR v2, Routing r2 e RTCP W2 têm gates próprios. [Evidência](results/rc1-cdr-v1-4x1-replay.json)
+
 Concluir a repetição do retorno Essential v1 com o journal e cursor preservados no disco de evidências, e executar o replay privado. A prova temporária em tmpfs aprovou os gates funcionais. O Bridge segue como próxima carga quando houver janela autorizada. [Evidência](results/rc1-generic-return-ordinary-cdr-v1.json)
 
 O preflight Bridge passou após recuperar o disco. Uma nova regressão NAP iniciou depois dessa verificação no WSL e impediu a admissão de outra VM. Preserve o Khomp e a regressão, e refaça o preflight na próxima janela autorizada. O destino genérico Essential v1 e a base RC.1 independente passaram na compilação offline e esperam prova com o spool genérico real. [Compilação](results/rc1-generic-return-observability.json) · [Preflight](results/ryzen-bridge-c1000-disk-preflight-after-compression.json)

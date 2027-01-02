@@ -1,5 +1,7 @@
 # SBC_PERF_RESEARCH.md
 
+A VM confirmou o retorno direto da RC.1 4×1 ao destino CDR v1. O journal genérico e o cursor preservados em disco passaram no replay após desligar a VM. A baseline de capacidade segue registrada abaixo. O próximo teste de carga continua sendo Bridge 2×2 c1000/120 s a 10 CAPS após revalidação e janela autorizada. [Evidência](../research/performance-lab-v3/results/rc1-cdr-v1-4x1-replay.json)
+
 A VM aprovou o CDR genérico Essential v1 após retorno da RC.1, com 15 eventos e 15 marcos para três chamadas e fila drenada. A hipótese seguinte é reproduzir a mesma entrega com o journal preservado no disco de evidências. As métricas de capacidade permanecem as da campanha registrada abaixo. [Evidência](../research/performance-lab-v3/results/rc1-generic-return-ordinary-cdr-v1.json)
 
 A VM Debian confirmou o bloqueio ordinário após o commit PostgreSQL e a continuação após ACK local, mantendo o diálogo G.729. As regressões dos contratos de observabilidade passaram. A baseline de capacidade permanece a registrada abaixo. As próximas ações são requalificar o disco para Bridge e provar o CDR durável v1 com um journal e spool genéricos próprios. [VM](../research/performance-lab-v3/results/rc1-generic-return-ack-gap.json) · [Contratos](../research/performance-lab-v3/results/rc1-generic-return-observability.json)

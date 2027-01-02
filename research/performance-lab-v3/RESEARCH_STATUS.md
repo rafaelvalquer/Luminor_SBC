@@ -1,5 +1,7 @@
 # Estado da pesquisa 3.0
 
+O retorno direto da RC.1 4×1 para o destino Essential v1 passou em VM com journal em disco de evidências. Os quatro trunks tiveram RTP bidirecional. O replay após desligar a VM confirmou 15 eventos e a posição do cursor, e rejeitou a cópia alterada. A rodada anterior reprovou RTP no canário após rollback interno 1×4, antes do retorno. [Evidência](results/rc1-cdr-v1-4x1-replay.json)
+
 O retorno RC.1 com destino Essential v1 aprovou na VM Debian. O spool genérico independente conciliou 15 eventos, 15 marcos e três origens SIP, com cursor 3.598/3.598 bytes e zero pendências. O journal e o spool preservaram a identidade durante a troca. A revisão subsequente foi aplicada após o ACK. [Evidência](results/rc1-generic-return-ordinary-cdr-v1.json)
 
 A compactação de oito cópias duplicadas, verificadas por árvore Git e SHA-256, recuperou a margem para o preflight Bridge. Nenhum arquivo foi removido. O Khomp está ativo e a rodada permanece aguardando a próxima janela autorizada. [Evidência](results/ryzen-bridge-c1000-disk-preflight-after-compression.json)

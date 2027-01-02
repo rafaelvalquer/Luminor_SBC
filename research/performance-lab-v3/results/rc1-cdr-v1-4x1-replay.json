@@ -1,0 +1,58 @@
+{
+  "status": "PASS_VM_4X1_RETURN_AND_OFFLINE_CDR_V1_REPLAY",
+  "source_commit": "247998d6bd019602de58bb707e5cc05477825ec9",
+  "patch_sha256": "70902c8f2b615025e2c208cf5d64bd0f6c85d875949a381a00ae13b07b97115f",
+  "fixture_manifest_sha256": "fe155eb52ff3a456ed91c12f2aa4d77e1f818aeb0404305eb368617c684426e2",
+  "package_sha256": "c7020930949fadb91121ace32b5dc482142b062aa5a0274126f745105c406515",
+  "queue_sha256": "928f9320fa73dc970410e6576902b2cc0994922b6724c9f8a4fd2aaaa4982e1d",
+  "journal_sha256": "a0550134c262c3adf90f48c9c516fd7691131e1e3d38ca867bfc8aa1acd2d86f",
+  "cursor_sha256": "d901a439f423bacf36d0f319ad7940d2acaec06f1715fbc0278aa017bf7d510c",
+  "environment": {
+    "guest": "Debian 13 sem NIC",
+    "guest_exit": 0,
+    "host": "Ryzen / WSL Recovery",
+    "ordinary_journal_backing": "disco ext4 dedicado de evidências"
+  },
+  "return": {
+    "target": 1,
+    "rc1_4x1_source": 3,
+    "return": 5,
+    "later_ordinary": 6,
+    "receipt_sha256": "b6b52cbd4077b15528e3881094925be2713de8dbf97637b26e7190e0bd980914"
+  },
+  "verification": {
+    "rc1_4x1_streams_passed": 4,
+    "rc1_postgres": {
+      "sessions": 6,
+      "events": 30,
+      "milestones": 30
+    },
+    "ordinary_v1_postgres": {
+      "sessions": 3,
+      "events": 15,
+      "milestones": 15
+    },
+    "journal_bytes": 3598,
+    "cursor_bytes": 3598,
+    "pending_events": 0,
+    "same_dialogue_during_ack": true,
+    "pending_revision_fenced_until_ack": true,
+    "extracted_journal_cursor_replay": true,
+    "mutated_cursor_rejected": true
+  },
+  "preceding_fdc89c37": {
+    "guest_exit": 1,
+    "phase": "Canário após rollback interno 1x4, antes do retorno",
+    "observed": "RTP bidirecional incompleto",
+    "exercise_log_sha256": "eccedf670ec547f559ae8d77665a43638923371114fe508058bf38d25bbbab7d",
+    "partial_ordinary_journal_sha256": "8ce9639296567b91bc6bce50c96f5e1f2367a2be48af7892efc19203fcce79a9"
+  },
+  "limits": {
+    "reboot_recovery": false,
+    "capacity_eligible": false,
+    "cdr_v2": false,
+    "routing_r2": false,
+    "rtcp_w2": false,
+    "khomp_paused": false
+  }
+}
