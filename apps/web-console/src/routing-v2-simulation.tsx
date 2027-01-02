@@ -88,6 +88,9 @@ function DecisionResult({ decision, route }: { decision: Decision; route: Profil
         {decision.effective_voip && <div><dt>Codecs efetivos</dt>
           <dd>{decision.effective_voip.allowed_codecs.join(", ") || "Negociação sem filtro adicional"}
             {decision.effective_voip.transcode_to ? " → " + decision.effective_voip.transcode_to : ""}</dd></div>}
+        {!!decision.effective_voip?.automatic_fallbacks?.length && <div><dt>Se faltar codec comum na oferta</dt>
+          <dd>{decision.effective_voip.automatic_fallbacks.map(({ source, target }) =>
+            source + " → " + target).join(", ")} · RTPengine W2</dd></div>}
         {decision.requested_transcoding_engine && <div><dt>Engine solicitada</dt>
           <dd>{transcodingEngineLabels[decision.requested_transcoding_engine]}</dd></div>}
         {(["a", "b"] as const).map((side) => {

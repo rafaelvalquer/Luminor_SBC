@@ -322,6 +322,8 @@ class MediaProfile:
     dtmf_info_leg: str | None
     transcoding_engine: str = "standard"
     transcode_to: str | None = None
+    automatic_common: tuple[tuple[str, str], ...] = ()
+    automatic_fallbacks: tuple[tuple[str, str], ...] = ()
 
     @property
     def uses_fixed_opus(self):
@@ -2972,8 +2974,38 @@ def read_media_profiles(settings, *, rc2_affinity=False, negotiated_v3=False, ne
     return profiles
 
 
-def render_media_profiles(profiles, nap_codec_guards=()):
+def render_automatic_codec_selection(profiles, *, routing_trace=False):
     lines = []
+    for name, media in sorted(profiles.items()):
+        if not (media.automatic_common or media.automatic_fallbacks):
+            continue
+        lines.extend([
+            f'    if ($var(media_profile) == "{name}") {{',
+            '        if (!has_body("application/sdp") || !b2b_has_valid_rtp() || $(rb{sdp.line,m,1}) != NULL) {',
+            '            send_reply(488, "Unsupported Automatic Media Offer");',
+            '            exit;',
+            '        }',
+        ])
+        choices = (*media.automatic_common, *media.automatic_fallbacks)
+        for index, (codec, selected) in enumerate(choices):
+            keyword = "if" if index == 0 else "else if"
+            rate = ', "8000"' if index >= len(media.automatic_common) else ""
+            lines.extend([
+                f'        {keyword} (codec_exists("{codec}"{rate})) {{',
+                f'            $var(media_profile) = "{selected}";',
+                '            $var(b2b_policy) = 1;',
+                '        }',
+            ])
+        lines.extend(['        else {', '            send_reply(488, "No Supported Audio Codec");',
+                      '            exit;', '        }'])
+        if routing_trace:
+            lines.append('        $b2b_logic.ctx(trace_media_profile) = $var(media_profile);')
+        lines.append('    }')
+    return lines
+
+
+def render_media_profiles(profiles, nap_codec_guards=(), *, routing_trace=False):
+    lines = render_automatic_codec_selection(profiles, routing_trace=routing_trace)
     extended_fixed = any(profile.uses_fixed_opus or profile.uses_fixed_g722 for profile in profiles.values())
     for name, profile in sorted(profiles.items()):
         lines.extend([
@@ -3304,7 +3336,7 @@ def read_nap_voip_profiles(trunks, profiles):
     return selected
 
 
-def merge_nap_codecs(base, source, target, explanation):
+def merge_nap_codecs(base, source, target, explanation, *, allow_disjoint=False):
     if base.transcode_to:
         if ((source is not None and source.allowed and base.allowed[0] not in source.allowed)
                 or (target is not None and target.allowed and base.transcode_to not in target.allowed)):
@@ -3315,7 +3347,7 @@ def merge_nap_codecs(base, source, target, explanation):
     if not policies:
         return base
     common = set(policies[0].allowed).intersection(*(policy.allowed for policy in policies[1:]))
-    if not common:
+    if not common and not allow_disjoint:
         raise ValueError(f"{explanation}: no common audio codec between route and NAP profiles")
     allowed = tuple(codec for codec in policies[0].allowed if codec in common)
     preferences = (tuple(codec for codec in policy.preferred if codec in common) for policy in policies)
@@ -3323,15 +3355,37 @@ def merge_nap_codecs(base, source, target, explanation):
     return replace(base, allowed=allowed, preferred=preferred)
 
 
-def resolve_voip_media(profile, routes, profiles):
+def automatic_g729_sources(base, source, target):
+    if (source is None or target is None or base.uses_sdes or base.telephone_event
+            or base.transcoding_engine != "standard" or "G729" not in target.allowed
+            or (base.allowed and "G729" not in base.allowed)):
+        return ()
+    ordered = dict.fromkeys((*base.preferred, *source.preferred, *source.allowed))
+    return tuple(codec for codec in ordered if codec in source.allowed and codec in ("PCMA", "PCMU")
+                 and (not base.allowed or codec in base.allowed))
+
+
+def resolve_voip_media(profile, routes, profiles, *, automatic_available=False):
     mode = profile.get("voip_mode")
-    if "voip_mode" in profile and mode not in ("bridge", "pass_through"):
-        raise ValueError("voip_mode must be bridge or pass_through")
+    if "voip_mode" in profile and mode not in ("bridge", "pass_through", "transcoding"):
+        raise ValueError("voip_mode must be bridge, pass_through or transcoding")
+    if mode == "transcoding" and not automatic_available:
+        raise ValueError("voip_mode transcoding requires W2 negotiated-v5")
     selected = read_nap_voip_profiles(profile["trunks"], profiles)
     if not (selected or mode):
         return routes
     default = MediaProfile("rtp", "rtp", (), (), True, False, False, False, None)
     generated = {}
+
+    def store(media):
+        if media not in generated:
+            index = len(generated) + 1
+            while f"nap-effective-{index}" in profiles:
+                index += 1
+            name = f"nap-effective-{index}"
+            profiles[name] = media
+            generated[media] = name
+        return generated[media]
 
     def effective(base_name, inbound, outbound):
         source, target = selected.get(inbound), selected.get(outbound)
@@ -3339,21 +3393,24 @@ def resolve_voip_media(profile, routes, profiles):
             return base_name
         where = f"route {inbound} -> {outbound}"
         base = profiles[base_name] if base_name else default
+        if mode == "transcoding" and base.transcode_to:
+            raise ValueError(f"{where}: voip_mode transcoding requires NAP codecs instead of a fixed conversion profile")
         if mode and base.transcode_to:
             raise ValueError(f"{where}: voip_mode {mode} forbids transcoding")
-        merged = merge_nap_codecs(base, source, target, where)
+        sources = automatic_g729_sources(base, source, target) if mode == "transcoding" else ()
+        merged = merge_nap_codecs(base, source, target, where, allow_disjoint=bool(sources))
+        if mode == "transcoding" and source is not None and target is not None and not base.uses_sdes:
+            ordered_common = dict.fromkeys((*merged.preferred, *merged.allowed))
+            common = tuple((codec, store(replace(merged, allowed=(codec,), preferred=())))
+                           for codec in ordered_common)
+            fallbacks = tuple((codec, store(replace(base, allowed=(codec,), preferred=(), transcode_to="G729")))
+                              for codec in sources)
+            merged = replace(merged, automatic_common=common, automatic_fallbacks=fallbacks)
         # An explicit NAP association also enforces the answer check when its
         # permitted codecs are identical to those of the route.
         if merged == base and (base.transcode_to or not (source or target)):
             return base_name
-        if merged not in generated:
-            index = len(generated) + 1
-            while f"nap-effective-{index}" in profiles:
-                index += 1
-            name = f"nap-effective-{index}"
-            profiles[name] = merged
-            generated[merged] = name
-        return generated[merged]
+        return store(merged)
 
     result = []
     for route in routes:
@@ -3472,7 +3529,7 @@ def read_profile(profile, *, rc2_affinity=False, negotiated_v3=False, negotiated
         routes.extend(lower_routing_plan(routing_plan, caller_id, trunks, groups, profiles, routes,
                                          profile["routing_v2"]["routes"], egress_policies))
     validate_trunk_pair_routes(trunk_pairs, routes)
-    routes = resolve_voip_media(profile, routes, profiles)
+    routes = resolve_voip_media(profile, routes, profiles, automatic_available=negotiated_v5 and not rc2_affinity)
     timeout_ingresses = {route.inbound for route in routes
                          if route.group and route.group.failover_retries and 408 in route.group.failover_responses}
     for row in profile["trunks"]:
@@ -3932,6 +3989,8 @@ def compile_profile(profile, config, *, ng_context_identity=False, rc2_affinity=
         raise ValueError("engine session limits require --rc2-affinity")
     if w2_standard_draft and (rc2_affinity or not ng_context_identity or not negotiated_v5):
         raise ValueError("a Standard/W2 draft requires negotiated-v5, B2B NG identity and no RC.2 affinity")
+    if isinstance(profile, dict) and profile.get("voip_mode") == "transcoding" and not w2_standard_draft:
+        raise ValueError("voip_mode transcoding requires the paired Standard/W2 configuration")
     for engine, limit in engine_session_limits.items():
         if engine not in ("standard", "luminor_optimized") or type(limit) is not int or not 1 <= limit <= 2147483647:
             raise ValueError("engine session limits require a supported RC.2 engine and a positive signed 32-bit integer")
@@ -3964,6 +4023,8 @@ def compile_profile(profile, config, *, ng_context_identity=False, rc2_affinity=
     reachable_media = {route.media for route in routes}
     reachable_media.update(member.media_profile for route in routes if route.group and route.group.runtime_selection
                            for member in route.group.members if member.media_profile)
+    reachable_media.update(selected for name in tuple(reachable_media) if name in profiles
+                           for _, selected in profiles[name].automatic_common)
     stored_media = profile.get("media_profiles", {})
     nap_codec_guards = {name for name in reachable_media & profiles.keys()
                         if (profile.get("voip_mode") or name not in stored_media)
@@ -4261,7 +4322,7 @@ event_route[E_RTPENGINE_NOTIFICATION] {
     if trace_evaluation:
         admission.extend(['    $b2b_logic.ctx(trace_exclusions) = $var(trace_exclusions);',
                           '    $b2b_logic.ctx(trace_admissions) = $var(trace_admissions);'])
-    config = config.replace(engage, render_media_profiles(profiles, nap_codec_guards) +
+    config = config.replace(engage, render_media_profiles(profiles, nap_codec_guards, routing_trace=routing_trace) +
                             "".join(line + "\n" for line in admission) + engage, 1)
     if rc2_affinity:
         config = render_rc2_affinity(config, profiles)
@@ -4358,11 +4419,18 @@ def describe_effective_voip(profile, profiles, media_name):
     if "voip_mode" not in profile and not any("voip_profile" in row for row in profile["trunks"]):
         return {}
     media = profiles.get(media_name)
-    return {"mode": profile.get("voip_mode", "legacy"),
-            "allowed_codecs": media.allowed if media else (),
-            "preferred_codecs": media.preferred if media else (),
-            "transcode_to": media.transcode_to if media else None,
-            "transcoding_engine": media.transcoding_engine if media else "standard"}
+    result = {"mode": profile.get("voip_mode", "legacy"),
+              "allowed_codecs": media.allowed if media else (),
+              "preferred_codecs": media.preferred if media else (),
+              "transcode_to": media.transcode_to if media else None,
+              "transcoding_engine": media.transcoding_engine if media else "standard"}
+    if media and (media.automatic_common or media.automatic_fallbacks):
+        result["automatic_fallbacks"] = [
+            {"source": codec, "target": profiles[name].transcode_to}
+            for codec, name in media.automatic_fallbacks
+        ]
+        result["automatic_relay"] = "w2"
+    return result
 
 
 def simulate_v2(profile, inbound, original_a, original_b, instant, call_id=None, *, rc2_affinity=False, negotiated_v3=False, negotiated_v5=False):

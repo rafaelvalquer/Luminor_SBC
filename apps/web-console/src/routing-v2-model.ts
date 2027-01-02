@@ -44,8 +44,13 @@ export const transcodingEngineLabels = {
   luminor_optimized: "LUMINOR OPTIMIZED ENGINE",
 } as const;
 export type TranscodingEngine = keyof typeof transcodingEngineLabels;
-export type VoipMode = "bridge" | "pass_through";
-export type EffectiveVoip = { allowed_codecs: string[]; preferred_codecs: string[]; transcode_to: string | null };
+export type VoipMode = "bridge" | "pass_through" | "transcoding";
+export type EffectiveVoip = {
+  allowed_codecs: string[];
+  preferred_codecs: string[];
+  transcode_to: string | null;
+  automatic_fallbacks?: { source: string; target: string }[];
+};
 export type MediaProfile = {
   caller: "rtp" | "sdes";
   callee: "rtp" | "sdes";

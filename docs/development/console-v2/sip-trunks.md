@@ -105,7 +105,19 @@ As três áreas editam a revisão de configuração usada pelo Gerenciador de Ro
 
 **Bridge** mantém duas pernas SIP no B2BUA e mídia ancorada no RTPengine, sem converter codecs de áudio. **Pass-through** conserva a ancoragem e negocia os codecs autorizados em comum. Ao escolher um desses modos, o compilador recusa conversão fixa em rotas alcançáveis, inclusive em alternativas de grupo. Perfis fixos sem rota ativa podem continuar cadastrados. DTMF continua seguindo o perfil de rota. O modo legado permite voltar à política anterior por uma revisão explícita.
 
-O suporte atual cobre os modos sem conversão, o perfil RTP de codecs por NAP e a validação de ofertas/respostas INVITE com SDP. O modo de Transcoding sob demanda continua indisponível. As faixas RTP e interfaces pertencem a cada instância do relay, e a tela aponta para o estado operacional de mídia. A edição desses recursos e a operação com respostas SIP sem SDP após negociação antecipada ainda exigem validação própria.
+O suporte atual cobre os modos sem conversão, o perfil RTP de codecs por NAP e a validação de ofertas/respostas INVITE com SDP. O modo de Transcoding sob demanda tem um recorte homologado em laboratório na composição Standard/W2. As faixas RTP e interfaces pertencem a cada instância do relay, e a tela aponta para o estado operacional de mídia. A edição desses recursos e a operação com respostas SIP sem SDP após negociação antecipada ainda exigem validação própria.
+
+### Transcoding sob demanda
+
+A seleção de `voip_mode=transcoding` exige uma composição pareada com W2 negotiated-v5. O compilador conserva as revisões legadas e recusa conversões fixas de rota no modo novo. Para a seleção sob demanda, as duas NAPs precisam declarar seus codecs e a conversa precisa ser RTP/RTP. A oferta inicial deve ter uma única seção de mídia de áudio RTP. Depois de escolher o trunk, o SBC verifica os codecs comuns declarados que realmente aparecem na oferta e seleciona um deles conforme a ordem efetiva do perfil. O relay entrega o mesmo codec nas duas pernas.
+
+Quando a oferta não traz codec comum, a W2 pode usar PCMA ou PCMU na perna que iniciou a chamada e G.729 no destino. Os dois codecs precisam ser autorizados pela política da rota e pelos perfis das pernas, e o perfil da rota precisa desativar DTMF para esse caso. O par vale até o encerramento, inclusive em re-INVITE e nas alternativas de failover com a mesma política efetiva. O modo não habilita qualquer conversão na instância Standard nem uma nova chamada iniciada em G.729 com destino apenas G.711. Rotas antigas e perfis fixos permanecem utilizáveis no modo legado.
+
+O simulador mostra os codecs comuns previstos e a conversão elegível sem presumir o conteúdo do SDP recebido. A escolha do INVITE real alimenta o perfil de mídia do trace. Uma oferta sem caminho de mídia ou uma resposta sem o codec selecionado é recusada com SIP 488.
+
+O ensaio `lab/verify-voip-automatic-codecs.py` comprovou passagem PCMA, conversão bilateral PCMU/G.729 e PCMA/G.729, preservação do par nas reofertas das duas pernas e conversão após failover por 503. Os casos convertidos entregaram 200 pacotes por lado, com frequências de 440 Hz e 880 Hz confirmadas nos 20 intervalos analisados e RTCP nos dois sentidos. A instância Standard ficou sem sessões nesse recorte. Os casos de SDP incompatível foram recusados. O registro `LuminorP7Recovery:/var/tmp/luminor-voip-automatic.PvYfHQrj/result.log` tem SHA-256 `b3d9e98682d6fb95d6205817587bf3af29537be7c26fb64ba3b02f89cd969935`.
+
+A recomposição offline do perfil anterior em Pass-through produziu o mesmo artefato no compilador `94048a18` e no atualizado. O SHA-256 das duas configurações é `67889c1d8f4022bc179ac7a7a6a950343c750ff3ba6106e1d183dcb4e877bfcf`. Os arquivos estão em `LuminorP7Recovery:/var/tmp/luminor-voip-prior-compiled.9TatmHLc`. Tipagem, build e dez ensaios de Console no Chromium com API simulada passaram em desktop e celular. O relatório `nap-evidence/voip-automatic-frontend.json` tem SHA-256 `2f6c7959a135fec8b83e1e6a825436a29ef6e9f1dd5f0d6836ac25c504d86075`.
 
 ### Listeners SIP e Perfis VoIP
 

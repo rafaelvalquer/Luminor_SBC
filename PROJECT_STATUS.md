@@ -1,6 +1,8 @@
 # Estado do projeto
 
-Configurações VoIP, Listeners SIP e Perfis VoIP já usam o mesmo fluxo de revisão de SIP Trunks e do Gerenciador de Rotas. Bridge e Pass-through passaram na combinação NAP, perfil, modo global e rota V2 com RTP/RTCP, recusa de ofertas e respostas incompatíveis e re-INVITE. Continuam pendentes a transcodificação automática, a edição das faixas RTP por instância e a homologação do bundle completo. [Contrato e resultados](docs/development/console-v2/sip-trunks.md#configurações-voip-listeners-e-perfis-voip)
+Transcoding sob demanda passou na composição Standard/W2 nap7. O SBC usou PCMA quando comum e converteu PCMA/PCMU com G.729 na W2 quando necessário. Reoferta bilateral, failover, áudio e rejeições foram exercitados. A configuração da revisão anterior manteve o mesmo hash. [Evidências](docs/development/console-v2/sip-trunks.md#transcoding-sob-demanda)
+
+Configurações VoIP, Listeners SIP e Perfis VoIP já usam o mesmo fluxo de revisão de SIP Trunks e do Gerenciador de Rotas. Bridge e Pass-through passaram na combinação NAP, perfil, modo global e rota V2 com RTP/RTCP, recusa de ofertas e respostas incompatíveis e re-INVITE. Continuam pendentes a edição das faixas RTP por instância e a homologação instalada do bundle completo. [Contrato e resultados](docs/development/console-v2/sip-trunks.md#configurações-voip-listeners-e-perfis-voip)
 
 O Gerenciador de Rotas e os commits `bd39dab`, `bcdb56d`, `09a8c6a`, `91f9f87` e `e9d6a3a` já estão integrados na ancestralidade da `develop`. O Alpha `c5d726c6` e o trio nap7 passaram no instalador offline. O compilador também passou a aceitar listeners sem NAP, com prova de UDP 5050 e 5060 no mesmo IP e recusa de SIP nas portas sem vínculo. A publicação pendente da revisão SIP 5 continua impedindo a implantação na Hostinger. [Evidências](docs/development/console-v2/sip-trunks.md#proxy-no-cabeçalho-route-de-saída)
 

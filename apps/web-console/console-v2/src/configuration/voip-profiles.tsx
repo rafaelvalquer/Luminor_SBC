@@ -158,7 +158,7 @@ function Profiles({ access, canEdit, revision, deployment }: {
     rc2Draft={hasRC2Media(revision.profile)} projectArtifact={projectArtifact} sourceGeneration={saved.generation} />;
   return <div className="stack">
     <p>Revisão #{revision.id} · Modo {revision.profile.voip_mode === "pass_through" ? "Pass-through" :
-      revision.profile.voip_mode === "bridge" ? "Bridge" : "por rota"}</p>
+      revision.profile.voip_mode === "bridge" ? "Bridge" : revision.profile.voip_mode === "transcoding" ? "Transcoding sob demanda" : "por rota"}</p>
     {!editor && canEdit && <Button tone="primary" onClick={() => open({ base: "", copy: false })}>Adicionar perfil</Button>}
     {editor && <ProfileForm key={editor.base + String(editor.copy)} revision={revision} editor={editor} busy={busy}
       cancel={() => { setError(""); setEditor(null); }} save={save} />}

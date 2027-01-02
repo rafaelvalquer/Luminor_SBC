@@ -136,6 +136,9 @@ function LegacyResult({ result }: { result: LegacySimulation }) {
       {selected?.effective_voip && <div><dt>Codecs efetivos</dt>
         <dd>{selected.effective_voip.allowed_codecs.join(", ") || "Negociação sem filtro adicional"}
           {selected.effective_voip.transcode_to ? " → " + selected.effective_voip.transcode_to : ""}</dd></div>}
+      {!!selected?.effective_voip?.automatic_fallbacks?.length && <div><dt>Se faltar codec comum na oferta</dt>
+        <dd>{selected.effective_voip.automatic_fallbacks.map(({ source, target }) =>
+          source + " → " + target).join(", ")} · RTPengine W2</dd></div>}
       {selected?.group && <div><dt>Grupo selecionado</dt><dd>{selected.group.id}</dd></div>}
       {selected?.uri && <div><dt>URI resultante</dt><dd><code>{selected.uri}</code></dd></div>}
       {selected?.next_hop && <div><dt>Próximo salto</dt><dd><code>{selected.next_hop}</code></dd></div>}

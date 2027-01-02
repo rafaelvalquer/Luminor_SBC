@@ -6,9 +6,9 @@ import unittest
 import test_routing_plan_v2 as routing
 
 
-def compile_profile(profile):
+def compile_profile(profile, **options):
     template = (routing.ENGINE / "templates" / "p0.cfg").read_text()
-    return routing.COMPILER["compile_profile"](profile, template)
+    return routing.COMPILER["compile_profile"](profile, template, **options)
 
 
 class TrunkProbeTests(unittest.TestCase):
@@ -117,6 +117,34 @@ class VoipMediaTests(unittest.TestCase):
             selected = routing.COMPILER["simulate"](self.profile, "pbx", "7000", 100, f"voip-{index}")["selected"]
             outcomes[selected["outbound"]] = selected["effective_voip"]["allowed_codecs"]
         self.assertEqual(outcomes, {"operator_a": ("PCMA",), "operator_b": ()})
+
+    def test_automatic_conversion_keeps_common_codec_first(self):
+        settings = {"negotiated_v5": True, "w2_standard_draft": True, "ng_context_identity": True}
+        self.profile["voip_mode"] = "transcoding"
+        self.profile["media_profiles"]["carrier"] = {
+            "caller": "rtp", "callee": "rtp", "allowed_codecs": ["PCMA", "G729"],
+        }
+        self.profile["media_profiles"]["audio_only"] = {
+            "caller": "rtp", "callee": "rtp", "telephone_event": False,
+        }
+        self.ingress["voip_profile"] = "wide"
+        self.egress["voip_profile"] = "carrier"
+        self.route["media_profile"] = "audio_only"
+        with self.assertRaisesRegex(ValueError, "paired Standard/W2"):
+            compile_profile(self.profile)
+        config = compile_profile(self.profile, **settings)
+        self.assertLess(config.index('if (codec_exists("PCMA")) {'),
+                        config.index('else if (codec_exists("PCMU", "8000")) {'))
+        self.assertIn('codec-mask-PCMU codec-transcode-G729', config)
+        decision = routing.COMPILER["simulate"](self.profile, "pbx", "7000", 100, negotiated_v5=True)["selected"]
+        effective = decision["effective_voip"]
+        self.assertEqual(effective["allowed_codecs"], ("PCMA",))
+        self.assertEqual(effective["automatic_fallbacks"], [
+            {"source": "PCMU", "target": "G729"}, {"source": "PCMA", "target": "G729"},
+        ])
+        self.profile["media_profiles"]["audio_only"]["telephone_event"] = True
+        decision = routing.COMPILER["simulate"](self.profile, "pbx", "7000", 100, negotiated_v5=True)["selected"]
+        self.assertEqual(decision["effective_voip"]["automatic_fallbacks"], [])
 
     def test_invalid_profile_or_static_mismatch_is_rejected(self):
         for selected in ("missing", "fixed", []):

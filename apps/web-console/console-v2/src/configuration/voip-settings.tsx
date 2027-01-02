@@ -16,11 +16,13 @@ const modes = [
   { value: "legacy", label: "Política por rota (legado)" },
   { value: "bridge", label: "Bridge" },
   { value: "pass_through", label: "Pass-through" },
+  { value: "transcoding", label: "Transcoding sob demanda" },
 ] as const;
 const modeDescription: Record<Mode, string> = {
   legacy: "A mídia segue os perfis e substituições das rotas da revisão, inclusive conversões fixas já configuradas.",
   bridge: "O OpenSIPS mantém duas pernas SIP e o RTPengine ancora RTP e RTCP sem converter codecs de áudio.",
   pass_through: "O RTPengine ancora a mídia e encaminha somente codecs comuns que atendem às políticas da rota e das duas NAPs.",
+  transcoding: "Na composição Standard/W2, a W2 usa primeiro um codec comum ofertado. Quando isso não for possível, pode converter G.711 para G.729 com os perfis das duas NAPs e DTMF desativado na rota.",
 };
 
 function ModeEditor({ access, canEdit, revision, deployment, applied }: {
@@ -117,7 +119,6 @@ export default function VoipSettings(page: Page) {
         <ModeEditor key={revision.id} access={page.access} revision={revision} canEdit={page.canEdit}
           deployment={deployment} applied={applied} />
       }</VoipRevision>
-      <p className="muted">Transcoding automático está indisponível nesta composição.</p>
     </Panel>
     <Panel title="Instâncias de mídia">
       <p><a href="#/media">Consultar o estado operacional dos relays</a></p>

@@ -56,6 +56,20 @@ test("Configurações VoIP revisa modo global sem reescrever as rotas", async ({
   expect(saves).toBe(1);
 });
 
+test("Transcoding sob demanda cria revisão com modo explícito e preserva os perfis", async ({ page }, testInfo) => {
+  await open(page, "Configurações VoIP");
+  await page.route("**/api/v1/config/drafts", (route) => {
+    expect(route.request().postDataJSON().profile).toEqual({ ...profile, voip_mode: "transcoding" });
+    return route.fulfill({ status: 201, json: candidate });
+  });
+  await page.getByLabel("Modo de operação proposto").selectOption("transcoding");
+  await page.getByRole("button", { name: "Revisar mudança" }).click();
+  await expect(page.getByText(/usa primeiro um codec comum ofertado/)).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath("transcoding-sob-demanda.png") });
+  await page.getByRole("button", { name: "Criar rascunho" }).click();
+  await expect(page.getByRole("heading", { name: "Validação da revisão #13" })).toBeVisible();
+});
+
 test("Perfis VoIP copia política sem alterar o perfil compartilhado", async ({ page }, testInfo) => {
   await open(page, "Perfis VoIP");
   await expect(page.getByRole("table", { name: "Perfis VoIP" })).toContainText("1 rotas ou membros");
