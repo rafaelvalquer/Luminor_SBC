@@ -7,7 +7,7 @@ import { CodeEditor, Notice } from "../design/operations";
 import { allowedPeerIPv4, record, type ProfileRevision } from "./profile";
 import { NewRegistrationFields, readNewRegistration, TrunkRegistration, type NewRegistration } from "./trunk-registration";
 import { ListenerDraftControl, newListenerValue, readListenerChange, type ListenerChange } from "./trunk-listener-draft";
-import { mediaAssignments, TrunkMediaContext, TrunkSourceContext } from "./trunk-resources";
+import { mediaAssignments, TrunkMediaContext, TrunkSourceContext, usesNamedListener } from "./trunk-resources";
 import { applyMediaChange, MediaDraftControl, type MediaChange } from "./trunk-media-draft";
 import { logicalTrunks, updateTrunkDirection, type TrunkDirection, type TrunkPair } from "./trunk-pairs";
 
@@ -103,11 +103,22 @@ export function TrunkDraft({ access, revision, trunk, logicalID, pair, registrat
   const [listenerAnnounce, setListenerAnnounce] = useState(typeof originalListenerFields.advertised_ip === "string");
   const [sourceMatch, setSourceMatch] = useState<SourceMode>(sources.find(({ value }) =>
     value === original.source_user_match)?.value ?? "always");
-  const [ignorePort, setIgnorePort] = useState(original.ignore_source_port === true);
   const [group, setGroup] = useState(originalGroup);
   const admissionGroups = record(revision.profile.ip_groups);
   const oldIngress = pair?.ingress ?? (trunk?.direction === "inbound" ? trunk.id : undefined);
   const originalIngress = record(revision.profile.trunks.find(({ id }) => id === oldIngress));
+  const originalAdditionalListener = typeof originalIngress.additional_ingress_listener === "string"
+    ? originalIngress.additional_ingress_listener : "";
+  const [acceptAdditionalIngress, setAcceptAdditionalIngress] = useState(!!originalAdditionalListener);
+  const [additionalListener, setAdditionalListener] = useState(originalAdditionalListener);
+  const additionalTransport = transport === "udp" ? "tcp" : transport === "tcp" ? "udp" : undefined;
+  const additionalListeners = additionalTransport
+    ? namedListeners.filter(([, item]) => record(item).transport === additionalTransport) : [];
+  const compatibleAdditionalListener = additionalListeners.some(([name]) => name === additionalListener)
+    ? additionalListener : "";
+  const selectedAdditionalListener = hasIngress && acceptAdditionalIngress ? compatibleAdditionalListener : "";
+  const hasUDPIngress = hasIngress && (transport === "udp" || (transport === "tcp" && !!selectedAdditionalListener));
+  const [ignorePort, setIgnorePort] = useState(originalIngress.ignore_source_port === true);
   const originalHoldIn = originalIngress.hold_forwarding !== false;
   const originalTrustPAI = originalIngress.trust_asserted_identity === true;
   const originalUseRequestUri = originalIngress.called_number_source !== "to";
@@ -159,6 +170,7 @@ export function TrunkDraft({ access, revision, trunk, logicalID, pair, registrat
     assertedIdentity?: { enabled: boolean; allowed?: string[] }; fallbackTimeout?: number | null;
     maxSessionDuration?: number | null;
     calledNumberSource?: "request_uri" | "to";
+    additionalIngressListener?: string | null;
   } | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -249,6 +261,10 @@ export function TrunkDraft({ access, revision, trunk, logicalID, pair, registrat
     }
     const changes: Changes = { address: endpoint, port };
     if (!trunk || (trunk.transport ?? "udp") !== transport) changes.transport = transport;
+    if (hasIngress && acceptAdditionalIngress && !selectedAdditionalListener) {
+      setError("Selecione um listener SIP adicional com o transporte oposto ou desative a entrada adicional.");
+      return;
+    }
     let listenerChange: ListenerChange | undefined;
     let selectedListener = listener;
     if (namedListeners.length > 0) {
@@ -270,9 +286,12 @@ export function TrunkDraft({ access, revision, trunk, logicalID, pair, registrat
         setError("Selecione o listener SIP do trunk.");
         return;
       }
-      if (trunk && selectedListener !== original.listener && !revision.profile.trunks.some((item) =>
-        !editedIDs.has(item.id) && record(item).listener === original.listener)) {
-        setError("A troca deixaria o listener anterior sem trunks. Faça a alteração em uma revisão conjunta.");
+      const previousListeners = [original.listener, originalAdditionalListener];
+      const orphanedListener = previousListeners.find((name) => typeof name === "string" && name &&
+        name !== selectedListener && name !== selectedAdditionalListener &&
+        !revision.profile.trunks.some((item) => !editedIDs.has(item.id) && usesNamedListener(item, name)));
+      if (orphanedListener) {
+        setError("A alteração deixaria o listener " + orphanedListener + " sem trunks. Faça a alteração em uma revisão conjunta.");
         return;
       }
       changes.listener = selectedListener;
@@ -280,7 +299,7 @@ export function TrunkDraft({ access, revision, trunk, logicalID, pair, registrat
     if (hasIngress && (sourceMatch !== "always" || original.source_user_match !== undefined)) {
       changes.source_user_match = sourceMatch;
     }
-    if (hasIngress && transport === "udp" && (ignorePort || original.ignore_source_port !== undefined)) {
+    if (hasUDPIngress && (ignorePort || originalIngress.ignore_source_port !== undefined)) {
       changes.ignore_source_port = ignorePort;
     }
     let sourceGroup: SourceGroup | null | undefined;
@@ -394,6 +413,7 @@ export function TrunkDraft({ access, revision, trunk, logicalID, pair, registrat
     setError("");
     setProposed({ id, changes, approved: approvedIP, sourceGroup, probe, listenerChange, mediaChange, hold, registration,
       assertedIdentity, fallbackTimeout, maxSessionDuration,
+      additionalIngressListener: selectedAdditionalListener || (originalAdditionalListener ? null : undefined),
       calledNumberSource: hasIngress && useRequestUri !== originalUseRequestUri
         ? (useRequestUri ? "request_uri" : "to") : undefined,
       userAgent: agentChanges,
@@ -409,7 +429,7 @@ export function TrunkDraft({ access, revision, trunk, logicalID, pair, registrat
     setError("");
     const { id, changes, approved: approvedIP, sourceGroup, probe, listenerChange, mediaChange, hold,
       rtcpMux: proposedRtcpMux, egressFrom: proposedEgressFrom, registration, userAgent: agentChanges,
-      assertedIdentity, fallbackTimeout, maxSessionDuration, calledNumberSource } = proposed;
+      assertedIdentity, fallbackTimeout, maxSessionDuration, calledNumberSource, additionalIngressListener } = proposed;
     const apply = (item: Trunk): Trunk => {
       const holdForwarding = hold[item.direction];
       const updated = { ...record(item), ...item, ...changes,
@@ -436,10 +456,12 @@ export function TrunkDraft({ access, revision, trunk, logicalID, pair, registrat
         }
         for (const key of ["max_sessions", "max_caps", "source_group", "reuse_tls_flow", "digest", "caller_id",
           "source_user_match", "ignore_source_port", "trust_asserted_identity", "called_number_source",
-          "fallback_timeout_ms", "max_session_duration_seconds"]) {
+          "fallback_timeout_ms", "max_session_duration_seconds", "additional_ingress_listener"]) {
           delete (updated as Record<string, unknown>)[key];
         }
       } else {
+        if (additionalIngressListener === null) delete (updated as Record<string, unknown>).additional_ingress_listener;
+        else if (additionalIngressListener) (updated as Record<string, unknown>).additional_ingress_listener = additionalIngressListener;
         if (calledNumberSource === "request_uri") delete (updated as Record<string, unknown>).called_number_source;
         else if (calledNumberSource === "to") (updated as Record<string, unknown>).called_number_source = calledNumberSource;
         if (fallbackTimeout === null) delete (updated as Record<string, unknown>).fallback_timeout_ms;
@@ -463,7 +485,7 @@ export function TrunkDraft({ access, revision, trunk, logicalID, pair, registrat
         }
         if (changes.max_sessions === undefined) delete updated.max_sessions;
         if (changes.max_caps === undefined) delete updated.max_caps;
-        if (transport !== "udp") delete (updated as Record<string, unknown>).ignore_source_port;
+        if (!hasUDPIngress) delete (updated as Record<string, unknown>).ignore_source_port;
       }
       return updated;
     };
@@ -577,7 +599,7 @@ export function TrunkDraft({ access, revision, trunk, logicalID, pair, registrat
           onChange={(event) => setApproved(event.target.value)} required />}
       <Field label={hasEgress ? "Porta do domínio" : "Porta de origem"} name="port" form={form}
         type="number" min={1024} max={65535} defaultValue={String(original.port ?? 5060)} required
-        hint={transport === "udp" && hasIngress
+        hint={hasUDPIngress
           ? (hasEgress ? "Identifica a origem UDP e define o destino das chamadas de saída." : "Porta de origem usada para identificar o ingresso UDP.")
           : hasEgress ? "Porta de destino para a saída. O ingresso TCP ou TLS usa IP, transporte e listener."
           : "O ingresso usa IP, transporte e listener. A porta de origem TCP ou TLS pode ser efêmera."} />
@@ -612,10 +634,10 @@ export function TrunkDraft({ access, revision, trunk, logicalID, pair, registrat
           ? <p className="muted">Ative somente para um peer autorizado a afirmar identidades. From e o número afirmado precisam estar na lista.</p>
           : <p className="muted">A opção requer autenticação Digest de entrada ou TLS mútuo.</p>}
         {trustPAI && <CodeEditor label="Números de origem autorizados, um por linha" value={callerNumbers} onChange={setCallerNumbers} />}
-        {hasIngress && transport === "udp" && <Check label="Ignorar porta de origem" checked={ignorePort}
+        {hasUDPIngress && <Check label="Ignorar porta de origem" checked={ignorePort}
           onChange={(event) => setIgnorePort(event.target.checked)} />}
-        {hasIngress && transport === "udp" &&
-          <p className="muted">Ignorar a porta mantém os controles por IP, transporte e listener. Conflitos de origem impedem a publicação.</p>}
+        {hasUDPIngress &&
+          <p className="muted">A opção vale para o ingresso UDP. Os controles por IP, transporte e listener continuam ativos.</p>}
         {hasIngress && <Check label="Encaminhar HOLD iniciado pela perna de entrada" checked={holdIn}
           onChange={(event) => setHoldIn(event.target.checked)} />}
         <p className="muted">Ao desmarcar, o SBC recusa pedidos de HOLD iniciados nessa perna durante a chamada.
@@ -677,7 +699,24 @@ export function TrunkDraft({ access, revision, trunk, logicalID, pair, registrat
           if (!namedListeners.some(([key, item]) => key === listener && record(item).transport === value)) setListener("");
         }} options={trunk?.transport === "tls" ? [{ value: "tls", label: "TLS" }] :
           [{ value: "udp", label: "UDP" }, { value: "tcp", label: "TCP" }]} />
-        <p className="muted">A configuração exige um transporte SIP selecionado. RTP e SRTP seguem a rota com transporte UDP.</p>
+        {hasIngress && additionalTransport && <>
+          <Check label="Aceitar entrada por outro transporte SIP" checked={acceptAdditionalIngress}
+            disabled={!additionalListeners.length && !acceptAdditionalIngress}
+            aria-describedby={form + "-ingress-transport"} onChange={(event) => setAcceptAdditionalIngress(event.target.checked)} />
+          <p id={form + "-ingress-transport"} className="muted">{additionalListeners.length
+            ? "O listener adicional só recebe sinalização. Chamadas de saída usam o listener principal."
+            : "A entrada adicional exige um listener SIP " + additionalTransport.toUpperCase() + " nomeado na revisão."}</p>
+          {acceptAdditionalIngress && additionalListeners.length > 0 &&
+            <Select label="Listener SIP adicional de entrada" value={compatibleAdditionalListener} onChange={setAdditionalListener}
+              options={[{ value: "", label: "Selecione" }, ...additionalListeners.map(([name, item]) => ({
+                value: name, label: name + " · " + String(record(item).bind) + ":" + String(record(item).port) +
+                  " · " + additionalTransport.toUpperCase(),
+              }))]} />}
+          {acceptAdditionalIngress && additionalListener && !compatibleAdditionalListener &&
+            <p className="muted" role="status">O listener adicional selecionado é incompatível com o transporte principal.
+              Escolha outro listener ou desative a entrada adicional.</p>}
+        </>}
+        <p className="muted">RTP e SRTP seguem a rota com transporte UDP.</p>
       </TrunkSection>
       <TrunkSection name="advanced">
         <p className="muted">Em uma requisição encaminhada, o valor de envio do destino tem prioridade sobre o valor de recebimento da origem e sobre o cabeçalho copiado.</p>
@@ -701,6 +740,9 @@ export function TrunkDraft({ access, revision, trunk, logicalID, pair, registrat
       <dl className="v2-details"><div><dt>Direção</dt><dd>{direction === "bidirectional" ? "Bidirecional" : direction === "inbound" ? "Entrada" : "Saída"}</dd></div><div><dt>Endereço e porta</dt><dd>{proposed.changes.address}:{proposed.changes.port}</dd></div>
         {proposed.approved && <div><dt>{ipLabel} aprovado</dt><dd>{proposed.approved}</dd></div>}
         {proposed.changes.listener && <div><dt>Listener SIP</dt><dd>{proposed.changes.listener}</dd></div>}
+        {proposed.additionalIngressListener !== undefined && <div><dt>Listener SIP adicional de entrada</dt>
+          <dd>{proposed.additionalIngressListener
+            ? proposed.additionalIngressListener + " · " + additionalTransport?.toUpperCase() : "Desativado"}</dd></div>}
         {proposed.listenerChange && <div><dt>Bind do listener</dt>
           <dd>{proposed.listenerChange.bind}:{proposed.listenerChange.port}
             {proposed.listenerChange.advertised_ip && " · Anúncio " + proposed.listenerChange.advertised_ip + ":" + proposed.listenerChange.advertised_port}</dd></div>}
@@ -717,7 +759,8 @@ export function TrunkDraft({ access, revision, trunk, logicalID, pair, registrat
         {proposed.maxSessionDuration !== undefined && <div><dt>Duração máxima após atendimento</dt>
           <dd>{proposed.maxSessionDuration === null ? "Duração padrão" : `${proposed.maxSessionDuration} s`}</dd></div>}
         {admission !== previousAdmission && <div><dt>Grupo de admissão IP</dt><dd>{admission || "Sem grupo de admissão"}</dd></div>}
-        {proposed.changes.ignore_source_port !== undefined && <div><dt>Ignorar porta de origem</dt>
+        {(proposed.changes.ignore_source_port !== undefined || (!hasUDPIngress && originalIngress.ignore_source_port === true)) &&
+          <div><dt>Ignorar porta de origem</dt>
           <dd>{proposed.changes.ignore_source_port ? "Sim" : "Não"}</dd></div>}
         {proposed.hold.inbound !== undefined && <div><dt>HOLD iniciado pela perna de entrada</dt>
           <dd>{proposed.hold.inbound ? "Encaminhar" : "Recusar"}</dd></div>}

@@ -678,7 +678,8 @@ def read_trunks(rows, listener, sip_listeners=None, endpoints=None, *, groups=No
             fields += tuple(field for field in ("max_caps", "max_sessions", "caller_id", "source_group", "source_user_match",
                                                 "ignore_source_port", "hold_forwarding", "rtcp_mux", "egress_from",
                                                 "user_agent", "trust_asserted_identity", "fallback_timeout_ms",
-                                                "max_session_duration_seconds", "called_number_source") if field in row)
+                                                "max_session_duration_seconds", "called_number_source",
+                                                "additional_ingress_listener") if field in row)
         require_fields(row, fields)
         name = row["id"]
         if not isinstance(name, str) or not re.fullmatch(r"[a-z][a-z0-9_-]{0,31}", name) or name in trunks:
@@ -705,6 +706,15 @@ def read_trunks(rows, listener, sip_listeners=None, endpoints=None, *, groups=No
             if sip_listeners[reference].transport != transport:
                 raise ValueError(f"{name}: trunk transport must match its SIP listener")
             referenced_listeners.add(reference)
+        additional_ingress = None
+        if "additional_ingress_listener" in row:
+            additional = row["additional_ingress_listener"]
+            if (direction != "inbound" or transport not in ("udp", "tcp") or not isinstance(additional, str) or
+                    additional not in sip_listeners or sip_listeners[additional].transport not in ("udp", "tcp") or
+                    sip_listeners[additional].transport == transport):
+                raise ValueError(f"{name}: additional_ingress_listener requires a named UDP/TCP listener of the other ingress transport")
+            additional_ingress = sip_listeners[additional]
+            referenced_listeners.add(additional)
         if "reuse_tls_flow" in row:
             if direction != "inbound" or transport != "tls" or type(row["reuse_tls_flow"]) is not bool:
                 raise ValueError(f"{name}: reuse_tls_flow requires an inbound TLS trunk and a Boolean value")
@@ -740,8 +750,9 @@ def read_trunks(rows, listener, sip_listeners=None, endpoints=None, *, groups=No
             if direction != "inbound" or not isinstance(mode, str) or mode not in SOURCE_USER_FIELDS:
                 raise ValueError(f"{name}: source_user_match requires a supported inbound user check")
         if "ignore_source_port" in row:
-            if direction != "inbound" or transport != "udp" or type(row["ignore_source_port"]) is not bool:
-                raise ValueError(f"{name}: ignore_source_port requires an inbound UDP trunk and a Boolean value")
+            udp_ingress = transport == "udp" or (additional_ingress is not None and additional_ingress.transport == "udp")
+            if direction != "inbound" or not udp_ingress or type(row["ignore_source_port"]) is not bool:
+                raise ValueError(f"{name}: ignore_source_port requires an inbound UDP listener and a Boolean value")
         if "hold_forwarding" in row and type(row["hold_forwarding"]) is not bool:
             raise ValueError(f"{name}: hold_forwarding requires a Boolean value")
         if "rtcp_mux" in row and (direction != "outbound" or type(row["rtcp_mux"]) is not bool):
@@ -3288,7 +3299,8 @@ def read_profile(profile, *, rc2_affinity=False, negotiated_v3=False, negotiated
         raise ValueError("advertised_ip must be distinct from the trunk addresses")
     group_limits = read_ip_group_limits(profile.get("ip_groups", {}), trunks)
     profiles = read_media_profiles(profile.get("media_profiles", {}), rc2_affinity=rc2_affinity, negotiated_v3=negotiated_v3, negotiated_v5=negotiated_v5)
-    transports = sorted({transport for _, _, _, transport in trunks.values()})
+    transports = sorted({transport for _, _, _, transport in trunks.values()} |
+                        {socket.transport for socket in sip_listeners.values()})
     if ("tls" in transports) != ("tls" in profile):
         raise ValueError("TLS trunks and the top-level TLS settings must be configured together")
     number_profiles = read_number_profiles(profile.get("number_profiles", {}))
@@ -3329,9 +3341,11 @@ def read_profile(profile, *, rc2_affinity=False, negotiated_v3=False, negotiated
         retry_routes = [route for route in routes if route.group and route.group.failover_retries]
         if not retry_routes:
             raise NumberPolicyError("setup_timeout_seconds", "requires an enabled route with failover retries")
+        multi_transport = {row["id"] for row in profile["trunks"] if "additional_ingress_listener" in row}
         for route in retry_routes:
             route_trunks = [route.inbound, route.outbound, *(member.trunk for member in route.group.members)]
-            if route.request_domain or any(trunks[trunk][3] != "udp" for trunk in route_trunks):
+            if (route.request_domain or route.inbound in multi_transport or
+                    any(trunks[trunk][3] != "udp" for trunk in route_trunks)):
                 raise NumberPolicyError("setup_timeout_seconds", "requires static UDP trunks on each failover route")
         for row in profile["trunks"]:
             if row.get("fallback_timeout_ms", 0) >= timeout * 1000:
@@ -3890,23 +3904,29 @@ event_route[E_RTPENGINE_NOTIFICATION] {
             '    if ($du == NULL) { $du = $ru; }\n'
             '    if (!b2b_server_new("inbound") || !b2b_client_new("primary", $ru, $du) ||\n'
             '        !b2b_init_request("luminor_hmr",', 1)
+    additional_ingress_listeners = {row["id"]: sip_listeners[row["additional_ingress_listener"]]
+                                    for row in profile["trunks"] if "additional_ingress_listener" in row}
     ingress = ['$var(ingress_trunk) = "";']
     if sip_listeners:
         ingress.append('$var(local_sip_destination) = 0;')
     for name, (direction, ip, port, transport) in sorted(trunks.items()):
-        if direction == "inbound":
-            source_port = f" && $sp == {port}" if transport == "udp" and name not in ignore_source_ports else ""
-            source_match = f'$si == "{ip}"'
-            if name in source_networks:
-                ranges = [f'$si == {network}' for network in source_networks[name]]
-                source_match = f'({" || ".join([source_match, *ranges])})'
+        if direction != "inbound":
+            continue
+        source_match = f'$si == "{ip}"'
+        if name in source_networks:
+            ranges = [f'$si == {network}' for network in source_networks[name]]
+            source_match = f'({" || ".join([source_match, *ranges])})'
+        bindings = [(transport, trunk_listeners[name][1] if sip_listeners else None)]
+        if extra := additional_ingress_listeners.get(name):
+            bindings.append((extra.transport, extra))
+        for protocol, socket in bindings:
+            source_port = f" && $sp == {port}" if protocol == "udp" and name not in ignore_source_ports else ""
             socket_match, destination_match = "", []
-            if sip_listeners:
-                socket = trunk_listeners[name][1]
+            if socket:
                 socket_match = f" && {socket.ingress_match()}"
                 destination_match = [f'    if ({socket.destination_match()}) {{ $var(local_sip_destination) = 1; }}']
             ingress.extend([
-                f'if ({source_match} && $socket_in(proto) == "{transport.upper()}"{source_port}{socket_match}) {{',
+                f'if ({source_match} && $socket_in(proto) == "{protocol.upper()}"{source_port}{socket_match}) {{',
                 f'    $var(ingress_trunk) = "{name}";', *destination_match, "}"])
     options_domain = f'$rd == "{listener}"'
     if advertised_ip is not None:

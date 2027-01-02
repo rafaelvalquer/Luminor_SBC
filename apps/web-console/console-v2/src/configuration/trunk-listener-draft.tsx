@@ -3,7 +3,7 @@ import { useResource, type Access } from "../../../src/resources";
 import type { Profile } from "../../../src/routing-v2-model";
 import { Check, Field, Select } from "../design/controls";
 import { allowedPeerIPv4, record } from "./profile";
-import { ListenerContext, trunkListeners } from "./trunk-resources";
+import { ListenerContext, trunkListeners, usesNamedListener } from "./trunk-resources";
 
 export type ListenerChange = { name: string; bind: string; port: number; transport: string; advertised_ip?: string; advertised_port?: number };
 
@@ -49,8 +49,8 @@ export function ListenerDraftControl({ access, profile, form, transport, listene
   const selected = names[listener];
   const fields = record(selected);
   const existing = original === listener && selected !== undefined;
-  const canEditExisting = existing && !profile.trunks.some((item) => !editedIDs.has(item.id) && record(item).listener === listener);
-  const inUseByOthers = original && profile.trunks.some((item) => !editedIDs.has(item.id) && record(item).listener === original);
+  const canEditExisting = existing && !profile.trunks.some((item) => !editedIDs.has(item.id) && usesNamedListener(item, listener));
+  const inUseByOthers = original && profile.trunks.some((item) => !editedIDs.has(item.id) && usesNamedListener(item, original));
   const inventory = useResource<NetworkInventory>(access, named ? "/network/interfaces" : null, 0);
   const interfaces = inventory && "data" in inventory ? inventory.data.interfaces : [];
   const addresses = new Map<string, string>();

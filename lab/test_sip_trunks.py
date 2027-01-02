@@ -393,3 +393,52 @@ class TrunkCalledNumberTests(unittest.TestCase):
             simulate(self.profile, "pbx", raw.replace(b"tel:7001", b"sip:attendant@pbx.invalid"))
         with self.assertRaisesRegex(ValueError, "single To URI"):
             simulate(self.profile, "pbx", raw.replace(b"<tel:7001>", b"<tel:7000>, <tel:7001>"))
+
+
+class TrunkAdditionalIngressListenerTests(unittest.TestCase):
+    def setUp(self):
+        self.profile = deepcopy(routing.EXAMPLE)
+        self.profile["sip_listeners"] = {
+            "udp_access": {"bind": self.profile["listener"], "port": 5062, "transport": "udp"},
+            "tcp_access": {"bind": self.profile["listener"], "port": 5063, "transport": "tcp"},
+        }
+        for row in self.profile["trunks"]:
+            row["listener"] = "udp_access"
+        self.ingress = self.profile["trunks"][0]
+        self.ingress["additional_ingress_listener"] = "tcp_access"
+
+    def test_compiler_enables_both_sockets_and_keeps_udp_source_port(self):
+        artifact = compile_profile(self.profile)
+        self.assertIn('loadmodule "proto_tcp.so"', artifact)
+        self.assertIn('socket=tcp:192.168.56.20:5063', artifact)
+        self.assertIn('$socket_in(proto) == "UDP" && $sp == 5060', artifact)
+        self.assertIn('$socket_in(proto) == "TCP" && $socket_in(ip) == "192.168.56.20"', artifact)
+        self.assertNotIn('$socket_in(proto) == "TCP" && $sp', artifact)
+        self.assertEqual(artifact.count('$var(ingress_trunk) = "pbx";'), 2)
+
+    def test_udp_alternate_respects_explicit_choice_to_ignore_port(self):
+        self.ingress.update(transport="tcp", listener="tcp_access", additional_ingress_listener="udp_access",
+                            ignore_source_port=True)
+        for row in self.profile["trunks"][1:]:
+            row.update(transport="tcp", listener="tcp_access")
+        artifact = compile_profile(self.profile)
+        self.assertNotIn('$sp == 5060', artifact)
+        self.assertEqual(artifact.count('$var(ingress_trunk) = "pbx";'), 2)
+
+    def test_rejects_same_protocol_unknown_and_egress_binding(self):
+        for listener in ("udp_access", "absent", [], True):
+            with self.subTest(listener=listener), self.assertRaisesRegex(ValueError, "additional_ingress_listener"):
+                self.ingress["additional_ingress_listener"] = listener
+                compile_profile(self.profile)
+        self.ingress["additional_ingress_listener"] = "tcp_access"
+        self.profile["trunks"][1]["additional_ingress_listener"] = "tcp_access"
+        with self.assertRaisesRegex(ValueError, "additional_ingress_listener"):
+            compile_profile(self.profile)
+
+    def test_global_setup_timer_keeps_static_udp_contract(self):
+        fixture = TrunkFallbackTimeoutTests().profile()
+        self.profile["route_groups"] = fixture["route_groups"]
+        self.profile["routes"] = fixture["routes"]
+        self.profile["setup_timeout_seconds"] = 12
+        with self.assertRaisesRegex(ValueError, "requires static UDP"):
+            compile_profile(self.profile)

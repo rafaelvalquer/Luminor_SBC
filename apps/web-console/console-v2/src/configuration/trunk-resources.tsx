@@ -6,6 +6,11 @@ import { record, scalar } from "./profile";
 
 type Trunk = Profile["trunks"][number];
 
+export function usesNamedListener(trunk: Trunk, listener: string) {
+  const item = record(trunk);
+  return item.listener === listener || item.additional_ingress_listener === listener;
+}
+
 export type Listener = {
   name: string; address: unknown; port: unknown; transport: unknown; announcedIP: unknown; announcedPort: unknown;
 };
@@ -38,7 +43,7 @@ export function ListenerContext({ access, profile, listeners, editedIDs }: {
         item.announcedIP ? `${scalar(item.announcedIP)}:${scalar(item.announcedPort)}` : "Endereço local" },
       { id: "uses", label: "Outros trunks", cell: (item) => profile.trunks.filter((trunk) =>
         !editedIDs.has(trunk.id) && (item.name === "Automático" ? (trunk.transport ?? "udp") === item.transport :
-          record(trunk).listener === item.name)).map(({ id }) => id).join(", ") || "—" },
+          usesNamedListener(trunk, item.name))).map(({ id }) => id).join(", ") || "—" },
     ]} />
     <p className="muted">O listener controla o socket local de ingresso e saída. A rota do Linux determina a interface de saída.
       Consulte <a href="#/network">Rede</a> para conferir endereços e rotas do nó.</p>

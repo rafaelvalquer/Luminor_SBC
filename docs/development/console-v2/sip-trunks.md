@@ -71,6 +71,16 @@ O pacote Alpha `luminor-alpha-4433cd39f0b3b3d9ba3fd50f1759390faa2f6e61.tar.gz` p
 
 A API retornou `not_provisioned` e o Console exibiu a indisponibilidade do cadastro. Em Debian isolado, `registrant.py check` recusou `{"registrations":[]}` com o código 1. O instalador atual exige uma inscrição inicial. A ativação sobre o nó existente também exige uma transição do artefato OpenSIPS com histórico e retorno coordenados, pois o executor só publica e restaura revisões compatíveis com o modo local vigente. Nenhum registro ou configuração SIP foi gravado durante essa verificação.
 
+## Entrada SIP em UDP e TCP
+
+Em **Transporte**, marque **Aceitar entrada por outro transporte SIP** e selecione um listener existente do protocolo oposto. A opção vale em Entrada e Bidirecional. O listener principal permanece obrigatório, e a perna de saída usa seu listener e transporte configurados. Os dois listeners de entrada aplicam a mesma origem autorizada, os mesmos limites e o mesmo Digest, quando configurado. Cada um confere o próprio bind e o destino SIP local ou anunciado.
+
+O ingresso UDP confere a porta remota cadastrada, exceto quando **Ignorar porta de origem** está marcado. O TCP admite a porta efêmera da conexão. Desativar a opção remove o vínculo adicional. Se o listener ficar sem referências, a configuração exige revisão conjunta. A opção se limita a UDP e TCP. TLS continua em sua configuração de trunk própria. A sonda OPTIONS segue o listener principal. O limite global de estabelecimento de failover continua restrito às rotas com trunks UDP estáticos. As políticas de mídia mantêm os transportes já definidos pelos perfis.
+
+O OpenSIPS nap5 aceitou quatro chamadas em cada relay, combinando ingresso UDP ou TCP e saída UDP ou TCP. O teste verificou Digest, Via do egresso, áudio PCMA e RTCP nos dois sentidos, BYE e drenagem. Dez controles negativos em cada relay recusaram entrada extra desabilitada, origem desconhecida, porta UDP incorreta, listener não associado ou destino SIP inválido, sem egresso. Nove testes Playwright com API simulada cobriram configuração, proteção dos listeners compartilhados, desativação e revisão.
+
+Os SHA-256 do resultado com UDP principal são `ab62d37d43219dfe66f377bcfa4a3ec2c4a84b9570d2825cbf134aa6f692b3f2` em `LuminorP7Recovery:/var/tmp/luminor-nap-ingress-transports.D7rxybRu/result.log` (Standard) e `LuminorP7Recovery:/var/tmp/luminor-nap-ingress-transports.0JD442V7/result.log` (W2). Com TCP principal, o hash é `f6dda913383976dff5fecd68ae06784d12a743958cdc23a08bd266a6d6a61495` em `LuminorP7Recovery:/var/tmp/luminor-nap-ingress-transports.hZOEsjtX/result.log` (Standard) e `LuminorP7Recovery:/var/tmp/luminor-nap-ingress-transports.HoObBYpn/result.log` (W2).
+
 ## Origem do número chamado
 
 Em **Opções SIP**, **Utilizar número chamado da Request-URI** vem marcada em Entrada e Bidirecional. Ao desmarcar, a parte de usuário do cabeçalho To fornece o número B em um INVITE inicial. A mudança é aplicada após o controle de origem e Digest. O SBC verifica o destino local pela Request-URI recebida, usa normas de numeração e HMR sobre o número selecionado e envia ao endereço previsto pela rota configurada. O domínio no To serve apenas como parte da identidade SIP recebida. [Semântica do cabeçalho To na RFC 3261](https://www.rfc-editor.org/rfc/rfc3261.html#section-8.1.1.2)
