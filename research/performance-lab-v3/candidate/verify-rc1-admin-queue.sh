@@ -223,7 +223,7 @@ if [[ $wire_canary == 1 ]]; then
     wire_caps=CAP_NET_RAW
     wire_args=()
     if [[ ${LUMINOR_LAB_RC1_CLOCK_CANARY:-0} == 1 ]]; then
-        wire_cpus=8,10,12
+        wire_cpus=8,10,12,14
         wire_caps='CAP_NET_RAW CAP_BPF'
         wire_args=(--clock)
     fi

@@ -1,4 +1,5 @@
 """Qualifica o gravador contínuo do controle no sandbox do pacote instalado."""
+from collections import Counter
 from contextlib import ExitStack
 import json
 from pathlib import Path
@@ -13,9 +14,81 @@ sys.path[:0] = [str(HERE.parent), str(REPO / "benchmarks/capacity-cps10/generato
                str(REPO / "research/performance-lab-v3/multi-instance")]
 
 from audit_p4_rtp_headers import recorder_evidence
-from docker_clock import digest, record_control
+from docker_clock import digest, record_control, recording
+from experiment import rtp_sample_offsets
 from native_sipp_canary import audit_media
 from rtp_analysis import _ipv4_udp, _iter_pcap
+
+
+SAMPLE_CPU = 14
+SAMPLE_DURATION = 1.2
+SAMPLE_GUARD = 0.25
+SAMPLE_DRAIN = 1.1
+SAMPLE_BUFFER_KIB = 131_072
+SAMPLE_PACKET_CAP = 2_000_000
+SAMPLE_FILTER = "udp and not port 5060 and not port 15060 and not net 127.0.0.0/8"
+
+
+def record_samples(root, stop, deadline):
+    trigger = root / "sample-media-ready"
+    while not trigger.is_file():
+        if stop.is_file() or time.monotonic() >= deadline:
+            raise RuntimeError("chamadas SIPp ausentes para os recortes")
+        time.sleep(0.05)
+    directory = root / "rtp-samples"
+    directory.mkdir()
+    duration = SAMPLE_DURATION + 2 * SAMPLE_GUARD
+    origin = time.monotonic()
+    captures = []
+    for index, offset in enumerate(rtp_sample_offsets(11.0, duration, 3), 1):
+        time.sleep(max(0, origin + offset - time.monotonic()))
+        pcap = directory / f"rtp-{index}.pcap"
+        log_path = directory / f"rtp-{index}.log"
+        argv = ["taskset", "-c", str(SAMPLE_CPU), "tcpdump", "-i", "lo", "-n", "-s", "256",
+                "-Z", "root", "-B", str(SAMPLE_BUFFER_KIB), "-U", "-c", str(SAMPLE_PACKET_CAP),
+                "-w", str(pcap), SAMPLE_FILTER]
+        with log_path.open("xb") as log, recording(argv, None, log) as process:
+            ready = time.monotonic() + 3
+            while b"listening on lo" not in log_path.read_bytes():
+                if process.poll() is not None or time.monotonic() >= ready:
+                    raise RuntimeError("tcpdump não confirmou prontidão para o recorte")
+                time.sleep(0.02)
+            started = time.time()
+            # No canário, um bloco de captura pode demorar a encher. Preserve
+            # a janela útil e deixe o tcpdump drenar o último bloco.
+            time.sleep(duration + SAMPLE_DRAIN)
+            if process.poll() is not None:
+                raise RuntimeError("recorte RTP encerrou antes do prazo")
+        if b"0 packets dropped by kernel" not in log_path.read_bytes().splitlines():
+            raise RuntimeError("recorte RTP sem contador final de zero descartes")
+        captures.append((pcap, log_path, started + SAMPLE_GUARD, started + SAMPLE_GUARD + SAMPLE_DURATION))
+    return captures
+
+
+def sample_rtp(path, start, end):
+    for at, frame, linktype in _iter_pcap(path, strict_records=True):
+        if not start <= at <= end:
+            continue
+        packet = _ipv4_udp(frame, linktype)
+        if packet and len(packet[4]) == 32 and packet[4][0] == 0x80 and packet[4][1] & 127 == 18:
+            yield at, frame, packet[:4]
+
+
+def verify_samples(captures, wire):
+    _, _, _, continuous = recorder_evidence(wire)
+    reports = []
+    for pcap, log, start, end in captures:
+        sample = Counter(sample_rtp(pcap, start, end))
+        full = Counter(sample_rtp(continuous, start, end))
+        flows = Counter(flow for _, _, flow in sample.elements())
+        if sample != full or len(flows) != 16 or min(flows.values()) < 45:
+            raise RuntimeError("recorte RTP sem correspondência integral ou mídia nos 16 sentidos por perna")
+        reports.append({"payload_window_epoch": [start, end], "rtp_datagrams": sample.total(),
+                        "flows": len(flows), "minimum_per_flow": min(flows.values()),
+                        "pcap_sha256": digest(pcap), "log_sha256": digest(log), "drops": 0})
+    return {"status": "PASS", "capture_cpu": SAMPLE_CPU, "buffer_kib": SAMPLE_BUFFER_KIB,
+            "snaplen": 256, "packet_cap": SAMPLE_PACKET_CAP, "drain_seconds": SAMPLE_DRAIN,
+            "samples": reports}
 
 
 def verify(directory, marker_port, signaling, clock_directory=None):
@@ -86,13 +159,19 @@ def main():
         ))
         ready.touch(exist_ok=False)
         deadline = time.monotonic() + 180
+        captures = record_samples(root, stop, deadline) if clock is not None else []
         while not stop.is_file():
             if time.monotonic() >= deadline:
                 raise RuntimeError("canário excedeu a janela do gravador de cabeçalhos")
             time.sleep(0.1)
     if not result["complete"]:
         raise RuntimeError("gravador contínuo encerrou com erro ou descarte")
+    if captures:
+        samples = verify_samples(captures, root / "wire")
+        (root / "rtp-samples" / "report.json").write_text(json.dumps(samples, indent=2) + "\n")
     proof = verify(root / "wire", marker_port, root / "sipp/signaling.json", clock)
+    if captures:
+        proof["payload_samples"] = samples
     with (root / "wire-canary.json").open("x") as output:
         json.dump(proof, output, indent=2)
         output.write("\n")

@@ -247,7 +247,10 @@ def verify_runtime(admin, route, request, pending, ids, state):
         assert backend.ready(new_base, new_rows) == active
     elif SIPP_CANARY:
         canary = runpy.run_path(str(BASE / "systemd/native_sipp_canary.py"))
-        sipp = canary["run_canary"](EVIDENCE / "sipp", with_console=CONSOLE_CANARY)
+        sipp = canary["run_canary"](
+            EVIDENCE / "sipp", with_console=CONSOLE_CANARY,
+            with_samples=os.environ.get("LUMINOR_LAB_RC1_CLOCK_CANARY") == "1",
+        )
         assert len(sipp["origins"]) == 4 and not origins.intersection(sipp["origins"])
         origins.update(sipp["origins"])
         for row in new_rows:

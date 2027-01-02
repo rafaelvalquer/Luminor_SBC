@@ -30,6 +30,8 @@ PORTS = {"uac": 21000, "uas": 41000}
 FRAMES = 50
 DURATION_MS = 1600
 CONSOLE_DURATION_MS = 8500
+SAMPLED_FRAMES = 500
+SAMPLED_DURATION_MS = 10_600
 
 
 def digest(path):
@@ -170,16 +172,20 @@ def finish_console(out, state):
     (out.parent / "console.json").write_text(json.dumps(result, indent=2) + "\n")
 
 
-def run_canary(out, with_console=False):
+def run_canary(out, with_console=False, with_samples=False):
     checksum = digest(SIPP)
     if checksum != SIPP_SHA256:
         raise RuntimeError("SIPp do canário diverge do binário da referência")
     duration_ms = CONSOLE_DURATION_MS if with_console else DURATION_MS
+    frames = FRAMES
+    if with_samples:
+        duration_ms = SAMPLED_DURATION_MS
+        frames = SAMPLED_FRAMES
     write_scenarios(out, "passthrough_g729", duration_ms / 1000,
                     [number for _, _, number in QUAD_PEERS])
     for role, tone in (("uac", 440), ("uas", 660)):
         ensure_g729(out / f"{role}.g729", RUNTIME / "lab-bcg729.so",
-                    tone, FRAMES * 0.02, exact_rtp_packets=FRAMES)
+                    tone, frames * 0.02, exact_rtp_packets=frames)
     units = {}
     trace_ids = []
     with ExitStack() as stack:
@@ -204,6 +210,8 @@ def run_canary(out, with_console=False):
                        "-trace_msg", "-message_file", str(message_log)]
             units[f"uac_{shard}"] = start(stack, out, "uac", shard, uac, options)
             next_call += 0.1
+        if with_samples:
+            (out.parent / "sample-media-ready").touch(exist_ok=False)
         for name, proof in units.items():
             verify_finished(proof["unit"], proof["invocation"])
             stats = parse_sipp_csv(out / f"{name}.csv")
@@ -223,6 +231,8 @@ def run_canary(out, with_console=False):
     proof = {"sipp_sha256": checksum, "calls_completed": len(trace_ids),
              "call_duration_ms": duration_ms, "window_epoch": [first_epoch, ended_epoch],
              "origins": trace_ids, "units": units}
+    if with_samples:
+        proof["frames_per_direction"] = frames
     (out / "signaling.json").write_text(json.dumps(proof, indent=2) + "\n")
     return proof
 
@@ -231,6 +241,7 @@ def audit_media(path, proof):
     legs = {index: {key: Counter() for key in ("uac_in", "uas_out", "uas_in", "uac_out")}
             for index in range(len(QUAD_PEERS))}
     first, ended = proof["window_epoch"]
+    frames = proof.get("frames_per_direction", FRAMES)
     for at, frame, linktype in _iter_pcap(path, strict_records=True):
         if not first <= at <= ended:
             continue
@@ -252,7 +263,7 @@ def audit_media(path, proof):
         result[shard] = {}
         for sender, receiver in (("uac", "uas"), ("uas", "uac")):
             ingress, egress = values[f"{sender}_in"], values[f"{receiver}_out"]
-            if ingress != egress or len(ingress) != FRAMES or any(n != 1 for n in ingress.values()):
+            if ingress != egress or len(ingress) != frames or any(n != 1 for n in ingress.values()):
                 raise RuntimeError(f"RTP não conciliado no shard {shard}, sentido {sender}")
             result[shard][f"{sender}_to_{receiver}"] = len(ingress)
     return {"status": "PASS", "rtp_pairs": result}
