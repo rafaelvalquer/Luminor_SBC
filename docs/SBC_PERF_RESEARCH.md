@@ -1042,3 +1042,5 @@ A prova de ingresso em UDP e TCP foi funcional. Os baselines, a hipótese e o pr
 A validação do próximo salto UDP foi funcional. Hipótese, baselines e próximo passo da pesquisa permanecem acima.
 
 A validação do proxy obrigatório de ingresso usou SIP e Keep Alive funcionais. Hipótese, baselines e próximo passo da pesquisa permanecem acima.
+
+A preparação do Gerenciador de Rotas na Hostinger verificou o bundle, o ponto de retorno e o estado dos serviços. A ativação aguarda a resolução da publicação SIP pendente. A hipótese, os baselines de CPS, latência, jitter, CPU e RAM e o próximo passo de pesquisa permanecem acima.
