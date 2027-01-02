@@ -1,0 +1,19 @@
+{
+  "full_replay_with_new_cursor_equal": true,
+  "journal_sha256": "ba970e122cb71b0c8ec65d46cfd194ec19ddfdae54de37bd092e03c3a060424c",
+  "original_database_reused": false,
+  "pending_events_after_each_replay": 0,
+  "projection": {
+    "events": 15,
+    "fingerprint": "0c82aeeb1a0b19d817cecb25fca61dcb",
+    "milestones": 15,
+    "sessions": 3
+  },
+  "restart_with_cursor_equal": true,
+  "spool_sha256": "09dbd2a25d34768d61e0b70d6a8eea1bfbe3bb4db91e8a86eaf8245c2870fdbc",
+  "status": "PASS_RESTORED_CDR_PROJECTION_REPLAY",
+  "capacity_eligible": false,
+  "post_reboot_sip_rtp_exercised": false,
+  "reboot_state_evidence_sha256": "82ca3b3816556f00ec1900c4349ef37c81b99f0e4826acc419149ca2147d6b33",
+  "replay_script_sha256": "79ec67777b73486fe3b60056df30439bbb7edc02ed216a69712ff43af7daf4be"
+}
