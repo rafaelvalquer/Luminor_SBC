@@ -37,6 +37,12 @@ A regressão anterior do Alpha passou 16 cenários. A suíte ampla de roteamento
 
 O bundle administrativo de `bd39dab33a0b7e63676c5d167e712959055841e7` passou a conferência do `SHA256SUMS` após extração. SHA-256 do arquivo compactado `9cd73fa02c819bf7fc1f11e940939b81eb2bdd37256d266e1c77e5568a76e626`.
 
+## Integração com SIP Trunks
+
+Os commits `bd39dab`, `bcdb56d`, `09a8c6a`, `91f9f87` e `e9d6a3a` estão na ancestralidade da `develop`. A prova `lab/verify-trunk-called-number.py --v2 --compare-simulator` usou os binários OpenSIPS e W2 nap7 extraídos dos pacotes. O OpenSIPS usou A original 6000 e B do To na NAP opt-in, aplicou o filtro V2 e enviou A 6001 e B 97100 ao trunk escolhido. No controle com B da Request-URI, enviou A 6001 e B 97000. Nos três casos atendidos, o simulador retornou o mesmo trunk, números e perfil RTP, e as chamadas confirmaram RTP/RTCP bilateral e drenagem. Os três casos negativos retornaram SIP 404 ou 400 conforme a regra aplicada.
+
+Os resultados e as decisões do simulador estão em `LuminorP7Recovery:/var/tmp/luminor-nap7-called-number.p1oGOnXC`, com SHA-256 `ffcf51d0f8ba2c143481f720774b75237ca142f0125bd361955a0e3a3884d2f9` para `result.log`. A suíte da Management API rodou sem cache no Linux e passou. Esse recorte usa o perfil de mídia existente da rota. A prova com modo VoIP global e perfil padrão selecionado por NAP depende da integração desses contratos.
+
 ## Preparação na Hostinger
 
 A autenticação SSH interativa foi concluída com a credencial Luminor confirmada no Windows. O bundle foi transferido por SFTP e passou a conferência do arquivo compactado e do manifesto no servidor. Migrações, unidades, sysusers e ambiente do frontend conferiram entre a candidata e o Alpha instalado `8bfa2e76cf1256b9590f12d9b11863d695b56c3d`.

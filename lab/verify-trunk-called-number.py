@@ -4,6 +4,7 @@ import argparse
 from contextlib import ExitStack
 import json
 import os
+import re
 from pathlib import Path
 from runpy import run_path
 import select
@@ -34,13 +35,19 @@ def compile_config(args):
     data = {"listener": SBC, "trunks": trunks}
     if args.v2:
         for trunk in trunks[:2]:
-            trunk["caller_id"] = {"allowed": ["6000"]}
+            trunk["caller_id"] = {"allowed": ["6000", "6001"] if args.compare_simulator else ["6000"]}
         data["media_profiles"] = {"plain": {"caller": "rtp", "callee": "rtp"}}
         data["routing_v2"] = {"routes": [
             route(name, inbound=name, target={"trunk": "provider"},
                   b=number_filter("exact", source="original", value=number))
             for name, number in numbers
         ]}
+        if args.compare_simulator:
+            for policy in data["routing_v2"]["routes"]:
+                policy["a"]["filter"] = number_filter("exact", source="original", value="6000")
+                policy["a"]["manipulation"] = {"source": "original", "kind": "replace", "value": "6001"}
+                policy["b"]["manipulation"] = {"source": "normalized", "kind": "affix", "strip": 0,
+                                                 "prepend": "9", "append": ""}
     else:
         data["routes"] = [{"inbound": name, "number": number, "outbound": "provider"} for name, number in numbers]
     data["header_rules"] = [{
@@ -57,7 +64,7 @@ def compile_config(args):
     return config
 
 
-def verify(stack, to, expected, *, legacy=False, headers=(), status=200):
+def verify(stack, to, expected, *, legacy=False, headers=(), status=200, simulation=None):
     call = SIP["Call"](stack, endpoints=(LEGACY if legacy else CALLER, CALLEE))
     caller, callee = call.legs
     caller.destination = to
@@ -74,7 +81,12 @@ def verify(stack, to, expected, *, legacy=False, headers=(), status=200):
         SIP["wait_empty_media"]()
         return
     invite = SIP["forwarded_invite"](caller, callee)
-    assert invite.start == f"INVITE sip:{expected}@{CALLEE}:5060 SIP/2.0", invite.start
+    outbound, expected_a, expected_b = simulation if simulation else ("provider", "6000", expected)
+    wire_a = re.search(r"<sip:([^@]+)@", invite.fields["from"])
+    assert wire_a is not None and wire_a[1] == expected_a, invite.fields["from"]
+    assert invite.start == f"INVITE sip:{expected_b}@{CALLEE}:5060 SIP/2.0", invite.start
+    if simulation:
+        assert outbound == "provider", simulation
     assert invite.fields.get("x-sbc-called-number-rule") == expected, invite.fields
     assert "proxy-authorization" not in invite.fields
     MUX["set_callee_dialog"](callee, invite)
@@ -100,7 +112,11 @@ def main():
     for component in ("opensips", "modules", "rtpengine"):
         parser.add_argument("--" + component, required=True)
     parser.add_argument("--v2", action="store_true")
+    parser.add_argument("--compare-simulator", action="store_true",
+                        help="compare real V2 egress digits, media profile and trunk with the CLI simulator")
     args = parser.parse_args()
+    if args.compare_simulator and not args.v2:
+        parser.error("--compare-simulator requires --v2")
     if os.stat("/proc/self/ns/net").st_ino == os.stat("/proc/1/ns/net").st_ino:
         raise SystemExit("run only in a disposable network namespace")
     links = json.loads(subprocess.check_output(["ip", "-j", "link", "show"]))
@@ -132,10 +148,26 @@ def main():
         sip = SUPPORT["start"](stack, [args.opensips, "-F", "-f", config], args.out / "sip.log")
         HOLD["wait_for_sip"](sip)
         for name, to, expected, options in cases:
+            simulation = None
+            if args.compare_simulator and expected is not None:
+                inbound = "legacy" if options.get("legacy") else "incoming"
+                decision = json.loads(subprocess.check_output(
+                    ["python3", "-B", HOLD["COMPILER"], args.out / "profile.json",
+                     "--simulate-v2", inbound, "6000", expected],
+                ))
+                assert decision["media_profile"] == "plain", decision
+                attempt, = decision["attempts"]
+                simulation = (attempt["outbound"], attempt["a"], attempt["b"])
+                assert simulation == ("provider", "6001", "9" + expected), decision
+                (args.out / f"{name}-simulation.json").write_text(json.dumps(decision), encoding="utf-8")
             with ExitStack() as call:
-                verify(call, to, expected, **options)
-            print(json.dumps({"case": name, "routing_v2": args.v2, "status": options.get("status", 200),
-                              "rtp_rtcp_bidirectional": expected is not None, "drained": True}), flush=True)
+                verify(call, to, expected, simulation=simulation, **options)
+            result = {"case": name, "routing_v2": args.v2, "status": options.get("status", 200),
+                      "rtp_rtcp_bidirectional": expected is not None, "drained": True}
+            if simulation is not None:
+                trunk, a, b = simulation
+                result["simulator_matches_wire"] = {"trunk": trunk, "a": a, "b": b, "media_profile": "plain"}
+            print(json.dumps(result), flush=True)
 
 
 if __name__ == "__main__":
