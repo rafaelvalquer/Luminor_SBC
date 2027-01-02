@@ -1,0 +1,56 @@
+{
+  "status": "PASS_RC1_THREE_PAYLOAD_SAMPLES_CANARY",
+  "machine": "Ryzen 9 5950X / WSL2",
+  "source_revision": "e97d1ecd",
+  "package_revision": "f5400661",
+  "calls_replayed": 4,
+  "rtp_pairs_reconciled": 4000,
+  "wire_records": 8326,
+  "monotonic_records": 929,
+  "shared_markers": 2,
+  "rollback_and_purge": "PASS",
+  "sample_datagrams": [
+    960,
+    960,
+    960
+  ],
+  "sample_flows": [
+    16,
+    16,
+    16
+  ],
+  "minimum_packets_per_flow": [
+    60,
+    60,
+    60
+  ],
+  "sample_capture_drops": [
+    0,
+    0,
+    0
+  ],
+  "sample_payload_seconds": 1.2,
+  "sample_guard_seconds": 0.25,
+  "canary_extra_drain_seconds": 1.1,
+  "sample_report_sha256": "7e5f431953264e70d978a720d39a3c2a72db1e8299135dbdc308eaea7b027f95",
+  "wire_report_sha256": "fc26e5cba70b824612f1d7ee29be155862ff5ca658af5ebf8ea67697eac0bb3d",
+  "clock_report_sha256": "b0bda7f909e013a18194b41763617a1ebe5c002d5bf178aad195ed3fea123ddc",
+  "initial_attempt": {
+    "status": "INVALID",
+    "maximum_realtime_step_us": 1,
+    "realtime_backsteps": 6,
+    "sample_spans_s": [
+      0.972,
+      0.972,
+      0.965
+    ]
+  },
+  "external_observer": {
+    "status": "PASS_SHORT_PREFLIGHT_ONLY",
+    "scope": "windows+other-wsl",
+    "quiet_samples": 6,
+    "max_gap_seconds": 3.2153824,
+    "sha256": "d2aa16c454fafc690634b7450d15f087503cdaed311b2954a72d335be1337d38"
+  },
+  "capacity_eligible": false
+}

@@ -1,4 +1,11 @@
 {
+  "rc1_debian_c1640_native_payload_samples": {
+    "status": "PASS_RC1_THREE_PAYLOAD_SAMPLES_CANARY",
+    "source_revision": "e97d1ecd",
+    "package_revision": "f5400661",
+    "evidence": "results/ryzen-rc1-native-payload-samples-canary.json",
+    "capacity_eligible": false
+  },
   "rc1_debian_c1640_native_clock": {
     "status": "PASS_RC1_MONOTONIC_CONTROL_CANARY",
     "source_revision": "0c206517",
