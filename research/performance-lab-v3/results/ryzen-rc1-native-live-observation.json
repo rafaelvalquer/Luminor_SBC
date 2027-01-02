@@ -1,0 +1,34 @@
+{
+  "status": "PASS_LIVE_OBSERVATION_GATE_CANARY_ONLY",
+  "machine": "Ryzen 9 5950X / WSL2",
+  "source_revision": "6df8eb92c7fc1045392a4d08fee71a2731862fb7",
+  "package_revision": "f5400661",
+  "observation_tests_passed": 5,
+  "first_attempt": {
+    "status": "INVALID_AUXILIARY_CAPTURE_DROPS",
+    "window_seconds": 11.128407,
+    "internal_samples_at_verdict": 29,
+    "internal_max_gap_seconds": 2.0506348609924316,
+    "external_samples_at_verdict": 20,
+    "external_max_gap_seconds": 3.2158050537109375,
+    "historical_audit": "PASS_BOTH_LOGS",
+    "auxiliary_capture_drops": 52,
+    "rtp_sample_audit": "PASS",
+    "internal_sha256": "6774c3b92d4dca8550bca0961e2ffd08ec0526b42b3c53fec9b3ec311be84ac3",
+    "external_sha256": "ed0c72242d4a0d384f53d58e7f4ca448896064209178310b951a7de44d49efe3",
+    "signaling_sha256": "0bc3fefea5492eee634e2998c0f5abde87634ebc3cd243dbbbfdcf535d8bb9f7"
+  },
+  "retries": [
+    {
+      "status": "ABORTED_BEFORE_SIPP",
+      "reason": "wsl-process-timeout/docker-desktop",
+      "external_sha256": "1e7edb657ae898972dc4bb827afefa23bbad6953092d3ebf626380345799a542"
+    },
+    {
+      "status": "ABORTED_BEFORE_SIPP",
+      "reason": "wsl-process-timeout/docker-desktop",
+      "external_sha256": "375ecde14623474f3c249d4918da368d981ae948d18e8b1550f10d603aecd32a"
+    }
+  ],
+  "capacity_eligible": false
+}

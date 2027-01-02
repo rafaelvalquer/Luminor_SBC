@@ -1,4 +1,11 @@
 {
+  "rc1_debian_c1640_native_live_observation": {
+    "status": "PASS_GATE_ONLY_RETRIES_ABORTED",
+    "source_revision": "6df8eb92",
+    "package_revision": "f5400661",
+    "evidence": "results/ryzen-rc1-native-live-observation.json",
+    "capacity_eligible": false
+  },
   "rc1_debian_c1640_native_payload_samples": {
     "status": "PASS_RC1_THREE_PAYLOAD_SAMPLES_CANARY",
     "source_revision": "e97d1ecd",
