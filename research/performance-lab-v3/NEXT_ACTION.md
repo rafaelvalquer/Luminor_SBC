@@ -1,5 +1,7 @@
 # Próxima ação
 
+No próximo canário de transcoding autorizado, usar o mesmo PCMA nas pernas do SBC completo com Standard e RC.2 e vincular os payloads capturados ao controle offline já medido. A comparação deve preservar o gate tonal e a avaliação de voz separada. Bridge segue primeiro na fila de carga. [Evidência](results/ryzen-rc2-tonal-debian-encoder-control.json)
+
 O executor de diagnóstico G.729 4×1 c1720/600 s a 10 CAPS passou no preflight com API na CPU 6 e checkout em E:. O recorte de 950 ms começa aos 588,900 s da janela sustentada. O comparador recusou uma rodada instrumentada marcada como PASS. Dez testes offline adicionais passaram. A execução no SBC completo aguarda a rodada Bridge e a bancada livre. [Evidência](results/ryzen-g729-c1720-late-send-launch-preflight.json)
 
 A reexecução do comparador G.729 c1720/300 s a 10 CAPS leu os dois braços arquivados do SBC completo e reproduziu integralmente o laudo. A RC.1 4×1 com API na CPU 6 passou com p99 RTP de até 4,234 ms. O braço 4×1 com CPU compartilhada reprovou na mídia e na reconciliação da ordem SIP/NG. Ambos concluíram 4.772 chamadas e entregaram 8.600 quadros por ponta de cada chamada ao SIPp. Os hashes das rodadas c1860 e c2000 confirmaram, respectivamente, INVALID_MEASUREMENT e FAIL. O c1640/600 s segue como maior patamar sustentado aprovado. A próxima rodada G.729 deve investigar a lacuna no fim de c1720/600 s, após o Bridge. [Evidência](results/ryzen-g729-rc1-archived-decision-audit.json)

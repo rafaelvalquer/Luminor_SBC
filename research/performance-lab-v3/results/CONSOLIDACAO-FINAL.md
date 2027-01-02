@@ -1,5 +1,7 @@
 # Consolidação da engine de performance
 
+O encoder bcg729 Debian, com SHA-256 idêntico ao da biblioteca Standard do runtime Ryzen, recebeu o PCMA original do canário RC.2. Em 1.040 Hz, os 1.600 quadros G.729 foram idênticos aos do PCAP RC.2 e o FFmpeg marcou sete janelas abaixo do limiar nas duas trilhas. Em 800 Hz, os bitstreams divergiram e o mesmo decodificador marcou seis janelas abaixo do limiar no Standard e três no RC.2. As contagens incluem o início do decoder. O controle é offline, mantém o gate tonal histórico e não mede capacidade. [Evidência](./ryzen-rc2-tonal-debian-encoder-control.json)
+
 A RC.1 confirmou em VM Debian o retorno para as unidades genéricas, a manutenção de um diálogo G.729 na reconciliação e a aplicação ordinária posterior. A prova funcional usa amostras RTP antes e depois do ACK. Os pontos de capacidade publicados abaixo vêm dos perfis de carga do Ryzen e permanecem separados. [Evidência](./rc1-generic-return-live-reconcile.json)
 
 O controle RC.2 com estímulos tonais idênticos em 1×4 e 2×2 apresentou a mesma saída e as mesmas dez reprovações de 232 verificações em Reference e Optimized. A topologia multi-instância não é condição necessária para a falha observada. O gate continua reprovado nos quatro braços dessa fixture, independentemente da aprovação complementar de voz. [Evidência](ryzen-rc2-tonal-topology-control.json)

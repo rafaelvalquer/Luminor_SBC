@@ -1,0 +1,48 @@
+{
+  "scope": "offline_original_rc2_tone_levels_stock_encoder",
+  "capacity_eligible": false,
+  "archive_sha256": "531acefff6ab343e7e80de4c6ebd7d5c751b5d775524359da2d93c6c07d04ad1",
+  "stock_library_sha256": "3c8586e46fc25e4cfb5a7d4ad76c0861e45116e8960c8541005dda8c29810c2d",
+  "rc2_library_sha256": {
+    "reference": "d710246a5350d00055d171c01b7446c2151b074d24f85cb87d0082fa3de08d8d",
+    "optimized": "0e681d9805e787a8976a9b655225dad75c410800b07ee747fdb1ef0e9db4b33b"
+  },
+  "frames": [
+    {
+      "frequency_hz": 800,
+      "frames_10ms": 1500,
+      "pcma_prefix_sha256": "4f20c4b3f64351911b2f934646d8729c472e597a8fed1dae861c8bb4ff4c48b0",
+      "stock_g729_sha256": "c7f02e778e87dbe0c379cb6634656d57a8b74912cb20f7ca17547417d82a7e43",
+      "rc2_g729_sha256": "f6d0b346f6cc27ceb3c69fe9c632daa2bc0435cf0c33bd2ddf883ce66ebbc253",
+      "stock_matches_rc2_wire_payload": false,
+      "ffmpeg_windows_including_preroll": 75,
+      "ffmpeg_windows_below_original_floor": 6,
+      "ffmpeg_pcm_clipped_samples": 8606,
+      "rc2_wire_ffmpeg_windows_below_original_floor": 3,
+      "rc2_wire_ffmpeg_pcm_clipped_samples": 5431,
+      "input_pcma_clipped_samples": 0
+    },
+    {
+      "frequency_hz": 1040,
+      "frames_10ms": 1600,
+      "pcma_prefix_sha256": "47fdcc21c92d9c468e7251882b83e876f8f791af5eb475e4c9846f84c8f6fbc9",
+      "stock_g729_sha256": "b56ecd8ef63df17e1cea0d4d68facb0629d804c6a20cefe317f4b90e03fbeb6a",
+      "rc2_g729_sha256": "b56ecd8ef63df17e1cea0d4d68facb0629d804c6a20cefe317f4b90e03fbeb6a",
+      "stock_matches_rc2_wire_payload": true,
+      "ffmpeg_windows_including_preroll": 80,
+      "ffmpeg_windows_below_original_floor": 7,
+      "ffmpeg_pcm_clipped_samples": 10367,
+      "rc2_wire_ffmpeg_windows_below_original_floor": 7,
+      "rc2_wire_ffmpeg_pcm_clipped_samples": 10367,
+      "input_pcma_clipped_samples": 0
+    }
+  ],
+  "stock_debian_package": "libbcg729-0:amd64 1.1.1-3+deb13u1",
+  "ffmpeg_debian_package": "7:7.1.5-0+deb13u1",
+  "stock_matches_standard_runtime_library": true,
+  "rc2_wire_replay_sha256": "88f1535c54e604817542b271cfb5cad79893900705dd494fc4501a699d632e1a",
+  "verification": {
+    "repeat_outputs_equal": true,
+    "different_archive_rejected": true
+  }
+}
