@@ -1,5 +1,9 @@
 # Próxima ação
 
+Na prova funcional nativa da Lightsail, após autorização de carga temporária, registrar o mapeamento de /proc/rtpengine/<tabela>/control no daemon e cruzar os contadores por fluxo com o RTP observado nas duas direções antes do BYE. Verificar drenagem e remoção do módulo ao final. [Auditoria](results/p3-native-shared-memory-interface.json)
+
+O preflight Bridge 2×2 c1000/120 s a 10 CAPS parou antes da pausa do Khomp. C: tinha 1.115.504.640 bytes livres diante dos 1.304.077.403 bytes exigidos. Revalidar espaço e janela autorizada antes da próxima carga.
+
 O controle nativo na Lightsail passou em PCMA e PCMU usando o daemon Debian 12.5.1.31 com table=-1. Cada sessão entregou 30 pacotes exatos de RTP por direção e drenou a zero. O isolamento preservou a rede do host. A topologia expõe duas CPUs lógicas no mesmo núcleo. A rodada qualifica o controle de mídia userspace e não fornece dados de capacidade ou do SBC completo. O braço em kernel aguarda autorização de carga temporária do módulo. O controle Bridge no Ryzen continua primeiro na fila de carga. [Evidência](results/p3-lightsail-native-userspace-control.json)
 
 A Lightsail de duas vCPUs compilou xt_RTPENGINE 12.5.1.31 para o kernel ativo 6.12.116+deb13-cloud-amd64. O módulo passou na conferência de vermagic e ficou descarregado em /var/tmp, com SHA-256 registrado. A Hostinger continua recusando SSH em BatchMode. Faltam autorização de carga do módulo e gerador qualificado para medir encaminhamento e custo em Linux nativo. O controle Bridge no Ryzen permanece como próxima carga após confirmar a janela do Khomp. [Evidência](results/p3-lightsail-native-module-build.json)

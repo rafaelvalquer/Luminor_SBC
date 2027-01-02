@@ -130,3 +130,23 @@ O script `build-native-module-lab.sh` compila o pacote Debian fixado contra os h
 ### Controle nativo userspace da Lightsail
 
 O controle de mídia usa `probe-native-userspace-control.py` com o daemon RTPengine extraído do pacote Debian fixado e o cliente `rtpengine_ng.py` em `PYTHONPATH`. Execute em namespace novo de usuário e rede, com somente loopback, e mantenha a trava exclusiva AWS durante o teste. Os argumentos são o executável, o diretório privado de saída, o inode de namespace de rede do processo pai e o SHA-256 esperado do executável. O controle verifica a escolha de userspace nos contadores NG e o recebimento de bytes exatos. [Evidência e hashes](../results/p3-lightsail-native-userspace-control.json)
+
+## Memória compartilhada no RTPengine 12.5.1.31
+
+O daemon abre o controle da tabela e cria um pool com `mmap(MAP_SHARED)` em
+`daemon/kernel.c`. O módulo mapeia as páginas com `remap_pfn_range`. O pool
+alimenta estatísticas globais, de interfaces, fluxos, tipos de payload e SSRCs,
+cujos endereços o módulo resolve nas páginas da mesma tabela. O controle
+userspace com `table=-1` usa o pool local. A interface de interceptação usa
+`intercept_skb_copy` e entrega dados ao leitor por `copy_to_user`. O mapeamento
+do pool comprova suporte ao compartilhamento de estatísticas no código.
+O transporte de payload RTP por um buffer compartilhado exigiria evidência
+própria.
+
+A próxima prova nativa deve verificar em `/proc/<pid>/maps` a região compartilhada
+da tabela, amostrar as estatísticas por fluxo antes e depois do tráfego e
+conciliá-las com os pacotes recebidos nas duas direções. A prova de capacidade
+requer gerador qualificado e medição de CPU do daemon e do sistema, incluindo
+IRQ e softirq.
+
+[Evidência e referências do código](../results/p3-native-shared-memory-interface.json)

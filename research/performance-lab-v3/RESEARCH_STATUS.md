@@ -1,5 +1,7 @@
 # Estado da pesquisa 3.0
 
+A auditoria estática do RTPengine 12.5.1.31 confirmou memória compartilhada de estatísticas por tabela. O fonte do módulo no pacote upstream tem o mesmo SHA-256 do fonte usado na compilação nativa da Lightsail. A leitura de RTP na interface de interceptação usa uma cópia separada. A verificação do mmap em execução, do encaminhamento e do custo de CPU na Lightsail permanece pendente. [Evidência](results/p3-native-shared-memory-interface.json)
+
 O controle nativo na Lightsail passou em PCMA e PCMU usando o daemon Debian 12.5.1.31 com table=-1. Cada sessão entregou 30 pacotes exatos de RTP por direção e drenou a zero. O isolamento preservou a rede do host. A topologia expõe duas CPUs lógicas no mesmo núcleo. A rodada qualifica o controle de mídia userspace e não fornece dados de capacidade ou do SBC completo. O braço em kernel aguarda autorização de carga temporária do módulo. [Evidência](results/p3-lightsail-native-userspace-control.json)
 
 A Lightsail de duas vCPUs compilou xt_RTPENGINE 12.5.1.31 para o kernel ativo 6.12.116+deb13-cloud-amd64. O módulo passou na conferência de vermagic e ficou descarregado em /var/tmp, com SHA-256 registrado. A Hostinger continua recusando SSH em BatchMode. Faltam autorização de carga do módulo e gerador qualificado para medir encaminhamento e custo em Linux nativo. [Evidência](results/p3-lightsail-native-module-build.json)

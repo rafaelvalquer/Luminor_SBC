@@ -1,0 +1,68 @@
+{
+  "experiment": "EXP-RTP-001",
+  "date": "2027-01-01",
+  "method": "static_audit",
+  "status": "interface_confirmed",
+  "release": "12.5.1.31",
+  "debian_package_version": "12.5.1.31-1+deb13u1",
+  "upstream_archive_sha256": "c9f867e2211b34737621d029d187c6cddec030e36dddc5276d575a18b3221d4f",
+  "upstream_and_lightsail_dkms_module_source_sha256": "968955f69a69bd7c272cacf4adfaf790af9d910c69bc75fab511d71c3a194219",
+  "lightsail_module_build_evidence": "p3-lightsail-native-module-build.json",
+  "native_userspace_control_evidence": "p3-lightsail-native-userspace-control.json",
+  "source_references": {
+    "daemon/kernel.c": {
+      "shared_mapping": [
+        61,
+        62,
+        70,
+        74,
+        147
+      ]
+    },
+    "daemon/main.c": {
+      "userspace_pool": 1288
+    },
+    "daemon/statistics.c": {
+      "global_stats": 949
+    },
+    "daemon/call.c": {
+      "stream_and_payload_type_stats": [
+        1001,
+        1002,
+        1256
+      ]
+    },
+    "daemon/media_socket.c": {
+      "interface_stats": 844
+    },
+    "daemon/ssrc.c": {
+      "ssrc_stats": 21
+    },
+    "kernel-module/xt_RTPENGINE.c": {
+      "control_mmap": [
+        634,
+        2787,
+        2854
+      ],
+      "resolve_stats": [
+        2427,
+        2430,
+        2434,
+        2443,
+        2606,
+        2609,
+        2617,
+        4662
+      ],
+      "interception_copy": [
+        3445,
+        3541,
+        5932,
+        6375
+      ]
+    }
+  },
+  "runtime_mapping_verified_on_lightsail": false,
+  "rtp_payload_shared_ring_verified": false,
+  "capacity_measurement": null
+}
