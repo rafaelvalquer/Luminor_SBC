@@ -3,7 +3,8 @@
 set -euo pipefail
 umask 077
 
-[[ $# == 3 && $EUID == 0 ]] || { echo "Uso: $0 ROOTFS FIXTURE NOVA_EVIDENCIA" >&2; exit 2; }
+[[ ( $# == 3 || $# == 5 ) && $EUID == 0 ]] ||
+    { echo "Uso: $0 ROOTFS FIXTURE NOVA_EVIDENCIA [CONSOLE SONDA]" >&2; exit 2; }
 root=$(realpath -e -- "$1")
 input=$(realpath -e -- "$2")
 out=$(realpath -m -- "$3")
@@ -14,6 +15,21 @@ out=$(realpath -m -- "$3")
 [[ $(dpkg-deb -f "$input/rc1-lab.deb" Package) == luminor-sbc-rc1-native-lab ]]
 (cd "$input"; sha256sum --strict --check --quiet fixture-qualification.sha256)
 (cd "$input/runtime"; sha256sum --strict --check --quiet SHA256SUMS)
+console=
+probe=
+if [[ $# == 5 ]]; then
+    console=$(realpath -e -- "$4")
+    probe=$(realpath -e -- "$5")
+    [[ -x $input/bin/sipp && -x $root/usr/local/bin/p4-console-browser && -x $root/usr/bin/chromium ]]
+    sha256sum --strict --check --status <<SUMS
+730d9afb395c02f83683cfe6d17c73f2b9c9aa613b85e52ff078c50c86300420  $console/dist/index.html
+fa036d113b896dcc5408173202093ad82231ee836c484d51e75e8404dd4fb5bc  $console/dist/assets/index-BIaElfw-.css
+4e12a4100f60c116e1b83c5b7b82a77438772969e70f1ca6d5a76bb0ee37f46b  $console/dist/assets/index-CHMLrh4i.js
+66a5c412c28b7fe15902da5cb5d7dd503d1c8604d0afe46797fe31aa7dc1a6e0  $console/node_modules/playwright/package.json
+f13ca92d0fbdda1050224cdfb500ace0d0f5d4e9cff39c9af4d2e8631fc5c52e  $probe
+a90de365fd307adf57a57f648d1a0b631e1b1891d8d32baf1d7160bc8ae7c005  $root/usr/local/bin/p4-console-browser
+SUMS
+fi
 
 exec 9<>/dev/shm/luminor-native-profile-f.lock
 flock -n 9
@@ -43,6 +59,11 @@ cpus=16,18,20,22
 postgres_cpu=4
 capture_cpu=14
 parent_cpus="$postgres_cpu,$capture_cpu,$cpus"
+console_canary=0
+if [[ -n $console ]]; then
+    console_canary=1
+    parent_cpus="$postgres_cpu,6,$capture_cpu,$cpus"
+fi
 sipp_canary=0
 if [[ -x $input/bin/sipp ]]; then
     sipp_canary=1
@@ -65,6 +86,11 @@ HOST
 chmod 0444 "$out/host-context.json"
 sha256sum -- "$0" "$input/rc1-lab.deb" "$input/native-admission.py" "$input/fixture-qualification.sha256" \
     > "$out/inputs.sha256"
+if [[ $console_canary == 1 ]]; then
+    sha256sum -- "$console"/dist/index.html "$console"/dist/assets/* "$console/node_modules/playwright/package.json" \
+        "$probe" "$root/usr/local/bin/p4-console-browser" "$root/usr/bin/chromium" \
+        "$root/usr/lib/chromium/chromium" > "$out/console-inputs.sha256"
+fi
 
 # Os supervisores ficam fora do cgroup para o PID 1 poder ativar os controllers.
 timeout --kill-after=10s 400s \
@@ -73,7 +99,8 @@ timeout --kill-after=10s 400s \
         printf "0\n" > "$1/cgroup.procs"
         shift
         exec unshare --cgroup -- /bin/bash -se -- "$@"
-    ' rc1-native "$delegated" "$root" "$input" "$out" "$cpus" "$postgres_cpu" "$capture_cpu" "$sipp_canary" > "$out/init.log" 2>&1 <<'NAMESPACE'
+    ' rc1-native "$delegated" "$root" "$input" "$out" "$cpus" "$postgres_cpu" "$capture_cpu" "$sipp_canary" \
+    "$console_canary" "$console" "$probe" > "$out/init.log" 2>&1 <<'NAMESPACE'
 set -eu
 lower=$1
 fixture=$2
@@ -82,6 +109,9 @@ cpus=$4
 postgres_cpu=$5
 capture_cpu=$6
 sipp_canary=$7
+console_canary=$8
+console=$9
+probe=${10}
 root=$out/root
 mount -t overlay overlay -o "lowerdir=$lower,upperdir=$out/upper,workdir=$out/work" "$root"
 for path in run tmp dev sys; do
@@ -109,6 +139,16 @@ mount -o remount,bind,ro "$guard"
 mount --bind "$fixture" "$root/opt/luminor-rc1"
 mount -o remount,bind,ro "$root/opt/luminor-rc1"
 mount --bind "$out/proof" "$root/proof"
+if [[ $console_canary == 1 ]]; then
+    install -d -m 0755 "$root/web" "$root/modules" "$root/browser" "$root/browser/probe"
+    touch "$root/browser/probe/p4_console_probe.cjs"
+    mount --bind "$console/dist" "$root/web"
+    mount -o remount,bind,ro "$root/web"
+    mount --bind "$console/node_modules" "$root/modules"
+    mount -o remount,bind,ro "$root/modules"
+    mount --bind "$probe" "$root/browser/probe/p4_console_probe.cjs"
+    mount -o remount,bind,ro "$root/browser/probe/p4_console_probe.cjs"
+fi
 [[ $(ip -o link show | awk -F ': ' '{print $2}') == lo ]]
 ip link set lo up
 hostname luminor-rc1-native
@@ -140,6 +180,7 @@ Environment=LUMINOR_LAB_RC1_TARGET=native
 Environment=LUMINOR_LAB_RC1_POSTGRES_CPU=$postgres_cpu
 Environment=LUMINOR_LAB_RC1_CAPTURE_CPU=$capture_cpu
 Environment=LUMINOR_LAB_RC1_SIPP_CANARY=$sipp_canary
+Environment=LUMINOR_LAB_RC1_CONSOLE_CANARY=$console_canary
 StandardOutput=append:/proof/native-exercise.log
 StandardError=append:/proof/native-exercise.log
 ExecStartPre=/usr/bin/systemctl set-property --runtime init.scope AllowedCPUs=$cpus
@@ -176,4 +217,8 @@ if [[ $sipp_canary == 1 ]]; then
     here=$(cd -- "$(dirname -- "$0")" && pwd -P)
     python3 -B "$here/native_sipp_canary.py" "$out/proof/rc1-mixed.pcap" \
         "$out/proof/sipp/signaling.json" | tee "$out/proof/sipp/media.json"
+fi
+if [[ $console_canary == 1 ]]; then
+    test -s "$out/proof/console.json"
+    printf 'PASS_RC1_CONSOLE_ISOLATED cpu=6\n'
 fi

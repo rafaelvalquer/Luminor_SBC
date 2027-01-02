@@ -29,6 +29,7 @@ CPUS = (24, 26, 28, 30)
 PORTS = {"uac": 21000, "uas": 41000}
 FRAMES = 50
 DURATION_MS = 1600
+CONSOLE_DURATION_MS = 8500
 
 
 def digest(path):
@@ -93,11 +94,80 @@ def verify_finished(unit, invocation):
     raise RuntimeError(f"{unit} não encerrou no prazo")
 
 
-def run_canary(out):
+def console_messages(log):
+    if not log.is_file():
+        return []
+    return [json.loads(line) for line in log.read_text().splitlines(keepends=True)
+            if line.endswith("\n")]
+
+
+def start_console(stack, out):
+    unit = "luminor-rc1-console.service"
+    log = out.parent / "console-browser.log"
+    stack.callback(command, "systemctl", "stop", unit)
+    command(
+        "systemd-run", "--quiet", f"--unit={unit}", "--slice=luminoraux.slice",
+        "-pType=exec", "-pRemainAfterExit=yes", "-pAllowedCPUs=6", "-pCPUAffinity=6",
+        "-pRuntimeMaxSec=48s", "-pTimeoutStopSec=6s",
+        "-pStandardInput=file:/tmp/rc1-queue-pg/admin-password",
+        f"-pStandardOutput=append:{log}",
+        "--setenv=NODE_PATH=/modules", "--setenv=HOME=/tmp",
+        "--setenv=TMPDIR=/tmp", "--setenv=XDG_CONFIG_HOME=/tmp",
+        "--", "/usr/local/bin/p4-console-browser", "--wait-for-baseline",
+        "--expect-sessions", "4", "--phase-timing",
+    )
+    deadline = time.monotonic() + 25
+    while time.monotonic() < deadline:
+        messages = console_messages(log)
+        if {"event": "ready", "sessions": 0} in messages:
+            break
+        if any(message.get("status") == "FAIL" for message in messages):
+            raise RuntimeError("Console recusou o preflight do navegador")
+        time.sleep(0.1)
+    else:
+        raise RuntimeError("Console não observou a linha de base de zero sessões")
+    state = show(unit, "ControlGroup", "InvocationID")
+    group = Path("/sys/fs/cgroup") / state["ControlGroup"].lstrip("/")
+    pids = [int(value) for value in (group / "cgroup.procs").read_text().split()]
+    if (state["ControlGroup"] != f"/luminoraux.slice/{unit}"
+            or (group / "cpuset.cpus.effective").read_text().strip() != "6"):
+        raise RuntimeError("cgroup da sonda do Console diverge da CPU 6")
+    browsers = 0
+    for pid in pids:
+        proc = Path("/proc") / str(pid)
+        try:
+            if (proc / "exe").samefile("/usr/lib/chromium/chromium"):
+                browsers += 1
+                if any(os.sched_getaffinity(int(tid.name)) != {6} for tid in (proc / "task").iterdir()):
+                    raise RuntimeError("thread Chromium fora da CPU 6")
+        except (FileNotFoundError, ProcessLookupError):
+            continue
+    if browsers < 1:
+        raise RuntimeError("nenhum processo Chromium verificado na unidade")
+    return unit, state["InvocationID"], log, browsers
+
+
+def finish_console(out, state):
+    unit, invocation, log, browsers = state
+    verify_finished(unit, invocation)
+    messages = console_messages(log)
+    results = [row for row in messages if "status" in row]
+    if len(results) != 1:
+        raise RuntimeError("resultado do navegador ausente ou duplicado")
+    result, = results
+    if (result["status"] != "PASS" or result["telemetry"] != "live"
+            or result["sessions"] != 4 or result["login"] is not True or result["logout"] is not True):
+        raise RuntimeError("Console não confirmou login, 4 sessões e logout")
+    result.update({"baseline_sessions": 0, "cpu": 6, "chromium_processes_verified": browsers})
+    (out.parent / "console.json").write_text(json.dumps(result, indent=2) + "\n")
+
+
+def run_canary(out, with_console=False):
     checksum = digest(SIPP)
     if checksum != SIPP_SHA256:
         raise RuntimeError("SIPp do canário diverge do binário da referência")
-    write_scenarios(out, "passthrough_g729", DURATION_MS / 1000,
+    duration_ms = CONSOLE_DURATION_MS if with_console else DURATION_MS
+    write_scenarios(out, "passthrough_g729", duration_ms / 1000,
                     [number for _, _, number in QUAD_PEERS])
     for role, tone in (("uac", 440), ("uas", 660)):
         ensure_g729(out / f"{role}.g729", RUNTIME / "lab-bcg729.so",
@@ -105,6 +175,7 @@ def run_canary(out):
     units = {}
     trace_ids = []
     with ExitStack() as stack:
+        console = start_console(stack, out) if with_console else None
         for shard, (_, uas, _) in enumerate(QUAD_PEERS):
             units[f"uas_{shard}"] = start(stack, out, "uas", shard, uas, [])
         deadline = time.monotonic() + 5
@@ -120,7 +191,7 @@ def run_canary(out):
         for shard, (uac, _, _) in enumerate(QUAD_PEERS):
             time.sleep(max(0, next_call - time.monotonic()))
             message_log = out / f"uac_{shard}.sip"
-            options = [f"{SBC_IP}:5060", "-r", "1", "-rp", "100", "-d", str(DURATION_MS),
+            options = [f"{SBC_IP}:5060", "-r", "1", "-rp", "100", "-d", str(duration_ms),
                        "-cid_str", f"rc1-native-sipp-{shard}-%u@fixture",
                        "-trace_msg", "-message_file", str(message_log)]
             units[f"uac_{shard}"] = start(stack, out, "uac", shard, uac, options)
@@ -139,8 +210,11 @@ def run_canary(out):
                 raise RuntimeError(f"Call-ID ambíguo no shard {shard}")
             trace_ids.append(hashlib.sha256(ids[0].encode("ascii")).hexdigest())
         ended_epoch = time.time()
+        if console is not None:
+            finish_console(out, console)
     proof = {"sipp_sha256": checksum, "calls_completed": len(trace_ids),
-             "window_epoch": [first_epoch, ended_epoch], "origins": trace_ids, "units": units}
+             "call_duration_ms": duration_ms, "window_epoch": [first_epoch, ended_epoch],
+             "origins": trace_ids, "units": units}
     (out / "signaling.json").write_text(json.dumps(proof, indent=2) + "\n")
     return proof
 

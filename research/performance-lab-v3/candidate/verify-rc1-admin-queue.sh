@@ -179,14 +179,22 @@ SQL
     cdr_ready
 fi
 (cd /runtime/modules && sha256sum tm.so b2b_logic.so rtp_relay.so rtpengine.so) > "$work/module-sha256.txt"
+media_env=()
+console_args=()
+if [[ ${LUMINOR_LAB_RC1_CONSOLE_CANARY:-0} == 1 ]]; then
+    [[ $target == native && -f /web/index.html && ${LUMINOR_LAB_RC1_SIPP_CANARY:-0} == 1 ]]
+    media_env=(LUMINOR_LAB_MEDIA_NG_SETS=50:22250,51:22251,52:22252,53:22253)
+    console_args=(--web-root /web)
+fi
 env LD_LIBRARY_PATH=/runtime/lib:/runtime/modules LUMINOR_PATCHED_MODULE_DIR=/usr/lib/luminor/sbc/opensips/modules \
     LUMINOR_MODULES_MANIFEST="$work/module-sha256.txt" \
+    "${media_env[@]}" \
     /evidence/node-agent --socket "$work/agent.sock" > /evidence/agent.log 2>&1 &
 agent=$!
 for attempt in {1..30}; do [[ ! -S $work/agent.sock ]] || break; kill -0 "$agent"; sleep .1; done
 [[ -S $work/agent.sock ]]
 /evidence/management-api --rc1-lab-deploy --db-url-file "$work/db-url" --totp-key-file "$work/totp-key" \
-    --agent-socket "$work/agent.sock" > /evidence/api.log 2>&1 &
+    --agent-socket "$work/agent.sock" "${console_args[@]}" > /evidence/api.log 2>&1 &
 api=$!
 if [[ -n $capture_cpu ]]; then
     systemd-run --quiet --unit="$capture_unit" --slice=luminoraux.slice --property=Type=exec \

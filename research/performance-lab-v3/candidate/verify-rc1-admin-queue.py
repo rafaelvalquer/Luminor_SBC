@@ -22,6 +22,7 @@ CDR_JOURNAL = EVIDENCE / "cdr/calls.log"
 CDR_STATE = Path("/var/lib/luminor-rc1-lab-cdr")
 NATIVE = os.environ.get("LUMINOR_LAB_RC1_TARGET") == "native"
 SIPP_CANARY = NATIVE and os.environ.get("LUMINOR_LAB_RC1_SIPP_CANARY") == "1"
+CONSOLE_CANARY = NATIVE and os.environ.get("LUMINOR_LAB_RC1_CONSOLE_CANARY") == "1"
 PACKAGE = os.environ.get("LUMINOR_LAB_RC1_PACKAGE", "luminor-sbc-rc1-lab")
 
 
@@ -237,7 +238,7 @@ def verify_runtime(admin, route, request, pending, ids, state):
              "same_invocations_after_reconcile": True}
     if SIPP_CANARY:
         canary = runpy.run_path(str(BASE / "systemd/native_sipp_canary.py"))
-        sipp = canary["run_canary"](EVIDENCE / "sipp")
+        sipp = canary["run_canary"](EVIDENCE / "sipp", with_console=CONSOLE_CANARY)
         assert len(sipp["origins"]) == 4 and not origins.intersection(sipp["origins"])
         origins.update(sipp["origins"])
         for row in new_rows:
