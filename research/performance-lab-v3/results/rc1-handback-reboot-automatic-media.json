@@ -1,0 +1,65 @@
+{
+  "automatic_via": "multi-user.target dependency, with the installed units remaining disabled",
+  "boot_id_changed": true,
+  "capacity_eligible": false,
+  "cursor_bytes": 3593,
+  "cursor_sha256": "669a8fd58136b6d6bd807beffb138ea06a0a6a651e124f6ca02138b6fa119eed",
+  "evidence_disk_read_only": true,
+  "fixture_only": true,
+  "guest_module_service_failed": true,
+  "initial_attempt": {
+    "changed_unit_file_state": "enabled",
+    "required_unit_file_state": "disabled",
+    "serial_sha256": "fbab067e79ce2fb45e4cc00d08008403850c11da3310bf7941e6914fbf38ca93",
+    "status": "REFUSED_BY_SEALED_EXEC_CONDITION"
+  },
+  "journal_sha256": "ba970e122cb71b0c8ec65d46cfd194ec19ddfdae54de37bd092e03c3a060424c",
+  "legacy_generation_link_resolved": true,
+  "media": {
+    "artifact_sha256": "3a4f55fea9efa643657d2491891828699bbd443bb9a65dbdf5f4c250fff5b9cd",
+    "automatic_sip_media_start": true,
+    "check_exec_start_monotonic_us": 42542737,
+    "effective_sha256": "82296114e09499ec9d6eeb689077573c426604f9fbaf9955ccb2acf3a2cf5cde",
+    "media_active_enter_monotonic_us": 39518720,
+    "original_database_reused": false,
+    "postgres_after_canary": {
+      "events": 20,
+      "milestones": 20,
+      "sessions": 4
+    },
+    "postgres_rebuilt_before_canary": {
+      "events": 15,
+      "milestones": 15,
+      "sessions": 3
+    },
+    "rtp_packets": [
+      8,
+      8
+    ],
+    "session_residual": 0,
+    "sip_active_enter_monotonic_us": 42509757,
+    "sip_dialogues": 1,
+    "status": "PASS_GENERIC_SIP_RTP_AFTER_REBOOT"
+  },
+  "original_disks_verified_after_run": true,
+  "original_postgres_data_available": false,
+  "original_postgres_data_path": "/tmp/rc1-queue-pg/db",
+  "phase": "generic_committed",
+  "post_reboot_sip_rtp_exercised": true,
+  "postgres_counts_from_original_boot": {
+    "events": 15,
+    "milestones": 15,
+    "sessions": 3
+  },
+  "qemu_exit_code": 0,
+  "queue_sha256": "b8cb25ec27108af6cbd717bc6d104f15d825d423f5a93d8a534b324180b68226",
+  "return_state_sha256": "beb1bc17f9835a195dc2d8d75ac97980e9f44e95a31c58a56e9e6e9c90022779",
+  "rollback_cdr_fixture_rebuilt": true,
+  "scripts_sha256": {
+    "audit_rc1_reboot_state.py": "e47864be3ae9069e40a1ee742d27e4c0d61813bd72b30c8458fea8fa20fafcff",
+    "rc1-reboot-media-guest.sh": "8604556bf958288c6cf641ae8d39e3c344b42e9a97d5a565f1e0e5335d0926f4",
+    "run-rc1-handback-reboot-state.sh": "758c5cafff74ecf1c0db6cf90a6a1f4b5e87a5259e05f1254aa067cd8e23d77d"
+  },
+  "serial_sha256": "8bb4247c6f88b7704d9315a9f1baf8cfee83123387f974ba4d02932416ca2849",
+  "status": "PASS_LAB_AUTOMATIC_MEDIA_AFTER_HANDBACK"
+}

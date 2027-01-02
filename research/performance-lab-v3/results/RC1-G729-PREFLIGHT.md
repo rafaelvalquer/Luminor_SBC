@@ -468,3 +468,13 @@ A primeira execução G.729 4×1 a 10 CAPS abriu a admissão somente após os qu
 Preserve a revisão ativa, os hashes dos artefatos, o mapa de trunks e sets e a configuração de serviços do controle. No Debian descartável, gere e valide a revisão candidata com o compilador de trunks e `opensips -C`. Confirme as interfaces, as portas e a afinidade efetiva antes de admitir chamadas. O opt-in deve selecionar a topologia por revisão e manter o mesmo set para as pernas do diálogo.
 
 Para testar o rollback, suspenda novas admissões na fixture e drene os diálogos da candidata. Verifique BYEs, saldos NG e CDR. Restaure o artefato selado do controle, confira seu hash e valide a publicação pela API, pelo banco e pelo Node Agent. Rode o canário SIP/RTP e confirme que os listeners exclusivos da candidata foram liberados. Os testes de rollback, a continuidade de sessões e as regressões de NAT, RTCP, RFC 4733 e transcoding permanecem como gates da promoção.
+
+### Partida pelo alvo de boot após o retorno ao genérico
+
+A fixture Debian 13 de rollback iniciou pelo `multi-user.target` em uma cópia sem NIC. Esse alvo acionou a preparação da fixture, a mídia e a sinalização como dependências do teste. O RTPengine ficou ativo em 39,519 s, o OpenSIPS em 42,510 s e a sonda iniciou em 42,543 s no relógio monotônico do guest. A sonda não deu partida nas duas units. O par de execuções preservou os discos originais, verificados por SHA-256.
+
+A primeira tentativa habilitou diretamente as duas units no alvo. O ExecCondition rejeitou ambas porque o selo da fixture exige `UnitFileState=disabled`. Na repetição, as dependências do alvo acionaram as units preservando o estado selado, os hashes e a ordem esperada. O auditor confirmou que o teste manual anterior e a primeira tentativa não satisfazem o gate de partida automática.
+
+A sonda concluiu uma chamada G.729 com oito pacotes por sentido, zero sessões NG residuais e as identidades de mídia e sinalização esperadas. A projeção CDR passou de 3 para 4 sessões e de 15 para 20 eventos e marcos. O PostgreSQL foi reconstruído do journal retido. O diretório de dados original em `/tmp/rc1-queue-pg/db` não está na imagem arquivada. O guest reportou falha da unit de carregamento de módulos. O SBC de userspace passou o canário.
+
+Use `run-rc1-handback-reboot-state.sh IMAGEM_VM_ENCERRADA DIRETÓRIO_EVIDÊNCIA --automatic-media` para reproduzir a prova. A partida foi comprovada para a fixture de laboratório. A inicialização autônoma pelo pacote de produção e o reuso de um banco persistente estabelecido antes do reboot exigem prova própria. [Resultado e hashes](rc1-handback-reboot-automatic-media.json)

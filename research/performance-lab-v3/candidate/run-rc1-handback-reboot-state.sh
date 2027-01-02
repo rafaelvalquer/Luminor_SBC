@@ -3,11 +3,17 @@
 set -euo pipefail
 umask 077
 if [[ $# -lt 2 || $# -gt 3 || $EUID != 0 ]]; then
-    echo "Uso como root: $0 IMAGEM_VM_ENCERRADA DIRETÓRIO_EVIDÊNCIA [--media]" >&2
+    echo "Uso como root: $0 IMAGEM_VM_ENCERRADA DIRETÓRIO_EVIDÊNCIA [--media|--automatic-media]" >&2
     exit 2
 fi
 mode=${3:-}
-[[ -z $mode || $mode == --media ]]
+[[ -z $mode || $mode == --media || $mode == --automatic-media ]]
+boot_unit=luminor-rc1-reboot-check.service
+automatic=0
+if [[ $mode == --automatic-media ]]; then
+    boot_unit=multi-user.target
+    automatic=1
+fi
 here=$(cd -- "$(dirname -- "$0")" && pwd)
 archived=$(realpath -e -- "$1")
 destination=$(realpath -e -- "$2")
@@ -31,7 +37,7 @@ extra_disks=()
 fixture_flag=
 vm_timeout=120s
 service_timeout=45
-if [[ $mode == --media ]]; then
+if [[ -n $mode ]]; then
     [[ -f $archived/input.raw && ! -L $archived/input.raw ]]
     guest_media=$here/rc1-reboot-media-guest.sh
     inputs+=("$guest_media" "$archived/input.raw")
@@ -56,7 +62,11 @@ for ((attempt=0; attempt<100; attempt++)); do
 done
 [[ -b /dev/vdb && $(blockdev --getro /dev/vdb) == 1 ]]
 mkdir -p /evidence
-mount -t ext4 -o ro,noload,nodev,nosuid,noexec /dev/vdb /evidence
+if ! mountpoint -q /evidence; then
+    mount -t ext4 -o ro,noload,nodev,nosuid,noexec /dev/vdb /evidence
+fi
+[[ $(findmnt -n -o SOURCE /evidence) == /dev/vdb ]]
+findmnt -n -o OPTIONS /evidence | grep -Eq '(^|,)ro(,|$)'
 python3 -B - <<'PYTHON'
 from hashlib import sha256
 import json
@@ -100,14 +110,20 @@ print("RC1_REBOOT_STATE=" + json.dumps({
 }, sort_keys=True))
 PYTHON
 GUEST
-if [[ $mode == --media ]]; then printf '\n. /etc/systemd/system/luminor-rc1-reboot-media.sh\n' >> "$out/check.sh"; fi
+if [[ -n $mode ]]; then printf '\n. /etc/systemd/system/luminor-rc1-reboot-media.sh\n' >> "$out/check.sh"; fi
+boot_requirements=
+if ((automatic)); then
+    boot_requirements=$'Wants=luminor-sbc-signaling.service luminor-rc1-reboot-fixture.service\nAfter=luminor-sbc-signaling.service luminor-rc1-reboot-fixture.service'
+fi
 cat > "$out/check.service" <<UNIT
 [Unit]
 Description=Check retained RC.1 handback state after reboot
 ConditionKernelCommandLine=luminor.rc1_reboot_state=1
+$boot_requirements
 
 [Service]
 Type=oneshot
+Environment=LUMINOR_RC1_REBOOT_AUTOMATIC=$automatic
 StandardOutput=journal+console
 StandardError=journal+console
 TimeoutStartSec=$service_timeout
@@ -118,17 +134,58 @@ UNIT
 printf 'write %s /etc/systemd/system/luminor-rc1-reboot-check.sh\nwrite %s /etc/systemd/system/luminor-rc1-reboot-check.service\n' \
     "$out/check.sh" "$out/check.service" > "$out/edit.txt"
 printf 'set_inode_field /etc/systemd/system/luminor-rc1-reboot-check.sh mode 0100644\nset_inode_field /etc/systemd/system/luminor-rc1-reboot-check.service mode 0100644\n' >> "$out/edit.txt"
-if [[ $mode == --media ]]; then
+if [[ -n $mode ]]; then
     printf 'write %s /etc/systemd/system/luminor-rc1-reboot-media.sh\nset_inode_field /etc/systemd/system/luminor-rc1-reboot-media.sh mode 0100644\n' "$guest_media" >> "$out/edit.txt"
+fi
+if ((automatic)); then
+    cat > "$out/fixture.service" <<'UNIT'
+[Unit]
+Description=Mount the sealed RC.1 test fixture for normal boot
+ConditionKernelCommandLine=luminor.rc1_reboot_state=1
+Before=luminor-sbc-media.service luminor-sbc-signaling.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+TimeoutStartSec=90
+Environment=LUMINOR_RC1_REBOOT_AUTOMATIC=1 LUMINOR_RC1_REBOOT_PREP_ONLY=1
+ExecStart=/bin/bash /etc/systemd/system/luminor-rc1-reboot-fixture.sh
+UNIT
+    cat > "$out/fixture.sh" <<'GUEST'
+#!/usr/bin/env bash
+set -euo pipefail
+test "$(cat /proc/1/comm)" = systemd
+grep -qw luminor.rc1_reboot_state=1 /proc/cmdline
+[[ $(ip -o link show | awk -F ': ' '{print $2}') == lo ]]
+[[ -z $(ip -4 route show default) && -z $(ip -6 route show default) ]]
+for ((attempt=0; attempt<100; attempt++)); do
+    [[ ! -b /dev/vdb ]] || break
+    sleep .2
+done
+[[ -b /dev/vdb && $(blockdev --getro /dev/vdb) == 1 ]]
+mkdir -p /evidence
+mount -t ext4 -o ro,noload,nodev,nosuid,noexec /dev/vdb /evidence
+. /etc/systemd/system/luminor-rc1-reboot-media.sh
+GUEST
+    printf 'write %s /etc/systemd/system/luminor-rc1-reboot-fixture.sh\nwrite %s /etc/systemd/system/luminor-rc1-reboot-fixture.service\n' \
+        "$out/fixture.sh" "$out/fixture.service" >> "$out/edit.txt"
+    printf 'set_inode_field /etc/systemd/system/luminor-rc1-reboot-fixture.sh mode 0100644\nset_inode_field /etc/systemd/system/luminor-rc1-reboot-fixture.service mode 0100644\n' >> "$out/edit.txt"
+    printf 'symlink /etc/systemd/system/multi-user.target.wants/luminor-rc1-reboot-check.service /etc/systemd/system/luminor-rc1-reboot-check.service\n' >> "$out/edit.txt"
 fi
 debugfs -w -f "$out/edit.txt" "$out/reboot-root.raw" > "$out/debugfs.log" 2>&1
 for name in sh service; do
     debugfs -R "cat /etc/systemd/system/luminor-rc1-reboot-check.$name" "$out/reboot-root.raw" 2>>"$out/debugfs.log" |
         cmp -- "$out/check.$name" -
 done
-if [[ $mode == --media ]]; then
+if [[ -n $mode ]]; then
     debugfs -R 'cat /etc/systemd/system/luminor-rc1-reboot-media.sh' "$out/reboot-root.raw" 2>>"$out/debugfs.log" |
         cmp -- "$guest_media" -
+fi
+if ((automatic)); then
+    for name in sh service; do
+        debugfs -R "cat /etc/systemd/system/luminor-rc1-reboot-fixture.$name" "$out/reboot-root.raw" 2>>"$out/debugfs.log" |
+            cmp -- "$out/fixture.$name" -
+    done
 fi
 status=0
 timeout --kill-after=10s "$vm_timeout" qemu-system-x86_64 \
@@ -136,13 +193,14 @@ timeout --kill-after=10s "$vm_timeout" qemu-system-x86_64 \
     -machine q35,accel=tcg -cpu max -smp 2 -m 1536 -nodefaults -nic none \
     -display none -monitor none -no-reboot -serial "file:$out/serial.log" \
     -kernel "$kernel" -initrd "$initrd" \
-    -append "root=/dev/vda rw noresume console=ttyS0,115200n8 systemd.unit=luminor-rc1-reboot-check.service luminor.rc1_reboot_state=1$fixture_flag" \
+    -append "root=/dev/vda rw noresume console=ttyS0,115200n8 systemd.unit=$boot_unit luminor.rc1_reboot_state=1$fixture_flag" \
     -drive "if=virtio,file=$out/reboot-root.raw,format=raw" \
     -drive "if=virtio,file=$archived/evidence.raw,format=raw,readonly=on,cache=none" "${extra_disks[@]}" || status=$?
 printf '%s\n' "$status" > "$out/qemu.status"
 sha256sum --check --strict "$out/inputs.sha256"
 [[ $status == 0 ]]
 audit_args=()
-if [[ $mode == --media ]]; then audit_args+=(--require-media); fi
+if [[ -n $mode ]]; then audit_args+=(--require-media); fi
+if ((automatic)); then audit_args+=(--require-automatic); fi
 python3 -B "$here/audit_rc1_reboot_state.py" "$out" "${audit_args[@]}" > "$out/result.json"
 cat "$out/result.json"

@@ -5,12 +5,25 @@ export PATH=/usr/lib/postgresql/17/bin:/usr/sbin:/usr/bin:/bin
 grep -qw 'luminor.rc1_reboot_state=1' /proc/cmdline
 test "$(cat /proc/1/comm)" = systemd
 test "$(ip -o link show | awk -F ': ' '{print $2}')" = lo
+work=/tmp/rc1-queue-pg
+export PGHOST=$work/socket PGUSER=postgres PGDATABASE=rc1_reboot
+storage=/var/lib/luminor-observability
+fixture=/opt/luminor-rc1
+sip=luminor-sbc-signaling.service
+media=luminor-sbc-media.service
+spool=luminor-sbc-cdr-spool.service
+query() {
+    runuser -u postgres -- psql -XqAt -v ON_ERROR_STOP=1 "$@"
+}
+
+automatic=${LUMINOR_RC1_REBOOT_AUTOMATIC:-0}
+prep_only=${LUMINOR_RC1_REBOOT_PREP_ONLY:-0}
+if [[ $automatic == 0 || $prep_only == 1 ]]; then
 for ((attempt=0; attempt<100; attempt++)); do
     [[ ! -b /dev/vdc ]] || break
     sleep .2
 done
 [[ $(blockdev --getro /dev/vdc) == 1 ]]
-fixture=/opt/luminor-rc1
 mkdir -p "$fixture" /repo /runtime /proof
 mount -t ext4 -o ro,noload,nodev,nosuid /dev/vdc "$fixture"
 mount --bind "$fixture/repo" /repo
@@ -23,8 +36,6 @@ mount -o remount,bind,ro "$fixture/return-runtime.json"
 ip link set lo up
 for addr in 10 20 30 101 102 103 151 152 153; do ip addr add "192.168.56.$addr/32" dev lo; done
 
-work=/tmp/rc1-queue-pg
-export PGHOST=$work/socket PGUSER=postgres PGDATABASE=rc1_reboot
 install -d -m 0711 "$work"
 install -d -m 0755 -o postgres -g postgres "$PGHOST"
 install -d -m 0700 -o postgres -g postgres "$work/db"
@@ -32,9 +43,6 @@ runuser -u postgres -- initdb -D "$work/db" --auth-local=peer --auth-host=reject
 sed -i '1i local all luminor_rc1_lab_cdr peer map=rc1_reboot' "$work/db/pg_hba.conf"
 printf '%s\n' 'rc1_reboot luminor-rc1-cdr luminor_rc1_lab_cdr' >> "$work/db/pg_ident.conf"
 runuser -u postgres -- pg_ctl -D "$work/db" -o "-h '' -k $PGHOST" -l "$work/db/server.log" -w start >/dev/null
-sip=luminor-sbc-signaling.service
-media=luminor-sbc-media.service
-spool=luminor-sbc-cdr-spool.service
 cleanup() {
     local status=$?
     if ((status)); then
@@ -46,9 +54,6 @@ cleanup() {
 }
 trap cleanup EXIT
 runuser -u postgres -- createdb "$PGDATABASE"
-query() {
-    runuser -u postgres -- psql -XqAt -v ON_ERROR_STOP=1 "$@"
-}
 for migration in /repo/database/migrations/*.sql; do
     args=(--single-transaction)
     if grep -q '^-- +goose NO TRANSACTION' "$migration"; then args=(); fi
@@ -61,7 +66,6 @@ GRANT SELECT, INSERT ON luminor.cdr_event, luminor.commercial_session, luminor.c
 GRANT UPDATE (observed_us, sip_response, producer_sequence) ON luminor.cdr_milestone TO luminor_rc1_lab_cdr;
 SQL
 printf 'host=%s dbname=%s user=luminor_rc1_lab_cdr sslmode=disable\n' "$PGHOST" "$PGDATABASE" > "$work/cdr-postgres-dsn"
-storage=/var/lib/luminor-observability
 mount -t tmpfs -o mode=0755,nosuid,nodev,size=16m tmpfs "$storage"
 mount -t tmpfs -o mode=0700,nosuid,nodev,size=16m tmpfs /var/lib/luminor-cdr-spool
 install -d -m 0750 -o opensips -g luminor-sbc-evi "$storage/cdr"
@@ -71,6 +75,12 @@ install -m 0640 -o root -g opensips /dev/null /run/lock/luminor-sbc-journal-writ
 install -m 0644 "/repo/research/performance-lab-v3/candidate/systemd/$spool" "/run/systemd/system/$spool"
 systemctl daemon-reload
 systemctl start "$spool"
+    if [[ $prep_only == 1 ]]; then
+        trap - EXIT
+        return 0
+    fi
+fi
+
 drain() {
     for ((attempt=0; attempt<100; attempt++)); do
         systemctl is-active --quiet "$spool"
@@ -96,7 +106,20 @@ PYTHON
     return 1
 }
 drain 3:15:15
-systemctl start "$sip"
+if [[ $automatic == 1 ]]; then
+    for unit in "$sip" "$media"; do
+        [[ $(systemctl show "$unit" -p UnitFileState --value) == disabled ]]
+        systemctl is-active --quiet "$unit"
+    done
+    sip_started=$(systemctl show "$sip" -p ActiveEnterTimestampMonotonic --value)
+    media_started=$(systemctl show "$media" -p ActiveEnterTimestampMonotonic --value)
+    [[ $media_started =~ ^[1-9][0-9]*$ && $sip_started =~ ^[1-9][0-9]*$ ]]
+    check_started=$(systemctl show luminor-rc1-reboot-check.service -p ExecMainStartTimestampMonotonic --value)
+    [[ $check_started =~ ^[1-9][0-9]*$ ]]
+    ((media_started <= sip_started && sip_started <= check_started))
+else
+    systemctl start "$sip"
+fi
 probe=$(python3 -B - "$fixture/exercise.py" <<'PYTHON'
 import json
 from pathlib import Path
@@ -129,7 +152,7 @@ print(json.dumps({"sip_dialogues": len(origins), "rtp_packets": media[0]["rtp_pa
 PYTHON
 )
 drain 4:20:20
-python3 -B - "$probe" <<'PYTHON'
+python3 -B - "$probe" "$automatic" "${sip_started:-0}" "${media_started:-0}" "${check_started:-0}" <<'PYTHON'
 import json
 import sys
 print("RC1_REBOOT_MEDIA=" + json.dumps({
@@ -137,5 +160,9 @@ print("RC1_REBOOT_MEDIA=" + json.dumps({
     "postgres_rebuilt_before_canary": {"sessions": 3, "events": 15, "milestones": 15},
     "postgres_after_canary": {"sessions": 4, "events": 20, "milestones": 20},
     "original_database_reused": False,
+    "automatic_sip_media_start": sys.argv[2] == "1",
+    "sip_active_enter_monotonic_us": int(sys.argv[3]),
+    "media_active_enter_monotonic_us": int(sys.argv[4]),
+    "check_exec_start_monotonic_us": int(sys.argv[5]),
 }, sort_keys=True))
 PYTHON

@@ -1,5 +1,7 @@
 # Estado da pesquisa 3.0
 
+A fixture RC.1 inicializou o RTPengine e o OpenSIPS pelo alvo de boot, antes da sonda. Após o handback, uma chamada G.729 entregou oito pacotes por direção e drenou as sessões. O PostgreSQL reconstruído recebeu os cinco novos eventos e marcos. A base original temporária não está no disco arquivado. A partida do pacote de produção e a retomada de banco persistente continuam pendentes. O Bridge c1000 continua como a próxima carga na janela autorizada. [Evidência](results/rc1-handback-reboot-automatic-media.json)
+
 O replay privado da repetição Optimized a 13+13 CAPS na Hostinger conciliou 3.773 de 3.900 chamadas por classe com 29 intervalos de CPU. O p99 SIP de Bridge e transcoding teve correlação de 0,993, e as duas caudas cresceram com o steal. O iowait do PostgreSQL também variou junto. A atribuição à engine segue inconclusiva e o braço permanece reprovado. A próxima carga no Ryzen continua sendo o Bridge 2×2 c1000/120 s a 10 CAPS na janela autorizada. [Evidência](results/hostinger-rc2-reverse-sip-steal.json)
 
 O RTPengine selado iniciou em 1×1, 1×2 e 1×4 no WSL2 com 1, 2 e 4 pollers e 12, 16 e 24 threads totais. A afinidade de todas as threads, o socket privativo, o ping NG e o inventário vazio passaram em duas execuções. A próxima carga continua sendo Bridge 2×2 c1000/120 s a 10 CAPS na janela autorizada. A validação SIP/RTP e a capacidade dos braços de escala seguem pendentes. [Evidência](results/ryzen-p4-scaling-startup.json)
