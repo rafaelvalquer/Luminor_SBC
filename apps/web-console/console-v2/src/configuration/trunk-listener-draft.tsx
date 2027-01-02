@@ -8,7 +8,7 @@ import { ListenerContext, trunkListeners, usesNamedListener } from "./trunk-reso
 export type ListenerChange = { name: string; bind: string; port: number; transport: string; advertised_ip?: string; advertised_port?: number };
 
 export const newListenerValue = "__new";
-const localPorts: Record<string, number> = { udp: 5060, tcp: 5060, tls: 5061 };
+const localSIPPorts: Record<string, number> = { udp: 5060, tcp: 5060, tls: 5061 };
 
 function port(data: FormData, key: string) {
   const value = Number(data.get(key));
@@ -35,6 +35,24 @@ export function readListenerChange(data: FormData, transport: string, existing: 
   });
   if (conflicts) throw new Error("Já existe um listener deste transporte com o mesmo endereço e porta de bind ou de anúncio.");
   return { name, bind, port: local, transport, ...(ip ? { advertised_ip: ip, advertised_port: advertisedPort } : {}) };
+}
+
+export function ListenerPortFields({ form, fields, transport, announce, changeAnnounce }: {
+  form?: string; fields: Record<string, unknown>; transport: string;
+  announce: boolean; changeAnnounce: (value: boolean) => void;
+}) {
+  const defaultPort = String(fields.port ?? localSIPPorts[transport]);
+  return <>
+    <Field label="Porta local de escuta SIP" name="napListenerPort" form={form} type="number"
+      min={1024} max={65535} defaultValue={defaultPort} required />
+    <Check label="Anunciar endereço e porta SIP" checked={announce} onChange={(event) => changeAnnounce(event.target.checked)} />
+    {announce && <>
+      <Field label="Endereço SIP anunciado" name="napAdvertisedIP" form={form} defaultValue={String(fields.advertised_ip ?? "")}
+        maxLength={15} required />
+      <Field label="Porta SIP anunciada" name="napAdvertisedPort" form={form} type="number"
+        min={1024} max={65535} defaultValue={String(fields.advertised_port ?? defaultPort)} required />
+    </>}
+  </>;
 }
 
 export function ListenerDraftControl({ access, profile, form, transport, listener, editedIDs, original, change,
@@ -80,15 +98,8 @@ export function ListenerDraftControl({ access, profile, form, transport, listene
         <Select label="Interface e endereço IP de sinalização" value={bind} onChange={changeBind}
           options={[{ value: "", label: "Selecione um IPv4 observado" }, ...Array.from(addresses, ([value, label]) => ({ value, label }))]} />
         <input type="hidden" name="napListenerBind" value={addresses.has(bind) ? bind : ""} form={form} />
-        <Field label="Porta local de escuta SIP" name="napListenerPort" form={form} type="number"
-          min={1024} max={65535} defaultValue={String(fields.port ?? localPorts[transport])} required />
-        <Check label="Anunciar endereço e porta SIP" checked={announce} onChange={(event) => changeAnnounce(event.target.checked)} />
-        {announce && <>
-          <Field label="Endereço SIP anunciado" name="napAdvertisedIP" form={form} defaultValue={String(fields.advertised_ip ?? "")}
-            maxLength={15} required />
-          <Field label="Porta SIP anunciada" name="napAdvertisedPort" form={form} type="number"
-            min={1024} max={65535} defaultValue={String(fields.advertised_port ?? fields.port ?? localPorts[transport])} required />
-        </>}
+        <ListenerPortFields form={form} fields={fields} transport={transport}
+          announce={announce} changeAnnounce={changeAnnounce} />
       </div>}
     </> : <p>Listener automático do perfil legado. A alteração do bind exige uma migração coordenada dos trunks deste perfil.</p>}
     <ListenerContext access={access} profile={profile} listeners={listed} editedIDs={editedIDs} />

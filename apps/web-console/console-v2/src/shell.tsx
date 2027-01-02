@@ -15,6 +15,7 @@ const pages = {
   calls: { title: "Chamadas e CDRs", group: "Operação" },
   health: { title: "Health Intelligence", group: "Operação" },
   network: { title: "Rede", group: "Configuração" },
+  "sip-listeners": { title: "Listeners SIP", group: "Configuração" },
   configuration: { title: "SIP Trunks", group: "Configuração" },
   routing: { title: "Gerenciador de rotas", group: "Configuração" },
   simulation: { title: "Simulação e cabeçalhos", group: "Configuração" },
@@ -34,6 +35,7 @@ const ids = Object.keys(pages) as Page[];
 const groups = [...new Set(ids.map((id) => pages[id].group))];
 const roleLabels: Record<string, string> = { admin: "Administrador", operator: "Operador", viewer: "Consulta" };
 const Network = lazy(() => import("./configuration/network").then(({ Network }) => ({ default: Network })));
+const SIPListeners = lazy(() => import("./configuration/sip-listeners").then(({ SIPListeners }) => ({ default: SIPListeners })));
 const Configuration = lazy(() => import("./configuration/views").then(({ Configuration }) => ({ default: Configuration })));
 const Routing = lazy(() => import("./configuration/views").then(({ Routing }) => ({ default: Routing })));
 const SimulationPage = lazy(() => import("./configuration/simulation").then(({ SimulationPage }) => ({ default: SimulationPage })));
@@ -202,6 +204,7 @@ export function Shell({ session, expire, signOut, theme, setTheme }: {
         {page === "overview" && <Dashboard sample={overview} headingRef={heading}
           canConfigure={enabled("configuration", session.user.role)} onRefresh={() => setRefresh((value) => value + 1)} />}
         {page === "network" && <Network access={access} refresh={refresh} canEdit={session.user.role === "admin"} />}
+        {page === "sip-listeners" && <SIPListeners access={access} refresh={refresh} canEdit={session.user.role === "admin"} />}
         {page === "configuration" && <Configuration access={access} refresh={refresh} canEdit={session.user.role === "admin"} editorPath={trunkEditor} />}
         {page === "routing" && <Routing access={access} refresh={refresh} canEdit={session.user.role === "admin"} />}
         {page === "simulation" && <SimulationPage access={access} />}
