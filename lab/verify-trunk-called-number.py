@@ -37,6 +37,14 @@ def compile_config(args):
         for trunk in trunks[:2]:
             trunk["caller_id"] = {"allowed": ["6000", "6001"] if args.compare_simulator else ["6000"]}
         data["media_profiles"] = {"plain": {"caller": "rtp", "callee": "rtp"}}
+        if args.voip_mode:
+            data["voip_mode"] = args.voip_mode
+            data["media_profiles"].update({
+                "pbx_codecs": {"caller": "rtp", "callee": "rtp", "allowed_codecs": ["PCMU", "PCMA"]},
+                "carrier_codecs": {"caller": "rtp", "callee": "rtp", "allowed_codecs": ["PCMA"]},
+            })
+            trunks[0]["voip_profile"] = "pbx_codecs"
+            trunks[2]["voip_profile"] = "carrier_codecs"
         data["routing_v2"] = {"routes": [
             route(name, inbound=name, target={"trunk": "provider"},
                   b=number_filter("exact", source="original", value=number))
@@ -64,16 +72,21 @@ def compile_config(args):
     return config
 
 
-def verify(stack, to, expected, *, legacy=False, headers=(), status=200, simulation=None):
+def verify(stack, to, expected, *, legacy=False, headers=(), status=200, simulation=None, offer_codecs=(), incompatible_answer=False):
     call = SIP["Call"](stack, endpoints=(LEGACY if legacy else CALLER, CALLEE))
     caller, callee = call.legs
     caller.destination = to
     caller.origin = f"<sip:6000@{caller.address}>;tag={caller.local_tag}"
+    sdp = caller.sdp("sendrecv", codec=offer_codecs[0] if offer_codecs else "PCMA")
+    if len(offer_codecs) > 1:
+        sdp = sdp.replace("RTP/AVP 0\r\n", "RTP/AVP 0 8\r\n")
+        sdp = sdp.replace("a=rtpmap:0 PCMU/8000\r\n", "a=rtpmap:0 PCMU/8000\r\na=rtpmap:8 PCMA/8000\r\n")
+        assert "RTP/AVP 0 8" in sdp, sdp
     if legacy:
-        cseq, branch = caller.send_request("INVITE", body=caller.sdp("sendrecv"))
+        cseq, branch = caller.send_request("INVITE", body=sdp)
     else:
-        cseq, branch = PAI["authenticated_invite"](caller, callee, headers)
-    if status != 200:
+        cseq, branch = PAI["authenticated_invite"](caller, callee, headers, offer=sdp)
+    if status != 200 and not incompatible_answer:
         final = SIP["expect"](caller.sip, "SIP/2.0", status=status, call_id=caller.call_id, cseq=f"{cseq} INVITE")
         caller.destination = final.fields["to"]
         caller.send_request("ACK", cseq=cseq, branch=branch)
@@ -81,6 +94,14 @@ def verify(stack, to, expected, *, legacy=False, headers=(), status=200, simulat
         SIP["wait_empty_media"]()
         return
     invite = SIP["forwarded_invite"](caller, callee)
+    if incompatible_answer:
+        SIP["validate_sdp"](invite.body, "sendrecv", 8, relay_address=call.relay_address)
+        callee.send_reply(invite, "200 OK", body=callee.sdp("sendrecv", codec="PCMU"))
+        rejected = SIP["expect"](caller.sip, "SIP/2.0", status=488, call_id=caller.call_id, cseq=f"{cseq} INVITE")
+        caller.destination = rejected.fields["to"]
+        caller.send_request("ACK", cseq=cseq, branch=branch)
+        SIP["wait_empty_media"]()
+        return
     outbound, expected_a, expected_b = simulation if simulation else ("provider", "6000", expected)
     wire_a = re.search(r"<sip:([^@]+)@", invite.fields["from"])
     assert wire_a is not None and wire_a[1] == expected_a, invite.fields["from"]
@@ -103,6 +124,12 @@ def verify(stack, to, expected, *, legacy=False, headers=(), status=200, simulat
     assert len(call.session_ids) == 1
     call.sample("answered")
     assert call.received["answered"] == [SIP["WIDTH"], SIP["WIDTH"]]
+    if len(offer_codecs) > 1:
+        seq, retry_branch = caller.send_request("INVITE", body=caller.sdp("sendrecv", codec="PCMU"))
+        SIP["expect"](caller.sip, "SIP/2.0", status=488, call_id=caller.call_id, cseq=f"{seq} INVITE")
+        caller.send_request("ACK", cseq=seq, branch=retry_branch)
+        assert not select.select([callee.sip], [], [], .1)[0], "incompatible re-INVITE reached peer"
+        call.renegotiate(0, "resume")
     call.finish()
 
 
@@ -114,7 +141,10 @@ def main():
     parser.add_argument("--v2", action="store_true")
     parser.add_argument("--compare-simulator", action="store_true",
                         help="compare real V2 egress digits, media profile and trunk with the CLI simulator")
+    parser.add_argument("--voip-mode", choices=("bridge", "pass_through"))
     args = parser.parse_args()
+    if args.voip_mode and not args.compare_simulator:
+        parser.error("--voip-mode requires --compare-simulator")
     if args.compare_simulator and not args.v2:
         parser.error("--compare-simulator requires --v2")
     if os.stat("/proc/self/ns/net").st_ino == os.stat("/proc/1/ns/net").st_ino:
@@ -139,6 +169,11 @@ def main():
         ("to-duplicate-compact", "<sip:7100@pbx.invalid>", None,
          {"status": 400, "headers": ("t: <sip:7000@pbx.invalid>",)}),
     ]
+    if args.voip_mode:
+        cases.append(("no-common-codec", "<sip:7100@pbx.invalid>", None,
+                      {"status": 488, "offer_codecs": ("PCMU",)}))
+        cases.append(("incompatible-answer", "<sip:7100@pbx.invalid>", None,
+                      {"status": 488, "incompatible_answer": True}))
     with ExitStack() as stack:
         config = compile_config(args)
         media = SUPPORT["start"](stack, [args.rtpengine, "--config-file=none", "--foreground",
@@ -155,7 +190,13 @@ def main():
                     ["python3", "-B", HOLD["COMPILER"], args.out / "profile.json",
                      "--simulate-v2", inbound, "6000", expected],
                 ))
-                assert decision["media_profile"] == "plain", decision
+                if args.voip_mode:
+                    assert decision["effective_voip"]["allowed_codecs"] == ["PCMA"], decision
+                    assert decision["effective_voip"]["mode"] == args.voip_mode, decision
+                    assert decision["effective_voip"]["transcode_to"] is None, decision
+                    options["offer_codecs"] = ("PCMU", "PCMA")
+                else:
+                    assert decision["media_profile"] == "plain", decision
                 attempt, = decision["attempts"]
                 simulation = (attempt["outbound"], attempt["a"], attempt["b"])
                 assert simulation == ("provider", "6001", "9" + expected), decision
@@ -166,7 +207,14 @@ def main():
                       "rtp_rtcp_bidirectional": expected is not None, "drained": True}
             if simulation is not None:
                 trunk, a, b = simulation
-                result["simulator_matches_wire"] = {"trunk": trunk, "a": a, "b": b, "media_profile": "plain"}
+                result["simulator_matches_wire"] = {"trunk": trunk, "a": a, "b": b,
+                                                    "media_profile": decision["media_profile"]}
+            if args.voip_mode:
+                result["voip_mode"] = args.voip_mode
+                result["offered_codecs"] = options.get("offer_codecs", ())
+                if expected is not None:
+                    result["negotiated_codec"] = "PCMA"
+                    result["reinvite"] = {"rejected": "PCMU", "accepted": "PCMA"}
             print(json.dumps(result), flush=True)
 
 

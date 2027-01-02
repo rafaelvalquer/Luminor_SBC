@@ -679,7 +679,7 @@ def read_trunks(rows, listener, sip_listeners=None, endpoints=None, *, groups=No
                                                 "user_agent", "trust_asserted_identity", "fallback_timeout_ms",
                                                 "max_session_duration_seconds", "called_number_source",
                                                 "additional_ingress_listener", "route_requests_to_source",
-                                                "force_ingress_proxy", "include_proxy_route") if field in row)
+                                                "force_ingress_proxy", "include_proxy_route", "voip_profile") if field in row)
         require_fields(row, fields)
         name = row["id"]
         if not isinstance(name, str) or not re.fullmatch(r"[a-z][a-z0-9_-]{0,31}", name) or name in trunks:
@@ -2340,7 +2340,7 @@ def render_routes(routes, listener, digest, caller_id, b2b_profiles, domain_prox
 
 def render_b2b_policy(config, profiles, domain_proxy=False, *, retry_caller_id=False, setup_timeout=None,
                       retry_listeners=None, rtcp_mux=False, nap_from=False, nap_ua=False, nap_proxy_route=False,
-                      fallback_timeout=False):
+                      fallback_timeout=False, nap_codec_guards=()):
     start = '    if (!b2b_init_request("top hiding")) {'
     if config.count(start) != 1:
         raise ValueError("missing B2BUA setup in the template")
@@ -2545,6 +2545,23 @@ route[luminor_info_to_rtp] {
         }
     }
 ''' if secure_media else ""
+    for name in sorted(nap_codec_guards):
+        allowed = " || ".join(f'codec_exists("{codec}")' for codec in profiles[name].allowed)
+        context = f'$b2b_logic.ctx(media_profile) == "{name}"'
+        invalid = f'(!has_body("application/sdp") || !stream_exists("^audio$") || !({allowed}))'
+        request_checks += f'''    if (is_method("INVITE") && {context} && {invalid}) {{
+        b2b_send_reply(488, "No Supported Audio Codec");
+        exit;
+    }}
+'''
+        reply_checks = f'''    if ($rm == "INVITE" && {context} &&
+        $rs > 100 && $rs < 300 && ($rb != NULL || $rs >= 200) && {invalid}) {{
+        if ($rs >= 200) {{
+            b2b_reject_policy_answer();
+        }}
+        exit;
+    }}
+''' + reply_checks
     if secure_media:
         config += '''
 route[luminor_secure_media_leg] {
@@ -2955,7 +2972,7 @@ def read_media_profiles(settings, *, rc2_affinity=False, negotiated_v3=False, ne
     return profiles
 
 
-def render_media_profiles(profiles):
+def render_media_profiles(profiles, nap_codec_guards=()):
     lines = []
     extended_fixed = any(profile.uses_fixed_opus or profile.uses_fixed_g722 for profile in profiles.values())
     for name, profile in sorted(profiles.items()):
@@ -2964,6 +2981,8 @@ def render_media_profiles(profiles):
             f'        $rtp_relay(type) = "{MEDIA_TYPES[profile.caller]}";',
             f'        $rtp_relay_peer(type) = "{MEDIA_TYPES[profile.callee]}";',
         ])
+        if name in nap_codec_guards:
+            lines.append('        $var(b2b_policy) = 1;')
         if profile.caller == "sdes" and profile.callee == "rtp":
             lines.extend([
                 '        $rtp_relay = "replace-origin replace-session-connection RTP/AVP";',
@@ -3268,6 +3287,96 @@ def lower_routing_plan(plan, trunk_policies, trunks, groups, profiles, legacy_ro
     return routes
 
 
+def read_nap_voip_profiles(trunks, profiles):
+    selected = {}
+    for trunk in trunks:
+        if "voip_profile" not in trunk:
+            continue
+        name = trunk["voip_profile"]
+        if not isinstance(name, str) or name not in profiles:
+            raise ValueError(f'{trunk["id"]}: voip_profile must reference a configured media profile')
+        media = profiles[name]
+        if (not media.allowed or media.uses_sdes or media.transcode_to or not media.telephone_event
+                or media.strict_rtp_payloads or media.dtmf_info_leg or media.sip_info_to_rtp
+                or media.rtp_to_sip_info or media.transcoding_engine != "standard"):
+            raise ValueError(f'{trunk["id"]}: voip_profile requires RTP/RTP, explicit codecs and default DTMF without transcoding')
+        selected[trunk["id"]] = media
+    return selected
+
+
+def merge_nap_codecs(base, source, target, explanation):
+    if base.transcode_to:
+        if ((source is not None and source.allowed and base.allowed[0] not in source.allowed)
+                or (target is not None and target.allowed and base.transcode_to not in target.allowed)):
+            raise ValueError(f"{explanation}: fixed codec pair conflicts with a NAP profile")
+        return base
+
+    policies = [policy for policy in (base, target, source) if policy is not None and policy.allowed]
+    if not policies:
+        return base
+    common = set(policies[0].allowed).intersection(*(policy.allowed for policy in policies[1:]))
+    if not common:
+        raise ValueError(f"{explanation}: no common audio codec between route and NAP profiles")
+    allowed = tuple(codec for codec in policies[0].allowed if codec in common)
+    preferences = (tuple(codec for codec in policy.preferred if codec in common) for policy in policies)
+    preferred = next((preference for preference in preferences if preference), ())
+    return replace(base, allowed=allowed, preferred=preferred)
+
+
+def resolve_voip_media(profile, routes, profiles):
+    mode = profile.get("voip_mode")
+    if "voip_mode" in profile and mode not in ("bridge", "pass_through"):
+        raise ValueError("voip_mode must be bridge or pass_through")
+    selected = read_nap_voip_profiles(profile["trunks"], profiles)
+    if not (selected or mode):
+        return routes
+    default = MediaProfile("rtp", "rtp", (), (), True, False, False, False, None)
+    generated = {}
+
+    def effective(base_name, inbound, outbound):
+        source, target = selected.get(inbound), selected.get(outbound)
+        if not (mode or source or target):
+            return base_name
+        where = f"route {inbound} -> {outbound}"
+        base = profiles[base_name] if base_name else default
+        if mode and base.transcode_to:
+            raise ValueError(f"{where}: voip_mode {mode} forbids transcoding")
+        merged = merge_nap_codecs(base, source, target, where)
+        # An explicit NAP association also enforces the answer check when its
+        # permitted codecs are identical to those of the route.
+        if merged == base and (base.transcode_to or not (source or target)):
+            return base_name
+        if merged not in generated:
+            index = len(generated) + 1
+            while f"nap-effective-{index}" in profiles:
+                index += 1
+            name = f"nap-effective-{index}"
+            profiles[name] = merged
+            generated[merged] = name
+        return generated[merged]
+
+    result = []
+    for route in routes:
+        if route.group is None:
+            result.append(replace(route, media=effective(route.media, route.inbound, route.outbound)))
+            continue
+        group = route.group
+        candidates = group.members if group.runtime_selection else group.members[:1 + group.failover_retries]
+        media = [effective(member.media_profile or route.media, route.inbound, member.trunk)
+                 for member in candidates]
+        if group.failover_retries and len({profiles.get(name, default) for name in media}) > 1:
+            raise ValueError(f"{route.inbound}: failover retries require the same effective NAP media profile")
+        if group.runtime_selection and not group.failover_retries:
+            # Keep the route baseline so a member without its own filter cannot
+            # inherit the effective filter of another member.
+            members = tuple(replace(member, media_profile=(name or None) if name != route.media else member.media_profile)
+                            for member, name in zip(candidates, media, strict=True))
+            result.append(replace(route, group=replace(group, members=members)))
+        else:
+            result.append(replace(route, media=media[0]))
+    return result
+
+
 def read_profile(profile, *, rc2_affinity=False, negotiated_v3=False, negotiated_v5=False):
     fields = ("listener", "trunks", "routes")
     if isinstance(profile, dict) and "routing_v2" in profile:
@@ -3307,7 +3416,7 @@ def read_profile(profile, *, rc2_affinity=False, negotiated_v3=False, negotiated
     if isinstance(profile, dict) and "resolved_endpoints" in profile:
         fields += ("resolved_endpoints",)
     if isinstance(profile, dict):
-        fields += tuple(field for field in ("allow_public_sip_peers", "network_groups", "trunk_pairs") if field in profile)
+        fields += tuple(field for field in ("allow_public_sip_peers", "network_groups", "trunk_pairs", "voip_mode") if field in profile)
     require_fields(profile, fields)
     global_caps = profile.get("global_max_caps")
     if "global_max_caps" in profile and (type(global_caps) is not int or not 1 <= global_caps <= 2147483647):
@@ -3363,6 +3472,7 @@ def read_profile(profile, *, rc2_affinity=False, negotiated_v3=False, negotiated
         routes.extend(lower_routing_plan(routing_plan, caller_id, trunks, groups, profiles, routes,
                                          profile["routing_v2"]["routes"], egress_policies))
     validate_trunk_pair_routes(trunk_pairs, routes)
+    routes = resolve_voip_media(profile, routes, profiles)
     timeout_ingresses = {route.inbound for route in routes
                          if route.group and route.group.failover_retries and 408 in route.group.failover_responses}
     for row in profile["trunks"]:
@@ -3851,6 +3961,13 @@ def compile_profile(profile, config, *, ng_context_identity=False, rc2_affinity=
         number_normalization = {name: policy for name, policy in number_normalization.items()
                                 if name in routed_ingresses}
     domain_proxy = any(route.request_domain for route in routes)
+    reachable_media = {route.media for route in routes}
+    reachable_media.update(member.media_profile for route in routes if route.group and route.group.runtime_selection
+                           for member in route.group.members if member.media_profile)
+    stored_media = profile.get("media_profiles", {})
+    nap_codec_guards = {name for name in reachable_media & profiles.keys()
+                        if (profile.get("voip_mode") or name not in stored_media)
+                        and profiles[name].allowed and not profiles[name].transcode_to}
     b2b_profiles = {name for name, media in profiles.items()
                     if media.uses_sdes or media.sip_info_to_rtp or media.rtp_to_sip_info or
                     media.dtmf_info_leg or media.transcode_to}
@@ -3894,16 +4011,16 @@ def compile_profile(profile, config, *, ng_context_identity=False, rc2_affinity=
     failover_trunks = {member.trunk for route in routes if route.group and route.group.failover_retries
                        for member in route.group.members[1:]}
     retry_listeners = dict(trunk_listeners[name] for name in failover_trunks) if trunk_listeners else {}
-    if b2b_profiles or any(route.group and route.group.failover_retries for route in routes):
+    if b2b_profiles or nap_codec_guards or any(route.group and route.group.failover_retries for route in routes):
         destinations.insert(0, '$var(b2b_policy) = 0;')
         if setup_timeout is not None:
             destinations.insert(0, '$var(b2b_setup_limited) = 0;')
         config = render_b2b_policy(
-            config, {name: profiles[name] for name in b2b_profiles}, domain_proxy,
+            config, {name: profiles[name] for name in b2b_profiles | nap_codec_guards}, domain_proxy,
             retry_caller_id=retry_caller_id, setup_timeout=setup_timeout, retry_listeners=retry_listeners,
             rtcp_mux=rtcp_mux is not None, nap_from=bool(nap_from), nap_ua=bool(nap_ua),
             nap_proxy_route=bool(nap_proxy_route),
-            fallback_timeout=bool(fallback_timeouts),
+            fallback_timeout=bool(fallback_timeouts), nap_codec_guards=nap_codec_guards,
         )
     if any(media.rtp_to_sip_info or media.dtmf_info_leg for media in profiles.values()):
         config = config.replace('loadmodule "rtpengine.so"\n',
@@ -4144,7 +4261,7 @@ event_route[E_RTPENGINE_NOTIFICATION] {
     if trace_evaluation:
         admission.extend(['    $b2b_logic.ctx(trace_exclusions) = $var(trace_exclusions);',
                           '    $b2b_logic.ctx(trace_admissions) = $var(trace_admissions);'])
-    config = config.replace(engage, render_media_profiles(profiles) +
+    config = config.replace(engage, render_media_profiles(profiles, nap_codec_guards) +
                             "".join(line + "\n" for line in admission) + engage, 1)
     if rc2_affinity:
         config = render_rc2_affinity(config, profiles)
@@ -4237,8 +4354,19 @@ def evaluate_v2_group(group, b, instant, call_id):
     return evaluate_group_members(group, tariff_number, instant, call_id)
 
 
+def describe_effective_voip(profile, profiles, media_name):
+    if "voip_mode" not in profile and not any("voip_profile" in row for row in profile["trunks"]):
+        return {}
+    media = profiles.get(media_name)
+    return {"mode": profile.get("voip_mode", "legacy"),
+            "allowed_codecs": media.allowed if media else (),
+            "preferred_codecs": media.preferred if media else (),
+            "transcode_to": media.transcode_to if media else None,
+            "transcoding_engine": media.transcoding_engine if media else "standard"}
+
+
 def simulate_v2(profile, inbound, original_a, original_b, instant, call_id=None, *, rc2_affinity=False, negotiated_v3=False, negotiated_v5=False):
-    (listener, trunks, _, caller_id, _, _, routes, _, _, _, _, _, _, plan, normalization, _, _, _) = read_profile(
+    (listener, trunks, _, caller_id, profiles, _, routes, _, _, _, _, _, _, plan, normalization, _, _, _) = read_profile(
         profile, rc2_affinity=rc2_affinity, negotiated_v3=negotiated_v3, negotiated_v5=negotiated_v5)
     if plan is None or inbound not in trunks or trunks[inbound][0] != "inbound":
         raise ValueError("V2 simulation requires a V2 profile and a configured ingress")
@@ -4320,6 +4448,9 @@ def simulate_v2(profile, inbound, original_a, original_b, instant, call_id=None,
             decision["group"]["tariff"] = {"prefix": tariff.prefix, "valid_from_unix": tariff.start,
                                            "valid_until_unix": tariff.end}
         destinations = [(member.trunk, member.target) for member in members[:1 + route.group.failover_retries]]
+    effective_voip = describe_effective_voip(profile, profiles, decision["media_profile"])
+    if effective_voip:
+        decision["effective_voip"] = effective_voip
     filters = selected[1].get("expressions", [])
     for index, (trunk, target) in enumerate(destinations, start=1):
         attempt_a, attempt_b = egress_a, egress_b
@@ -4356,7 +4487,7 @@ def simulate_v2(profile, inbound, original_a, original_b, instant, call_id=None,
 
 def simulate(profile, inbound, number, instant, call_id=None, *, rc2_affinity=False, negotiated_v3=False, negotiated_v5=False,
              sip_inventory=False):
-    listener, trunks, _, _, _, transports, routes, *_, number_normalization, _, sip_listeners, _ = read_profile(
+    listener, trunks, _, _, profiles, transports, routes, *_, number_normalization, _, sip_listeners, _ = read_profile(
         profile, rc2_affinity=rc2_affinity, negotiated_v3=negotiated_v3, negotiated_v5=negotiated_v5)
     if "tls" in transports:
         tls_parameters(profile["tls"], listener, trunks, sip_listeners)
@@ -4445,6 +4576,9 @@ def simulate(profile, inbound, number, instant, call_id=None, *, rc2_affinity=Fa
                                                      "retries": route.group.failover_retries,
                                                      "trunks": [member.trunk for member in
                                                                 members[1:1 + route.group.failover_retries]]}
+            effective_voip = describe_effective_voip(profile, profiles, selected["media_profile"])
+            if effective_voip:
+                selected["effective_voip"] = effective_voip
             continue
         discarded.append({**candidate, "reason": reason})
     result = {"original_number": original_number, "normalized_number": normalized,
@@ -4757,7 +4891,9 @@ def main():
                 result = simulate(profile, *simulation, instant, args.call_id, sip_inventory=args.sip_inventory, **options)
             if rc2_draft and result["selected"] is not None:
                 media_name = result.get("media_profile") if args.simulate_v2 else result["selected"].get("media_profile")
-                result["requested_transcoding_engine"] = media.get(media_name, {}).get("transcoding_engine", "standard")
+                effective = (result if args.simulate_v2 else result["selected"]).get("effective_voip")
+                result["requested_transcoding_engine"] = (effective["transcoding_engine"] if effective
+                                                          else media.get(media_name, {}).get("transcoding_engine", "standard"))
             result["profile_sha256"] = sha256(raw_profile).hexdigest()
             result["artifact_sha256"] = sha256(config.encode("utf-8")).hexdigest()
             print(json.dumps(result))

@@ -4,6 +4,8 @@ Estado corrente da pesquisa de performance do SBC. Este arquivo é a memória de
 deve ser lido antes de cada iteração (inclusive após troca automática de modelo) e atualizado
 ao final dela.
 
+A prova funcional VoIP de Bridge e Pass-through usou Standard e W2 nap7 em namespaces isolados. Os baselines, a hipótese e o próximo passo da pesquisa estão registrados abaixo.
+
 O ensaio de Route na sinalização SIP validou INVITE, Digest e failover em laboratório funcional. Os baselines e o próximo passo da pesquisa estão registrados abaixo.
 
 O reteste funcional de Keep Alive de Entrada, Saída e Bidirecional usou o OpenSIPS nap6 em namespaces isolados. Os baselines e o próximo passo da pesquisa estão registrados abaixo.

@@ -2,6 +2,8 @@ const paths = {
   overview: "M3 3h7v9H3z M14 3h7v5h-7z M3 16h7v5H3z M14 12h7v9h-7z",
   calls: "M5 3h4l2 5-3 2a16 16 0 0 0 6 6l2-3 5 2v4q0 2-3 2C10 20 4 14 3 6q0-3 2-3Z",
   network: "M9 3h6v5H9zM3 16h6v5H3zM15 16h6v5h-6zM12 8v4M6 16v-4h12v4",
+  voip: "M3 6h18M3 12h18M3 18h18M8 4v4m8 2v4m-5 2v4",
+  "voip-profiles": "M6 3h10l3 3v15H6zM15 3v5h4M9 12h7m-7 4h7",
   "sip-listeners": "M3 5h18v10H3zM7 9h.01m4 0h.01m4 0h2M7 19h10m-5-4v4",
   configuration: "M3 4h18v6H3z M3 14h18v6H3z M6 7h1m-1 10h1 M15 7h3m-3 10h3",
   routing: "M4 18h4c6 0 3-12 9-12h4m-4-4 4 4-4 4M4 6h3l2 2m5 8 2 2h5m-4-4 4 4-4 4",

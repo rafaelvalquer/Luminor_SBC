@@ -18,8 +18,10 @@ ORIGINAL = "6000"
 ASSERTED = "+55116100"
 
 
-def authenticated_invite(caller, callee, identity_headers):
-    cseq, branch = caller.send_request("INVITE", body=caller.sdp("sendrecv"), headers=identity_headers)
+def authenticated_invite(caller, callee, identity_headers, *, offer=None):
+    if offer is None:
+        offer = caller.sdp("sendrecv")
+    cseq, branch = caller.send_request("INVITE", body=offer, headers=identity_headers)
     original_to = caller.destination
     for password in (SECRET + "invalid", SECRET):
         challenge = SIP["expect"](caller.sip, "SIP/2.0", status=407, call_id=caller.call_id, cseq=f"{cseq} INVITE")
@@ -28,7 +30,7 @@ def authenticated_invite(caller, callee, identity_headers):
         caller.send_request("ACK", cseq=cseq, branch=branch)
         caller.destination = original_to
         auth = FROM["DIGEST"](challenge.header, password, caller.uri).strip()
-        cseq, branch = caller.send_request("INVITE", body=caller.sdp("sendrecv"), headers=(*identity_headers, auth))
+        cseq, branch = caller.send_request("INVITE", body=offer, headers=(*identity_headers, auth))
     return cseq, branch
 
 

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { APIError, request, type HeaderSimulation, type Simulation } from "../../../src/api";
 import { errorMessage, type Access } from "../../../src/resources";
+import type { EffectiveVoip } from "../../../src/routing-v2-model";
 import { Button, Field, Select } from "../design/controls";
 import { DataTable, Notice, Panel, SIPMessage } from "../design/operations";
 import "./shared.css";
@@ -10,6 +11,7 @@ type LegacySelection = NonNullable<Simulation["decision"]["selected"]>;
 type LegacyDecision = Omit<Simulation["decision"], "selected"> & {
   selected: (Omit<LegacySelection, "manipulation"> & {
     media_profile?: string | null;
+    effective_voip?: EffectiveVoip;
     number_profile?: string | null;
     next_hop?: string;
     manipulation?: NonNullable<LegacySelection["manipulation"]> & { strip?: number; prepend?: string };
@@ -131,6 +133,9 @@ function LegacyResult({ result }: { result: LegacySimulation }) {
       {!!manipulation?.strip && <div><dt>Caracteres iniciais removidos</dt><dd>{manipulation.strip}</dd></div>}
       {manipulation?.prepend && <div><dt>Prefixo acrescentado</dt><dd><code>{manipulation.prepend}</code></dd></div>}
       {selected?.media_profile && <div><dt>Perfil de mídia</dt><dd>{selected.media_profile}</dd></div>}
+      {selected?.effective_voip && <div><dt>Codecs efetivos</dt>
+        <dd>{selected.effective_voip.allowed_codecs.join(", ") || "Negociação sem filtro adicional"}
+          {selected.effective_voip.transcode_to ? " → " + selected.effective_voip.transcode_to : ""}</dd></div>}
       {selected?.group && <div><dt>Grupo selecionado</dt><dd>{selected.group.id}</dd></div>}
       {selected?.uri && <div><dt>URI resultante</dt><dd><code>{selected.uri}</code></dd></div>}
       {selected?.next_hop && <div><dt>Próximo salto</dt><dd><code>{selected.next_hop}</code></dd></div>}

@@ -1,0 +1,105 @@
+import { expect, test, type Page } from "@playwright/test";
+
+const revision = { id: 12, description: "Laboratório VoIP", created_at: "2026-12-14T15:00:00Z",
+  profile_sha256: "a".repeat(64), opensips_sha256: "b".repeat(64) };
+const candidate = { ...revision, id: 13 };
+const active = { id: 7, revision_id: 12, status: "applied", operation: "publish", requested_at: revision.created_at };
+const profile = {
+  listener: "192.168.60.20",
+  trunks: [
+    { id: "pbx", direction: "inbound", address: "192.168.60.10", port: 5060, transport: "udp" },
+    { id: "operadora", direction: "outbound", address: "192.168.60.30", port: 5060, transport: "udp" },
+  ],
+  routes: [{ inbound: "pbx", outbound: "operadora", number: "7000", media_profile: "plain" }],
+  media_profiles: {
+    plain: { caller: "rtp", callee: "rtp" },
+    alaw: { caller: "rtp", callee: "rtp", allowed_codecs: ["PCMA"], preferred_codecs: ["PCMA"] },
+  },
+};
+
+async function open(page: Page, title: string, role = "admin") {
+  await page.route("**/api/v1/**", (route) => route.fulfill({ status: 503, json: {} }));
+  await page.route("**/api/v1/auth/login", (route) => route.fulfill({ json: { access_token: "voip-fixture",
+    expires_at: new Date(Date.now() + 120_000).toISOString(), user: { username: "noc", role } } }));
+  await page.route("**/api/v1/config/deployments", (route) => route.fulfill({ json: { active, latest: null } }));
+  await page.route("**/api/v1/config/versions/12", (route) => route.fulfill({ json: { ...revision, profile } }));
+  await page.route("**/api/v1/config/versions/13/compare?base=12", (route) =>
+    route.fulfill({ json: { base: revision, target: candidate, removed: [], added: [], restart_required: true } }));
+  await page.goto("/");
+  await page.getByLabel("Usuário").fill("noc");
+  await page.getByLabel("Senha", { exact: true }).fill("dummy");
+  await page.getByRole("button", { name: "Entrar" }).click();
+  await expect(page.getByRole("button", { name: "Sair", exact: true })).toBeVisible();
+  const mobileMenu = page.getByRole("button", { name: "Menu", exact: true });
+  if (await mobileMenu.isVisible()) await mobileMenu.click();
+  await page.getByRole("link", { name: title, exact: true }).click();
+  await expect(page.getByRole("heading", { name: title, exact: true })).toBeFocused();
+}
+
+test("Configurações VoIP revisa modo global sem reescrever as rotas", async ({ page }, testInfo) => {
+  await open(page, "Configurações VoIP");
+  let saves = 0;
+  await page.route("**/api/v1/config/drafts", (route) => {
+    saves++;
+    expect(route.request().postDataJSON().profile).toEqual({ ...profile, voip_mode: "pass_through" });
+    return route.fulfill({ status: 201, json: candidate });
+  });
+  const mode = page.getByLabel("Modo de operação proposto");
+  await expect(mode).toHaveValue("legacy");
+  await mode.selectOption("pass_through");
+  await page.getByRole("button", { name: "Revisar mudança" }).click();
+  await expect(page.getByText("Política por rota (legado) → Pass-through")).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath("configuracoes-voip.png") });
+  expect(saves).toBe(0);
+  await page.getByRole("button", { name: "Criar rascunho" }).click();
+  await expect(page.getByRole("heading", { name: "Validação da revisão #13" })).toBeVisible();
+  expect(saves).toBe(1);
+});
+
+test("Perfis VoIP copia política sem alterar o perfil compartilhado", async ({ page }, testInfo) => {
+  await open(page, "Perfis VoIP");
+  await expect(page.getByRole("table", { name: "Perfis VoIP" })).toContainText("1 rotas ou membros");
+  await page.screenshot({ path: testInfo.outputPath("perfis-voip-lista.png") });
+  await page.route("**/api/v1/config/drafts", (route) => {
+    expect(route.request().postDataJSON().profile).toEqual({ ...profile, media_profiles: {
+      ...profile.media_profiles, novo: { ...profile.media_profiles.alaw,
+        allowed_codecs: ["PCMA", "PCMU"], preferred_codecs: ["PCMU"] },
+    } });
+    return route.fulfill({ status: 201, json: candidate });
+  });
+  await page.getByRole("button", { name: "Copiar alaw" }).click();
+  await page.getByLabel("Nome do perfil").fill("novo");
+  await page.getByLabel("Codecs permitidos").fill("PCMA, PCMU");
+  await page.getByLabel("Ordem de preferência").fill("PCMU");
+  await page.getByRole("button", { name: "Revisar perfil" }).click();
+  await page.screenshot({ path: testInfo.outputPath("perfis-voip-edicao.png") });
+  await page.getByRole("button", { name: "Criar rascunho" }).click();
+  await expect(page.getByRole("heading", { name: "Validação da revisão #13" })).toBeVisible();
+});
+
+test("SIP Trunks associa perfil VoIP à NAP sem alterar o perfil da rota", async ({ page }, testInfo) => {
+  await open(page, "SIP Trunks");
+  await page.route("**/api/v1/config/drafts", (route) => {
+    expect(route.request().postDataJSON().profile).toEqual({
+      ...profile, trunks: [{ ...profile.trunks[0], voip_profile: "alaw" }, profile.trunks[1]],
+    });
+    return route.fulfill({ status: 201, json: candidate });
+  });
+  await page.getByRole("button", { name: "Editar pbx", exact: true }).click();
+  await page.getByLabel("Perfil VoIP de entrada").selectOption("alaw");
+  await expect(page.getByLabel("Perfil VoIP de entrada").locator("option[value=plain]")).toHaveCount(0);
+  await page.getByRole("button", { name: "Revisar alterações" }).click();
+  await expect(page.locator("dd").getByText("alaw", { exact: true })).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath("nap-perfil-voip.png"), fullPage: true });
+  await page.getByRole("button", { name: "Criar rascunho" }).click();
+  await expect(page.getByRole("heading", { name: "Validação da revisão #13" })).toBeVisible();
+});
+
+test("operador consulta perfis e modo VoIP sem editar", async ({ page }) => {
+  await open(page, "Configurações VoIP", "operator");
+  await expect(page.getByText("Política por rota (legado)", { exact: true })).toBeVisible();
+  await expect(page.getByLabel("Modo de operação proposto")).toHaveCount(0);
+  await page.evaluate(() => { location.hash = "#/voip-profiles"; });
+  await expect(page.getByRole("table", { name: "Perfis VoIP" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Adicionar perfil" })).toHaveCount(0);
+});

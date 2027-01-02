@@ -1,13 +1,13 @@
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { APIError, request, type Revision } from "../../../src/api";
 import { errorMessage, type Access } from "../../../src/resources";
-import type { Profile } from "../../../src/routing-v2-model";
+import { isNapVoipProfile, type Profile } from "../../../src/routing-v2-model";
 import { Button, Check, Field, Select } from "../design/controls";
 import { CodeEditor, Notice } from "../design/operations";
 import { allowedPeerIPv4, record, type ProfileRevision } from "./profile";
 import { NewRegistrationFields, readNewRegistration, TrunkRegistration, type NewRegistration } from "./trunk-registration";
 import { ListenerDraftControl, newListenerValue, readListenerChange, type ListenerChange } from "./trunk-listener-draft";
-import { mediaAssignments, TrunkMediaContext, TrunkSourceContext, usesNamedListener } from "./trunk-resources";
+import { mediaAssignments, TrunkMediaContext, TrunkSourceContext } from "./trunk-resources";
 import { applyMediaChange, MediaDraftControl, type MediaChange } from "./trunk-media-draft";
 import { logicalTrunks, updateTrunkDirection, type TrunkDirection, type TrunkPair } from "./trunk-pairs";
 
@@ -131,6 +131,13 @@ export function TrunkDraft({ access, revision, trunk, logicalID, pair, registrat
   const [trustPAI, setTrustPAI] = useState(originalTrustPAI);
   const [callerNumbers, setCallerNumbers] = useState(originalCallerNumbers);
   const originalEgress = record(revision.profile.trunks.find(({ id }) => id === oldEgress));
+  const originalVoipIn = typeof originalIngress.voip_profile === "string" ? originalIngress.voip_profile : "";
+  const originalVoipOut = typeof originalEgress.voip_profile === "string" ? originalEgress.voip_profile : "";
+  const [voipIn, setVoipIn] = useState(originalVoipIn || (!oldIngress ? originalVoipOut : ""));
+  const [voipOut, setVoipOut] = useState(originalVoipOut || (!oldEgress ? originalVoipIn : ""));
+  const voipProfiles = Object.entries(revision.profile.media_profiles ?? {}).filter(([, item]) => isNapVoipProfile(item));
+  const voipOptions = [{ value: "", label: "Usar a política da rota" },
+    ...voipProfiles.map(([key, item]) => ({ value: key, label: key + " · " + item.allowed_codecs?.join(", ") }))];
   const originalHoldOut = originalEgress.hold_forwarding !== false;
   const originalRtcpMux = originalEgress.rtcp_mux === true;
   const originalProxyRoute = originalEgress.include_proxy_route === true;
@@ -179,6 +186,7 @@ export function TrunkDraft({ access, revision, trunk, logicalID, pair, registrat
     routeRequestsToSource?: boolean;
     ingressProxy?: string | null;
     includeProxyRoute?: boolean;
+    voipProfiles: Partial<Record<Trunk["direction"], string>>;
   } | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -292,14 +300,6 @@ export function TrunkDraft({ access, revision, trunk, logicalID, pair, registrat
       }
       if (!listenerChange && !allowedListeners.some(([name]) => name === listener)) {
         setError("Selecione o listener SIP do trunk.");
-        return;
-      }
-      const previousListeners = [original.listener, originalAdditionalListener];
-      const orphanedListener = previousListeners.find((name) => typeof name === "string" && name &&
-        name !== selectedListener && name !== selectedAdditionalListener &&
-        !revision.profile.trunks.some((item) => !editedIDs.has(item.id) && usesNamedListener(item, name)));
-      if (orphanedListener) {
-        setError("A alteração deixaria o listener " + orphanedListener + " sem trunks. Faça a alteração em uma revisão conjunta.");
         return;
       }
       changes.listener = selectedListener;
@@ -438,6 +438,8 @@ export function TrunkDraft({ access, revision, trunk, logicalID, pair, registrat
     setError("");
     setProposed({ id, changes, approved: approvedIP, sourceGroup, probe, listenerChange, mediaChange, hold, registration,
       includeProxyRoute: hasEgress && nextProxyRoute !== originalProxyRoute ? nextProxyRoute : undefined,
+      voipProfiles: { ...(hasIngress && voipIn !== originalVoipIn ? { inbound: voipIn } : {}),
+        ...(hasEgress && voipOut !== originalVoipOut ? { outbound: voipOut } : {}) },
       assertedIdentity, fallbackTimeout, maxSessionDuration, ingressProxy,
       additionalIngressListener: selectedAdditionalListener || (originalAdditionalListener ? null : undefined),
       routeRequestsToSource: hasUDPIngress && sendToSource ? true :
@@ -458,7 +460,7 @@ export function TrunkDraft({ access, revision, trunk, logicalID, pair, registrat
     const { id, changes, approved: approvedIP, sourceGroup, probe, listenerChange, mediaChange, hold,
       rtcpMux: proposedRtcpMux, egressFrom: proposedEgressFrom, registration, userAgent: agentChanges,
       assertedIdentity, fallbackTimeout, maxSessionDuration, calledNumberSource, additionalIngressListener,
-      routeRequestsToSource, ingressProxy, includeProxyRoute: proposedProxyRoute } = proposed;
+      routeRequestsToSource, ingressProxy, includeProxyRoute: proposedProxyRoute, voipProfiles: proposedVoip } = proposed;
     const apply = (item: Trunk): Trunk => {
       const holdForwarding = hold[item.direction];
       const updated = { ...record(item), ...item, ...changes,
@@ -477,6 +479,9 @@ export function TrunkDraft({ access, revision, trunk, logicalID, pair, registrat
           delete trunkFields.user_agent;
         }
       }
+      const voipProfile = proposedVoip[item.direction];
+      if (voipProfile) updated.voip_profile = voipProfile;
+      else if (voipProfile === "") delete updated.voip_profile;
       if (pair || direction === "bidirectional") updated.transport = transport;
       if (item.direction === "outbound") {
         if (proposedProxyRoute !== undefined) {
@@ -744,9 +749,17 @@ export function TrunkDraft({ access, revision, trunk, logicalID, pair, registrat
           editedIDs={editedIDs} original={typeof original.listener === "string" ? original.listener : undefined}
           change={setListener} edit={listenerEdit} changeEdit={setListenerEdit} bind={listenerBind} changeBind={setListenerBind}
           announce={listenerAnnounce} changeAnnounce={setListenerAnnounce} />
+        {namedListeners.length > 0 && <p><a href="#/sip-listeners" target="_blank" rel="noopener noreferrer">
+          Gerenciar listeners SIP em outra aba</a></p>}
         <p className="muted">STUN e IP externo RTP por trunk estão indisponíveis. O anúncio SIP é configurado no listener.</p>
       </TrunkSection>
       <TrunkSection name="media">
+        {hasIngress && <Select label="Perfil VoIP de entrada" value={voipIn} options={voipOptions} onChange={setVoipIn} />}
+        {hasEgress && <Select label="Perfil VoIP de saída" value={voipOut} options={voipOptions} onChange={setVoipOut} />}
+        <p className="muted">Os codecs precisam ser aceitos pelas duas pontas e pela política da rota.
+          Transporte, DTMF e demais parâmetros do relay continuam na política da rota.</p>
+        {voipOptions.length === 1 && <p className="muted">A associação requer um perfil RTP com codecs permitidos explícitos.</p>}
+        <p><a href="#/voip-profiles" target="_blank" rel="noopener noreferrer">Gerenciar perfis VoIP em outra aba</a></p>
         <TrunkMediaContext profile={revision.profile} editedIDs={editedIDs} />
         <MediaDraftControl profile={revision.profile} form={form} assignments={relatedMedia}
           change={(read) => { mediaReader.current = read; }} />
@@ -849,6 +862,10 @@ export function TrunkDraft({ access, revision, trunk, logicalID, pair, registrat
           <dd>{proposed.includeProxyRoute
             ? `Usar ${proposed.approved ?? proposed.changes.address}:${proposed.changes.port} no INVITE inicial`
             : "Desativado"}</dd></div>}
+        {Object.entries(proposed.voipProfiles).map(([leg, name]) => <div key={leg}>
+          <dt>Perfil VoIP de {leg === "inbound" ? "entrada" : "saída"}</dt>
+          <dd>{name || "Usar a política da rota"}</dd>
+        </div>)}
         {proposed.rtcpMux !== undefined && <div><dt>RTCP mux na saída</dt>
           <dd>{proposed.rtcpMux ? "Solicitar ao destino" : "Desativado"}</dd></div>}
         {proposed.sourceGroup !== undefined && <div><dt>Grupo de origens adicional</dt>

@@ -203,7 +203,7 @@ test("perfil nomeado mostra os binds e preserva o FQDN usado no grupo de origens
   expect(drafts).toBe(1);
 });
 
-test("Routing Manager reutilizado e catálogo com prioridades, fallback e rotas legadas", async ({ page }) => {
+test("Routing Manager reutilizado e catálogo com prioridades, fallback e rotas legadas", async ({ page }, testInfo) => {
   await login(page, "operator");
   const mainRoute = profile.routing_v2.routes[0];
   const catalog = {
@@ -229,6 +229,7 @@ test("Routing Manager reutilizado e catálogo com prioridades, fallback e rotas 
   await page.getByRole("button", { name: "Contingência", exact: true }).press("Enter");
   await expect(diagram).toContainText("Sobre o número normalizado · Prefixo: 55");
   await expect(page.getByText("Herdado do grupo · 1 retentativa(s) · respostas SIP 503")).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath("gerenciador-de-rotas.png") });
   await page.getByLabel("Pesquisar rota").fill("pbx-legado");
   await expect(page.getByText("1 de 3 rotas na revisão.")).toBeVisible();
   await expect(diagram).toHaveCount(0);
@@ -244,6 +245,7 @@ test("simulação legada usa decisão da API e separa recusa de autorização", 
       original_number: "55-11-7000", ingress_normalization: { remove_characters: "-", number: "55117000" },
       normalized_number: "90117000", selected: {
         outbound: "operadora", uri: "sip:90117000@192.168.60.30:5060", media_profile: "pcma", number_profile: "regional",
+        effective_voip: { allowed_codecs: ["PCMA"], preferred_codecs: ["PCMA"], transcode_to: null },
         manipulation: { replace_prefix: { from: "55", to: "90" }, applied: true },
         group: { id: "principal", alternatives: ["reserva"],
           failover: { retries: 1, responses: [503], trunks: ["reserva"] } },
@@ -258,6 +260,7 @@ test("simulação legada usa decisão da API e separa recusa de autorização", 
   const decision = page.getByRole("region", { name: "Decisão simulada · Revisão #12" });
   await expect(decision.getByText("Destino selecionado: operadora")).toBeVisible();
   await expect(decision.getByText("55117000", { exact: true })).toBeVisible();
+  await expect(decision.getByText("PCMA", { exact: true })).toBeVisible();
   await expect(decision.getByText("90117000", { exact: true })).toBeVisible();
   await expect(decision.getByText("55 → 90", { exact: true })).toBeVisible();
   await expect(decision.getByRole("heading", { name: "Retentativas previstas" })).toBeVisible();
@@ -1077,7 +1080,7 @@ test("mudar o transporte principal exige resolver o listener adicional incompat�
 });
 
 for (const shared of [true, false]) {
-  test("desativar listener adicional " + (shared ? "preserva socket compartilhado e limpa a política UDP" : "recusa socket órfão"), async ({ page }) => {
+  test("desativar listener adicional " + (shared ? "preserva socket compartilhado e limpa a política UDP" : "preserva socket sem vínculo"), async ({ page }) => {
     await login(page);
     const incoming = { ...profile.trunks[0], transport: "tcp", listener: "acesso_tcp",
       additional_ingress_listener: "acesso_udp", ignore_source_port: true, route_requests_to_source: true };
@@ -1113,11 +1116,6 @@ for (const shared of [true, false]) {
     await expect(editor.getByLabel("Ignorar porta de origem")).toHaveCount(0);
     await expect(routeToSource).toHaveCount(0);
     await editor.getByRole("button", { name: "Revisar alterações" }).press("Enter");
-    if (!shared) {
-      await expect(editor.getByText(/deixaria o listener acesso_udp sem trunks/)).toBeVisible();
-      await expect(editor.getByRole("button", { name: "Criar rascunho" })).toHaveCount(0);
-      return;
-    }
     for (const label of ["Listener SIP adicional de entrada", "Destino de requisições no ingresso UDP"]) {
       await expect(editor.locator("dl.v2-details > div").filter({ has: page.getByText(label, { exact: true }) }))
         .toContainText("Desativado");

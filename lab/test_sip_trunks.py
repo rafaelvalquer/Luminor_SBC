@@ -62,6 +62,76 @@ class TrunkProbeTests(unittest.TestCase):
                 compile_profile(self.profile)
 
 
+class VoipMediaTests(unittest.TestCase):
+    def setUp(self):
+        self.profile = deepcopy(routing.EXAMPLE)
+        rtp = {"caller": "rtp", "callee": "rtp"}
+        self.profile["media_profiles"] = {
+            "wide": {**rtp, "allowed_codecs": ["PCMU", "PCMA"], "preferred_codecs": ["PCMU"]},
+            "only_alaw": {**rtp, "allowed_codecs": ["PCMA"]},
+            "fixed": {**rtp, "allowed_codecs": ["PCMA"], "transcode_to": "G729", "telephone_event": False},
+        }
+        self.ingress, self.egress, _ = self.profile["trunks"]
+        self.route = self.profile["routes"][0]
+
+    def test_global_mode_preserves_legacy_bytes_without_new_associations(self):
+        baseline = compile_profile(self.profile)
+        for mode in ("bridge", "pass_through"):
+            with self.subTest(mode=mode):
+                self.profile["voip_mode"] = mode
+                self.assertEqual(compile_profile(self.profile), baseline)
+
+    def test_global_mode_refuses_reachable_fixed_pair(self):
+        self.route["media_profile"] = "fixed"
+        self.assertIn("codec-transcode-G729", compile_profile(self.profile))
+        for mode in ("bridge", "pass_through"):
+            with self.subTest(mode=mode), self.assertRaisesRegex(ValueError, "forbids transcoding"):
+                self.profile["voip_mode"] = mode
+                compile_profile(self.profile)
+
+    def test_two_nap_profiles_constrain_an_explicit_route(self):
+        self.profile["voip_mode"] = "pass_through"
+        self.ingress["voip_profile"] = "wide"
+        self.egress["voip_profile"] = "only_alaw"
+        self.route["media_profile"] = "wide"
+        config = compile_profile(self.profile)
+        self.assertIn('        if (!stream_exists("^audio$") || !(codec_exists("PCMA"))) {', config)
+        self.assertIn('codec-strip-all codec-except-PCMA', config)
+        first = routing.COMPILER["simulate"](self.profile, "pbx", "7000", 100)["selected"]
+        second = routing.COMPILER["simulate"](self.profile, "pbx", "7001", 100)["selected"]
+        self.assertEqual(first["effective_voip"]["allowed_codecs"], ("PCMA",))
+        self.assertEqual(second["effective_voip"]["allowed_codecs"], ("PCMU", "PCMA"))
+        self.assertEqual(second["effective_voip"]["preferred_codecs"], ("PCMU",))
+
+    def test_unconfigured_group_member_does_not_inherit_peer_filter(self):
+        self.egress["voip_profile"] = "only_alaw"
+        self.route.pop("outbound")
+        self.route["route_group"] = "pair"
+        members = [{"trunk": name, "weight": 1, "priority": priority, "cost_micros_per_minute": 1}
+                   for priority, name in enumerate(("operator_a", "operator_b"), start=1)]
+        self.profile["route_groups"] = {"pair": {"strategy": "weighted", "currency": "BRL", "members": members}}
+        config = compile_profile(self.profile)
+        self.assertIn('$var(routing_v2_selected_nap) == "operator_a"', config)
+        outcomes = {}
+        for index in range(32):
+            selected = routing.COMPILER["simulate"](self.profile, "pbx", "7000", 100, f"voip-{index}")["selected"]
+            outcomes[selected["outbound"]] = selected["effective_voip"]["allowed_codecs"]
+        self.assertEqual(outcomes, {"operator_a": ("PCMA",), "operator_b": ()})
+
+    def test_invalid_profile_or_static_mismatch_is_rejected(self):
+        for selected in ("missing", "fixed", []):
+            with self.subTest(selected=selected), self.assertRaisesRegex(ValueError, "voip_profile"):
+                self.ingress["voip_profile"] = selected
+                compile_profile(self.profile)
+        self.profile["media_profiles"]["only_ulaw"] = {
+            "caller": "rtp", "callee": "rtp", "allowed_codecs": ["PCMU"],
+        }
+        self.ingress["voip_profile"] = "only_ulaw"
+        self.egress["voip_profile"] = "only_alaw"
+        with self.assertRaisesRegex(ValueError, "no common audio codec"):
+            compile_profile(self.profile)
+
+
 class NamedListenerTests(unittest.TestCase):
     def test_unassigned_listener_cannot_duplicate_a_local_socket(self):
         profile = deepcopy(routing.EXAMPLE)

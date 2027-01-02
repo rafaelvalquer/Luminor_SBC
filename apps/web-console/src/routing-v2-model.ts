@@ -44,10 +44,16 @@ export const transcodingEngineLabels = {
   luminor_optimized: "LUMINOR OPTIMIZED ENGINE",
 } as const;
 export type TranscodingEngine = keyof typeof transcodingEngineLabels;
+export type VoipMode = "bridge" | "pass_through";
+export type EffectiveVoip = { allowed_codecs: string[]; preferred_codecs: string[]; transcode_to: string | null };
 export type MediaProfile = {
   caller: "rtp" | "sdes";
   callee: "rtp" | "sdes";
+  allowed_codecs?: string[];
+  preferred_codecs?: string[];
   telephone_event?: boolean;
+  strict_rtp_payloads?: boolean;
+  transcode_to?: string;
   sip_info_to_rtp?: boolean;
   rtp_to_sip_info?: boolean;
   dtmf_info_leg?: "caller" | "callee";
@@ -55,16 +61,25 @@ export type MediaProfile = {
 };
 
 export type Profile = Record<string, unknown> & {
-  trunks: { id: string; direction: "inbound" | "outbound"; transport?: SIPTransport }[];
+  voip_mode?: VoipMode;
+  trunks: { id: string; direction: "inbound" | "outbound"; transport?: SIPTransport; voip_profile?: string }[];
   routes?: { inbound: string; number?: string; prefix?: string; outbound?: string; route_group?: string }[];
   route_groups?: Record<string, {
     strategy: "priority" | "least_cost" | "weighted";
-    members: { trunk: string; enabled?: boolean; tariffs?: unknown[] }[];
+    members: { trunk: string; enabled?: boolean; tariffs?: unknown[]; media_profile?: string }[];
   }>;
+  trunk_pairs?: Record<string, { ingress: string; egress: string }>;
   media_profiles?: Record<string, MediaProfile>;
   routing_v2?: { routes: RoutingRoute[] };
   egress_number_policies?: Record<string, EgressNumberPolicy>;
 };
+
+export function isNapVoipProfile(profile: MediaProfile) {
+  return profile.caller === "rtp" && profile.callee === "rtp" && !!profile.allowed_codecs?.length &&
+    !profile.transcode_to && profile.telephone_event !== false && !profile.strict_rtp_payloads &&
+    !profile.dtmf_info_leg && !profile.sip_info_to_rtp && !profile.rtp_to_sip_info &&
+    profile.transcoding_engine !== "luminor_optimized";
+}
 
 export function hasRC2Media(profile: Profile) {
   return Object.values(profile.media_profiles ?? {}).some(({ transcoding_engine }) => transcoding_engine !== undefined);
@@ -90,15 +105,21 @@ export function newRoute(): RoutingRoute {
 
 export function getRouteOptions(profile: Profile, inbound: string) {
   const transport = profile.trunks.find(({ id }) => id === inbound)?.transport ?? "udp";
+  const paired = Object.values(profile.trunk_pairs ?? {}).find((pair) => pair.ingress === inbound)?.egress;
   const egresses = profile.trunks.filter((trunk) =>
-    trunk.direction === "outbound" && (trunk.transport ?? "udp") === transport);
+    trunk.id !== paired && trunk.direction === "outbound" && (trunk.transport ?? "udp") === transport);
+  const permitsMedia = (media: MediaProfile) =>
+    (!profile.voip_mode || !media.transcode_to) &&
+    (transport === "tls" || (media.caller !== "sdes" && media.callee !== "sdes"));
   const egressIds = new Set(egresses.map(({ id }) => id));
   return {
     egresses,
     groups: Object.entries(profile.route_groups ?? {}).filter(([, group]) =>
-      group.members.filter(({ enabled }) => enabled !== false).every(({ trunk }) => egressIds.has(trunk))),
-    media: Object.entries(profile.media_profiles ?? {}).filter(([, media]) =>
-      transport === "tls" || (media.caller !== "sdes" && media.callee !== "sdes")),
+      group.members.filter(({ enabled }) => enabled !== false).every(({ trunk, media_profile }) => {
+        const media = media_profile ? profile.media_profiles?.[media_profile] : undefined;
+        return egressIds.has(trunk) && (!media || permitsMedia(media));
+      })),
+    media: Object.entries(profile.media_profiles ?? {}).filter(([, media]) => permitsMedia(media)),
   };
 }
 

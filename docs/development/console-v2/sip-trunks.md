@@ -97,6 +97,35 @@ As faixas RTP e interfaces pertencem às instâncias Standard e W2. A revisão S
 
 O compilador passou a aceitar listeners sem NAP associada. O OpenSIPS abre o socket, mas a ACL de ingresso só associa mensagens que chegam no listener configurado no trunk. A bancada abriu UDP 5050 e 5060 no mesmo IP e recebeu SIP 403 em OPTIONS e INVITE nas duas portas sem associação. Nos listeners ativos, as chamadas de controle preservaram roteamento, failover, áudio bilateral e drenagem. A tentativa de duplicar o mesmo bind foi recusada pelo compilador. A evidência está em `LuminorP7Recovery:/var/tmp/luminor-nap-proxy-route.FtYbRKXQ/result.log`, SHA-256 `798047c44e54392851d5ebc2a5b68c581d1a67d08477b7de3b7562d1673d29cf`.
 
+## Configurações VoIP, Listeners e Perfis VoIP
+
+As três áreas editam a revisão de configuração usada pelo Gerenciador de Rotas e por SIP Trunks. O rascunho preserva os demais campos, o Node Agent compila a configuração, e a aplicação e o retorno usam o histórico existente. A ausência de `voip_mode` mantém a política legada por rota, inclusive conversões já instaladas. A ausência de `voip_profile` mantém os codecs definidos pela rota naquele trunk. A atualização dispensa uma migração de banco.
+
+### Configurações VoIP
+
+**Bridge** mantém duas pernas SIP no B2BUA e mídia ancorada no RTPengine, sem converter codecs de áudio. **Pass-through** conserva a ancoragem e negocia os codecs autorizados em comum. Ao escolher um desses modos, o compilador recusa conversão fixa em rotas alcançáveis, inclusive em alternativas de grupo. Perfis fixos sem rota ativa podem continuar cadastrados. DTMF continua seguindo o perfil de rota. O modo legado permite voltar à política anterior por uma revisão explícita.
+
+O suporte atual cobre os modos sem conversão, o perfil RTP de codecs por NAP e a validação de ofertas/respostas INVITE com SDP. O modo de Transcoding sob demanda continua indisponível. As faixas RTP e interfaces pertencem a cada instância do relay, e a tela aponta para o estado operacional de mídia. A edição desses recursos e a operação com respostas SIP sem SDP após negociação antecipada ainda exigem validação própria.
+
+### Listeners SIP e Perfis VoIP
+
+**Listeners SIP** usa o inventário da máquina para selecionar interface e IPv4 de bind. Endereço e porta anunciados são opcionais. A tela mostra as NAPs vinculadas, exige a revisão de impacto antes de alterar um socket compartilhado e impede remover um listener vinculado ou o último bind primário. Instalações legadas sem listeners nomeados podem consultar a configuração e precisam de migração explícita para editar o inventário. Do formulário da NAP, é possível abrir as áreas de listeners e perfis em outra aba.
+
+**Perfis VoIP** permite criar, editar e copiar perfis reutilizáveis. Transportes, lista e ordem de codecs e política DTMF usam campos da mesma revisão que a rota. Ao editar um perfil compartilhado, a tela lista as NAPs, rotas e membros afetados. As opções de uma conversão fixa existente são preservadas na edição ou cópia. Novas NAPs podem associar perfis de capacidade RTP com codecs explícitos em Entrada e Saída. A associação atua sobre codecs. A rota ou o membro mantém transporte, DTMF e demais parâmetros de mídia da chamada.
+
+### Precedência e evidências
+
+O compilador cruza os codecs permitidos pela rota ou membro com os perfis das NAPs de ingresso e egresso. Quando há restrições, a preferência aplicável vem primeiro da rota, depois do egresso e por último do ingresso. Um perfil efetivo privado só existe no artefato compilado. Para decisões simuladas, a API expõe os codecs efetivos. Grupos com seleção dinâmica conservam a política de cada candidato. Nova associação com políticas efetivas diferentes entre tentativas da mesma rota de failover é recusada enquanto o relay compartilhar o contrato de mídia da primeira tentativa. Se o usuário mantiver uma conversão fixa no modo legado, os codecs de origem e destino previstos pela rota devem ser permitidos pelas NAPs associadas.
+
+Em Standard e W2 nap7, a chamada com a rota V2, o modo global e os perfis distintos enviou o codec PCMA mesmo quando a oferta também levava PCMU. O simulador e a sinalização conferiram trunk, perfil efetivo e números A e B. Uma oferta somente PCMU recebeu SIP 488, assim como uma resposta com somente PCMU a uma oferta filtrada para PCMA. O re-INVITE incompatível foi recusado e o compatível manteve RTP e RTCP bilaterais. As sessões foram drenadas no encerramento.
+
+| Modo | Evidência do Debian de laboratório | SHA-256 |
+| --- | --- | --- |
+| Bridge no Standard | `/var/tmp/luminor-nap7-called-number.LDORf1sR/result.log` | `e5abff14044d4724cbb5e16a1d482286a83545575ceffa6ae11b12835fcd3740` |
+| Pass-through no W2 | `/var/tmp/luminor-nap7-called-number.pSSEDI5H/result.log` | `466ef15f3890c90cfd9043d1342be9fb60d2ce023d1c592e77123b0856e21ee9` |
+
+As regressões incluíram 48 testes Python de trunk, 28 de rota V2 e a suíte Go da Management API sem cache. No Chromium, 16 testes com API simulada cobriram as telas de VoIP e Listeners em desktop e celular. O relatório `nap-evidence/voip-integration-frontend.json` tem SHA-256 `a8424cb9b996cf427a4de3787ce182cf537f23e086505b02b37dbe296504bd0f`. As capturas ficam em `nap-evidence/voip-integration-frontend`.
+
 ## Proxy obrigatório na entrada
 
 Em **Opções SIP**, **Forçar chamadas de entrada pelo proxy configurado** exige uma única origem em **Origens autorizadas**. Informe um IPv4, um prefixo /32 ou um FQDN associado a um IPv4 aprovado. O endereço precisa ser diferente do peer direto. Com a opção ativa, o OpenSIPS aceita a origem do proxy e recusa o acesso direto. A porta UDP, o protocolo, o listener, o domínio local, o Digest e as políticas da rota continuam valendo. O cadastro da saída segue a perna de saída.
