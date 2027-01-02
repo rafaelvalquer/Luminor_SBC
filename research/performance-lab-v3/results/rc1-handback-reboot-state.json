@@ -1,0 +1,31 @@
+{
+  "boot_id_changed": true,
+  "cursor_bytes": 3593,
+  "cursor_sha256": "669a8fd58136b6d6bd807beffb138ea06a0a6a651e124f6ca02138b6fa119eed",
+  "evidence_disk_read_only": true,
+  "guest_module_service_failed": true,
+  "journal_sha256": "ba970e122cb71b0c8ec65d46cfd194ec19ddfdae54de37bd092e03c3a060424c",
+  "legacy_generation_link_resolved": true,
+  "phase": "generic_committed",
+  "post_reboot_sip_rtp_exercised": false,
+  "postgres_counts_from_original_boot": {
+    "events": 15,
+    "milestones": 15,
+    "sessions": 3
+  },
+  "qemu_exit_code": 0,
+  "queue_sha256": "b8cb25ec27108af6cbd717bc6d104f15d825d423f5a93d8a534b324180b68226",
+  "return_state_sha256": "beb1bc17f9835a195dc2d8d75ac97980e9f44e95a31c58a56e9e6e9c90022779",
+  "serial_sha256": "508b7520f5c9b55e4eb93ae4fef8e5aa5ce8258e33a145036c5b14ff356d39dd",
+  "status": "PASS_RETAINED_HANDBACK_STATE",
+  "capacity_eligible": false,
+  "kind": "isolated_debian13_second_boot",
+  "original_input_disk_hashes_rechecked": true,
+  "initial_runner_exit_code": 1,
+  "initial_runner_failure": "result parser expected a line without a systemd prefix",
+  "executed_runner_sha256": "2dab8709342036f3b8e2c522497fc8ca151b7bc20e8336e73d39e4047fec7fbe",
+  "corrected_runner_sha256": "8a8876205cae913756644258e2f21a1ff1db9a08964ddebdca7ee8ab84598b4e",
+  "console_auditor_sha256": "35609997d531f55ab2f559d5751b6aaecbffe0067323fa28d546a5a895d9c053",
+  "original_root_disk_sha256": "25364619877e6f58854ec629cbccba361cd74c8791bc2ea932b089ea98675a2d",
+  "original_evidence_disk_sha256": "0a00d1fa8501ed3627ae5152fd29dbfef6971ec9766fd3271008767cd7cffe19"
+}

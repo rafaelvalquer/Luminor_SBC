@@ -1,0 +1,121 @@
+#!/usr/bin/env bash
+# Verify retained rollback state by booting a disposable copy, without network or SBC load.
+set -euo pipefail
+umask 077
+if [[ $# != 2 || $EUID != 0 ]]; then
+    echo "Uso como root: $0 IMAGEM_VM_ENCERRADA DIRETÓRIO_EVIDÊNCIA" >&2
+    exit 2
+fi
+archived=$(realpath -e -- "$1")
+destination=$(realpath -e -- "$2")
+[[ $archived == /var/tmp/luminor-rc1-systemd-transition.* && $destination == /mnt/e/Luminor-SBC-evidence ]]
+[[ $(cat "$archived/qemu.status") == 0 && $(cat "$archived/proof/vm-exercise.status") == 0 ]]
+for file in root.raw evidence.raw; do [[ -f $archived/$file && ! -L $archived/$file ]]; done
+exec 9<>/dev/shm/luminor-native-profile-f.lock
+flock -n 9
+if pgrep -x 'qemu-system-x86|sipp|rtpengine|opensips' >/dev/null; then
+    echo "Bancada WSL ocupada." >&2
+    exit 2
+fi
+kernel=/boot/vmlinuz-6.12.122+deb13-amd64
+initrd=/boot/initrd.img-6.12.122+deb13-amd64
+printf '%s  %s\n' 13ded5fca1b02fa7d147024193ada49840330bbd75383be2559ad0d68a49a04b "$kernel" \
+    584e261f7f22d89e70ea2892a94ca33fba0fdd402038c18a7dbf002e67cf4b3c "$initrd" | sha256sum -c --strict -
+out=$(mktemp -d "$destination/rc1-handback-reboot.XXXXXXXX")
+printf 'Evidência %s\n' "$out"
+sha256sum -- "$0" "$archived/root.raw" "$archived/evidence.raw" > "$out/inputs.sha256"
+cp --sparse=always -- "$archived/root.raw" "$out/reboot-root.raw"
+cat > "$out/check.sh" <<'GUEST'
+#!/usr/bin/env bash
+set -euo pipefail
+umask 077
+[[ $(cat /proc/1/comm) == systemd ]]
+grep -qw 'luminor.rc1_reboot_state=1' /proc/cmdline
+[[ $(ip -o link show | awk -F ': ' '{print $2}') == lo ]]
+[[ -z $(ip -4 route show default) && -z $(ip -6 route show default) ]]
+for ((attempt=0; attempt<100; attempt++)); do
+    [[ ! -b /dev/vdb ]] || break
+    sleep .2
+done
+[[ -b /dev/vdb && $(blockdev --getro /dev/vdb) == 1 ]]
+mkdir -p /evidence
+mount -t ext4 -o ro,noload,nodev,nosuid,noexec /dev/vdb /evidence
+python3 -B - <<'PYTHON'
+from hashlib import sha256
+import json
+from pathlib import Path
+
+proof = Path("/evidence")
+state = Path("/var/lib/luminor-rc1-lab")
+return_raw = (state / "generic-return.json").read_bytes()
+returned = json.loads(return_raw)
+assert returned["phase"] == "generic_committed"
+boot_id = Path("/proc/sys/kernel/random/boot_id").read_text().strip()
+assert boot_id and boot_id != returned["generic"]["boot_id"]
+assert (state / "current").is_symlink() and (state / "current").resolve(strict=True).is_dir()
+
+queue_raw = (proof / "queue-result.json").read_bytes()
+queue = json.loads(queue_raw)
+assert queue["status"] == "PASS"
+cdr = queue["runtime_evidence"]["ordinary_cdr_v1"]
+assert cdr["status"] == "PASS"
+journal_path = proof / "ordinary-observability/cdr/events.log"
+journal = journal_path.read_bytes()
+cursor_raw = (proof / "ordinary-cdr-cursor.json").read_bytes()
+cursor = json.loads(cursor_raw)
+assert sha256(journal).hexdigest() == cdr["journal_sha256"]
+assert sha256(cursor_raw).hexdigest() == cdr["cursor_sha256"]
+assert cursor["Inode"] == journal_path.stat().st_ino and cursor["Offset"] == len(journal)
+assert cdr["drain"] == {"cursor_bytes": len(journal), "journal_bytes": len(journal), "pending_events": 0}
+print("RC1_REBOOT_STATE=" + json.dumps({
+    "status": "PASS_RETAINED_HANDBACK_STATE",
+    "boot_id_changed": True,
+    "phase": returned["phase"],
+    "return_state_sha256": sha256(return_raw).hexdigest(),
+    "legacy_generation_link_resolved": True,
+    "queue_sha256": sha256(queue_raw).hexdigest(),
+    "journal_sha256": cdr["journal_sha256"],
+    "cursor_sha256": cdr["cursor_sha256"],
+    "cursor_bytes": cursor["Offset"],
+    "postgres_counts_from_original_boot": cdr["postgres"],
+    "post_reboot_sip_rtp_exercised": False,
+    "evidence_disk_read_only": True,
+}, sort_keys=True))
+PYTHON
+GUEST
+cat > "$out/check.service" <<'UNIT'
+[Unit]
+Description=Check retained RC.1 handback state after reboot
+ConditionKernelCommandLine=luminor.rc1_reboot_state=1
+
+[Service]
+Type=oneshot
+StandardOutput=journal+console
+StandardError=journal+console
+TimeoutStartSec=45
+ExecStart=/bin/bash /etc/systemd/system/luminor-rc1-reboot-check.sh
+ExecStopPost=/usr/bin/systemctl --no-block poweroff
+UNIT
+
+printf 'write %s /etc/systemd/system/luminor-rc1-reboot-check.sh\nwrite %s /etc/systemd/system/luminor-rc1-reboot-check.service\n' \
+    "$out/check.sh" "$out/check.service" > "$out/edit.txt"
+debugfs -w -f "$out/edit.txt" "$out/reboot-root.raw" > "$out/debugfs.log" 2>&1
+for name in sh service; do
+    debugfs -R "cat /etc/systemd/system/luminor-rc1-reboot-check.$name" "$out/reboot-root.raw" 2>>"$out/debugfs.log" |
+        cmp -- "$out/check.$name" -
+done
+status=0
+timeout --kill-after=10s 120s qemu-system-x86_64 \
+    -L /usr/share/qemu -bios /usr/share/seabios/bios.bin \
+    -machine q35,accel=tcg -cpu max -smp 2 -m 1536 -nodefaults -nic none \
+    -display none -monitor none -no-reboot -serial "file:$out/serial.log" \
+    -kernel "$kernel" -initrd "$initrd" \
+    -append 'root=/dev/vda rw noresume console=ttyS0,115200n8 systemd.unit=luminor-rc1-reboot-check.service luminor.rc1_reboot_state=1' \
+    -drive "if=virtio,file=$out/reboot-root.raw,format=raw" \
+    -drive "if=virtio,file=$archived/evidence.raw,format=raw,readonly=on,cache=none" || status=$?
+printf '%s\n' "$status" > "$out/qemu.status"
+sha256sum --check --strict "$out/inputs.sha256"
+[[ $status == 0 ]]
+here=$(cd -- "$(dirname -- "$0")" && pwd)
+python3 -B "$here/audit_rc1_reboot_state.py" "$out" > "$out/result.json"
+cat "$out/result.json"
