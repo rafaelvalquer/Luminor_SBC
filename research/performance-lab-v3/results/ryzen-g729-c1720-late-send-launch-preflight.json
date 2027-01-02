@@ -1,0 +1,40 @@
+{
+  "scope": "g729_rc1_ryzen_late_sipp_send_preflight",
+  "status": "PASS_INPUTS_AND_OFFLINE_GUARDS",
+  "date": "2027-01-01",
+  "capacity_eligible": false,
+  "benchmark_started": false,
+  "profile": {
+    "instances": 4,
+    "calls": 1720,
+    "caps": 10,
+    "window_s": 600,
+    "management_api_cpu": 6
+  },
+  "runtime_revision": "3452573610adb02b22538e47cf4fbb5ec356b521",
+  "runtime_base": "20f258e134af41146debfe5f9f2414cec8f9d287",
+  "worktree_volume": "E:",
+  "profile_flag": "LUMINOR_NATIVE_G729_LATE_SEND_TRACE=1",
+  "patches": [
+    {
+      "path": "candidate/g729-c1720-late-sipp-send-trace.patch",
+      "sha256": "3a3dac76d0134c562e514600c2d960fc6f2f72f761e0f8e249c886dd4939c5f1"
+    },
+    {
+      "path": "candidate/g729-c1720-late-send-capacity-guard.patch",
+      "sha256": "d74ee303293d4f8ddc56d1ecb0c32d41751b70f02dc4dbc6351c841482878b84"
+    }
+  ],
+  "local_launcher_sha256": {
+    "run-rc1-g729-sipp-rx.ps1": "2b83064b48b3d08d3d6c4133fb9859989456b919fdff363bc9ac802d8a25316d",
+    "rc1-g729-sipp-rx-launch.sh": "15e8dcdd5d47e88bae31cee3ec3fa3cf3bf15ce6560dc866ac843ee672003e4f"
+  },
+  "tests": {
+    "sealed_input_preflight": true,
+    "shared_api_profile_rejected": true,
+    "instrumented_result_rejected_by_capacity_comparator": true,
+    "existing_comparator_unit_tests": 10,
+    "shell_syntax_checks": true,
+    "wsl_tracefs_supported": true
+  }
+}

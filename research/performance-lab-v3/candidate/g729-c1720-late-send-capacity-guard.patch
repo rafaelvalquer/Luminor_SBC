@@ -1,0 +1,30 @@
+diff --git a/benchmarks/capacity-cps10/generator/experiment.py b/benchmarks/capacity-cps10/generator/experiment.py
+index 9df14404..3279036c 100644
+--- a/benchmarks/capacity-cps10/generator/experiment.py
++++ b/benchmarks/capacity-cps10/generator/experiment.py
+@@ -2488,2 +2488,6 @@ def main() -> int:
+             reasons.append("recepção SIPp incompleta ou descartes UDP no namespace da bancada")
++    if args.g729_late_send_trace:
++        if classification in ("PASS", "DEGRADED"):
++            classification = "INVALID_MEASUREMENT"
++        reasons.append("coleta diagnóstica tardia do SIPp fora da campanha de capacidade")
+     result["classification"] = classification
+diff --git a/research/performance-lab-v3/candidate/compare_g729_capacity_pair.py b/research/performance-lab-v3/candidate/compare_g729_capacity_pair.py
+index e4a04bcb..f0a41a6e 100644
+--- a/research/performance-lab-v3/candidate/compare_g729_capacity_pair.py
++++ b/research/performance-lab-v3/candidate/compare_g729_capacity_pair.py
+@@ -281,2 +281,4 @@ def arm_result(run, replay_bytes, arm):
+     result = json.loads((run / "bridge/result.json").read_bytes())
++    if "g729_late_sipp_send" in result:
++        raise ValueError("Coleta diagnóstica tardia do SIPp inelegível para capacidade")
+     replay = json.loads(replay_bytes)
+diff --git a/research/performance-lab-v3/candidate/run-full-sbc-native.sh b/research/performance-lab-v3/candidate/run-full-sbc-native.sh
+index 24c5e037..6765c4b0 100644
+--- a/research/performance-lab-v3/candidate/run-full-sbc-native.sh
++++ b/research/performance-lab-v3/candidate/run-full-sbc-native.sh
+@@ -197,2 +197,5 @@ cp -- "${root%/*}/packages.tsv" "$evidence/native-rootfs-packages.tsv"
+     printf 'revision %s\n' "${LUMINOR_NATIVE_REVISION:-unavailable}"
++    if [[ ${LUMINOR_NATIVE_G729_LATE_SEND_TRACE:-0} == 1 ]]; then
++        printf 'capacity_eligible false\ng729_late_sipp_send_trace 1\n'
++    fi
+     printf 'rootfs_packages_sha256 %s\n' "$(sha256sum "$evidence/native-rootfs-packages.tsv" | cut -d ' ' -f 1)"

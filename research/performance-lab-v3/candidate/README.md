@@ -1316,3 +1316,22 @@ as janelas em uma simulação e o fechamento com falha. A carga
 real e o custo simultâneo dos dois buffers ainda requerem prova.
 
 [Admissão e regressões](../results/ryzen-bridge-c1000-dual-trace-admission.json)
+
+### Diagnóstico tardio do envio SIPp no G.729 c1720
+
+Aplique, nesta ordem, `g729-c1720-late-sipp-send-trace.patch` e
+`g729-c1720-late-send-capacity-guard.patch` sobre o executor nativo
+`20f258e134af41146debfe5f9f2414cec8f9d287`. Marque a rodada diagnóstica com
+`LUMINOR_NATIVE_G729_LATE_SEND_TRACE=1` no perfil de recepção SIPp exata,
+API na CPU 6 e quatro instâncias. A oferta é c1720 a 10 CAPS por 600 s.
+A revisão local preparada aplica as duas mudanças em um worktree em E:.
+
+No Ryzen, o launcher local aceita `-LateSendTrace -Arm cpu6 -Calls 1720
+-Window 600 -Revision 3452573610adb02b22538e47cf4fbb5ec356b521
+-CheckInputsOnly`. O preflight termina antes de criar a rodada. Para o
+diagnóstico em janela exclusiva, a opção de preflight é omitida. Preserve
+o resultado e os JSONs do coletor para conciliar envios do SIPp, entrada e
+saída do SBC com o auditor publicado. O comparador de capacidade recusa
+as rodadas instrumentadas.
+
+[Evidência e hashes](../results/ryzen-g729-c1720-late-send-launch-preflight.json)
