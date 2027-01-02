@@ -1,5 +1,7 @@
 # Estado do projeto
 
+O Alpha integrado `1b58f23e` com o trio nap5 passou na conferência offline. O Console integrado passou 35 testes de navegação e as regressões Go da API e da configuração. [Candidata e resultados](docs/development/console-v2/sip-trunks.md#origem-do-número-chamado)
+
 A origem do número B pode ser alternada entre Request-URI e To em Entrada e Bidirecional. As rotas legadas e V2 passaram em Standard e W2 com Digest, HMR, mídia e negativos. [Contrato e evidências](docs/development/console-v2/sip-trunks.md#origem-do-número-chamado)
 
 O Gerenciador de Rotas do Console 2.0 passou edição nos dois modos, retomada do rascunho, persistência e decisão simulada com API e PostgreSQL reais. O laboratório OpenSIPS confirmou numeração e destinos de chamadas em rotas diretas e por grupo. PostgreSQL descartável confirmou geração, concorrência e retorno no histórico de publicação. A atualização da Hostinger aguarda acesso SSH autorizado e verificação de versão, backup e retorno no nó. [Contrato e evidências](docs/development/console-v2/routing-manager.md)
@@ -12,7 +14,7 @@ O instalador offline validou o Alpha `402b1c82` com o trio nap4 e perfil integra
 
 O timeout de fallback por trunk de Entrada ou Bidirecional aciona a alternativa de uma rota configurada para SIP 408 quando o destino inicial permanece silencioso. Standard e W2 passaram chamadas PCMA com RTP e RTCP nos dois sentidos e drenagem. SIP 100 e SIP 180 preservaram a tentativa em curso. [Contrato e evidências](docs/development/console-v2/sip-trunks.md#timeout-de-fallback-por-trunk)
 
-O P-Asserted-Identity por trunk passou com Digest e TLS mútuo, incluindo a recusa de números não autorizados e a seleção de rota V2 pelo número efetivo. O reteste na VM Debian 13 confirmou RTCP mux e Keep Alive de Entrada com o Alpha `5c03be67` e trio nap2. A prova instalada do nap4 segue em andamento. [Regras de PAI](docs/development/console-v2/sip-trunks.md#p-asserted-identity-na-entrada) · [VM](docs/development/console-v2/sip-trunks.md#estado-operacional-do-keep-alive)
+O P-Asserted-Identity por trunk passou com Digest e TLS mútuo, incluindo a recusa de números não autorizados e a seleção de rota V2 pelo número efetivo. O reteste na VM Debian 13 confirmou RTCP mux e Keep Alive de Entrada com o Alpha `5c03be67` e trio nap2. A instalação limpa do trio nap4 com Alpha `1c2804ef` e seu reteste após reinício confirmaram From e User-Agent, RTCP mux, Keep Alive de Entrada e broker REGISTER ativo. [Regras de PAI](docs/development/console-v2/sip-trunks.md#p-asserted-identity-na-entrada) · [VM](docs/development/console-v2/sip-trunks.md#estado-operacional-do-keep-alive)
 
 O User-Agent por perna passou em nove cenários SIP com os pacotes nap4 extraídos em Standard e W2. Foram conferidos HMR, cabeçalho único, tráfego nas duas direções, failover e OPTIONS. O replay Digest de saída foi isolado da âncora de mídia devido a uma falha reproduzida também no nap3 sem a política nova. O bundle do Alpha `1c2804ef` passou no instalador offline em modo de conferência. [Contrato e limites](docs/development/console-v2/sip-trunks.md#user-agent-por-perna)
 
