@@ -1484,3 +1484,9 @@ foi posterior à janela analisada pelo trace. O Khomp foi retomado
 e os recursos da rodada foram removidos.
 
 [Resultado e hashes](ryzen-bridge-c1000-central-trace-2d20dd9366.json)
+
+### Pares RTP durante a espera dos pollers em Bridge 2×2
+
+O replay Bridge 2×2 c1000 cruzou 120.083 pares RTP do recorte central com quatro esperas prontas de 5,696–6,206 ms. Com proteção de 0,603 ms por borda, três esperas coincidiram com 160 pacotes de ida acima de 5 ms. Houve encaminhamento nos dois sentidos dentro de todas as esperas. O p99 de ida dos fluxos da NG 22250 que chegaram durante a espera de 6,206 ms atingiu 7,043 ms. O recorte central agregado passou e a rodada original permanece inválida para capacidade. A primeira carga segue Bridge 2×2 c1000/120 s a 10 CAPS com dois recortes, após a janela de pausa autorizada. [Laudo](ryzen-bridge-c1000-central-poller-media.json)
+
+A captura não associa cada pacote ao TID que o encaminhou. Os pares que ingressaram e saíram durante a espera provam continuidade parcial da instância. Use a coincidência temporal como hipótese para testar a afinidade dos pollers com controle equivalente e avaliar se a redução da cauda é reproduzível.

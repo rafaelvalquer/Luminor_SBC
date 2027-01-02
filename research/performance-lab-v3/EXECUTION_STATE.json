@@ -1,4 +1,9 @@
-{  "g729_late_send_audit_synthetic": {
+{  "bridge_c1000_central_poller_media": {
+    "status": "DIAGNOSTIC_ONLY",
+    "evidence": "results/ryzen-bridge-c1000-central-poller-media.json",
+    "sha256": "22b97b5700c7a74d8cfc336211da455e3a266535f50b70475039cab2d8239b1c"
+  },
+  "g729_late_send_audit_synthetic": {
     "status": "PASS_SYNTHETIC_AUDIT_ONLY",
     "evidence": "results/ryzen-g729-c1720-late-send-audit-synthetic.json",
     "sha256": "56f0fe4203b360e6a5c507099b60355bca9dc6f18c99a476c94ef3a33e3bfe88"

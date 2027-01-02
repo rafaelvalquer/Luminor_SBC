@@ -1,0 +1,172 @@
+{
+  "scope": "bridge_2x2_c1000_packet_pairs_during_poller_waits",
+  "capacity_eligible": false,
+  "recorded_classification": "INVALID_MEASUREMENT",
+  "scope_limit": "central PCMA recut with valid trace; full round stays invalid",
+  "input_sha256": {
+    "bridge-sched-meta.json": "b2032ce2964cb48a15abbaebaf72fe67a40280386958452eb5ae88bb0ec42fc2",
+    "bridge-sched-trace.txt": "9a580a96f54472230364689ddc3f8694338f5dcde6f11806ba5bfefa8eda6797",
+    "result.json": "6a524c0945dba3cff9d8d109ef9b3c95ab74567be00daef89525f813a421ea7e",
+    "rtp_sample_2.pcap": "7dcb051a519239872aea43d9d8c44fe45469eacf2e4d4a13b91d1df8dc4b6401",
+    "trace_summary": "e03a9b5a4509cff8c7e1664d0c54c33de2b9fec0c886f4c5e22d76d3fcf2e6ff",
+    "poller_overlap_summary": "309fc765f0604680aa778bc4d712c79b818fa15006682808c880d7ba3eba00ed"
+  },
+  "pcap_pairs": 120083,
+  "ambiguous_pairs_excluded": 0,
+  "clock_inversions_excluded": 0,
+  "guard_ns_each_edge": 602387,
+  "ready_waits": [
+    {
+      "ng_port": 22250,
+      "start_ms_from_sample": 87.391944,
+      "ready_wait_ms": 5.992,
+      "same_instance_peer_running_ms": 5.992,
+      "pairs": {
+        "forward": {
+          "arrived_during_guarded_wait": {
+            "packets": 465,
+            "p99_ms": 5.831,
+            "max_ms": 5.874,
+            "above_5ms": 137
+          },
+          "arrived_and_forwarded_inside_guarded_wait": 147,
+          "pairs_outside_wait_with_guard": {
+            "packets": 29644,
+            "p99_ms": 3.531,
+            "max_ms": 7.071,
+            "above_5ms": 7
+          }
+        },
+        "reverse": {
+          "arrived_during_guarded_wait": {
+            "packets": 141,
+            "p99_ms": 2.781,
+            "max_ms": 2.814,
+            "above_5ms": 0
+          },
+          "arrived_and_forwarded_inside_guarded_wait": 141,
+          "pairs_outside_wait_with_guard": {
+            "packets": 29808,
+            "p99_ms": 1.014,
+            "max_ms": 5.703,
+            "above_5ms": 1
+          }
+        }
+      }
+    },
+    {
+      "ng_port": 22250,
+      "start_ms_from_sample": 1087.538944,
+      "ready_wait_ms": 5.843,
+      "same_instance_peer_running_ms": 5.843,
+      "pairs": {
+        "forward": {
+          "arrived_during_guarded_wait": {
+            "packets": 442,
+            "p99_ms": 4.03,
+            "max_ms": 4.06,
+            "above_5ms": 0
+          },
+          "arrived_and_forwarded_inside_guarded_wait": 248,
+          "pairs_outside_wait_with_guard": {
+            "packets": 29657,
+            "p99_ms": 3.643,
+            "max_ms": 7.071,
+            "above_5ms": 144
+          }
+        },
+        "reverse": {
+          "arrived_during_guarded_wait": {
+            "packets": 55,
+            "p99_ms": 1.428,
+            "max_ms": 1.428,
+            "above_5ms": 0
+          },
+          "arrived_and_forwarded_inside_guarded_wait": 55,
+          "pairs_outside_wait_with_guard": {
+            "packets": 29871,
+            "p99_ms": 1.129,
+            "max_ms": 2.814,
+            "above_5ms": 0
+          }
+        }
+      }
+    },
+    {
+      "ng_port": 22250,
+      "start_ms_from_sample": 127.213944,
+      "ready_wait_ms": 6.206,
+      "same_instance_peer_running_ms": 6.197,
+      "pairs": {
+        "forward": {
+          "arrived_during_guarded_wait": {
+            "packets": 469,
+            "p99_ms": 7.043,
+            "max_ms": 7.071,
+            "above_5ms": 7
+          },
+          "arrived_and_forwarded_inside_guarded_wait": 197,
+          "pairs_outside_wait_with_guard": {
+            "packets": 29582,
+            "p99_ms": 3.09,
+            "max_ms": 5.874,
+            "above_5ms": 137
+          }
+        },
+        "reverse": {
+          "arrived_during_guarded_wait": {
+            "packets": 94,
+            "p99_ms": 1.984,
+            "max_ms": 1.984,
+            "above_5ms": 0
+          },
+          "arrived_and_forwarded_inside_guarded_wait": 94,
+          "pairs_outside_wait_with_guard": {
+            "packets": 29830,
+            "p99_ms": 1.067,
+            "max_ms": 5.703,
+            "above_5ms": 1
+          }
+        }
+      }
+    },
+    {
+      "ng_port": 22251,
+      "start_ms_from_sample": 87.693944,
+      "ready_wait_ms": 5.696,
+      "same_instance_peer_running_ms": 5.696,
+      "pairs": {
+        "forward": {
+          "arrived_during_guarded_wait": {
+            "packets": 393,
+            "p99_ms": 6.006,
+            "max_ms": 6.047,
+            "above_5ms": 16
+          },
+          "arrived_and_forwarded_inside_guarded_wait": 193,
+          "pairs_outside_wait_with_guard": {
+            "packets": 29539,
+            "p99_ms": 2.315,
+            "max_ms": 3.803,
+            "above_5ms": 0
+          }
+        },
+        "reverse": {
+          "arrived_during_guarded_wait": {
+            "packets": 136,
+            "p99_ms": 3.542,
+            "max_ms": 3.544,
+            "above_5ms": 0
+          },
+          "arrived_and_forwarded_inside_guarded_wait": 64,
+          "pairs_outside_wait_with_guard": {
+            "packets": 29706,
+            "p99_ms": 1.817,
+            "max_ms": 3.827,
+            "above_5ms": 0
+          }
+        }
+      }
+    }
+  ]
+}
