@@ -27,6 +27,11 @@ def prepare(out, reference):
         raise RuntimeError("resultado ou SIPp da referência c1640 diverge do selo")
     archive = json.loads(reference.read_text())
     timing = archive["schedule"]
+    capture = archive["parameters"]
+    duration_s = capture["rtp_sample_seconds"]
+    guard_s = capture["rtp_sample_guard_s"]
+    offsets = rtp_sample_offsets(timing["planned_window_s"], duration_s + 2 * guard_s,
+                                 capture["rtp_sample_count"])
     shards = plan_shards(CALLS, timing["shard_count"])
     duration = timing["call_duration_s"]
     fixtures = prepare_fixtures(
@@ -71,7 +76,12 @@ def prepare(out, reference):
         "status": "PREPARED_ONLY", "reference_sha256": REFERENCE_SHA256, "sipp_sha256": SIPP_SHA256,
         "target_calls": CALLS, "schedule": timing, "cpus": list(CPUS), "ephemeral_ports": ephemeral,
         "fixtures": fixtures, "scenarios": scenarios, "endpoints": endpoints,
-        "rtp_sample_offsets_s": rtp_sample_offsets(timing["planned_window_s"], 1.2, 3),
+        "rtp_sample_offsets_s": offsets,
+        "rtp_sampling": {
+            "payload_seconds": duration_s, "guard_seconds": guard_s,
+            "packet_caps": [sample["packet_cap"] for sample in archive["rtp_samples"]],
+            "buffer_kib": [sample["buffer_kib"] for sample in archive["rtp_capture_attempts"]],
+        },
     }
     save(out / "plan.json", plan)
     return plan
