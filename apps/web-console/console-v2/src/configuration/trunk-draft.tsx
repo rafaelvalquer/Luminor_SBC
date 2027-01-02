@@ -38,6 +38,8 @@ type HoldChange = Partial<Record<Trunk["direction"], boolean>>;
 type UserAgentPolicy = { forward: boolean; received: string; sent: string };
 type Probe = { enabled: boolean; interval?: number; reportState?: boolean };
 type SourceGroup = { name: string; members: string[]; bindings: Record<string, string> };
+type AdmissionChange = { name: string; newLimit?: number };
+const newAdmissionValue = "__new";
 
 function userAgentPolicy(trunk?: Trunk): UserAgentPolicy {
   const policy = record(record(trunk).user_agent);
@@ -178,6 +180,7 @@ export function TrunkDraft({ access, revision, trunk, logicalID, pair, registrat
   const [proposed, setProposed] = useState<{
     id: string; changes: Changes; approved?: string; sourceGroup?: SourceGroup | null; probe?: Probe; listenerChange?: ListenerChange; mediaChange?: MediaChange;
     hold: HoldChange; rtcpMux?: boolean; egressFrom?: string; registration?: NewRegistration;
+    admissionChange?: AdmissionChange;
     userAgent: Partial<Record<Trunk["direction"], UserAgentPolicy>>;
     assertedIdentity?: { enabled: boolean; allowed?: string[] }; fallbackTimeout?: number | null;
     maxSessionDuration?: number | null; sipIdleTimeout?: number | null;
@@ -360,10 +363,28 @@ export function TrunkDraft({ access, revision, trunk, logicalID, pair, registrat
     const probe = canProbe && (probeEnabled !== wasProbed || changedInterval || changedReport)
       ? { enabled: probeEnabled, interval: changedInterval ? interval : undefined,
         reportState: changedReport ? reportProbes : undefined } : undefined;
-    const previousMembers = record(admissionGroups[previousAdmission]).members;
-    if (admission !== previousAdmission && previousAdmission && Array.isArray(previousMembers) && previousMembers.length === 1) {
-      setError("O trunk é o único membro do grupo de admissão atual. Troque o grupo em uma revisão que preserve a política compartilhada.");
-      return;
+    let admissionChange: AdmissionChange | undefined;
+    if (hasIngress && admission !== previousAdmission) {
+      const previousMembers = record(admissionGroups[previousAdmission]).members;
+      if (previousAdmission && Array.isArray(previousMembers) && previousMembers.length === 1) {
+        setError("O trunk é o único membro do grupo de admissão atual. Troque o grupo em uma revisão que preserve a política compartilhada.");
+        return;
+      }
+      if (admission === newAdmissionValue) {
+        const name = String(data.get("admission_group_name") ?? "").trim();
+        const newLimit = Number(data.get("admission_group_limit"));
+        if (!/^[a-z][a-z0-9_-]{0,31}$/.test(name) || Object.hasOwn(admissionGroups, name)) {
+          setError("Informe um nome único para o grupo de admissão, com até 32 caracteres minúsculos.");
+          return;
+        }
+        if (!Number.isInteger(newLimit) || newLimit < 1 || newLimit > 2147483647) {
+          setError("Informe um limite inteiro entre 1 e 2147483647 para o grupo de admissão.");
+          return;
+        }
+        admissionChange = { name, newLimit };
+      } else {
+        admissionChange = { name: admission };
+      }
     }
     let mediaChange: MediaChange | undefined;
     let registration: NewRegistration | undefined;
@@ -452,7 +473,7 @@ export function TrunkDraft({ access, revision, trunk, logicalID, pair, registrat
       includeProxyRoute: hasEgress && nextProxyRoute !== originalProxyRoute ? nextProxyRoute : undefined,
       voipProfiles: { ...(hasIngress && voipIn !== originalVoipIn ? { inbound: voipIn } : {}),
         ...(hasEgress && voipOut !== originalVoipOut ? { outbound: voipOut } : {}) },
-      assertedIdentity, fallbackTimeout, maxSessionDuration, sipIdleTimeout, ingressProxy,
+      assertedIdentity, fallbackTimeout, maxSessionDuration, sipIdleTimeout, ingressProxy, admissionChange,
       additionalIngressListener: selectedAdditionalListener || (originalAdditionalListener ? null : undefined),
       routeRequestsToSource: hasUDPIngress && sendToSource ? true :
         originalIngress.route_requests_to_source !== undefined ? false : undefined,
@@ -472,7 +493,7 @@ export function TrunkDraft({ access, revision, trunk, logicalID, pair, registrat
     const { id, changes, approved: approvedIP, sourceGroup, probe, listenerChange, mediaChange, hold,
       rtcpMux: proposedRtcpMux, egressFrom: proposedEgressFrom, registration, userAgent: agentChanges,
       assertedIdentity, fallbackTimeout, maxSessionDuration, sipIdleTimeout, calledNumberSource, additionalIngressListener,
-      routeRequestsToSource, ingressProxy, includeProxyRoute: proposedProxyRoute, voipProfiles: proposedVoip } = proposed;
+      routeRequestsToSource, ingressProxy, includeProxyRoute: proposedProxyRoute, voipProfiles: proposedVoip, admissionChange } = proposed;
     const apply = (item: Trunk): Trunk => {
       const holdForwarding = hold[item.direction];
       const updated = { ...record(item), ...item, ...changes,
@@ -575,17 +596,21 @@ export function TrunkDraft({ access, revision, trunk, logicalID, pair, registrat
         ...(Object.keys(intervals).length ? { intervals } : {}),
         ...(probe?.reportState !== undefined ? { report_state: probe.reportState } : {}) } : undefined;
     }
-    const changedAdmission = admission !== previousAdmission && ingress;
     const updatedAdmission = { ...admissionGroups };
-    if (changedAdmission && previousAdmission) {
-      const previous = record(admissionGroups[previousAdmission]);
-      if (Array.isArray(previous.members)) {
-        updatedAdmission[previousAdmission] = { ...previous, members: previous.members.filter((id) => id !== oldIngress) };
+    if (admissionChange && ingress) {
+      if (previousAdmission) {
+        const previous = record(admissionGroups[previousAdmission]);
+        if (Array.isArray(previous.members)) {
+          updatedAdmission[previousAdmission] = { ...previous, members: previous.members.filter((id) => id !== oldIngress) };
+        }
       }
-    }
-    if (changedAdmission && admission) {
-      const next = record(admissionGroups[admission]);
-      if (Array.isArray(next.members)) updatedAdmission[admission] = { ...next, members: [...next.members, ingress] };
+      const { name, newLimit } = admissionChange;
+      if (newLimit !== undefined) {
+        updatedAdmission[name] = { members: [ingress], max_sessions: newLimit };
+      } else if (name) {
+        const next = record(admissionGroups[name]);
+        if (Array.isArray(next.members)) updatedAdmission[name] = { ...next, members: [...next.members, ingress] };
+      }
     }
     const bindings = { ...record(resolved_endpoints) };
     const updatedGroups = { ...record(network_groups) };
@@ -605,7 +630,7 @@ export function TrunkDraft({ access, revision, trunk, logicalID, pair, registrat
       const { name: listenerName, ...value } = listenerChange;
       return { sip_listeners: { ...record(revision.profile.sip_listeners), [listenerName]: value } };
     })() : {};
-    const profile = applyMediaChange({ ...otherProfile, ...listenerSettings, ...(changedAdmission ? { ip_groups: updatedAdmission } : {}), trunks, ...(Object.keys(updatedGroups).length ? { network_groups: updatedGroups } : {}),
+    const profile = applyMediaChange({ ...otherProfile, ...listenerSettings, ...(admissionChange && ingress ? { ip_groups: updatedAdmission } : {}), trunks, ...(Object.keys(updatedGroups).length ? { network_groups: updatedGroups } : {}),
       ...(Object.keys(bindings).length ? { resolved_endpoints: bindings } : {}),
       ...(updatedProbes !== undefined ? { trunk_probes: updatedProbes } : {}),
       ...(Object.keys(pairs).length ? { trunk_pairs: pairs } : {}) }, mediaChange);
@@ -681,10 +706,15 @@ export function TrunkDraft({ access, revision, trunk, logicalID, pair, registrat
           <Select label="Aceitar este SIP Trunk como origem" value={sourceMatch} options={sources} onChange={setSourceMatch} />
           <p className="muted">A opção verifica se o usuário da URI selecionada existe no INVITE inicial. A regra é avaliada após os controles de origem e autenticação. As ACLs continuam obrigatórias.</p>
           <TrunkSourceContext profile={revision.profile} trunk={trunk} editedIDs={editedIDs} />
-          {Object.keys(admissionGroups).length > 0 && <Select label="Grupo de admissão IP" value={admission} onChange={setAdmission}
+          <Select label="Grupo de admissão IP" value={admission} onChange={setAdmission}
             options={[{ value: "", label: "Sem grupo de admissão" }, ...Object.entries(admissionGroups).map(([value, item]) => ({
               value, label: value + " · " + String(record(item).max_sessions) + " sessões compartilhadas",
-            }))]} />}
+            })), { value: newAdmissionValue, label: "Criar grupo de admissão" }]} />
+          {admission === newAdmissionValue && <div className="v2-trunk-grid">
+            <Field label="Nome do novo grupo de admissão" name="admission_group_name" form={form} maxLength={32} required />
+            <Field label="Limite de sessões do grupo" name="admission_group_limit" form={form} type="number"
+              min={1} max={2147483647} step={1} required />
+          </div>}
           {canEditGroup && <>
             <Field label="Grupo de origens adicional" value={group} maxLength={32} onChange={(event) => setGroup(event.target.value)} />
             <CodeEditor label="Origens do grupo (IPv4, CIDR ou FQDN=IPv4, uma por linha)" value={membersText} onChange={setMembersText} />
@@ -865,7 +895,10 @@ export function TrunkDraft({ access, revision, trunk, logicalID, pair, registrat
           <dd>{proposed.maxSessionDuration === null ? "Duração padrão" : `${proposed.maxSessionDuration} s`}</dd></div>}
         {proposed.sipIdleTimeout !== undefined && <div><dt>Inatividade SIP após atendimento</dt>
           <dd>{proposed.sipIdleTimeout === null ? "Desativada" : `${proposed.sipIdleTimeout} s`}</dd></div>}
-        {admission !== previousAdmission && <div><dt>Grupo de admissão IP</dt><dd>{admission || "Sem grupo de admissão"}</dd></div>}
+        {proposed.admissionChange && <div><dt>Grupo de admissão IP</dt><dd>
+          {proposed.admissionChange.name || "Sem grupo de admissão"}
+          {proposed.admissionChange.newLimit !== undefined && ` · ${proposed.admissionChange.newLimit} sessões compartilhadas`}
+        </dd></div>}
         {(proposed.changes.ignore_source_port !== undefined || (!hasUDPIngress && originalIngress.ignore_source_port === true)) &&
           <div><dt>Ignorar porta de origem</dt>
           <dd>{proposed.changes.ignore_source_port ? "Sim" : "Não"}</dd></div>}

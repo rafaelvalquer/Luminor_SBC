@@ -19,6 +19,16 @@ A página usa a revisão aplicada como referência. A edição cria um rascunho 
 - Interfaces de mídia, STUN, endereços externos, seleção de proxies e balanceamento precisam de contrato e prova próprios para configuração por trunk. O roteamento por grupos, a escolha de perfis de mídia e o NAT já existente mantêm seus fluxos próprios.
 - A transferência por REFER ainda precisa de implementação e ensaios por trunk. A inatividade SIP por NAP requer o runtime nap9 ou equivalente. From no destino e User-Agent por perna dependem dos módulos B2BUA compatíveis.
 
+### Criar grupo de admissão IP na NAP
+
+Em **Identificação de origem**, escolha **Criar grupo de admissão IP**. Informe um nome único e um limite de 1 a 2.147.483.647 sessões. Salve e revise a proposta antes da publicação. O grupo em `ip_groups` compartilha a quota entre as pernas de entrada associadas. A autorização de endereços continua em **Grupos de rede**.
+
+Se a NAP já pertence a um grupo, a movimentação preserva a quota e os demais membros do grupo original. O editor protege o último membro de um grupo contra remoção implícita.
+
+As regressões do Console passaram em 57 testes de desktop e dois casos da edição em celular com API simulada. Em uma instância descartável, a Management API autenticou o administrador, compilou a revisão e confirmou o grupo após leitura do PostgreSQL. A validação recusou a associação de um trunk de saída.
+
+No OpenSIPS 3.6.11 nap9, duas NAPs de entrada compartilharam uma vaga. Durante a primeira tentativa, a segunda recebeu SIP 503 sem INVITE no destino. A resposta 486 encerrou a primeira tentativa e liberou a vaga. A segunda foi então admitida e a contagem final no relay W2 foi zero. SHA-256 do log `5425db363cf5728a4c393c05f51a442f220fbae776047eda915da990b48262a6`.
+
 ### Limite individual de canais e opção Ilimitado
 
 Em **Limites e timeouts**, marcar **Ilimitado** retira `max_sessions` da perna de entrada no rascunho. O limite de CPS e as referências a grupos permanecem na revisão. Ao desmarcar antes de salvar, o formulário volta a exibir o valor individual anterior. Uma reserva de canal representa uma chamada lógica e é liberada no término ou na falha.

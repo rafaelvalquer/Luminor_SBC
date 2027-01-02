@@ -767,6 +767,71 @@ test("preserva listener compartilhado e copia perfil apenas para a rota direta s
   expect(created).toBe(1);
 });
 
+test("cria o primeiro grupo de admissão no formulário da NAP", async ({ page }) => {
+  await login(page);
+  const { ip_groups: omitted, ...current } = profile;
+  await page.route("**/api/v1/config/versions/12", (route) => route.fulfill({
+    json: { ...revision, profile: current },
+  }));
+  await page.route("**/api/v1/config/drafts", (route) => {
+    expect(route.request().postDataJSON().profile).toEqual({
+      ...current, ip_groups: { recepcao: { members: ["pbx"], max_sessions: 2 } },
+    });
+    return route.fulfill({ status: 201, json: { ...revision, id: 13 } });
+  });
+  await page.goto("/#/configuration");
+  await page.getByRole("button", { name: "Editar pbx", exact: true }).click();
+  const editor = page.getByRole("region", { name: "Editar pbx", exact: true });
+  await editor.getByLabel("Grupo de admissão IP", { exact: true }).selectOption({ label: "Criar grupo de admissão" });
+  await editor.getByLabel("Nome do novo grupo de admissão").fill("recepcao");
+  const limit = editor.getByLabel("Limite de sessões do grupo");
+  const review = editor.getByRole("button", { name: "Revisar alterações" });
+  await limit.fill("0");
+  await review.press("Enter");
+  await expect(limit).toBeFocused();
+  await expect(editor.getByRole("button", { name: "Criar rascunho" })).toHaveCount(0);
+  await limit.fill("2");
+  await review.press("Enter");
+  await expect(editor.getByText("recepcao · 2 sessões compartilhadas", { exact: true })).toBeVisible();
+  await editor.getByRole("button", { name: "Criar rascunho" }).press("Enter");
+  await expect(editor.getByText(/Rascunho #13 criado/)).toBeVisible();
+});
+
+test("grupo de admissão novo preserva o grupo compartilhado e valida nomes duplicados", async ({ page }) => {
+  await login(page);
+  const incoming = { id: "filial", direction: "inbound", address: "192.168.60.40", port: 5060 };
+  const current = {
+    ...profile, trunks: [...profile.trunks, incoming],
+    ip_groups: { filiais: { members: ["pbx", "filial"], max_sessions: 20 } },
+  };
+  await page.route("**/api/v1/config/versions/12", (route) => route.fulfill({
+    json: { ...revision, profile: current },
+  }));
+  await page.route("**/api/v1/config/drafts", (route) => {
+    expect(route.request().postDataJSON().profile).toEqual({
+      ...current, ip_groups: {
+        filiais: { members: ["filial"], max_sessions: 20 },
+        recepcao: { members: ["pbx"], max_sessions: 2 },
+      },
+    });
+    return route.fulfill({ status: 201, json: { ...revision, id: 13 } });
+  });
+  await page.goto("/#/configuration");
+  await page.getByRole("button", { name: "Editar pbx", exact: true }).click();
+  const editor = page.getByRole("region", { name: "Editar pbx", exact: true });
+  await editor.getByLabel("Grupo de admissão IP", { exact: true }).selectOption({ label: "Criar grupo de admissão" });
+  const name = editor.getByLabel("Nome do novo grupo de admissão");
+  await name.fill("filiais");
+  await editor.getByLabel("Limite de sessões do grupo").fill("2");
+  const review = editor.getByRole("button", { name: "Revisar alterações" });
+  await review.press("Enter");
+  await expect(editor.getByText(/Informe um nome único para o grupo de admissão/)).toBeVisible();
+  await name.fill("recepcao");
+  await review.press("Enter");
+  await editor.getByRole("button", { name: "Criar rascunho" }).press("Enter");
+  await expect(editor.getByText(/Rascunho #13 criado/)).toBeVisible();
+});
+
 test("Ilimitado remove apenas o teto individual de sessões da NAP", async ({ page }) => {
   await login(page);
   let created = 0;

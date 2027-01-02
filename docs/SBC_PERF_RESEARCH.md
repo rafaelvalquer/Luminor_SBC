@@ -4,6 +4,8 @@ Estado corrente da pesquisa de performance do SBC. Este arquivo é a memória de
 deve ser lido antes de cada iteração (inclusive após troca automática de modelo) e atualizado
 ao final dela.
 
+A criação de grupos de admissão no Console foi validada com uma quota compartilhada em laboratório. Hipótese, baselines e próximo passo de performance seguem abaixo.
+
 O temporizador de inatividade SIP por NAP foi verificado em chamadas funcionais Standard e W2. A hipótese, os baselines e o próximo passo de performance seguem registrados abaixo.
 
 A validação da quota individual do trunk e do grupo usou chamadas funcionais em Debian 13 isolado. A hipótese, os baselines e o próximo passo de performance seguem registrados abaixo.

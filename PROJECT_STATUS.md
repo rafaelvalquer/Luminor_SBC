@@ -1,5 +1,7 @@
 # Estado do projeto
 
+O editor de NAP de entrada já permite criar o primeiro grupo de admissão IP ou mover uma NAP para um grupo novo. O rascunho preserva as demais NAPs e quotas. A API confirmou persistência e o OpenSIPS nap9 confirmou recusa e readmissão com a quota ocupada. [Contrato e evidências](docs/development/console-v2/sip-trunks.md#criar-grupo-de-admissão-ip-na-nap)
+
 A inatividade SIP por NAP foi implementada no B2BUA e validada em chamadas com os módulos Debian nap9. Requisições válidas das duas pernas renovaram o prazo. A duração máxima continuou independente, e as chamadas expiradas terminaram com BYE e drenagem nos ensaios Standard e W2. [Contrato e evidências](docs/development/console-v2/sip-trunks.md#tempo-de-inatividade-sip-por-nap)
 
 A VM nap8 confirmou o teto individual de canais da NAP e a opção **Ilimitado**. O OpenSIPS preservou mídia da primeira chamada ao recusar a segunda e liberou a vaga após BYE. Sem teto individual, duas tentativas coexistiram e o grupo recusou a terceira. [Prova e contrato](docs/development/console-v2/sip-trunks.md#limite-individual-de-canais-e-opção-ilimitado)
