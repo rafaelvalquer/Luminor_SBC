@@ -1,0 +1,19 @@
+{
+  "status": "OFFLINE_CHECKED_VM_RESULT_PENDING",
+  "failed_historical_fixture": "fdc89c37",
+  "historical_exercise_log_sha256": "eccedf670ec547f559ae8d77665a43638923371114fe508058bf38d25bbbab7d",
+  "historical_systemd_log_sha256": "6c24ebe807c5058a694359ecc6be99bed20773e356b366451a3f40e7bb373f3a",
+  "earlier_passing_control": "42d195aa",
+  "control_effective_difference": "tmpfs journal versus journal on dedicated ext4 disk, distinct VM executions",
+  "historical_failure": "admin-rollback after apply and selection checks, validated RTP reception incomplete",
+  "historical_rtp_counts_available": false,
+  "instrumentation_commit": "8b19cbdbc5d8c27f48d0e33e58fdbf9868a08520",
+  "instrumentation_patch": "candidate/rc1-rollback-canary-diagnostics.patch",
+  "instrumentation_patch_sha256": "7407dfd1e7413b9dd318985afab9de9ca492388eedfba994b9b0765ebfb0e079",
+  "offline_checks": [
+    "all RTP packets valid",
+    "missing RTP packet remains a failure and writes counts",
+    "diagnostic write failure preserves original exception"
+  ],
+  "capacity_eligible": false
+}

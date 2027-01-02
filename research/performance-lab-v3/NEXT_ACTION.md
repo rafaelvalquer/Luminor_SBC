@@ -1,5 +1,7 @@
 # Próxima ação
 
+O retorno interno 4×1 → 1×4 da fixture fdc89c37 aplicou a configuração, mas o canário reprovou RTP. O controle anterior em tmpfs passou. A nova fixture registra os totais por direção e a porta NG quando o canário falha. Três verificações offline passaram e a repetição em VM foi enfileirada. A baseline sustentada G.729 segue em c1640/600 s a 10 CAPS. Bridge 2×2 c1000/120 s a 10 CAPS permanece a próxima carga na janela autorizada. [Evidência](results/rc1-rollback-1x4-canary-diagnostics.json)
+
 O preflight Bridge 2×2 c1000/120 s a 10 CAPS passou com 1.372 MiB livres em C:. A compactação NTFS reversível de 13 cópias históricas conferiu 13.364 arquivos por SHA-256. Os 18 testes offline de coleta e auditoria passaram no WSL. O Khomp segue ativo. A nova carga aguarda a janela autorizada e nova checagem de disco e exclusividade. [Evidência](results/ryzen-bridge-c1000-disk-preflight-r5.json)
 
 Concluído o replay de coortes G.729. A lacuna de ingresso foi seletiva por fluxo. A causa exige cruzar cadência de envio, ingresso e fila de recepção no mesmo relógio. Priorizar o Bridge 2×2 c1000/120 s a 10 CAPS quando C: voltar ao mínimo do preflight (1.304.077.403 bytes), com exclusividade e janela autorizada. A Hostinger recusa SSH em BatchMode. A Lightsail tem duas vCPUs. [Evidência](results/ryzen-g729-c1720-w600-gap-cohort.json)

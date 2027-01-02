@@ -1,0 +1,43 @@
+From 8b19cbdbc5d8c27f48d0e33e58fdbf9868a08520 Mon Sep 17 00:00:00 2001
+From: rafaelvalquer <rafael.valquer@gmail.com>
+Date: Fri, 1 Jan 2027 21:26:19 -0300
+Subject: [PATCH] =?UTF-8?q?Preserva=20contagem=20RTP=20quando=20o=20can?=
+ =?UTF-8?q?=C3=A1rio=20de=20rollback=20falha?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+---
+ .../candidate/systemd/exercise.py             | 19 ++++++++++++++++++-
+ 1 file changed, 18 insertions(+), 1 deletion(-)
+
+diff --git a/research/performance-lab-v3/candidate/systemd/exercise.py b/research/performance-lab-v3/candidate/systemd/exercise.py
+index 0cc7d823..451064a8 100644
+--- a/research/performance-lab-v3/candidate/systemd/exercise.py
++++ b/research/performance-lab-v3/candidate/systemd/exercise.py
+@@ -79,7 +79,24 @@ def smoke(name, rows, origins):
+     for index, row in enumerate(rows):
+         with ExitStack() as stack:
+             call = start_call(call_factory, stack, index, row)
+-            result.append({"ng_port": row["ng_port"], "rtp_packets": sample(call, width, name)})
++            try:
++                packets = sample(call, width, name)
++            except (AssertionError, OSError, RuntimeError) as error:
++                evidence = {
++                    "phase": name,
++                    "trunk_index": index,
++                    "ng_port": row["ng_port"],
++                    "expected_rtp_packets_per_peer": width,
++                    "received_rtp_packets_by_peer": call.received.get(name),
++                    "relay_ports_by_peer": [leg.relay_port for leg in call.legs],
++                    "error_type": type(error).__name__,
++                }
++                try:
++                    atomic_json(PROOF / "failed-media-canary.json", evidence)
++                except OSError as write_error:
++                    error.add_note(f"Falha ao gravar evidência do canário: {write_error}")
++                raise
++            result.append({"ng_port": row["ng_port"], "rtp_packets": packets})
+             end_call(call, origins)
+     return result
+ 
