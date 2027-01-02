@@ -1,0 +1,72 @@
+--- a/modules/b2b_logic/records.h
++++ b/modules/b2b_logic/records.h
+@@ -141,4 +141,5 @@
+ 	struct b2bl_tuple* prev;
+ 	unsigned int lifetime;
++	unsigned int nap_duration_started;
+ 	str local_contact;
+ 	int db_flag;
+--- a/modules/b2b_logic/b2b_logic.c
++++ b/modules/b2b_logic/b2b_logic.c
+@@ -397,4 +397,5 @@
+ struct b2be_nap_ua_api b2b_nap_ua_api;
+ unsigned int max_duration = 12*3600;
++int luminor_nap_duration_policy = 0;
+
+ static str requestTimeout = str_init("Request Timeout");
+@@ -634,4 +635,5 @@
+ 	{"db_table",        STR_PARAM,                &b2bl_dbtable.s            },
+ 	{"max_duration",    INT_PARAM,                &max_duration              },
++	{"luminor_nap_duration_policy", INT_PARAM, &luminor_nap_duration_policy },
+ 	/*
+ 	{"b2bl_key_avp",    STR_PARAM,                &b2bl_key_avp_param.s      },
+--- a/modules/b2b_logic/logic.c
++++ b/modules/b2b_logic/logic.c
+@@ -146,4 +146,22 @@
+ }
+
++extern int luminor_nap_duration_policy;
++
++static unsigned int nap_connected_duration(const b2bl_tuple_t *tuple)
++{
++	static const str key = str_init("nap_max_duration");
++	const struct b2b_ctx_val *value;
++	unsigned int seconds;
++
++	for (value = tuple->vals; value; value = value->next) {
++		if (value->name.len != key.len || memcmp(value->name.s, key.s, key.len))
++			continue;
++		if (str2int(&value->val, &seconds) == 0 && seconds >= 1 && seconds <= 43200)
++			return seconds;
++		break;
++	}
++	return 0;
++}
++
+ int b2b_add_dlginfo(str* key, str* entity_key, int src, b2b_dlginfo_t* dlginfo, void *param)
+ {
+@@ -152,4 +170,5 @@
+ 	b2bl_entity_id_t** ent_head = NULL;
+ 	b2b_dlginfo_t *previous_dlginfo;
++	unsigned int nap_duration;
+ 	unsigned int hash_index, local_index;
+
+@@ -184,9 +203,15 @@
+ 		return -1;
+ 	}
++	/* Publish the connected lifetime only after the dialog is installed. */
++	nap_duration = luminor_nap_duration_policy ? nap_connected_duration(tuple) : 0;
++	if (!nap_duration)
++		tuple->lifetime = max_duration ? get_ticks() + max_duration : 0;
++	else if (!tuple->nap_duration_started) {
++		tuple->lifetime = get_ticks() + nap_duration;
++		tuple->nap_duration_started = 1;
++	}
++
+ 	if (previous_dlginfo)
+ 		shm_free(previous_dlginfo);
+-
+-	/* Publish the connected lifetime only after the dialog is installed. */
+-	tuple->lifetime = max_duration ? get_ticks() + max_duration : 0;
+
+ 	/* log the dialog pair */

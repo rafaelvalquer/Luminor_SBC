@@ -1026,3 +1026,5 @@ As provas de identidade afirmada e o reteste instalado de RTCP mux e SIP OPTIONS
 O ensaio de fallback temporizado em Standard e W2 foi funcional. A hipótese, os baselines históricos e o próximo passo da pesquisa continuam registrados acima.
 
 O reteste de fallback confirmou a resposta 100 Trying nos dois relays sem medir capacidade. Hipótese, baselines e próximo passo da pesquisa continuam acima.
+
+A validação de duração máxima por trunk usou chamadas funcionais, sem medição de capacidade. A hipótese, os baselines históricos e o próximo passo de pesquisa permanecem acima.

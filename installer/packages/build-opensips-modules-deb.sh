@@ -145,7 +145,8 @@ if ((sip_inventory)); then
     (cd -- "$modules" && sha256sum -- b2b_entities.so b2b_logic.so mi_datagram.so) >"$runtime/sip-inventory-v1.sha256"
     install -m 0644 "$root/engines/opensips/patches/3.6.10-"{inventory-only-unix-datagram,b2be-session-inventory-page,b2be-inventory-route}.patch "$doc/"
     if [[ $upstream_package == 3.6.11-1 && $fixed_v5 == 1 ]]; then
-        install -m 0644 "$root/engines/opensips/patches/3.6.11-nap-user-agent.patch" "$doc/"
+        install -m 0644 "$root/engines/opensips/patches/3.6.11-nap-user-agent.patch" \
+            "$root/engines/opensips/patches/3.6.11-nap-session-duration.patch" "$doc/"
     fi
 fi
 install -m 0644 "$root/engines/opensips/patches/3.6.10-reject-unanchored-invite.patch" "$doc/"

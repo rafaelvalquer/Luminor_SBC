@@ -155,6 +155,7 @@ export function TrunkDraft({ access, revision, trunk, logicalID, pair, registrat
     hold: HoldChange; rtcpMux?: boolean; egressFrom?: string; registration?: NewRegistration;
     userAgent: Partial<Record<Trunk["direction"], UserAgentPolicy>>;
     assertedIdentity?: { enabled: boolean; allowed?: string[] }; fallbackTimeout?: number | null;
+    maxSessionDuration?: number | null;
   } | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -362,6 +363,7 @@ export function TrunkDraft({ access, revision, trunk, logicalID, pair, registrat
       assertedIdentity = { enabled: false };
     }
     let fallbackTimeout: number | null | undefined;
+    let maxSessionDuration: number | null | undefined;
     if (hasIngress) {
       const rawTimeout = String(data.get("fallback_timeout_ms") ?? "");
       if (rawTimeout) {
@@ -374,10 +376,21 @@ export function TrunkDraft({ access, revision, trunk, logicalID, pair, registrat
       } else if (originalIngress.fallback_timeout_ms !== undefined) {
         fallbackTimeout = null;
       }
+      const rawDuration = String(data.get("max_session_duration_seconds") ?? "");
+      if (rawDuration) {
+        const seconds = Number(rawDuration);
+        if (!Number.isInteger(seconds) || seconds < 1 || seconds > 43200) {
+          setError("Informe a duração máxima entre 1 e 43.200 segundos inteiros.");
+          return;
+        }
+        if (seconds !== originalIngress.max_session_duration_seconds) maxSessionDuration = seconds;
+      } else if (originalIngress.max_session_duration_seconds !== undefined) {
+        maxSessionDuration = null;
+      }
     }
     setError("");
     setProposed({ id, changes, approved: approvedIP, sourceGroup, probe, listenerChange, mediaChange, hold, registration,
-      assertedIdentity, fallbackTimeout,
+      assertedIdentity, fallbackTimeout, maxSessionDuration,
       userAgent: agentChanges,
       egressFrom: hasEgress && nextFrom !== originalEgressFrom ? nextFrom : undefined,
       rtcpMux: hasEgress && rtcpMux !== originalRtcpMux ? rtcpMux : undefined });
@@ -391,7 +404,7 @@ export function TrunkDraft({ access, revision, trunk, logicalID, pair, registrat
     setError("");
     const { id, changes, approved: approvedIP, sourceGroup, probe, listenerChange, mediaChange, hold,
       rtcpMux: proposedRtcpMux, egressFrom: proposedEgressFrom, registration, userAgent: agentChanges,
-      assertedIdentity, fallbackTimeout } = proposed;
+      assertedIdentity, fallbackTimeout, maxSessionDuration } = proposed;
     const apply = (item: Trunk): Trunk => {
       const holdForwarding = hold[item.direction];
       const updated = { ...record(item), ...item, ...changes,
@@ -417,12 +430,14 @@ export function TrunkDraft({ access, revision, trunk, logicalID, pair, registrat
           else delete (updated as Record<string, unknown>).egress_from;
         }
         for (const key of ["max_sessions", "max_caps", "source_group", "reuse_tls_flow", "digest", "caller_id",
-          "source_user_match", "ignore_source_port", "trust_asserted_identity", "fallback_timeout_ms"]) {
+          "source_user_match", "ignore_source_port", "trust_asserted_identity", "fallback_timeout_ms", "max_session_duration_seconds"]) {
           delete (updated as Record<string, unknown>)[key];
         }
       } else {
         if (fallbackTimeout === null) delete (updated as Record<string, unknown>).fallback_timeout_ms;
         else if (fallbackTimeout !== undefined) (updated as Record<string, unknown>).fallback_timeout_ms = fallbackTimeout;
+        if (maxSessionDuration === null) delete (updated as Record<string, unknown>).max_session_duration_seconds;
+        else if (maxSessionDuration !== undefined) (updated as Record<string, unknown>).max_session_duration_seconds = maxSessionDuration;
         if (assertedIdentity) {
           const trunkFields = updated as Record<string, unknown>;
           if (assertedIdentity.enabled) {
@@ -605,13 +620,16 @@ export function TrunkDraft({ access, revision, trunk, logicalID, pair, registrat
           min={1000} max={120000} step={1000} placeholder="5000"
           defaultValue={String(originalIngress.fallback_timeout_ms ?? "")}
           hint="Espera pela primeira resposta SIP em rotas com alternativa e fallback por 408. Em branco, vale o tempo padrão." />
+        <Field label="Duração máxima após atendimento (s)" name="max_session_duration_seconds" form={form} type="number"
+          min={1} max={43200} step={1} defaultValue={String(originalIngress.max_session_duration_seconds ?? "")}
+          hint="Limita a chamada a partir do atendimento. Em branco, vale a duração padrão da engine." />
         <Check label="Ilimitado" checked={channelUnlimited} onChange={(event) => setChannelUnlimited(event.target.checked)} />
         <Field label="Limite de canais alocados" name="max_sessions" form={form} type="number" min={1} max={2147483647}
           hint="Limite de chamadas simultâneas no ingresso."
           defaultValue={String(original.max_sessions ?? "")} disabled={channelUnlimited} required={!channelUnlimited} />
         <Field label="Limite de CPS" name="max_caps" form={form} type="number" min={1} max={2147483647}
           defaultValue={String(original.max_caps ?? "")} />
-        <p className="muted">Os temporizadores de transferência, inatividade e duração não estão disponíveis por trunk.</p>
+        <p className="muted">Os temporizadores de transferência e inatividade não estão disponíveis por trunk.</p>
       </TrunkSection>}
       <TrunkSection name="keepalive">
       {canProbe ? <>
@@ -683,6 +701,8 @@ export function TrunkDraft({ access, revision, trunk, logicalID, pair, registrat
           <dd>{proposed.assertedIdentity.enabled ? proposed.assertedIdentity.allowed?.join(", ") : "Desativado"}</dd></div>}
         {proposed.fallbackTimeout !== undefined && <div><dt>Timeout de fallback</dt>
           <dd>{proposed.fallbackTimeout === null ? "Tempo padrão" : `${proposed.fallbackTimeout} ms`}</dd></div>}
+        {proposed.maxSessionDuration !== undefined && <div><dt>Duração máxima após atendimento</dt>
+          <dd>{proposed.maxSessionDuration === null ? "Duração padrão" : `${proposed.maxSessionDuration} s`}</dd></div>}
         {admission !== previousAdmission && <div><dt>Grupo de admissão IP</dt><dd>{admission || "Sem grupo de admissão"}</dd></div>}
         {proposed.changes.ignore_source_port !== undefined && <div><dt>Ignorar porta de origem</dt>
           <dd>{proposed.changes.ignore_source_port ? "Sim" : "Não"}</dd></div>}

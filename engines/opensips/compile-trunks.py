@@ -652,7 +652,8 @@ def read_trunks(rows, listener, sip_listeners=None, endpoints=None, *, groups=No
         if isinstance(row, dict):
             fields += tuple(field for field in ("max_caps", "max_sessions", "caller_id", "source_group", "source_user_match",
                                                 "ignore_source_port", "hold_forwarding", "rtcp_mux", "egress_from",
-                                                "user_agent", "trust_asserted_identity", "fallback_timeout_ms") if field in row)
+                                                "user_agent", "trust_asserted_identity", "fallback_timeout_ms",
+                                                "max_session_duration_seconds") if field in row)
         require_fields(row, fields)
         name = row["id"]
         if not isinstance(name, str) or not re.fullmatch(r"[a-z][a-z0-9_-]{0,31}", name) or name in trunks:
@@ -740,6 +741,10 @@ def read_trunks(rows, listener, sip_listeners=None, endpoints=None, *, groups=No
             if (direction != "inbound" or type(timeout_ms) is not int or
                     not 1000 <= timeout_ms <= 120000 or timeout_ms % 1000 != 0):
                 raise ValueError(f"{name}: fallback_timeout_ms requires ingress and whole seconds from 1000 to 120000 ms")
+        if "max_session_duration_seconds" in row:
+            duration = row["max_session_duration_seconds"]
+            if direction != "inbound" or type(duration) is not int or not 1 <= duration <= 43200:
+                raise ValueError(f"{name}: max_session_duration_seconds requires ingress and an integer from 1 to 43200")
         if type(port) is not int or not 1024 <= port <= 65535:
             raise ValueError(f"{name}: expected an unprivileged SIP port")
         if ip in listener_addresses:
@@ -1982,7 +1987,7 @@ def render_routes(routes, listener, digest, caller_id, b2b_profiles, domain_prox
                   number_normalization, capture_hmr, *, source_user_matches=None, sip_inventory=False, routing_trace=False, routing_unmatched=False, routing_availability=False,
                   trace_provenance=False, trace_evaluation=False, advertised_ip=None, setup_timeout=None,
                   trunk_listeners=None, hold_blocked=None, rtcp_mux=None, nap_from=None, nap_ua=None,
-                  asserted_identity=None, fallback_timeouts=None):
+                  asserted_identity=None, fallback_timeouts=None, max_session_durations=None):
     destination_check = f'$rd != "{listener}"'
     if advertised_ip is not None:
         destination_check += f' && $rd != "{advertised_ip}"'
@@ -1999,6 +2004,16 @@ def render_routes(routes, listener, digest, caller_id, b2b_profiles, domain_prox
     lines.extend(render_source_user_checks(source_user_matches or {}))
     v2_ingresses = {route.inbound for route in routes if route.v2}
     lines.extend(render_caller_id_policies(caller_id, listener, v2_ingresses, asserted_identity))
+    for name, duration in sorted((max_session_durations or {}).items()):
+        lines.extend([
+            f'if ($var(ingress_trunk) == "{name}") {{',
+            f'    $b2b_logic.ctx(nap_max_duration) = "{duration}";',
+            f'    if ($b2b_logic.ctx(nap_max_duration) != "{duration}") {{',
+            '        send_reply(503, "Call Setup Unavailable");',
+            '        exit;',
+            '    }',
+            '}',
+        ])
     lines.extend(render_number_normalization(
         {name: policy for name, policy in number_normalization.items() if name not in v2_ingresses}, capture_hmr))
     lines.extend(render_v2_ingress(v2_ingresses, number_normalization, capture_hmr))
@@ -3723,13 +3738,19 @@ def compile_profile(profile, config, *, ng_context_identity=False, rc2_affinity=
                         for trunk in profile["trunks"]} if sip_listeners else {})
     advertised_ip = profile.get("advertised_ip")
     setup_timeout = profile.get("setup_timeout_seconds")
-    if setup_timeout is not None:
+    max_session_durations = {row["id"]: row["max_session_duration_seconds"]
+                             for row in profile["trunks"] if "max_session_duration_seconds" in row}
+    if setup_timeout is not None or max_session_durations:
         anchor = 'modparam("b2b_logic", "db_mode", 0)\n'
         if config.count(anchor) != 1:
             raise ValueError("missing B2BUA logic parameters in the template")
-        config = '# luminor-requires: b2b-setup-retention-v1\n' + config.replace(
-            anchor, anchor + 'modparam("b2b_logic", "setup_retention", 1)\n'
-            'modparam("b2b_logic", "cleanup_period", 1)\n', 1)
+        parameters = 'modparam("b2b_logic", "cleanup_period", 1)\n'
+        if setup_timeout is not None:
+            parameters = 'modparam("b2b_logic", "setup_retention", 1)\n' + parameters
+            config = '# luminor-requires: b2b-setup-retention-v1\n' + config
+        if max_session_durations:
+            parameters += 'modparam("b2b_logic", "luminor_nap_duration_policy", 1)\n'
+        config = config.replace(anchor, anchor + parameters, 1)
     if routing_plan is not None:
         routed_ingresses = {route.inbound for route in routes}
         number_normalization = {name: policy for name, policy in number_normalization.items()
@@ -3762,7 +3783,8 @@ def compile_profile(profile, config, *, ng_context_identity=False, rc2_affinity=
                                  trace_provenance=trace_provenance, trace_evaluation=trace_evaluation, advertised_ip=advertised_ip,
                                  setup_timeout=setup_timeout, trunk_listeners=trunk_listeners,
                                  hold_blocked=hold_blocked, rtcp_mux=rtcp_mux, nap_from=nap_from, nap_ua=nap_ua,
-                                 asserted_identity=asserted_identity, fallback_timeouts=fallback_timeouts)
+                                 asserted_identity=asserted_identity, fallback_timeouts=fallback_timeouts,
+                                 max_session_durations=max_session_durations)
     retry_caller_id = any(route.v2 and route.uses_retry_caller_id for route in routes)
     failover_trunks = {member.trunk for route in routes if route.group and route.group.failover_retries
                        for member in route.group.members[1:]}

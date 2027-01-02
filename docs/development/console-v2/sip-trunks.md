@@ -193,9 +193,19 @@ O Alpha `402b1c82` consolida Keep Alive, PAI e timeout de fallback com o trio De
 
 ### Limite de vida da sessão SIP
 
+Em **Limites e timeouts**, **Duração máxima após atendimento (s)** aceita de 1 a 43.200 segundos em Entrada ou Bidirecional. Em branco mantém a duração global da engine. O limite acompanha a chamada lógica a partir do atendimento, inclusive quando uma alternativa atende após failover. A engine envia BYE às duas pernas quando a duração expira. O prazo de estabelecimento e o timeout de fallback continuam separados.
+
+O compilador usa o contexto do B2BUA para entregar o valor, e o módulo Luminor aplica o prazo uma única vez ao confirmar o diálogo inicial. A varredura de expiração passa para um segundo no processo OpenSIPS quando há pelo menos um limite por trunk. Os valores dos outros trunks permanecem os mesmos e passam a ser conferidos com essa cadência. O parser do pacote nap4 recusa a opção, que exige o novo módulo. O patch pode ser retirado quando o OpenSIPS oferecer duração por chamada na inicialização do B2BUA com semântica equivalente.
+
+Com 4 s configurados, Standard e W2 terminaram chamadas PCMA diretas e após fallback por SIP 503 entre 4630 e 4632 ms do atendimento. O teste deixou o destino tocar por mais de 4 s antes do atendimento, fez re-INVITE na chamada estabelecida e verificou RTP e RTCP nos dois sentidos, BYE nas duas pernas, um CDR lógico final com SIP 200 por chamada e drenagem de mídia. A chamada de controle de outro trunk permaneceu ativa após o mesmo intervalo até o BYE normal.
+
+Os logs de rota direta têm SHA-256 `b18c11df05e9044481e81c08131e3c535b8bdf4e6756005c7b0922887d4ca9bd` em `LuminorP7Recovery:/var/tmp/luminor-nap-duration-proof.EDyhV9mx/result.log` (Standard) e `LuminorP7Recovery:/var/tmp/luminor-nap-duration-proof.NjNTjW0L/result.log` (W2). Os logs de fallback estão em `LuminorP7Recovery:/var/tmp/luminor-nap-duration-proof.YSOWv4R4/result.log` (Standard, SHA-256 `733cf383e2c545be4a91641c34435b3b5a4530eb1fdf64a0920c25ef58ca4397`) e `LuminorP7Recovery:/var/tmp/luminor-nap-duration-proof.Iy9s6gWo/result.log` (W2, SHA-256 `adb921a9df7feb6df60078f8b836987f0bbb0a3bdce65465e58ca48a260713af`). O módulo de bancada tem SHA-256 `2787ab0219a3a39b9fa5acd375eba2cdb7377d492be7923ec3b6e718cdfd20d8`.
+
+#### Controle anterior do temporizador global
+
 O OpenSIPS 3.6.11 oferece `max_duration` global. A inicialização por chamada aceita `setup-timeout` para o estabelecimento. O limite após o atendimento precisa de suporte próprio no ponto em que o B2BUA confirma o diálogo. [Parâmetros e inicialização do OpenSIPS](https://docs.opensips.org/manual/3-6/modules/b2b_logic/#b2b_init_requestid-flags-req_route-reply_route)
 
-Em bancada isolada com OpenSIPS nap4, o controle global de 4 s e a varredura de 1 s enviaram BYE às duas pernas a 4963 ms no Standard e 4962 ms no W2, contados após o atendimento. As duas chamadas confirmaram RTP e RTCP PCMA nos dois sentidos e drenaram o relay. Essa prova cobre o mecanismo global. A seleção por trunk, a preservação do prazo após re-INVITE e o fechamento do CDR durante a expiração exigem evidência própria.
+Em bancada isolada com OpenSIPS nap4, o controle global de 4 s e a varredura de 1 s enviaram BYE às duas pernas a 4963 ms no Standard e 4962 ms no W2, contados após o atendimento. As duas chamadas confirmaram RTP e RTCP PCMA nos dois sentidos e drenaram o relay. Esse controle foi executado antes da implementação por trunk descrita acima.
 
 Os logs estão em `LuminorP7Recovery:/var/tmp/luminor-nap-lifetime-baseline.Q0NdgyHC/result.log` (Standard, SHA-256 `0171e8ec3a1c8460dd9b195c8456dc959d7e0a6801394273e7027dd2b1ff9d22`) e `LuminorP7Recovery:/var/tmp/luminor-nap-lifetime-baseline.1ZBaJ55v/result.log` (W2, SHA-256 `f20b7f44e2bc431f71f31dd6aabdee357dce43c9ec01b13651d4b5be6833c423`).
 

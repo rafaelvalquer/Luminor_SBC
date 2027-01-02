@@ -319,3 +319,31 @@ class TrunkFallbackTimeoutTests(unittest.TestCase):
         profile["route_groups"]["failover"]["failover"]["responses"] = [503]
         with self.assertRaisesRegex(ValueError, "accepts SIP 408"):
             compile_profile(profile)
+
+
+class TrunkSessionDurationTests(unittest.TestCase):
+    def test_configures_one_scanner_and_scopes_duration_to_ingress(self):
+        profile = TrunkFallbackTimeoutTests().profile()
+        profile["setup_timeout_seconds"] = 15
+        baseline = compile_profile(profile)
+        self.assertNotIn("luminor_nap_duration_policy", baseline)
+        profile["trunks"][0]["max_session_duration_seconds"] = 3600
+        artifact = compile_profile(profile)
+        self.assertEqual(artifact.count('modparam("b2b_logic", "cleanup_period", 1)'), 1)
+        self.assertIn('modparam("b2b_logic", "luminor_nap_duration_policy", 1)', artifact)
+        self.assertIn('b2b_init_request("luminor_failover", "setup-timeout=15",', artifact)
+        setting = '$b2b_logic.ctx(nap_max_duration) = "3600";'
+        self.assertIn('if ($var(ingress_trunk) == "pbx") {\n        ' + setting, artifact)
+        self.assertLess(artifact.index(setting), artifact.index('b2b_init_request("luminor_failover"'))
+
+    def test_rejects_invalid_values_and_egress_override(self):
+        profile = deepcopy(routing.EXAMPLE)
+        for invalid in (0, -1, 43201, 1.5, "300", True):
+            with self.subTest(value=invalid), self.assertRaisesRegex(ValueError, "max_session_duration_seconds"):
+                profile["trunks"][0]["max_session_duration_seconds"] = invalid
+                compile_profile(profile)
+        profile["trunks"][0]["max_session_duration_seconds"] = 43200
+        self.assertIn('nap_max_duration) = "43200";', compile_profile(profile))
+        profile["trunks"][1]["max_session_duration_seconds"] = 60
+        with self.assertRaisesRegex(ValueError, "requires ingress"):
+            compile_profile(profile)

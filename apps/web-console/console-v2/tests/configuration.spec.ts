@@ -414,7 +414,8 @@ test("Direção oferece Entrada, Saída e Bidirecional e cadastra ambas as perna
     expect(next.trunks).toEqual([
       profile.trunks[0],
       { ...profile.trunks[1], transport: "udp" },
-      { id: "operadora-in", direction: "inbound", address: "192.168.60.30", port: 5060, transport: "udp" },
+      { id: "operadora-in", direction: "inbound", address: "192.168.60.30", port: 5060, transport: "udp",
+        max_session_duration_seconds: 43200 },
     ]);
     expect(next.trunk_pairs).toEqual({ operadora: { ingress: "operadora-in", egress: "operadora" } });
     expect(next.trunk_probes).toEqual({ interval: 30, trunks: ["operadora"], intervals: { operadora: 7 }, report_state: true });
@@ -440,12 +441,16 @@ test("Direção oferece Entrada, Saída e Bidirecional e cadastra ambas as perna
   const dialog = page.getByRole("region", { name: "Editar operadora", exact: true });
   const selector = dialog.getByLabel("Direção", { exact: true });
   await expect(selector.locator("option")).toHaveText(["Saída", "Bidirecional"]);
+  const duration = dialog.getByLabel("Duração máxima após atendimento (s)");
+  await expect(duration).toHaveCount(0);
   await selector.selectOption("bidirectional");
   await expect(dialog.getByRole("heading", { name: "Limites e timeouts" })).toBeVisible();
+  await duration.fill("43200");
   await dialog.getByLabel("Modo de operação").selectOption("options");
   await dialog.getByLabel("Intervalo entre verificações").fill("7");
   await dialog.getByRole("button", { name: "Revisar alterações" }).click();
   await expect(dialog.locator("dd").getByText("Bidirecional", { exact: true })).toBeVisible();
+  await expect(dialog.locator("dd").getByText("43200 s", { exact: true })).toBeVisible();
   await dialog.getByRole("button", { name: "Criar rascunho" }).click();
   await expect(dialog.getByText(/Rascunho #13 criado/)).toBeVisible();
   await dialog.getByRole("button", { name: "Validar com a engine" }).click();
@@ -752,5 +757,34 @@ test("timeout de fallback é revisado em milissegundos na perna de entrada", asy
   await editor.getByRole("button", { name: "Revisar alterações" }).click();
   await expect(editor.locator("dd").getByText("5000 ms", { exact: true })).toBeVisible();
   await editor.getByRole("button", { name: "Criar rascunho" }).click();
+  await expect(editor.getByText(/Rascunho #13 criado/)).toBeVisible();
+});
+
+test("duração máxima rejeita valores inválidos e permite restaurar o padrão da engine", async ({ page }) => {
+  await login(page);
+  const incoming = { ...profile.trunks[0], max_session_duration_seconds: 120 };
+  await page.route("**/api/v1/config/versions/12", (route) => route.fulfill({
+    json: { ...revision, profile: { ...profile, trunks: [incoming, profile.trunks[1]] } },
+  }));
+  await page.route("**/api/v1/config/drafts", (route) => {
+    expect(route.request().postDataJSON().profile).toEqual(profile);
+    return route.fulfill({ status: 201, json: { ...revision, id: 13 } });
+  });
+  await page.getByRole("link", { name: "SIP Trunks", exact: true }).click();
+  await page.getByRole("button", { name: "Editar pbx", exact: true }).click();
+  const editor = page.getByRole("region", { name: "Editar pbx", exact: true });
+  const duration = editor.getByLabel("Duração máxima após atendimento (s)");
+  const review = editor.getByRole("button", { name: "Revisar alterações" });
+  await expect(duration).toHaveValue("120");
+  for (const invalid of ["0", "1.5", "43201"]) {
+    await duration.fill(invalid);
+    await review.press("Enter");
+    await expect(duration).toBeFocused();
+    await expect(editor.getByRole("button", { name: "Criar rascunho" })).toHaveCount(0);
+  }
+  await duration.fill("");
+  await review.press("Enter");
+  await expect(editor.locator("dd").getByText("Duração padrão", { exact: true })).toBeVisible();
+  await editor.getByRole("button", { name: "Criar rascunho" }).press("Enter");
   await expect(editor.getByText(/Rascunho #13 criado/)).toBeVisible();
 });
