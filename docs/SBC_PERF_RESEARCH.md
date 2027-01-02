@@ -4,6 +4,8 @@ Estado corrente da pesquisa de performance do SBC. Este arquivo é a memória de
 deve ser lido antes de cada iteração (inclusive após troca automática de modelo) e atualizado
 ao final dela.
 
+A repetição funcional do roteamento V2 com NAPs e perfis VoIP usou Standard e W2 nap7 em namespaces isolados. As medições e o próximo passo da pesquisa seguem registrados abaixo.
+
 A prova funcional de transcodificação sob demanda usou W2 nap7 em namespace isolado. Ela comparou codecs, áudio e reofertas. A hipótese e os baselines de desempenho permanecem registrados abaixo.
 
 A prova funcional VoIP de Bridge e Pass-through usou Standard e W2 nap7 em namespaces isolados. Os baselines, a hipótese e o próximo passo da pesquisa estão registrados abaixo.
