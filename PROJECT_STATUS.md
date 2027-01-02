@@ -1,5 +1,7 @@
 # Estado do projeto
 
+O Alpha `34ea26d9` passou na conferência offline com os listeners UDP e TCP no perfil integrado. A prova do pacote instalado em VM usa o Alpha anterior `1b58f23e` e segue em execução. [Bundle e hashes](docs/development/console-v2/sip-trunks.md#entrada-sip-em-udp-e-tcp)
+
 SIP Trunks de Entrada e Bidirecionais podem receber por UDP e TCP em listeners nomeados. Standard e W2 confirmaram Digest, saída no transporte previsto, mídia PCMA bilateral e os controles de origem, listener e destino. [Contrato e evidências](docs/development/console-v2/sip-trunks.md#entrada-sip-em-udp-e-tcp)
 
 O Alpha integrado `1b58f23e` com o trio nap5 passou na conferência offline. O Console integrado passou 35 testes de navegação e as regressões Go da API e da configuração. [Candidata e resultados](docs/development/console-v2/sip-trunks.md#origem-do-número-chamado)

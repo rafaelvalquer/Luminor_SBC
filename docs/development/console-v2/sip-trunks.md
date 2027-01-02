@@ -81,6 +81,8 @@ O OpenSIPS nap5 aceitou quatro chamadas em cada relay, combinando ingresso UDP o
 
 Os SHA-256 do resultado com UDP principal são `ab62d37d43219dfe66f377bcfa4a3ec2c4a84b9570d2825cbf134aa6f692b3f2` em `LuminorP7Recovery:/var/tmp/luminor-nap-ingress-transports.D7rxybRu/result.log` (Standard) e `LuminorP7Recovery:/var/tmp/luminor-nap-ingress-transports.0JD442V7/result.log` (W2). Com TCP principal, o hash é `f6dda913383976dff5fecd68ae06784d12a743958cdc23a08bd266a6d6a61495` em `LuminorP7Recovery:/var/tmp/luminor-nap-ingress-transports.hZOEsjtX/result.log` (Standard) e `LuminorP7Recovery:/var/tmp/luminor-nap-ingress-transports.HoObBYpn/result.log` (W2).
 
+O Alpha `34ea26d9` com o trio nap5 passou na conferência offline do perfil integrado com listeners UDP e TCP. O SHA-256 do Alpha é `99d9921beaed16363926cb515a65d31ae13b27e4fb96269e201292731deedcc9` e o do manifesto é `17161481b14c597ef0bbc6e9422d3784dd5f0535d283a735212fb7346092fe5f`. O instalador preservou o inventário Debian. As evidências estão em `LuminorP7Recovery:/var/tmp/luminor-w2-duration-package.6serl7YQ/installer-preflight.simJPuIv`. A instalação dessa revisão ainda exige prova própria.
+
 ## Origem do número chamado
 
 Em **Opções SIP**, **Utilizar número chamado da Request-URI** vem marcada em Entrada e Bidirecional. Ao desmarcar, a parte de usuário do cabeçalho To fornece o número B em um INVITE inicial. A mudança é aplicada após o controle de origem e Digest. O SBC verifica o destino local pela Request-URI recebida, usa normas de numeração e HMR sobre o número selecionado e envia ao endereço previsto pela rota configurada. O domínio no To serve apenas como parte da identidade SIP recebida. [Semântica do cabeçalho To na RFC 3261](https://www.rfc-editor.org/rfc/rfc3261.html#section-8.1.1.2)
@@ -289,6 +291,12 @@ O HTTPS autenticado mostrou a opção de exibição em desktop e celular, os doi
 | Usar P-Asserted-Identity como número de origem | Disponível na perna de entrada com confiança explícita, Digest ou TLS mútuo e números autorizados. |
 
 O prazo global do B2BUA limita o tempo total de estabelecimento em segundos. A expiração encerra o estabelecimento. O campo em milissegundos trata o [fallback por silêncio do destino](#timeout-de-fallback-por-trunk) em rotas habilitadas para SIP 408. [Flags de inicialização do B2BUA](https://docs.opensips.org/manual/3-6/modules/b2b_logic/#b2b_init_requestid-flags-req_route-reply_route)
+
+### Controle de destino das requisições no diálogo
+
+No comportamento atual, o teste enviou o INVITE de `192.168.56.10:5060` com Contact na porta `5098`. Em Standard e W2, um BYE iniciado pela outra perna chegou à porta do Contact e conservou o Contact na linha inicial da mensagem. As chamadas tiveram RTP e RTCP PCMA nos dois sentidos, responderam SIP 200 ao BYE e drenaram a mídia. A opção para escolher IP e porta de origem do pacote segue pendente. O próximo salto e a URI lógica são conceitos distintos. O tratamento de Record-Route requer verificação própria.
+
+Os resultados estão em `LuminorP7Recovery:/var/tmp/luminor-nap-contact-baseline.Wtv0FgZP/result.log` (Standard) e `LuminorP7Recovery:/var/tmp/luminor-nap-contact-baseline.QSh4f82O/result.log` (W2). Ambos têm SHA-256 `4da4c1e86f2d8402f1f457a042036ef96dc358e9fc79d95399b248ef8eb1ffb5`.
 
 ### Encaminhamento de HOLD por perna
 
