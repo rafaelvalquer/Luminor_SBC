@@ -1,5 +1,7 @@
 # Estado do projeto
 
+O Gerenciador de Rotas e os commits `bd39dab`, `bcdb56d`, `09a8c6a`, `91f9f87` e `e9d6a3a` já estão integrados na ancestralidade da `develop`. O Alpha `c5d726c6` e o trio nap7 passaram no instalador offline. O compilador também passou a aceitar listeners sem NAP, com prova de UDP 5050 e 5060 no mesmo IP e recusa de SIP nas portas sem vínculo. O bundle das quatro frentes ainda depende do perfil por NAP e da configuração VoIP global. A publicação pendente da revisão SIP 5 continua impedindo a implantação na Hostinger. [Evidências](docs/development/console-v2/sip-trunks.md#proxy-no-cabeçalho-route-de-saída)
+
 O cabeçalho Route por trunk de saída passou nas provas UDP com Digest e TCP com failover. O TM recompilado preservou o Route no ACK de resposta final negativa e as rotas aprendidas no diálogo atendido. [Provas e contrato](docs/development/console-v2/sip-trunks.md#proxy-no-cabeçalho-route-de-saída)
 
 O Keep Alive com OpenSIPS nap6 passou em Entrada, Saída e Bidirecional no laboratório. O par bidirecional UDP ou TCP usa uma sonda por peer. O Alpha `20eb53bc` passou na conferência offline e aguarda instalação. [Resultados](docs/development/console-v2/sip-trunks.md#estado-operacional-do-keep-alive)

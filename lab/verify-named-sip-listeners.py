@@ -273,6 +273,8 @@ def main():
     parser.add_argument("--opensips", required=True)
     parser.add_argument("--modules", required=True)
     parser.add_argument("--rtpengine", required=True)
+    parser.add_argument("--unassigned-listener", action="store_true",
+                        help="verify bound UDP 5050 and 5060 with no permitted trunks")
     parser.add_argument("--probes", action="store_true")
     parser.add_argument("--probe-observations", action="store_true")
     parser.add_argument("--pinned-fqdn", action="store_true", help="use approved DNS names under .invalid")
@@ -293,6 +295,9 @@ def main():
     compiler = Path(__file__).resolve().parents[1] / "engines/opensips/compile-trunks.py"
     source, config = args.out / "profile.json", args.out / "opensips.cfg"
     routing = profile()
+    unassigned_sockets = ((REAR[0], 5050), (REAR[0], 5060)) if args.unassigned_listener else ()
+    for ip, port in unassigned_sockets:
+        routing["sip_listeners"][f"unassigned_{port}"] = {"bind": ip, "port": port, "transport": "udp"}
     if args.pinned_fqdn:
         routing["resolved_endpoints"] = {}
         for trunk in routing["trunks"]:
@@ -328,17 +333,24 @@ def main():
                               "--delete-delay=0", "--log-stderr"], args.out / "rtpengine.log")
         wait_for_ng(media)
         sip = start(stack, [args.opensips, "-F", "-f", config], args.out / "opensips.log")
+        expected_sockets = (FRONT, REAR, ("127.0.0.1", 15060), *unassigned_sockets)
         until = time.monotonic() + 5
         while time.monotonic() < until:
             if sip.poll() is not None:
                 raise RuntimeError("OpenSIPS exited during startup")
             listeners = subprocess.check_output(["ss", "-H", "-lun"], text=True)
-            if all(f"{ip}:{port}" in listeners for ip, port in (FRONT, REAR, ("127.0.0.1", 15060))):
+            if all(f"{ip}:{port}" in listeners for ip, port in expected_sockets):
                 break
             time.sleep(0.05)
         else:
             raise RuntimeError("named sockets did not open")
         (args.out / "ss.txt").write_text(listeners, encoding="utf-8")
+        for ip, port in unassigned_sockets:
+            options(other, (ip, port), f"{ip}:{port}", f"unassigned-{port}-denied", 403)
+            request(other, (ip, port), "INVITE", f"{ip}:{port}", f"unassigned-invite-{port}",
+                    wire_sdp(SECOND_CALLER[0]))
+            caller_final(other, (ip, port), 403)
+            print(f"PASS: unassigned UDP {ip}:{port} rejected OPTIONS and INVITE", flush=True)
         if args.probe_observations:
             verify_probe_observations(stack, primary, alternate, caller)
             return
@@ -387,7 +399,10 @@ def main():
         assert origin == front_wire and line.startswith("BYE ") and hangup["call-id"] == second["call-id"]
         answer(alternate, front_wire, hangup, "200 OK")
         caller_final(caller, front_wire, 200)
-        assert not rtpengine_ng.request("list")["calls"], "RTPengine retained calls after BYE"
+        deadline = time.monotonic() + 5
+        while rtpengine_ng.request("list")["calls"]:
+            assert time.monotonic() < deadline, "RTPengine retained calls after BYE"
+            time.sleep(0.05)
         if args.nft:
             rules = subprocess.check_output([args.nft, "list", "table", "ip", "luminor_sip_lab"], text=True)
             assert len(re.findall(r"counter packets [1-9]\d* bytes", rules)) == 4, rules

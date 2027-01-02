@@ -62,6 +62,17 @@ class TrunkProbeTests(unittest.TestCase):
                 compile_profile(self.profile)
 
 
+class NamedListenerTests(unittest.TestCase):
+    def test_unassigned_listener_cannot_duplicate_a_local_socket(self):
+        profile = deepcopy(routing.EXAMPLE)
+        primary = {"bind": profile["listener"], "port": 5060, "transport": "udp"}
+        for trunk in profile["trunks"]:
+            trunk["listener"] = "primary"
+        profile["sip_listeners"] = {"primary": primary, "new": dict(primary)}
+        with self.assertRaisesRegex(ValueError, "SIP listener bind or advertised endpoint overlaps"):
+            compile_profile(profile)
+
+
 class ProxyRouteTests(unittest.TestCase):
     def setUp(self):
         self.profile = deepcopy(routing.EXAMPLE)

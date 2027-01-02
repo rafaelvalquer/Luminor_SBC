@@ -663,7 +663,6 @@ def read_trunks(rows, listener, sip_listeners=None, endpoints=None, *, groups=No
         listener_addresses.add(socket.bind)
         if socket.advertised_ip:
             listener_addresses.add(socket.advertised_ip)
-    referenced_listeners = set()
     for row in rows:
         fields = ("id", "direction", "address", "port")
         if sip_listeners:
@@ -706,7 +705,6 @@ def read_trunks(rows, listener, sip_listeners=None, endpoints=None, *, groups=No
                 raise ValueError(f"{name}: trunk requires a configured SIP listener")
             if sip_listeners[reference].transport != transport:
                 raise ValueError(f"{name}: trunk transport must match its SIP listener")
-            referenced_listeners.add(reference)
         additional_ingress = None
         if "additional_ingress_listener" in row:
             additional = row["additional_ingress_listener"]
@@ -715,7 +713,6 @@ def read_trunks(rows, listener, sip_listeners=None, endpoints=None, *, groups=No
                     sip_listeners[additional].transport == transport):
                 raise ValueError(f"{name}: additional_ingress_listener requires a named UDP/TCP listener of the other ingress transport")
             additional_ingress = sip_listeners[additional]
-            referenced_listeners.add(additional)
         if "reuse_tls_flow" in row:
             if direction != "inbound" or transport != "tls" or type(row["reuse_tls_flow"]) is not bool:
                 raise ValueError(f"{name}: reuse_tls_flow requires an inbound TLS trunk and a Boolean value")
@@ -814,8 +811,6 @@ def read_trunks(rows, listener, sip_listeners=None, endpoints=None, *, groups=No
     paired_addresses = validate_trunk_pair_endpoints(trunk_pairs or {}, trunks, configured, outbound)
     if inbound.intersection(outbound) - paired_addresses:
         raise ValueError("inbound and outbound addresses overlap")
-    if sip_listeners.keys() - referenced_listeners:
-        raise ValueError("every named SIP listener must be referenced by a trunk")
     if endpoints.keys() - referenced_endpoints:
         raise ValueError("every resolved endpoint must be referenced by a trunk")
     return trunks, digest, tls_flows, caps, session_limits, caller_id
