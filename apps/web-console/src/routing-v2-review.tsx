@@ -133,7 +133,8 @@ export function RouteDeploymentStatus({ deployment }: { deployment: RouteDeploym
       {active && <p>Última revisão aplicada: #{active.revision_id}</p>}
       {operation && <div role="status" className="notice">
         <p>Operação #{operation.id} · Revisão #{operation.revision_id}</p>
-        <p>{states[operation.status]}</p>
+        <p>{operation.operation === "rollback" && operation.status === "applied"
+          ? "Revisão anterior restaurada." : states[operation.status]}</p>
         {operation.finished_at && <p>Concluída em <time dateTime={operation.finished_at}>{operation.finished_at}</time></p>}
       </div>}
       {tracked && <p role="status">Operação solicitada nesta aba #{tracked.id} · Revisão #{tracked.revision_id} · {states[tracked.status]}</p>}
@@ -152,9 +153,10 @@ export function RouteDeploymentStatus({ deployment }: { deployment: RouteDeploym
   );
 }
 
-export function RouteRevisionReview({ access, base, target, deployment, rc2Draft, projectArtifact }: {
+export function RouteRevisionReview({ access, base, target, deployment, rc2Draft, projectArtifact, sourceGeneration }: {
   access: Access; base: number; target: Revision; deployment: RouteDeployment; rc2Draft: boolean;
   projectArtifact?: (comparison: RevisionComparison) => RevisionComparison;
+  sourceGeneration?: number;
 }) {
   const [validation, setValidation] = useState<Validation | null>(null);
   const [validating, setValidating] = useState(false);
@@ -168,7 +170,8 @@ export function RouteRevisionReview({ access, base, target, deployment, rc2Draft
   const restart = restartGeneration === generation;
   const comparison = useResource<RevisionComparison>(access, `/config/versions/${target.id}/compare?base=${comparisonBase}`, compareRefresh);
   useEffect(() => () => controller.current?.abort(), []);
-  const canPublish = deployment.enabled && !rc2Draft && validation?.result === "approved" && activeRevision !== target.id;
+  const sourceChanged = sourceGeneration !== undefined && generation !== sourceGeneration;
+  const canPublish = !sourceChanged && deployment.enabled && !rc2Draft && validation?.result === "approved" && activeRevision !== target.id;
 
   async function validate() {
     setValidating(true);
@@ -199,9 +202,11 @@ export function RouteRevisionReview({ access, base, target, deployment, rc2Draft
       <div className="route-actions">
         <button type="button" disabled={validating || validation?.result === "approved"}
           onClick={() => void validate()}>{validating ? "Validando…" : "Validar com a engine"}</button>
+        {validation && validation.result !== "approved" && <p role="alert">A engine recusou a validação.</p>}
         {validation?.result === "approved" && <p role="status">Validação aprovada.</p>}
       </div>
       {error && <p className="error" role="alert">{error}</p>}
+      {sourceChanged && <p role="alert">A configuração aplicada mudou. Reabra o gerenciador e revise a rota antes de publicar.</p>}
       <h3>Comparação com a revisão #{comparisonBase}</h3>
       <Data resource={comparison}>{(result) => <>
         <p>{result.restart_required ? "Os artefatos comparados são diferentes." : "Os artefatos comparados são idênticos."}</p>

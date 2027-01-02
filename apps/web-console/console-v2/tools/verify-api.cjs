@@ -58,6 +58,58 @@ async function verifyPublicGroup(page, headers, profile) {
   console.log("PASS: grupo de origens e associação FQDN persistidos e compilados pela API real");
 }
 
+async function verifyRoutingManager(page, headers, profile) {
+  const v2 = structuredClone(profile);
+  delete v2.routes;
+  v2.trunks.find((trunk) => trunk.id === "pbx").caller_id = { allowed: ["6000"] };
+  v2.media_profiles = { voz: { caller: "rtp", callee: "rtp" } };
+  const keep = { source: "original", kind: "keep" };
+  v2.routing_v2 = { routes: [{ id: "rota-7000", name: "Rota 7000", description: "", enabled: true, priority: 100,
+    period: {}, direction: "outbound", inbound: "pbx", target: { trunk: "operator_a" }, media_profile: "voz",
+    a: { filter: { source: "original", kind: "any" }, manipulation: keep },
+    b: { filter: { source: "original", kind: "exact", value: "7000" }, manipulation: keep },
+  }] };
+  const modern = await page.request.post(`${api}/config/drafts`, { headers, data: { description: "Console V2 A/B smoke", profile: v2 } });
+  if (modern.status() !== 201) {
+    const failure = await modern.json();
+    throw new Error(`Draft V2 HTTP ${modern.status()}: ${(failure.diagnostics ?? []).map(({ field, code }) => `${field}/${code}`).join(", ")}`);
+  }
+  const baseline = await modern.json();
+  const invalidPriority = structuredClone(v2);
+  invalidPriority.routing_v2.routes[0].priority = 101;
+  const rejected = await page.request.post(`${api}/config/drafts`, { headers, data: {
+    description: "Prioridade fora da faixa", routing_base_revision_id: baseline.id, profile: invalidPriority,
+  } });
+  assert.equal(rejected.status(), 422);
+  assert.equal((await rejected.json()).diagnostics[0].field, "routing_v2.routes[0].priority");
+  await page.getByRole("link", { name: "Gerenciador de rotas" }).click();
+  await page.getByRole("button", { name: "Editar Rota 7000" }).click();
+  await page.getByLabel("Prioridade", { exact: true }).fill("99");
+  await page.getByRole("button", { name: "Salvar no rascunho" }).click();
+  const routeDraftResponse = page.waitForResponse((response) => response.url() === `${api}/config/drafts`);
+  await page.getByRole("button", { name: "Compilar e criar rascunho" }).click();
+  const persisted = await routeDraftResponse;
+  assert.equal(persisted.status(), 201);
+  const candidate = await persisted.json();
+  const savedRoute = await page.request.get(`${api}/config/versions/${candidate.id}`, { headers });
+  assert.equal(savedRoute.status(), 200);
+  assert.equal((await savedRoute.json()).profile.routing_v2.routes[0].priority, 99);
+  await page.getByLabel("NAP Origem da simulação").selectOption("pbx");
+  await page.getByLabel("Número A recebido", { exact: true }).fill("6000");
+  await page.getByLabel("Número B recebido", { exact: true }).fill("7000");
+  const result = page.waitForResponse((response) => response.url() === `${api}/routing/simulate-v2`);
+  await page.getByRole("button", { name: "Simular revisão", exact: true }).click();
+  const simulation = await result;
+  assert.equal(simulation.status(), 200);
+  assert.equal((await simulation.json()).decision.selected, "rota-7000");
+  await page.getByRole("tab", { name: "Catálogo da revisão" }).click();
+  await page.getByRole("table", { name: "Rotas V2 da revisão" }).getByText("Rota 7000", { exact: true }).waitFor();
+  const deployments = await page.request.get(`${api}/config/deployments`, { headers });
+  assert.equal(deployments.status(), 200);
+  assert.deepEqual(await deployments.json(), { active: null, latest: null });
+  console.log("PASS: rascunho do gerenciador persistido, prioridade inválida recusada e decisão simulada pela API real");
+}
+
 async function verify() {
   const browser = await chromium.launch({ executablePath: process.env.PLAYWRIGHT_CHROME_EXECUTABLE });
   try {
@@ -86,12 +138,17 @@ async function verify() {
     const token = await authenticate(page, "admin");
     const headers = { Authorization: `Bearer ${token}` };
 
+    const profile = JSON.parse(readFileSync("/opt/luminor/sbc/lib/opensips/templates/p1-trunks.example.json"));
+    if (process.env.LUMINOR_VERIFY_ROUTING_EDITOR_ONLY === "1") {
+      await verifyRoutingManager(page, headers, profile);
+      return;
+    }
+
     await page.getByRole("link", { name: "Rede", exact: true }).click();
     const interfaces = page.getByRole("table", { name: "Interfaces do Node Agent" });
     await interfaces.getByText("127.0.0.1/8", { exact: true }).waitFor();
     await interfaces.getByText("::1/128", { exact: true }).waitFor();
 
-    const profile = JSON.parse(readFileSync("/opt/luminor/sbc/lib/opensips/templates/p1-trunks.example.json"));
     const draftResponse = await page.request.post(`${api}/config/drafts`, { headers, data: { description: "Console V2 smoke", profile } });
     if (draftResponse.status() !== 201) {
       const failure = await draftResponse.json();
@@ -135,35 +192,7 @@ async function verify() {
     await legacy.getByRole("button", { name: "Simular", exact: true }).click();
     await page.getByRole("region", { name: /Decisão simulada/ }).getByText("operator_a", { exact: true }).waitFor();
 
-    const v2 = structuredClone(profile);
-    delete v2.routes;
-    v2.trunks.find((trunk) => trunk.id === "pbx").caller_id = { allowed: ["6000"] };
-    v2.media_profiles = { voz: { caller: "rtp", callee: "rtp" } };
-    const keep = { source: "original", kind: "keep" };
-    v2.routing_v2 = { routes: [{ id: "rota-7000", name: "Rota 7000", description: "", enabled: true, priority: 100,
-      period: {}, direction: "outbound", inbound: "pbx", target: { trunk: "operator_a" }, media_profile: "voz",
-      a: { filter: { source: "original", kind: "any" }, manipulation: keep },
-      b: { filter: { source: "original", kind: "exact", value: "7000" }, manipulation: keep },
-    }] };
-    const modern = await page.request.post(`${api}/config/drafts`, { headers, data: { description: "Console V2 A/B smoke", profile: v2 } });
-    if (modern.status() !== 201) {
-      const failure = await modern.json();
-      throw new Error(`Draft V2 HTTP ${modern.status()}: ${(failure.diagnostics ?? []).map(({ field, code }) => `${field}/${code}`).join(", ")}`);
-    }
-    await page.getByRole("link", { name: "Gerenciador de rotas" }).click();
-    await page.getByLabel("NAP Origem da simulação").selectOption("pbx");
-    await page.getByLabel("Número A recebido", { exact: true }).fill("6000");
-    await page.getByLabel("Número B recebido", { exact: true }).fill("7000");
-    const result = page.waitForResponse((response) => response.url() === `${api}/routing/simulate-v2`);
-    await page.getByRole("button", { name: "Simular revisão", exact: true }).click();
-    const simulation = await result;
-    assert.equal(simulation.status(), 200);
-    assert.equal((await simulation.json()).decision.selected, "rota-7000");
-    await page.getByRole("tab", { name: "Catálogo da revisão" }).click();
-    await page.getByRole("table", { name: "Rotas V2 da revisão" }).getByText("Rota 7000", { exact: true }).waitFor();
-    const deployments = await page.request.get(`${api}/config/deployments`, { headers });
-    assert.equal(deployments.status(), 200);
-    assert.deepEqual(await deployments.json(), { active: null, latest: null });
+    await verifyRoutingManager(page, headers, profile);
     if (process.env.LUMINOR_VERIFY_PUBLIC_TRUNKS === "1") await verifyPublicGroup(page, headers, profile);
 
     await page.getByRole("link", { name: "Chamadas e CDRs", exact: true }).click();

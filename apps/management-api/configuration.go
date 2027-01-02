@@ -61,9 +61,10 @@ func registerConfiguration(router chi.Router, client *http.Client, identity auth
 			return
 		}
 		var input struct {
-			Description string          `json:"description"`
-			Profile     json.RawMessage `json:"profile"`
-			TariffCSV   *string         `json:"tariff_csv"`
+			Description         string          `json:"description"`
+			Profile             json.RawMessage `json:"profile"`
+			TariffCSV           *string         `json:"tariff_csv"`
+			RoutingBaseRevision *int64          `json:"routing_base_revision_id"`
 		}
 		decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, configuration.MaxProfileBytes+2*maxTariffCSVBytes+4096))
 		decoder.DisallowUnknownFields()
@@ -84,6 +85,29 @@ func registerConfiguration(router chi.Router, client *http.Client, identity auth
 		if err := profileDecoder.Decode(&profile); err != nil {
 			jsonResponse(w, http.StatusBadRequest, map[string]string{"error": "invalid profile"})
 			return
+		}
+		if input.RoutingBaseRevision != nil {
+			if *input.RoutingBaseRevision <= 0 {
+				jsonResponse(w, http.StatusBadRequest, map[string]string{"error": "invalid routing base revision"})
+				return
+			}
+			ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
+			base, err := store.Get(ctx, *input.RoutingBaseRevision)
+			cancel()
+			switch {
+			case errors.Is(err, configuration.ErrNotFound):
+				jsonResponse(w, http.StatusNotFound, map[string]string{"error": "routing base revision not found"})
+				return
+			case err != nil:
+				jsonResponse(w, http.StatusServiceUnavailable, map[string]string{"error": "draft storage unavailable"})
+				return
+			}
+			if diagnostic := invalidRoutePriority(profile, base.Profile); diagnostic != nil {
+				jsonResponse(w, http.StatusUnprocessableEntity, configuration.CompilerRejection{
+					Error: configuration.CompilerRejectedMessage, Diagnostics: []configuration.CompilerDiagnostic{*diagnostic},
+				})
+				return
+			}
 		}
 		if input.TariffCSV != nil {
 			if err := importTariffCSV(profile, *input.TariffCSV); err != nil {

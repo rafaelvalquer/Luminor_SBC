@@ -1,0 +1,36 @@
+# Gerenciador de rotas do Console 2.0
+
+## Editar, simular e publicar
+
+A lista abre pela configuração aplicada. Antes da primeira aplicação, usa a revisão disponível mais recente. Busque por nome, identificador, origem ou destino. As rotas V2 podem ser adicionadas e editadas. As rotas legadas ficam disponíveis para consulta porque usam outro contrato de seleção e manipulação. A migração de um ingresso legado exige confirmação explícita e revisão do conjunto que será substituído.
+
+Uma rota nova começa inativa, com prioridade 50, direção comercial de saída, período sem limites e failover herdado. Os números originais entram com filtro livre e sem manipulação. O identificador é gerado a partir do nome. Em edições, o formulário conserva identificador, descrição, direção comercial e período. O destino pode ser um trunk ou um grupo. O perfil de mídia, o failover e as políticas de egresso seguem o contrato existente.
+
+**Salvar no rascunho** atualiza a lista da edição. **Compilar e criar rascunho** executa a validação de contrato e grava a revisão e o artefato compilado. Nesse ponto, é possível simular a decisão. **Validar com a engine** verifica o artefato pelo Node Agent. **Publicar revisão** solicita a aplicação pelo executor. O acompanhamento distingue a solicitação pendente, a aplicação concluída, a falha e a restauração. Diferenças no artefato podem exigir reiniciar a sinalização, com autorização explícita. A geração ativa protege contra aplicar um perfil antigo sobre outra publicação. O último rascunho compilado pode ser retomado na mesma aba enquanto a geração de origem estiver vigente.
+
+## Precedência e numeração
+
+O backend do editor aceita prioridades inteiras de 0 a 99. A configuração aceita conservar a prioridade histórica de uma rota existente até que o operador escolha outro valor. A importação geral e o compilador mantêm a faixa histórica para que revisões existentes possam ser verificadas e reaplicadas.
+
+O OpenSIPS percorre as rotas ativas do ingresso em prioridade crescente, após reconhecer o ingresso e avaliar os períodos. Em empate, vem primeiro o filtro B mais específico e, depois, o filtro A mais específico. A ordem em cada número é exato, prefixo mais longo, faixa de comprimento mais estreita, expressão regular e qualquer número. Seletores ativos idênticos são recusados quando seus períodos se sobrepõem. O compilador também recusa empates de precedência quando os filtros se sobrepõem ou a disjunção não pode ser estabelecida.
+
+A entrada passa pela autenticação e pela autorização do Caller ID. B vem do usuário da Request-URI. A usa a identidade de origem validada, incluindo P-Asserted-Identity quando autorizado pela política do ingresso. O normalizador do trunk produz as representações de A e B para uso quando selecionadas. Os filtros escolhem a representação de cada número independentemente. A escolha da rota precede a manipulação de saída.
+
+Para o destino direto ou cada tentativa do grupo, a numeração de egresso parte da mesma entrada e combina a manipulação da rota com as políticas do trunk escolhido. A escolha do membro respeita a estratégia, a configuração de fallback e os controles de admissão aplicáveis. O B resultante vai à Request-URI. O A alimenta o From, após autorização do Caller ID de egresso e conforme a política de identidade do trunk. O HMR atua na etapa de cabeçalhos conforme o perfil. A simulação mostra rota, prioridade, tentativas, motivo de descarte e valores originais, normalizados e de egresso. Disponibilidade e capacidade em tempo real dependem da observação da engine.
+
+## Modo Fácil e Expressão regular
+
+Os dois modos mantêm rascunhos de numeração durante a edição. Voltar ao Fácil restaura os campos anteriores e avisa sobre expressões alteradas. Um filtro ou manipulação originalmente em ERE inicia no Fácil com valores de edição livres, e o aviso informa a substituição antes de salvar. Cancelar descarta a sessão de edição. Reabrir a rota recupera as regras efetivamente salvas.
+
+O modo Expressão regular usa o subconjunto POSIX ERE aceito pelo compilador. Os filtros exigem âncoras, classes e literais compatíveis com números SIP e até 128 caracteres. As substituições usam `/expressão/substituição/`, até nove grupos e referências `$1` a `$9`, sem flags. O compilador valida a gramática e os limites. O OpenSIPS executa a correspondência e substituição POSIX. O simulador usa o mesmo plano lógico e GNU sed no ambiente administrativo. Exemplo para transformar B de `22040303` em `1122040303`: filtro `^[0-9]{8}$` e substituição `/^([0-9]{8})$/11$1/`.
+
+As prévias de conversão Fácil para ERE usam a semântica de numeração aceita pelo backend. Um filtro salvo como ERE passa a usar a precedência de ERE. Operações como retirar uma quantidade fixa de dígitos podem rejeitar entradas para as quais uma substituição ERE sem correspondência manteria o número. Nesses casos o formulário pede uma expressão explícita. Em revisões históricas mistas, as operações fáceis retidas no modo ERE são indicadas no campo e podem ser substituídas explicitamente.
+
+## Evidências e pendências
+
+- **QG1, QG2, QG6, QG8 e QG9.** Revisão independente, TypeScript e build do Console 2.0, 26 cenários Playwright com API simulada e `go test ./...` em Linux. O recorte `LUMINOR_VERIFY_ROUTING_EDITOR_ONLY=1` confirmou edição, recusa de prioridade, persistência e simulação com API, Node Agent e PostgreSQL reais.
+- **QG3.** OpenSIPS 3.6.10 em namespace sem acesso externo. Passaram 41 INVITEs de comparação POSIX, controles de repetição e 15 comparações com GNU sed. O ensaio de roteamento Digest comparou 12 decisões e o sinal enviado aos destinos diretos e em grupo, com encerramento das sessões NG. SHA-256 do PCAP `479f9010e8b450d6df8c6e61a46bec4277649c7af9db476f13c83352ed0ab59a`.
+- **QG4 e QG7.** Fora do escopo da edição e do contrato administrativo. Nenhum teste de carga ou pesquisa de performance foi executado.
+- **QG5 e QG10.** O navegador confirmou a transição de publicação e a geração esperada com API simulada. A prova do executor instalado, a compatibilidade com o runtime da Hostinger, o backup, a validação do retorno e a chamada de controle dependem de autenticação SSH autorizada. O alias configurado respondeu `Permission denied (keyboard-interactive)` em modo não interativo. A versão instalada ainda precisa ser confirmada.
+
+A regressão anterior do Alpha passou 16 cenários. A suíte ampla de roteamento passou 90 de 91 testes. O teste de hash legado em `test_routing_provenance.py` produziu `8e42fdb2…` em vez do hash esperado `a70220a7…` tanto no commit base `402b1c82` quanto na candidata. O compilador e os modelos do plano de sinalização são idênticos aos do commit base.

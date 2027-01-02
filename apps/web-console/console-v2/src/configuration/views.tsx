@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { APIError, request, type Revision } from "../../../src/api";
 import { Data, useResource, type Access } from "../../../src/resources";
 import { RouteRevisionReview, useRouteDeployment } from "../../../src/routing-v2-review";
-import { RoutingManager } from "../../../src/routing-v2-manager";
+import { SimpleRoutingManager } from "../../../src/routing-v2-manager";
 import { hasRC2Media, type Profile } from "../../../src/routing-v2-model";
 import { Button, Field, Modal, Select, Tabs } from "../design/controls";
 import { DataTable, Notice, Panel, ResourceState } from "../design/operations";
@@ -257,7 +257,7 @@ export function Routing({ access, refresh, canEdit }: Context & { canEdit: boole
   const [tab, setTab] = useState<"manager" | "diagram">("manager");
   return <Tabs label="Roteamento" selected={tab} onSelect={setTab} items={[
     { id: "manager", label: "Editor e simulação V2", keepMounted: true,
-      content: <div className="v2-shared stack"><RoutingManager access={access} canEdit={canEdit} projectArtifact={projectArtifact} /></div> },
+      content: <div className="v2-shared stack"><SimpleRoutingManager access={access} canEdit={canEdit} projectArtifact={projectArtifact} /></div> },
     { id: "diagram", label: "Catálogo da revisão", content: <div className="stack"><ProfilePicker access={access} refresh={refresh}>
       {({ profile, id }) => <RoutingCatalog key={id} profile={profile} />}</ProfilePicker></div> },
   ]} />;
