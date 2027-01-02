@@ -34,7 +34,7 @@ Passaram 21 testes de layout e reconciliação de CDR no Python do Windows. A no
 
 Em namespaces privados de montagem, PID e rede, a fixture real provisionou os braços em sequência com PostgreSQL 17.12 (Debian 17.12-0+deb13u1). O rootfs e o código foram montados somente para leitura. O banco e o socket de cada braço usaram tmpfs. A consulta ao catálogo confirmou um único banco P4 com o sufixo esperado. A função de CDR autenticou no socket, leu a tabela de eventos e recebeu um snapshot com o token correto e zero sessões, eventos e marcos. O encerramento confirmou o desaparecimento do socket antes de prosseguir ao próximo braço. A primeira prova parou após verificar 1×1 porque o verificador de encerramento sinalizava um shell intermediário. A repetição sinalizou o executor da fixture e passou os três braços.
 
-A execução do SBC completo, a chamada funcional, a identidade física dos núcleos, a capacidade e a eficiência medida seguem pendentes. A extensão do mesmo Perfil F para 8, 16 e 32 CPUs permanece em aberto. As rodadas históricas de oito CPUs usam outras condições e ficam registradas separadamente.
+A identidade física dos núcleos, a capacidade e a eficiência medida seguem pendentes. A extensão do mesmo Perfil F para 8, 16 e 32 CPUs permanece em aberto. As rodadas históricas de oito CPUs usam outras condições e ficam registradas separadamente.
 
 ## Topologia observada e limite da bancada
 
@@ -52,10 +52,24 @@ A partida passou duas vezes para os três braços no WSL2, em namespace privado 
 | 1×2 | 2 | 16 | 16, 18 | 0 |
 | 1×4 | 4 | 24 | 16, 18, 20, 22 | 0 |
 
-Os três usaram a mesma faixa 32000–32019, sem io_uring. A prova cobre a partida do RTPengine e a resposta NG em loopback. O canário do SBC completo continua sendo o próximo gate destes perfis depois da rodada Bridge na fila. [Evidência](ryzen-p4-scaling-startup.json)
+Os três usaram a mesma faixa 32000–32019, sem io_uring. A prova cobre a partida do RTPengine e a resposta NG em loopback. [Evidência](ryzen-p4-scaling-startup.json)
 
 ```sh
 unshare --mount --net --pid --fork bash "$CHECK" "$ROOTFS" "$CHECKOUT" "$RUNTIME"
 ```
 
 Use como `CHECK` o [verificador de partida](../candidate/check-p4-native-scaling-startup.sh), com finais de linha LF. `CHECKOUT` é a árvore do executor com o patch aplicado, e `ROOTFS` e `RUNTIME` são os mesmos insumos selados da receita P4.
+
+## Canários do SBC completo
+
+Execute a mesma receita com `bridge 32 30 1 10` nos três braços. O primeiro 1×1 foi interrompido com dois PIDs concorrentes observados e captura SIP sem prontidão. Nenhuma chamada chegou a ser iniciada nesse primeiro ensaio. A repetição rodou 1×1, 1×2 e 1×4 em sequência. Cada braço registrou 33 chamadas ativas, 384 concluídas, zero falhas e 384 sessões, 1.920 eventos e 1.920 marcos no PostgreSQL.
+
+| Braço | Pollers | SIP p99 (ms) | Maior RTP p99 direcional nos recortes (ms) | Jitter máximo nos recortes (ms) | RSS pico do SBC (MiB) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 1×1 | 1 | 9,983 | 1,643 | 1,482 | 273,80 |
+| 1×2 | 2 | 5,650 | 0,316 | 1,071 | 278,96 |
+| 1×4 | 4 | 3,143 | 0,106 | 1,050 | 278,54 |
+
+O executor aprovou a telemetria do Console e a drenagem. Os replays verificaram 245.762 registros e 626 direções RTP estáveis por braço, com zero ingressos sem egresso na janela e payload íntegro nos três recortes. A trilha SIP/NG monotônica conciliou as origens com o CDR. O comparador de capacidade recusou a elegibilidade por ausência do observador externo. O canário comprova operação, áudio e limpeza em cada orçamento. A capacidade e a eficiência exigem nova campanha com observação externa e patamares comparáveis. [Resultados e hashes](ryzen-p4-bridge-scaling-functional.json)
+
+O kernel WSL `6.6.87.2-microsoft-standard-WSL2` do Ryzen não expôs `/dev/kvm` durante o preflight. A build do QEMU anuncia KVM e TCG, e a prova de instalação do pacote RC.1 usou TCG em VM sem NIC. A comparação nativa do pacote exige um caminho de execução qualificado ou outra bancada com aceleração disponível.

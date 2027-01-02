@@ -1,0 +1,166 @@
+{
+  "status": "PASS_FULL_SBC_FUNCTIONAL_SCALING_CANARIES",
+  "capacity_eligible": false,
+  "capacity_comparison": "BLOCKED_EXTERNAL_HOST_OBSERVATION_MISSING",
+  "machine": "Ryzen 9 5950X / WSL2",
+  "revision": "b3e55b267b349e90013119b5a16dd6616acaa5cd",
+  "mode": "Bridge PCMA",
+  "target_calls": 32,
+  "window_s": 30,
+  "caps_requested": 10,
+  "call_duration_s": 3.2,
+  "run_stamp": "20270102-013852",
+  "arms": {
+    "1x1": {
+      "run_id": "bridge-p4-scale-canary-1x1-20270102-013852",
+      "replay": "replay.kvTHOHN4",
+      "conventional_audit": "audit.tHS4nKM5",
+      "sbc_cpus": [
+        16
+      ],
+      "pollers": 1,
+      "rtpengine_threads": 12,
+      "active_calls": 33,
+      "calls_completed": 384,
+      "caps_observed": 10,
+      "sip_setup_p99_ms": 9.983,
+      "sample_max_directional_rtp_p99_ms": 1.643,
+      "sample_max_jitter_ms": 1.482,
+      "sbc_cpu_pct_of_arm_budget": 13.621,
+      "generator_cpu_pct_of_generator_budget": 3.871,
+      "sbc_peak_rss_mib": 273.8,
+      "inspected_wire_records": 245762,
+      "stable_rtp_directions": 626,
+      "payload_sample_pairs": 11521,
+      "rtp_counters": {
+        "ingress_without_egress": 0,
+        "egress_without_ingress": 0,
+        "duplicates": 0,
+        "reordered": 0,
+        "ingress_sequence_gaps": 0,
+        "egress_sequence_gaps": 0,
+        "identity_discrepancies": 0,
+        "no_ingress": 0,
+        "no_egress": 0,
+        "coverage_gaps": 0,
+        "long_media_gap": 0
+      },
+      "postgres": {
+        "sessions": 384,
+        "events": 1920,
+        "milestones": 1920
+      },
+      "residual_sessions": 0,
+      "hashes": {
+        "result": "c7a7e334b80724b5591b31f7baf7b038f2639a46f08f5ce179aacff862353d7b",
+        "wire_replay": "9380270c9f5b04f14aa5f4cbe6c51ae9e5654132496be688d05d5e242ac3a5e8",
+        "monotonic_replay": "2015de0f71c9ce63cdbba4e94ce770faf093eeda0e5efc6b6022aca41a403d54",
+        "capacity_comparison_error": "35755334035d79affb8ee554277d791c33be0a515b8824945ab23ff1bad4af6d"
+      }
+    },
+    "1x2": {
+      "run_id": "bridge-p4-scale-canary-1x2-20270102-013852",
+      "replay": "replay.PUzQK6kk",
+      "conventional_audit": "audit.pUT2PWVh",
+      "sbc_cpus": [
+        16,
+        18
+      ],
+      "pollers": 2,
+      "rtpengine_threads": 16,
+      "active_calls": 33,
+      "calls_completed": 384,
+      "caps_observed": 10,
+      "sip_setup_p99_ms": 5.65,
+      "sample_max_directional_rtp_p99_ms": 0.316,
+      "sample_max_jitter_ms": 1.071,
+      "sbc_cpu_pct_of_arm_budget": 6.569,
+      "generator_cpu_pct_of_generator_budget": 3.276,
+      "sbc_peak_rss_mib": 278.96,
+      "inspected_wire_records": 245762,
+      "stable_rtp_directions": 626,
+      "payload_sample_pairs": 11520,
+      "rtp_counters": {
+        "ingress_without_egress": 0,
+        "egress_without_ingress": 0,
+        "duplicates": 0,
+        "reordered": 0,
+        "ingress_sequence_gaps": 0,
+        "egress_sequence_gaps": 0,
+        "identity_discrepancies": 0,
+        "no_ingress": 0,
+        "no_egress": 0,
+        "coverage_gaps": 0,
+        "long_media_gap": 0
+      },
+      "postgres": {
+        "sessions": 384,
+        "events": 1920,
+        "milestones": 1920
+      },
+      "residual_sessions": 0,
+      "hashes": {
+        "result": "c94d5b7c883f9d558dc23ecdd527c6c0fe58b9cfb701edc726ce31f4d50968f4",
+        "wire_replay": "74ad61b71dfde19c69ca130ef7dd8d3338a680616e4ef7bc289328778ac3e4d1",
+        "monotonic_replay": "5ada1392e08d48bf8501c6ccb045d24ec937acf9795850932801e1c69c54a2ea",
+        "capacity_comparison_error": "491a301b77c091ce9717d190329dcff8bd54aaead52bd817d80dcf39d08db754"
+      }
+    },
+    "1x4": {
+      "run_id": "bridge-p4-scale-canary-1x4-20270102-013852",
+      "replay": "replay.8gNKdg8C",
+      "conventional_audit": "audit.fv7LpFrc",
+      "sbc_cpus": [
+        16,
+        18,
+        20,
+        22
+      ],
+      "pollers": 4,
+      "rtpengine_threads": 24,
+      "active_calls": 33,
+      "calls_completed": 384,
+      "caps_observed": 10,
+      "sip_setup_p99_ms": 3.143,
+      "sample_max_directional_rtp_p99_ms": 0.106,
+      "sample_max_jitter_ms": 1.05,
+      "sbc_cpu_pct_of_arm_budget": 4.198,
+      "generator_cpu_pct_of_generator_budget": 3.629,
+      "sbc_peak_rss_mib": 278.54,
+      "inspected_wire_records": 245762,
+      "stable_rtp_directions": 626,
+      "payload_sample_pairs": 11520,
+      "rtp_counters": {
+        "ingress_without_egress": 0,
+        "egress_without_ingress": 0,
+        "duplicates": 0,
+        "reordered": 0,
+        "ingress_sequence_gaps": 0,
+        "egress_sequence_gaps": 0,
+        "identity_discrepancies": 0,
+        "no_ingress": 0,
+        "no_egress": 0,
+        "coverage_gaps": 0,
+        "long_media_gap": 0
+      },
+      "postgres": {
+        "sessions": 384,
+        "events": 1920,
+        "milestones": 1920
+      },
+      "residual_sessions": 0,
+      "hashes": {
+        "result": "d7c1bf16f81ebdf611cdd34fb7d848ee6f3ac13f1d85089ae3e8894b541118d0",
+        "wire_replay": "ca69a104b6a5ce2f418564f49bfa0cb4880cf2b493dfe6aef87d3a99e7d37834",
+        "monotonic_replay": "45e411ac430be501ca99f1dd744e98cfc4d9d0df875c1b58cb188af57ddfd4fd",
+        "capacity_comparison_error": "b7e0f03086c3e2c8c5cf2ac586a573e206ab55babbf8b3041fb1e79b5900bd91"
+      }
+    }
+  },
+  "initial_attempt": {
+    "run_id": "bridge-p4-scale-canary-1x1-20270102-013705",
+    "status": "INVALID_MEASUREMENT",
+    "calls_started": 0,
+    "host_observations_sha256": "8ba92bbcd5bd8f540ed50cf1d06977e6e90bb4619d0758a495ab0f16339f658c"
+  }
+}
