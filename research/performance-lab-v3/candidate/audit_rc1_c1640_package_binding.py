@@ -1,8 +1,12 @@
 """Concilia a geração instalada na VM com o perfil nativo G.729 c1640."""
 import argparse
+from collections import Counter
 import hashlib
 import json
 from pathlib import Path
+import subprocess
+import sys
+import tempfile
 
 
 def digest(path):
@@ -20,7 +24,63 @@ def load(path, expected):
     return json.loads(path.read_bytes())
 
 
-def audit(native, vm, package, state):
+def compare_launch(package, vm_media, native_report):
+    # Execute apenas os construtores argv do payload já validado por SHA-256.
+    with tempfile.TemporaryDirectory(prefix="luminor-rc1-argv-") as temp:
+        subprocess.run(["dpkg-deb", "-x", str(package), temp], check=True)
+        root = Path(temp)
+        module_path = (root / "usr/lib/luminor-rc1-lab/repo/research"
+                       / "performance-lab-v3/multi-instance")
+        units = root / "usr/lib/systemd/system"
+        for name, role in (("sip", "sip"), ("media@", "media %i")):
+            unit = units / f"luminor-rc1-lab-{name}.service"
+            command = next(line for line in unit.read_text().splitlines()
+                           if line.startswith("ExecStart="))
+            controller = "/" + str(module_path.relative_to(root) / "rc1_systemd.py")
+            require(command == f"ExecStart=/usr/bin/python3 -B {controller} launch {role}",
+                    f"Unidade {name} usa outro launcher")
+        command = """
+import json, sys
+from pathlib import Path
+sys.path.insert(0, sys.argv[1])
+from rc1_systemd import media_argv, sip_argv
+rows = json.load(sys.stdin)
+print(json.dumps({"sip": sip_argv(Path("/fixture")), "media": {
+    str(row["ng_port"]): media_argv(row) for row in rows}}))
+"""
+        planned = json.loads(subprocess.check_output(
+            [sys.executable, "-IB", "-c", command, str(module_path)],
+            input=json.dumps(vm_media["daemons"]), text=True))
+    native_media = native_report["p4"]
+    by_instance = {}
+    for port, fixture in planned["media"].items():
+        startup = native_media["startup"][port]["argv"]
+        sustained = native_media["sustained"][port]["argv"]
+        require(startup == sustained, f"Argumentos nativos mudaram na instância {port}")
+        require(Path(fixture[0]).name == Path(startup[0]).name,
+                f"Nome de executável divergente na instância {port}")
+        # Caminhos absolutos já são comparados por hash na auditoria de componentes.
+        native_args = Counter(startup[1:])
+        fixture_args = Counter(fixture[1:])
+        by_instance[port] = {
+            "native_only": sorted((native_args - fixture_args).elements()),
+            "package_only": sorted((fixture_args - native_args).elements()),
+        }
+    sip = planned["sip"]
+    shm = {"native_mib": native_report["parameters"]["opensips_shm_mib"],
+           "package_mib": int(sip[sip.index("-m") + 1])}
+    return {
+        "opensips_shm": shm,
+        "rtpengine_argument_differences": by_instance,
+        "compared_rtpengine_arguments_and_shm_match": (
+            shm["native_mib"] == shm["package_mib"]
+            and all(not diff["native_only"] and not diff["package_only"]
+                    for diff in by_instance.values())
+        ),
+    }
+
+
+def audit(native, vm, package, state, check_launch=False):
     sustained = state["rc1_g729_sustained_10min"]
     transition = state["rc1_debian_c1640_transition_rerun"]
     package_sha = state["rc1_debian_g729_c1640_opt_in"]["package_sha256"]
@@ -77,7 +137,7 @@ def audit(native, vm, package, state):
     require(cdr_sha == priority["identity"]["sha256"] == descriptor["cdr-spool"]
             and priority["nice"] == 5 and report["p4_full_services"]["cdr_nice"] == 5,
             "Spool CDR divergente")
-    return {
+    result = {
         "status": "PASS_COMPONENT_BINDING",
         "package_sha256": package_sha,
         "native_result_sha256": report_sha,
@@ -96,18 +156,28 @@ def audit(native, vm, package, state):
         == vm_seal["opensips_sha256"],
         "capacity_eligible": False,
     }
+    if check_launch:
+        result["launch_comparison"] = compare_launch(package, vm_media, report)
+    return result
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("native", "vm", "package", "state"):
         parser.add_argument(name, type=Path)
+    parser.add_argument("--check-launch", action="store_true")
+    parser.add_argument("--require-launch-parity", action="store_true",
+                        help="retorna 2 se a SHM ou os argumentos do RTPengine divergirem")
     args = parser.parse_args()
     try:
-        report = audit(args.native, args.vm, args.package, json.loads(args.state.read_bytes()))
-    except (OSError, ValueError, KeyError) as error:
+        report = audit(args.native, args.vm, args.package, json.loads(args.state.read_bytes()),
+                       check_launch=args.check_launch or args.require_launch_parity)
+    except (OSError, ValueError, KeyError, subprocess.CalledProcessError) as error:
         parser.exit(1, f"Auditoria recusada: {error}\n")
     print(json.dumps(report, indent=2))
+    if (args.require_launch_parity
+            and not report["launch_comparison"]["compared_rtpengine_arguments_and_shm_match"]):
+        parser.exit(2, "Preflight de paridade de lançamento recusado\n")
 
 
 if __name__ == "__main__":
