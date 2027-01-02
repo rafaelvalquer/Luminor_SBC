@@ -1519,3 +1519,136 @@ test("Route de saída pode ser desativado no par TCP sem alterar a entrada", asy
   await editor.getByRole("button", { name: "Criar rascunho" }).click();
   await expect(editor.getByText(/Rascunho #13 criado/)).toBeVisible();
 });
+
+test("pool de saída valida os proxies, revisa e preserva pools de outras NAPs", async ({ page, isMobile }) => {
+  const other = { id: "outra", direction: "outbound", address: "192.168.60.90", port: 5060 };
+  const current = {
+    ...profile, trunks: [...profile.trunks, other],
+    egress_proxy_pools: { outra: { interval: 15, endpoints: [
+      { address: "192.168.60.91", port: 5060 }, { address: "192.168.60.92", port: 5060 },
+    ] } },
+  };
+  await login(page);
+  await page.route("**/api/v1/config/versions/12", (route) => route.fulfill({ json: { ...revision, profile: current } }));
+  await page.route("**/api/v1/config/drafts", (route) => {
+    expect(route.request().postDataJSON().profile).toEqual({
+      ...current, egress_proxy_pools: { ...current.egress_proxy_pools, operadora: { interval: 12, endpoints: [
+        { address: "192.168.60.21", port: 5060 }, { address: "192.168.60.22", port: 5075 },
+      ] } },
+    });
+    return route.fulfill({ status: 201, json: { ...revision, id: 13 } });
+  });
+  if (isMobile) await page.getByRole("button", { name: "Menu", exact: true }).click();
+  await page.getByRole("link", { name: "SIP Trunks", exact: true }).click();
+  await page.getByRole("button", { name: "Editar operadora", exact: true }).click();
+  const editor = page.getByRole("region", { name: "Editar operadora", exact: true });
+  await editor.getByLabel("Balancear chamadas entre proxies disponíveis").check();
+  await editor.getByLabel("Intervalo de sondagem do pool (segundos)").fill("12");
+  await editor.getByLabel("Endereço IPv4 do proxy 1").fill("192.168.60.21");
+  await editor.getByLabel("Endereço IPv4 do proxy 2").fill("192.168.60.21");
+  await editor.getByRole("button", { name: "Revisar alterações" }).click();
+  await expect(editor.getByText("Cadastre endereços e portas de proxy distintos.")).toBeVisible();
+  await editor.getByLabel("Endereço IPv4 do proxy 2").fill("192.168.60.22");
+  await editor.getByLabel("Porta SIP do proxy 2").fill("5075");
+  await editor.getByRole("button", { name: "Revisar alterações" }).click();
+  await expect(editor.locator("dd").getByText("192.168.60.22:5075", { exact: true })).toBeVisible();
+  await editor.getByRole("button", { name: "Voltar", exact: true }).click();
+  await expect(editor.getByLabel("Porta SIP do proxy 2")).toHaveValue("5075");
+  await editor.getByRole("button", { name: "Revisar alterações" }).click();
+  await editor.getByRole("button", { name: "Criar rascunho" }).click();
+  await expect(editor.getByText(/Rascunho #13 criado/)).toBeVisible();
+});
+
+test("edita pool de saída com sondas da revisão aplicada e desativa só a NAP editada", async ({ page, isMobile }, testInfo) => {
+  const pool = { interval: 5, endpoints: [
+    { address: "192.168.60.21", port: 5060 }, { address: "192.168.60.22", port: 5060 },
+  ] };
+  const other = { id: "outra", direction: "outbound", address: "192.168.60.90", port: 5060 };
+  const current = {
+    ...profile, trunks: [...profile.trunks, other],
+    egress_proxy_pools: { operadora: pool, outra: pool },
+  };
+  await login(page);
+  await page.route("**/api/v1/config/versions/12", (route) => route.fulfill({ json: { ...revision, profile: current } }));
+  let observedRevision = 11;
+  await page.route("**/api/v1/config/egress-proxy-health", (route) => route.fulfill({ json: {
+    revision_id: observedRevision, observed_at: "2026-06-20T14:30:00Z", pools: [{ trunk: "operadora", endpoints: [
+      { ...pool.endpoints[0], state: "up" }, { ...pool.endpoints[1], state: "down" },
+    ] }],
+  } }));
+  await page.route("**/api/v1/config/drafts", (route) => {
+    expect(route.request().postDataJSON().profile).toEqual({ ...current, egress_proxy_pools: { outra: pool } });
+    return route.fulfill({ status: 201, json: { ...revision, id: 13 } });
+  });
+  if (isMobile) await page.getByRole("button", { name: "Menu", exact: true }).click();
+  await page.getByRole("link", { name: "SIP Trunks", exact: true }).click();
+  await page.getByRole("button", { name: "Editar operadora", exact: true }).click();
+  const editor = page.getByRole("region", { name: "Editar operadora", exact: true });
+  await expect(editor.getByText("Sonda do proxy 1 · Sem observação")).toBeVisible();
+  observedRevision = 12;
+  await editor.getByRole("button", { name: "Atualizar sondas dos proxies" }).click();
+  await expect(editor.getByText("Sonda do proxy 1 · Disponível")).toBeVisible();
+  await expect(editor.getByText("Sonda do proxy 2 · Indisponível")).toBeVisible();
+  await expect(editor.locator('time[datetime="2026-06-20T14:30:00Z"]')).toBeVisible();
+  if (process.env.NAP_PROXY_SCREENSHOTS) {
+    await editor.getByRole("region", { name: "Avançado", exact: true }).screenshot({
+      path: testInfo.outputPath(isMobile ? "pool-proxy-mobile.png" : "pool-proxy-desktop.png"),
+    });
+  }
+  const transport = editor.getByLabel("Tipo de transporte SIP");
+  await transport.selectOption("tcp");
+  await expect(editor.getByText("Sonda do proxy 1 · Disponível")).toHaveCount(0);
+  await expect(editor.locator('time[datetime="2026-06-20T14:30:00Z"]')).toHaveCount(0);
+  await transport.selectOption("udp");
+  await editor.getByLabel("Balancear chamadas entre proxies disponíveis").uncheck();
+  await editor.getByRole("button", { name: "Revisar alterações" }).click();
+  await expect(editor.getByText("Pool de proxies de saída").locator("..").locator("dd")).toHaveText("Desativado");
+  await editor.getByRole("button", { name: "Criar rascunho" }).click();
+  await expect(editor.getByText(/Rascunho #13 criado/)).toBeVisible();
+});
+
+test("pool de saída fica indisponível em uma NAP usada por grupo de rotas ativo", async ({ page, isMobile }) => {
+  const current = {
+    ...profile,
+    routes: [{ inbound: "pbx", number: "6000", route_group: "terminacao" }],
+    route_groups: { terminacao: { strategy: "priority", currency: "BRL", members: [
+      { trunk: "operadora", priority: 1, cost_micros_per_minute: 0 },
+    ] } },
+  };
+  await login(page);
+  await page.route("**/api/v1/config/versions/12", (route) => route.fulfill({ json: { ...revision, profile: current } }));
+  if (isMobile) await page.getByRole("button", { name: "Menu", exact: true }).click();
+  await page.getByRole("link", { name: "SIP Trunks", exact: true }).click();
+  await page.getByRole("button", { name: "Editar operadora", exact: true }).click();
+  const editor = page.getByRole("region", { name: "Editar operadora", exact: true });
+  await expect(editor.getByLabel("Balancear chamadas entre proxies disponíveis")).toBeDisabled();
+  await expect(editor.getByText(/grupo de rotas ativo terminacao/)).toBeVisible();
+});
+
+test("permite desativar o pool de saída ao mudar a direção do novo trunk para entrada", async ({ page, isMobile }) => {
+  await login(page);
+  await page.route("**/api/v1/config/drafts", (route) => {
+    const proposed = route.request().postDataJSON().profile;
+    expect(proposed.egress_proxy_pools).toBeUndefined();
+    expect(proposed.trunks).toContainEqual({
+      id: "entrada", direction: "inbound", transport: "udp", address: "192.168.60.45", port: 5060,
+    });
+    return route.fulfill({ status: 201, json: { ...revision, id: 13 } });
+  });
+  if (isMobile) await page.getByRole("button", { name: "Menu", exact: true }).click();
+  await page.getByRole("link", { name: "SIP Trunks", exact: true }).click();
+  await page.getByRole("button", { name: "Adicionar SIP Trunk" }).click();
+  const editor = page.getByRole("region", { name: "Adicionar SIP Trunk", exact: true });
+  await editor.getByLabel("Nome").fill("entrada");
+  await editor.getByLabel("Domínio", { exact: true }).fill("192.168.60.45");
+  const balance = editor.getByLabel("Balancear chamadas entre proxies disponíveis");
+  await balance.check();
+  await editor.getByLabel("Direção", { exact: true }).selectOption("inbound");
+  await expect(balance).toBeChecked();
+  await expect(balance).toBeEnabled();
+  await balance.click();
+  await expect(balance).toHaveCount(0);
+  await editor.getByRole("button", { name: "Revisar alterações" }).click();
+  await editor.getByRole("button", { name: "Criar rascunho" }).click();
+  await expect(editor.getByText(/Rascunho #13 criado/)).toBeVisible();
+});

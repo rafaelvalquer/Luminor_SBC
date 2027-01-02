@@ -202,6 +202,10 @@ func registerConfiguration(router chi.Router, client *http.Client, identity auth
 	})
 
 	read := router.With(requirePermission(identity, "config:read"))
+	read.Get("/api/v1/config/egress-proxy-health", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-store")
+		jsonResponse(w, http.StatusOK, readEgressProxyHealth(r.Context(), identity))
+	})
 	read.Post("/api/v1/routing/simulate", simulateRouting(store, client, "simulate"))
 	read.Post("/api/v1/routing/simulate-v2", simulateRouting(store, client, "simulate-v2"))
 	read.Post("/api/v1/routing/simulate-headers", simulateRouting(store, client, "simulate-headers"))

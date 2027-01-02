@@ -4,6 +4,8 @@ Estado corrente da pesquisa de performance do SBC. Este arquivo é a memória de
 deve ser lido antes de cada iteração (inclusive após troca automática de modelo) e atualizado
 ao final dela.
 
+O editor, a observação de proxies e o ciclo de publicação e rollback foram verificados funcionalmente. A hipótese e os baselines de performance seguem abaixo.
+
 A integração de proxies em rotas diretas foi exercitada funcionalmente em UDP e TCP, sem medições de capacidade. Os baselines de performance seguem registrados abaixo.
 
 A prova de próximo salto por dois proxies foi funcional, isolada e sem carga. A hipótese, os baselines e o próximo passo da pesquisa de performance seguem registrados abaixo.

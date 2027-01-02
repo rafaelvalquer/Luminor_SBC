@@ -1,6 +1,8 @@
 # Estado do projeto
 
-O compilador aceita pools de proxies para rotas diretas de NAPs de saída UDP e TCP. O OpenSIPS seleciona próximos saltos saudáveis e mantém a seleção durante a tentativa. As capturas e a comparação V2 passaram, inclusive com sonda atrasada e ACL UDP. A configuração em grupos e no Console segue pendente. [Contrato e evidências](docs/development/console-v2/sip-trunks.md#pools-de-egresso-para-rotas-diretas)
+O Console passou a cadastrar pools por perna de saída e mostrar as sondas da revisão aplicada. PostgreSQL e OpenSIPS reais confirmaram autorização e mudança de estado. A VM Debian confirmou rascunho, publicação e rollback pelo executor, usando cópia da instalação. Grupos com failover seguem pendentes. [Evidências](docs/development/console-v2/sip-trunks.md#pools-de-egresso-para-rotas-diretas)
+
+O compilador aceita pools de proxies para rotas diretas de NAPs de saída UDP e TCP. O OpenSIPS seleciona próximos saltos saudáveis e mantém a seleção durante a tentativa. As capturas e a comparação V2 passaram, inclusive com sonda atrasada e ACL UDP. O recorte do compilador ainda restringe grupos que usam NAPs com pool. [Contrato e evidências](docs/development/console-v2/sip-trunks.md#pools-de-egresso-para-rotas-diretas)
 
 Dois proxies OpenSIPS em bancada confirmaram a seleção por saúde em oito chamadas UDP. A captura mostrou INVITE, ACK e BYE no mesmo próximo salto, com Request-URI preservada, RTP/RTCP bilateral e zero sessões residuais. O pool continua pendente na configuração do produto. [Evidências](docs/development/console-v2/sip-trunks.md#prova-nativa-de-encaminhamento-por-dois-proxies)
 

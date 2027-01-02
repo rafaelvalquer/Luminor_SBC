@@ -5,6 +5,7 @@ import { isNapVoipProfile, type Profile } from "../../../src/routing-v2-model";
 import { Button, Check, Field, Select } from "../design/controls";
 import { CodeEditor, Notice } from "../design/operations";
 import { allowedPeerIPv4, record, type ProfileRevision } from "./profile";
+import { activeProxyRouteGroup, EgressProxyFields, proxyPoolValue, validateProxyPool, type EgressProxyPool } from "./trunk-egress-proxy";
 import { NewRegistrationFields, readNewRegistration, TrunkRegistration, type NewRegistration } from "./trunk-registration";
 import { ListenerDraftControl, newListenerValue, readListenerChange, type ListenerChange } from "./trunk-listener-draft";
 import { mediaAssignments, TrunkMediaContext, TrunkSourceContext } from "./trunk-resources";
@@ -166,6 +167,10 @@ export function TrunkDraft({ access, revision, trunk, logicalID, pair, registrat
   const originalRtcpMux = originalEgress.rtcp_mux === true;
   const originalProxyRoute = originalEgress.include_proxy_route === true;
   const canIncludeProxyRoute = hasEgress && transport !== "tls";
+  const allProxyPools = record(revision.profile.egress_proxy_pools);
+  const originalPool = oldEgress && Object.hasOwn(allProxyPools, oldEgress) ? allProxyPools[oldEgress] : undefined;
+  const [proxyPool, setProxyPool] = useState(() => proxyPoolValue(originalPool));
+  const proxyRouteGroup = activeProxyRouteGroup(revision.profile, oldEgress);
   const originalEgressFrom = typeof originalEgress.egress_from === "string" ? originalEgress.egress_from : "";
   const [holdIn, setHoldIn] = useState(originalHoldIn);
   const [holdOut, setHoldOut] = useState(originalHoldOut);
@@ -211,6 +216,7 @@ export function TrunkDraft({ access, revision, trunk, logicalID, pair, registrat
     routeRequestsToSource?: boolean;
     ingressProxy?: string | null;
     includeProxyRoute?: boolean;
+    proxyPool?: EgressProxyPool | null;
     voipProfiles: Partial<Record<Trunk["direction"], string>>;
     mediaInterfaces: Partial<Record<Trunk["direction"], string>>;
   } | null>(null);
@@ -491,6 +497,42 @@ export function TrunkDraft({ access, revision, trunk, logicalID, pair, registrat
       }
     }
     const nextProxyRoute = canIncludeProxyRoute && includeProxyRoute;
+    let proposedProxyPool: EgressProxyPool | null | undefined;
+    if (proxyPool.enabled) {
+      if (proxyRouteGroup) {
+        setError("Desative o pool de proxies para usar esta NAP no grupo ativo " + proxyRouteGroup + ".");
+        return;
+      }
+      if (!canIncludeProxyRoute) {
+        setError("Desative o pool de proxies antes de usar TLS ou retirar a perna de saída.");
+        return;
+      }
+      const local = new Set<unknown>([revision.profile.listener, revision.profile.advertised_ip]);
+      for (const [key, item] of namedListeners) {
+        if (key !== listenerChange?.name) {
+          const configured = record(item);
+          local.add(configured.bind);
+          local.add(configured.advertised_ip);
+        }
+      }
+      if (listenerChange) {
+        local.add(listenerChange.bind);
+        local.add(listenerChange.advertised_ip);
+      }
+      const otherCount = Object.entries(allProxyPools).reduce((count, [key, item]) => {
+        const entries = record(item).endpoints;
+        return count + (key !== oldEgress && Array.isArray(entries) ? entries.length : 0);
+      }, 0);
+      try {
+        const config = validateProxyPool(proxyPool, allowPublic, approvedIP ?? endpoint, local, otherCount);
+        if (JSON.stringify(proxyPool) !== JSON.stringify(proxyPoolValue(originalPool))) proposedProxyPool = config;
+      } catch (failure) {
+        setError(failure instanceof Error ? failure.message : "Revise a configuração do pool de proxies.");
+        return;
+      }
+    } else if (originalPool !== undefined) {
+      proposedProxyPool = null;
+    }
     const mediaInterfaces: Partial<Record<Trunk["direction"], string>> = {};
     for (const [leg] of mediaLegs) {
       if (leg === "inbound" ? !hasIngress : !hasEgress) continue;
@@ -500,6 +542,7 @@ export function TrunkDraft({ access, revision, trunk, logicalID, pair, registrat
     setError("");
     setProposed({ id, changes, approved: approvedIP, sourceGroup, probe, listenerChange, mediaChange, hold, registration,
       includeProxyRoute: hasEgress && nextProxyRoute !== originalProxyRoute ? nextProxyRoute : undefined,
+      proxyPool: proposedProxyPool,
       voipProfiles: { ...(hasIngress && voipIn !== originalVoipIn ? { inbound: voipIn } : {}),
         ...(hasEgress && voipOut !== originalVoipOut ? { outbound: voipOut } : {}) },
       assertedIdentity, fallbackTimeout, maxSessionDuration, sipIdleTimeout, ingressProxy, admissionChange, mediaInterfaces,
@@ -608,10 +651,17 @@ export function TrunkDraft({ access, revision, trunk, logicalID, pair, registrat
       return updated;
     };
     const { trunks, pairs, selected, retained } = updateTrunkDirection(revision.profile, id, direction, apply, trunk, pair);
-    const { resolved_endpoints, network_groups, trunk_probes, trunk_pairs: _pairs, ...otherProfile } = revision.profile;
+    const { resolved_endpoints, network_groups, trunk_probes, trunk_pairs: _pairs, egress_proxy_pools, ...otherProfile } = revision.profile;
     let updatedProbes = trunk_probes;
     const egress = hasEgress ? selected?.egress ?? retained : undefined;
     const ingress = hasIngress ? selected?.ingress ?? retained : undefined;
+    let updatedProxyPools = egress_proxy_pools;
+    if (proposed.proxyPool !== undefined || (originalPool !== undefined && egress !== oldEgress)) {
+      const pools = { ...allProxyPools };
+      if (oldEgress) delete pools[oldEgress];
+      if (egress && proposed.proxyPool !== null) pools[egress] = proposed.proxyPool ?? originalPool;
+      updatedProxyPools = Object.keys(pools).length ? pools : undefined;
+    }
     const probeTarget = egress ?? ingress;
     const movedProbe = wasProbed && probeTarget !== oldProbeTarget;
     if (probe || movedProbe) {
@@ -665,6 +715,7 @@ export function TrunkDraft({ access, revision, trunk, logicalID, pair, registrat
     const profile = applyMediaChange({ ...otherProfile, ...listenerSettings, ...(admissionChange && ingress ? { ip_groups: updatedAdmission } : {}), trunks, ...(Object.keys(updatedGroups).length ? { network_groups: updatedGroups } : {}),
       ...(Object.keys(bindings).length ? { resolved_endpoints: bindings } : {}),
       ...(updatedProbes !== undefined ? { trunk_probes: updatedProbes } : {}),
+      ...(updatedProxyPools !== undefined ? { egress_proxy_pools: updatedProxyPools } : {}),
       ...(Object.keys(pairs).length ? { trunk_pairs: pairs } : {}) }, mediaChange);
     try {
       const saved = await request<Revision>("/config/drafts", { token: access.token, method: "POST", signal: controller.signal,
@@ -785,7 +836,7 @@ export function TrunkDraft({ access, revision, trunk, logicalID, pair, registrat
           onChange={(event) => setUseRequestUri(event.target.checked)} />
         <p className="muted" id={form + "-called-number"}>Ao desmarcar, o roteamento usa a parte de usuário do cabeçalho To.</p>
         {hasEgress && outboundOptions}
-        <p className="muted">Controles individuais de uso do endereço de origem do pacote, balanceamento, transferência e Refer-To ainda indisponíveis.</p>
+        <p className="muted">Controles individuais de uso do endereço de origem do pacote, transferência e Refer-To ainda indisponíveis.</p>
       </TrunkSection>}
       {hasIngress && <TrunkSection name="limits">
         <Field label="Timeout de fallback (ms)" name="fallback_timeout_ms" form={form} type="number"
@@ -883,11 +934,15 @@ export function TrunkDraft({ access, revision, trunk, logicalID, pair, registrat
         {hasEgress && <Field label="Sobrescrever From no destino" value={egressFrom} maxLength={255}
           placeholder="sip:551140001234@operadora.example" onChange={(event) => setEgressFrom(event.target.value)}
           hint="Em branco, use a identidade definida pela rota ou recebida do peer. Informe a URI sem nome de exibição ou parâmetros." />}
+        {(canIncludeProxyRoute || proxyPool.enabled || originalPool !== undefined) && <EgressProxyFields access={access} revisionID={revision.id}
+          trunk={oldEgress} value={proxyPool} onChange={setProxyPool} supported={canIncludeProxyRoute} observed={originalPool !== undefined && transport === (originalEgress.transport ?? "udp")}
+          activeGroup={proxyRouteGroup} />}
         {canIncludeProxyRoute && <>
           <Check label="Incluir proxy no cabeçalho Route" checked={includeProxyRoute}
             aria-describedby={form + "-proxy-route"} onChange={(event) => setIncludeProxyRoute(event.target.checked)} />
-          <p id={form + "-proxy-route"} className="muted">Inclui o endereço e a porta do trunk de saída como proxy no INVITE inicial.
-            Para um domínio, usa o IPv4 aprovado.</p>
+          <p id={form + "-proxy-route"} className="muted">{proxyPool.enabled
+            ? "Inclui o proxy selecionado pelo pool no cabeçalho Route do INVITE inicial."
+            : "Inclui o endereço e a porta do trunk de saída como proxy no INVITE inicial. Para um domínio, usa o IPv4 aprovado."}</p>
         </>}
         {hasEgress && transport === "tls" &&
           <p className="muted">A inclusão do proxy no cabeçalho Route está disponível para saída por UDP e TCP.</p>}
@@ -947,9 +1002,16 @@ export function TrunkDraft({ access, revision, trunk, logicalID, pair, registrat
           <dt>User-Agent · {leg === "inbound" ? "Entrada" : "Saída"}</dt>
           <dd>Encaminhar recebido {policy.forward ? "sim" : "não"} · Recebido {policy.received || "sem sobrescrita"} · Enviado {policy.sent || "sem sobrescrita"}</dd>
         </div>)}
+        {proposed.proxyPool !== undefined && <div><dt>Pool de proxies de saída</dt>
+          <dd>{proposed.proxyPool === null ? "Desativado" : <>
+            <span>SIP OPTIONS a cada {proposed.proxyPool.interval} s</span>
+            <ul>{proposed.proxyPool.endpoints.map(({ address, port }) =>
+              <li key={address + ":" + port}>{address}:{port}</li>)}</ul>
+          </>}</dd></div>}
         {proposed.includeProxyRoute !== undefined && <div><dt>Proxy no cabeçalho Route</dt>
           <dd>{proposed.includeProxyRoute
-            ? `Usar ${proposed.approved ?? proposed.changes.address}:${proposed.changes.port} no INVITE inicial`
+            ? proxyPool.enabled ? "Usar o proxy selecionado pelo pool no INVITE inicial" :
+              `Usar ${proposed.approved ?? proposed.changes.address}:${proposed.changes.port} no INVITE inicial`
             : "Desativado"}</dd></div>}
         {Object.entries(proposed.voipProfiles).map(([leg, name]) => <div key={leg}>
           <dt>Perfil VoIP de {leg === "inbound" ? "entrada" : "saída"}</dt>

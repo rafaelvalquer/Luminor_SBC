@@ -116,15 +116,14 @@ func collectOverviewCalls(ctx context.Context, client *http.Client, store auth.S
 	return active, trunks, sample.reachable
 }
 
-func readOverviewTrunks(ctx context.Context, store auth.Store, now time.Time) []overviewTrunk {
-	if store.Pool == nil {
-		return nil
-	}
-	ctx, cancel := context.WithTimeout(ctx, time.Second)
-	defer cancel()
-	var revisionID, operationID int64
-	var digest, operationStatus string
-	var data []byte
+type deployedProbeProfile struct {
+	revisionID, operationID int64
+	digest, operationStatus string
+	profile                 []byte
+}
+
+func readDeployedProbeProfile(ctx context.Context, store auth.Store) (deployedProbeProfile, error) {
+	var sample deployedProbeProfile
 	// A pending deployment has not started applying. During application or
 	// recovery the last completed revision may not describe the live engine.
 	err := store.Pool.QueryRow(ctx, `
@@ -138,7 +137,29 @@ func readOverviewTrunks(ctx context.Context, store auth.Store, now time.Time) []
 			WHERE status = 'applied' ORDER BY id DESC LIMIT 1
 		) AND NOT EXISTS (
 			SELECT FROM luminor.configuration_deployments WHERE status IN ('applying','recovery_required')
-		)`).Scan(&revisionID, &digest, &data, &operationID, &operationStatus)
+		)`).Scan(&sample.revisionID, &sample.digest, &sample.profile, &sample.operationID, &sample.operationStatus)
+	return sample, err
+}
+
+func probeDeploymentUnchanged(ctx context.Context, store auth.Store, sample deployedProbeProfile) bool {
+	var unchanged bool
+	err := store.Pool.QueryRow(ctx, `
+		SELECT EXISTS (
+			SELECT FROM (SELECT id, status FROM luminor.configuration_deployments ORDER BY id DESC LIMIT 1) latest
+			WHERE latest.id = $1 AND latest.status = $2
+		) AND NOT EXISTS (
+			SELECT FROM luminor.configuration_deployments WHERE status IN ('applying','recovery_required')
+		)`, sample.operationID, sample.operationStatus).Scan(&unchanged)
+	return err == nil && unchanged
+}
+
+func readOverviewTrunks(ctx context.Context, store auth.Store, now time.Time) []overviewTrunk {
+	if store.Pool == nil {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(ctx, time.Second)
+	defer cancel()
+	sample, err := readDeployedProbeProfile(ctx, store)
 	// Revision profiles are stored as raw bytea. Decode only the fields
 	// needed by the overview and keep the remaining profile out of the API.
 	var profile struct {
@@ -150,7 +171,7 @@ func readOverviewTrunks(ctx context.Context, store auth.Store, now time.Time) []
 			Trunks      []string `json:"trunks"`
 		} `json:"trunk_probes"`
 	}
-	if err != nil || json.Unmarshal(data, &profile) != nil || profile.Trunks == nil {
+	if err != nil || json.Unmarshal(sample.profile, &profile) != nil || profile.Trunks == nil {
 		return nil
 	}
 	var observations map[string]string
@@ -159,15 +180,7 @@ func readOverviewTrunks(ctx context.Context, store auth.Store, now time.Time) []
 		if len(observations) != 0 {
 			// Discard a sample if a publication crossed the wire exchange,
 			// including a failed attempt that restored the previous revision.
-			var unchanged bool
-			err := store.Pool.QueryRow(ctx, `
-				SELECT EXISTS (
-					SELECT FROM (SELECT id, status FROM luminor.configuration_deployments ORDER BY id DESC LIMIT 1) latest
-					WHERE latest.id = $1 AND latest.status = $2
-				) AND NOT EXISTS (
-					SELECT FROM luminor.configuration_deployments WHERE status IN ('applying','recovery_required')
-				)`, operationID, operationStatus).Scan(&unchanged)
-			if err != nil || !unchanged {
+			if !probeDeploymentUnchanged(ctx, store, sample) {
 				observations = nil
 			}
 		}
@@ -178,16 +191,16 @@ func readOverviewTrunks(ctx context.Context, store auth.Store, now time.Time) []
 		if slices.Contains(profile.Probes.Trunks, trunk.ID) {
 			switch observations[trunk.ID] {
 			case "up":
-				row.Status, row.ProbeRevision = "active", revisionID
+				row.Status, row.ProbeRevision = "active", sample.revisionID
 			case "down":
-				row.Status, row.ProbeRevision = "unavailable", revisionID
+				row.Status, row.ProbeRevision = "unavailable", sample.revisionID
 			case "pending":
-				row.Status, row.ProbeRevision = "pending", revisionID
+				row.Status, row.ProbeRevision = "pending", sample.revisionID
 			}
 		}
 		trunks = append(trunks, row)
 	}
-	loadOverviewASR(ctx, store, now, digest, trunks)
+	loadOverviewASR(ctx, store, now, sample.digest, trunks)
 	return trunks
 }
 

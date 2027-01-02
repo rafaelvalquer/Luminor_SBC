@@ -2,6 +2,7 @@ package sipoptions
 
 import (
 	"maps"
+	"net/netip"
 	"testing"
 )
 
@@ -25,6 +26,32 @@ func TestParseLocalTrunkProbeReport(t *testing.T) {
 	} {
 		if _, err := parseResponse([]byte(packet), "local-test"); err == nil {
 			t.Fatalf("invalid packet accepted: %q", packet)
+		}
+	}
+}
+
+func TestParseLocalProxyProbeReport(t *testing.T) {
+	const start = "SIP/2.0 200 OK\r\ni: local-test\r\n"
+	const positive = "X-Luminor-Nap-Proxy: provider 192.0.2.1:5060 up\r\n"
+	const pending = "X-Luminor-Nap-Proxy: provider 192.0.2.1:5061 pending\r\n"
+	const trunk = "X-Luminor-Trunk-Probe: provider down\r\n"
+	report, err := parseProxyResponse([]byte(start+positive+pending+trunk+"\r\n"), "local-test")
+	expected := map[ProxyProbeKey]string{
+		{Trunk: "provider", Endpoint: netip.MustParseAddrPort("192.0.2.1:5060")}: "up",
+		{Trunk: "provider", Endpoint: netip.MustParseAddrPort("192.0.2.1:5061")}: "pending",
+	}
+	if err != nil || !maps.Equal(report, expected) {
+		t.Fatalf("invalid proxy report: %v, %v", report, err)
+	}
+	for _, invalid := range []string{
+		positive + positive,
+		"X-Luminor-Nap-Proxy: provider [::1]:5060 up\r\n",
+		"X-Luminor-Nap-Proxy: provider 192.0.2.1:22 up\r\n",
+		"X-Luminor-Nap-Proxy: provider 192.0.2.1:5060 unknown\r\n",
+		"X-Luminor-Nap-Proxy: fake/provider 192.0.2.1:5060 up\r\n",
+	} {
+		if _, err := parseProxyResponse([]byte(start+invalid+"\r\n"), "local-test"); err == nil {
+			t.Fatalf("invalid observation accepted: %q", invalid)
 		}
 	}
 }
