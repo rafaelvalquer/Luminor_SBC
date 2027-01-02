@@ -21,12 +21,17 @@ external=${LUMINOR_NATIVE_EXTERNAL_OBSERVATIONS:-}
 c1640_preflight=0
 wire_canary=0
 clock_canary=0
+load_c1640=0
+if [[ -f $input/native-load-c1640 ]]; then
+    [[ $# == 5 && -f $input/native-c1640-reference.json && -n $external ]]
+    load_c1640=1
+fi
 if [[ -f $input/native-c1640-reference.json ]]; then
-    [[ $# == 3 && -x $input/bin/sipp ]]
-    c1640_preflight=1
+    [[ ( $# == 3 || $load_c1640 == 1 ) && -x $input/bin/sipp ]]
+    c1640_preflight=$((1 - load_c1640))
 fi
 if [[ -f $input/native-wire-canary ]]; then
-    [[ $# == 3 && $c1640_preflight == 0 && -x $input/bin/sipp ]]
+    [[ ( $# == 3 || $load_c1640 == 1 ) && $c1640_preflight == 0 && -x $input/bin/sipp ]]
     wire_canary=1
 fi
 if [[ -f $input/native-clock-canary ]]; then
@@ -35,6 +40,9 @@ if [[ -f $input/native-clock-canary ]]; then
 fi
 if [[ -n $external ]]; then
     [[ $clock_canary == 1 && $external == /* && -f $external && ! -L $external ]]
+fi
+if [[ $load_c1640 == 1 ]]; then
+    [[ $clock_canary == 1 ]]
 fi
 if [[ $# == 5 ]]; then
     console=$(realpath -e -- "$4")
@@ -95,6 +103,7 @@ console_canary=0
 if [[ -n $console ]]; then
     console_canary=1
     parent_cpus="$postgres_cpu,6,$capture_cpu,$cpus"
+    if [[ $load_c1640 == 1 ]]; then parent_cpus="$postgres_cpu,6,8,10,12,$capture_cpu,$cpus"; fi
 fi
 sipp_canary=0
 if [[ -x $input/bin/sipp ]]; then
@@ -140,14 +149,16 @@ if [[ $console_canary == 1 ]]; then
 fi
 
 # Os supervisores ficam fora do cgroup para o PID 1 poder ativar os controllers.
-timeout --kill-after=10s 400s \
+limit=400
+if [[ $load_c1640 == 1 ]]; then limit=2200; fi
+timeout --kill-after=10s "${limit}s" \
     unshare --fork --kill-child --mount --propagation private --pid --net --uts --ipc \
     /bin/bash -ec '
         printf "0\n" > "$1/cgroup.procs"
         shift
         exec unshare --cgroup -- /bin/bash -se -- "$@"
     ' rc1-native "$delegated" "$root" "$input" "$out" "$cpus" "$postgres_cpu" "$capture_cpu" "$sipp_canary" \
-    "$console_canary" "$console" "$probe" "$c1640_preflight" "$wire_canary" "$clock_canary" "$external" \
+    "$console_canary" "$console" "$probe" "$c1640_preflight" "$wire_canary" "$clock_canary" "$external" "$load_c1640" \
     > "$out/init.log" 2>&1 <<'NAMESPACE'
 set -eu
 lower=$1
@@ -164,6 +175,7 @@ c1640_preflight=${11}
 wire_canary=${12}
 clock_canary=${13}
 external=${14}
+load_c1640=${15}
 root=$out/root
 mount -t overlay overlay -o "lowerdir=$lower,upperdir=$out/upper,workdir=$out/work" "$root"
 for path in run tmp dev sys; do
@@ -223,6 +235,8 @@ hostname luminor-rc1-native
 printf 'luminor-rc1-native\n' > "$root/etc/hostname"
 
 install -d "$root/run/systemd/system" "$root/run/systemd/system/system.slice.d"
+exercise_timeout=300
+if [[ $load_c1640 == 1 ]]; then exercise_timeout=2050; fi
 cat > "$root/run/systemd/system/system.slice.d/rc1-sbc-cpus.conf" <<SLICE
 [Slice]
 AllowedCPUs=$cpus
@@ -251,13 +265,14 @@ Environment=LUMINOR_LAB_RC1_SIPP_CANARY=$sipp_canary
 Environment=LUMINOR_LAB_RC1_C1640_PREFLIGHT=$c1640_preflight
 Environment=LUMINOR_LAB_RC1_WIRE_CANARY=$wire_canary
 Environment=LUMINOR_LAB_RC1_CLOCK_CANARY=$clock_canary
+Environment=LUMINOR_LAB_RC1_LOAD_C1640=$load_c1640
 Environment=LUMINOR_LAB_RC1_CONSOLE_CANARY=$console_canary
 StandardOutput=append:/proof/native-exercise.log
 StandardError=append:/proof/native-exercise.log
 ExecStartPre=/usr/bin/systemctl set-property --runtime init.scope AllowedCPUs=$cpus
 ExecStart=/bin/bash /opt/luminor-rc1/exercise.sh
 ExecStopPost=/usr/bin/systemctl --no-block exit
-TimeoutStartSec=300
+TimeoutStartSec=$exercise_timeout
 UNIT
 # Propaga montagens de credenciais entre unidades no sandbox. O unshare
 # tornou todas as montagens privadas antes de criar a raiz do laboratório.
@@ -284,7 +299,7 @@ auxiliary_cpu_audit "$capture_cpu" "$out/proof/capture-cpu.tsv"
 grep -Eq '^[1-9][0-9]* packets captured$' "$out/proof/capture.log"
 grep -Fxq '0 packets dropped by kernel' "$out/proof/capture.log"
 printf 'PASS_RC1_CAPTURE_ISOLATED cpu=%s\n' "$capture_cpu"
-if [[ $sipp_canary == 1 ]]; then
+if [[ $sipp_canary == 1 && $load_c1640 == 0 ]]; then
     here=$(cd -- "$(dirname -- "$0")" && pwd -P)
     python3 -B "$here/native_sipp_canary.py" "$out/proof/rc1-mixed.pcap" \
         "$out/proof/sipp/signaling.json" | tee "$out/proof/sipp/media.json"
@@ -313,4 +328,9 @@ fi
 if [[ $clock_canary == 1 ]]; then
     test -s "$out/proof/clock-control/protocol-report.json"
     printf 'PASS_RC1_MONOTONIC_CONTROL_CANARY\n'
+fi
+if [[ $load_c1640 == 1 ]]; then
+    test -s "$out/proof/c1640-load/measurement.json"
+    test -s "$out/proof/rtp-samples/report.json"
+    printf 'CAPTURED_C1640_PENDING_INDEPENDENT_REPLAY\n'
 fi

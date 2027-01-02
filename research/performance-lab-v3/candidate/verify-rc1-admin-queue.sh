@@ -14,6 +14,7 @@ pg_unit=luminor-rc1-lab-postgres.service
 capture_unit=luminor-rc1-lab-capture.service
 wire_unit=luminor-rc1-wire.service
 wire_canary=${LUMINOR_LAB_RC1_WIRE_CANARY:-0}
+load_c1640=${LUMINOR_LAB_RC1_LOAD_C1640:-0}
 pg_cpu=${LUMINOR_LAB_RC1_POSTGRES_CPU:-}
 capture_cpu=${LUMINOR_LAB_RC1_CAPTURE_CPU:-}
 if [[ -n $pg_cpu || -n $capture_cpu ]]; then
@@ -203,8 +204,12 @@ for attempt in {1..30}; do [[ ! -S $work/agent.sock ]] || break; kill -0 "$agent
 api=$!
 if [[ -n $capture_cpu ]]; then
     capture_buffer=()
+    capture_filter='udp and (port 5060 or port 15060 or portrange 22250-22253 or portrange 24000-32207)'
     if [[ $wire_canary == 1 ]]; then
         capture_buffer=(-B 131072)
+    fi
+    if [[ $load_c1640 == 1 ]]; then
+        capture_filter='udp and (port 5060 or port 15060 or portrange 22250-22253)'
     fi
     systemd-run --quiet --unit="$capture_unit" --slice=luminoraux.slice --property=Type=exec \
         --property=AllowedCPUs="$capture_cpu" --property=CPUAffinity="$capture_cpu" \
@@ -212,7 +217,7 @@ if [[ -n $capture_cpu ]]; then
         --property=NoNewPrivileges=yes --property=CapabilityBoundingSet=CAP_NET_RAW \
         --property=StandardError=append:/proof/capture.log -- \
         /usr/bin/tcpdump --immediate-mode -p -i lo -s 0 -U -Z root "${capture_buffer[@]}" -w /proof/rc1-mixed.pcap \
-        'udp and (port 5060 or port 15060 or portrange 22250-22253 or portrange 24000-32207)'
+        "$capture_filter"
     for attempt in {1..60}; do
         if grep -Fq 'listening on lo' /proof/capture.log; then break; fi
         systemctl is-active --quiet "$capture_unit"
@@ -226,14 +231,19 @@ if [[ $wire_canary == 1 ]]; then
     wire_cpus=10,12
     wire_caps=CAP_NET_RAW
     wire_args=()
+    wire_timeout=230
     if [[ ${LUMINOR_LAB_RC1_CLOCK_CANARY:-0} == 1 ]]; then
         wire_cpus=8,10,12,14
         wire_caps='CAP_NET_RAW CAP_BPF'
         wire_args=(--clock)
     fi
+    if [[ $load_c1640 == 1 ]]; then
+        wire_args=(--sustained)
+        wire_timeout=2000
+    fi
     systemd-run --quiet --unit="$wire_unit" --slice=luminoraux.slice --property=Type=exec \
         --property=RemainAfterExit=yes --property=AllowedCPUs="$wire_cpus" --property=CPUAffinity="$wire_cpus" \
-        --property=RuntimeMaxSec=230s --property=TimeoutStopSec=8s \
+        --property=RuntimeMaxSec="${wire_timeout}s" --property=TimeoutStopSec=8s \
         --property=NoNewPrivileges=yes --property=CapabilityBoundingSet="$wire_caps" \
         --property=StandardError=append:/proof/wire-service.log -- \
         /usr/bin/python3 -B /repo/research/performance-lab-v3/candidate/systemd/native_wire_canary.py "${wire_args[@]}"
@@ -247,7 +257,9 @@ fi
 python3 -B /repo/research/performance-lab-v3/candidate/verify-rc1-admin-queue.py
 if [[ $wire_canary == 1 ]]; then
     touch /proof/wire-stop
-    for attempt in {1..450}; do
+    wire_wait=450
+    if [[ $load_c1640 == 1 ]]; then wire_wait=5500; fi
+    for ((attempt=0; attempt<wire_wait; attempt++)); do
         [[ $(systemctl show -p SubState --value "$wire_unit") != exited ]] || break
         systemctl is-active --quiet "$wire_unit"
         sleep .1

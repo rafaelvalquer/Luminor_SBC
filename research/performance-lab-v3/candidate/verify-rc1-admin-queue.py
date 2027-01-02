@@ -23,6 +23,7 @@ CDR_STATE = Path("/var/lib/luminor-rc1-lab-cdr")
 NATIVE = os.environ.get("LUMINOR_LAB_RC1_TARGET") == "native"
 SIPP_CANARY = NATIVE and os.environ.get("LUMINOR_LAB_RC1_SIPP_CANARY") == "1"
 C1640_PREFLIGHT = NATIVE and os.environ.get("LUMINOR_LAB_RC1_C1640_PREFLIGHT") == "1"
+LOAD_C1640 = NATIVE and os.environ.get("LUMINOR_LAB_RC1_LOAD_C1640") == "1"
 CONSOLE_CANARY = NATIVE and os.environ.get("LUMINOR_LAB_RC1_CONSOLE_CANARY") == "1"
 PACKAGE = os.environ.get("LUMINOR_LAB_RC1_PACKAGE", "luminor-sbc-rc1-lab")
 
@@ -142,27 +143,39 @@ def deployment_status(id_):
     return sql("SELECT status FROM luminor.configuration_deployments WHERE id=:'id';", id=id_)
 
 
-def cdr_spool_projection():
+def cdr_spool_projection(expected_origins=None):
     from p4_cdr import parse_journal, read_limited, spool_drain, verify_snapshot
 
     journal = CDR_JOURNAL.stat()
-    _, rows = parse_journal(read_limited(CDR_JOURNAL))
+    if expected_origins is None:
+        raw = read_limited(CDR_JOURNAL)
+        session_limit, event_limit = 64, 128
+    else:
+        session_limit = len(expected_origins)
+        event_limit = session_limit * 5
+        with CDR_JOURNAL.open("rb") as stream:
+            raw = stream.read(event_limit * 1024 + 1)
+        if len(raw) > event_limit * 1024:
+            raise ValueError("journal CDR excedeu o limite do perfil c1640")
+    _, rows = parse_journal(raw)
     # A série funcional é pequena. Contagens integrais tornam qualquer truncamento detectável.
-    snapshot_sql = """
+    snapshot_sql = f"""
     SELECT json_build_object(
         'counts', json_build_object(
             'sessions', (SELECT count(*) FROM luminor.commercial_session),
             'events', (SELECT count(*) FROM luminor.cdr_event),
             'milestones', (SELECT count(*) FROM luminor.cdr_milestone)),
         'sessions', (SELECT coalesce(json_agg(s), '[]') FROM
-            (SELECT node, boot, logical_call FROM luminor.commercial_session LIMIT 64) s),
+            (SELECT node, boot, logical_call FROM luminor.commercial_session LIMIT {session_limit}) s),
         'events', (SELECT coalesce(json_agg(json_build_object('id', e.id, 'event', convert_from(e.payload, 'UTF8')::json)), '[]')
-            FROM (SELECT id, payload FROM luminor.cdr_event LIMIT 128) e),
+            FROM (SELECT id, payload FROM luminor.cdr_event LIMIT {event_limit}) e),
         'milestones', (SELECT coalesce(json_agg(m), '[]') FROM
-            (SELECT * FROM luminor.cdr_milestone LIMIT 128) m));
+            (SELECT * FROM luminor.cdr_milestone LIMIT {event_limit}) m));
     """
-    if not rows or len(rows) > 128:
-        raise ValueError("journal CDR fora da janela funcional da fixture")
+    if not rows or len(rows) > event_limit:
+        raise ValueError("journal CDR fora do limite da fixture")
+    if expected_origins is not None and (len(rows) != event_limit or {row["origin"] for row in rows} != expected_origins):
+        raise ValueError("cardinalidade ou identidade dos eventos da campanha diverge")
     deadline = time.monotonic() + 15
     env = {**os.environ, "PGOPTIONS": "-c default_transaction_read_only=on -c statement_timeout=3000"}
     while time.monotonic() < deadline:
@@ -237,7 +250,32 @@ def verify_runtime(admin, route, request, pending, ids, state):
     proof = {"port_conflict_rejected_id": rejected_id, "same_invocations_after_port_rejection": True,
              "compensated_id": pending["id"], "reconciled_id": replacement["id"],
              "same_invocations_after_reconcile": True}
-    if C1640_PREFLIGHT:
+    if LOAD_C1640:
+        from p4_cdr import parse_journal
+
+        profile = runpy.run_path(str(BASE / "systemd/native_sipp_c1640.py"))
+        observation = runpy.run_path(str(BASE / "systemd/native_observation.py"))["installed_observation"]()
+        assert observation is not None
+        cdr_start = CDR_JOURNAL.stat().st_size
+        load = profile["run_sustained"](
+            EVIDENCE / "c1640-load", Path("/opt/luminor-rc1/native-c1640-reference.json"), active,
+            observation, profile["CaptureAdmission"](EVIDENCE),
+            lambda: {row["ng_port"]: suite["ng"].list_calls(port=row["ng_port"])["count"] for row in new_rows},
+        )
+        completed = sum(stats["successful_cumulative"] for name, stats in load["sipp"].items()
+                        if name.startswith("uac_"))
+        with CDR_JOURNAL.open("rb") as stream:
+            stream.seek(cdr_start)
+            raw = stream.read()
+        _, rows = parse_journal(raw)
+        load_origins = {row["origin"] for row in rows}
+        if len(load_origins) != completed or len(rows) != completed * 5 or origins.intersection(load_origins):
+            raise RuntimeError("journal não drenou um CDR novo por chamada SIPp")
+        origins.update(load_origins)
+        assert backend.ready(new_base, new_rows) == active
+        proof["c1640_load"] = {"status": load["status"], "calls_completed": completed,
+                              "measurement_sha256": digest((EVIDENCE / "c1640-load/measurement.json").read_bytes())}
+    elif C1640_PREFLIGHT:
         profile = runpy.run_path(str(BASE / "systemd/native_sipp_c1640.py"))
         proof["c1640_preflight"] = profile["preflight"](
             EVIDENCE / "c1640-preflight", Path("/opt/luminor-rc1/native-c1640-reference.json"),
@@ -386,7 +424,7 @@ def main():
         runtime_result["teardown"] = backend.stop(ids["1"])
         runtime_result["cdr"] = suite["cdr_proof"](origins)
         if spool_start is not None:
-            cdr = cdr_spool_projection()
+            cdr = cdr_spool_projection(origins if LOAD_C1640 else None)
             cdr["priority"] = {"startup": spool_start, "candidate": runtime_result.pop("candidate_spool_priority"),
                                "final": suite["rc1_systemd"].cdr_spool_priority()}
             if any(p["identity"] != spool_start["identity"] for p in cdr["priority"].values()):

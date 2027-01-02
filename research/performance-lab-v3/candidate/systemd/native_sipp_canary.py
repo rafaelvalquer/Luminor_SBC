@@ -48,7 +48,8 @@ def show(unit, *properties):
     return dict(line.split("=", 1) for line in output.splitlines())
 
 
-def start_sipp_unit(stack, out, unit_stem, name, cpus, args, *, runtime_seconds=25):
+def start_sipp_unit(stack, out, unit_stem, name, cpus, args, *, runtime_seconds=25,
+                    minimum_nofile=None):
     unit = f"{unit_stem}.service"
     cpu_list = ",".join(map(str, cpus))
     stack.callback(command, "systemctl", "stop", unit)
@@ -74,16 +75,26 @@ def start_sipp_unit(stack, out, unit_stem, name, cpus, args, *, runtime_seconds=
             or not (proc / "exe").samefile(SIPP)
             or any(os.sched_getaffinity(tid) != set(cpus) for tid in tasks)):
         raise RuntimeError(f"{unit} não respeitou o binário e a CPU selados")
-    return {"unit": unit, "invocation": state["InvocationID"], "cpus": list(cpus), "threads": len(tasks)}
+    proof = {"unit": unit, "invocation": state["InvocationID"], "cpus": list(cpus), "threads": len(tasks)}
+    if minimum_nofile is not None:
+        match = re.search(r"^Max open files[ \t]+(\d+)[ \t]+\d+[ \t]+files[ \t]*$",
+                          (proc / "limits").read_text(), re.M)
+        if not match or int(match[1]) < minimum_nofile:
+            raise RuntimeError(f"{unit} não tem descritores suficientes para o perfil selado")
+        proof["nofile"] = int(match[1])
+        proof["pid"] = pid
+    return proof
 
 
-def launch_scheduled(entries, start_endpoint, observe):
+def launch_scheduled(entries, start_endpoint, observe, *, arm=None):
     """Preserva o mesmo relógio de rampa para todos os originadores SIPp."""
     offsets = [entry["offset_s"] for entry in entries]
     if not offsets or offsets[0] != 0 or any(right <= left for left, right in zip(offsets, offsets[1:])):
         raise ValueError("ordem de lançamento SIPp inválida")
     origin = time.monotonic()
     first_epoch = time.time()
+    if arm is not None:
+        arm(first_epoch, origin)
     units = {}
     launches = []
     for entry in entries:
@@ -131,9 +142,12 @@ def console_messages(log):
             if line.endswith("\n")]
 
 
-def start_console(stack, out):
+def start_console(stack, out, minimum=None):
     unit = "luminor-rc1-console.service"
     log = out.parent / "console-browser.log"
+    args = ["--wait-for-baseline", "--expect-sessions", "4"] if minimum is None else [
+        "--expect-sessions", str(minimum), "--minimum-sessions",
+    ]
     stack.callback(command, "systemctl", "stop", unit)
     command(
         "systemd-run", "--quiet", f"--unit={unit}", "--slice=luminoraux.slice",
@@ -143,41 +157,44 @@ def start_console(stack, out):
         f"-pStandardOutput=append:{log}",
         "--setenv=NODE_PATH=/modules", "--setenv=HOME=/tmp",
         "--setenv=TMPDIR=/tmp", "--setenv=XDG_CONFIG_HOME=/tmp",
-        "--", "/usr/local/bin/p4-console-browser", "--wait-for-baseline",
-        "--expect-sessions", "4",
+        "--", "/usr/local/bin/p4-console-browser", *args,
     )
     deadline = time.monotonic() + 25
-    while time.monotonic() < deadline:
-        messages = console_messages(log)
-        if {"event": "ready", "sessions": 0} in messages:
-            break
-        if any(message.get("status") == "FAIL" for message in messages):
-            raise RuntimeError("Console recusou o preflight do navegador")
-        time.sleep(0.1)
-    else:
-        raise RuntimeError("Console não observou a linha de base de zero sessões")
+    if minimum is None:
+        while time.monotonic() < deadline:
+            messages = console_messages(log)
+            if {"event": "ready", "sessions": 0} in messages:
+                break
+            if any(message.get("status") == "FAIL" for message in messages):
+                raise RuntimeError("Console recusou o preflight do navegador")
+            time.sleep(0.1)
+        else:
+            raise RuntimeError("Console não observou a linha de base de zero sessões")
     state = show(unit, "ControlGroup", "InvocationID")
     group = Path("/sys/fs/cgroup") / state["ControlGroup"].lstrip("/")
-    pids = [int(value) for value in (group / "cgroup.procs").read_text().split()]
     if (state["ControlGroup"] != f"/luminoraux.slice/{unit}"
             or (group / "cpuset.cpus.effective").read_text().strip() != "6"):
         raise RuntimeError("cgroup da sonda do Console diverge da CPU 6")
     browsers = 0
-    for pid in pids:
-        proc = Path("/proc") / str(pid)
-        try:
-            if (proc / "exe").samefile("/usr/lib/chromium/chromium"):
-                browsers += 1
-                if any(os.sched_getaffinity(int(tid.name)) != {6} for tid in (proc / "task").iterdir()):
-                    raise RuntimeError("thread Chromium fora da CPU 6")
-        except (FileNotFoundError, ProcessLookupError):
-            continue
+    while not browsers and time.monotonic() < deadline:
+        pids = [int(value) for value in (group / "cgroup.procs").read_text().split()]
+        for pid in pids:
+            proc = Path("/proc") / str(pid)
+            try:
+                if (proc / "exe").samefile("/usr/lib/chromium/chromium"):
+                    browsers += 1
+                    if any(os.sched_getaffinity(int(tid.name)) != {6} for tid in (proc / "task").iterdir()):
+                        raise RuntimeError("thread Chromium fora da CPU 6")
+            except (FileNotFoundError, ProcessLookupError):
+                continue
+        if not browsers:
+            time.sleep(0.1)
     if browsers < 1:
         raise RuntimeError("nenhum processo Chromium verificado na unidade")
     return unit, state["InvocationID"], log, browsers
 
 
-def finish_console(out, state):
+def finish_console(out, state, minimum=None):
     unit, invocation, log, browsers = state
     verify_finished(unit, invocation)
     messages = console_messages(log)
@@ -185,10 +202,12 @@ def finish_console(out, state):
     if len(results) != 1:
         raise RuntimeError("resultado do navegador ausente ou duplicado")
     result, = results
+    sessions_ok = result["sessions"] == 4 if minimum is None else result["sessions"] >= minimum
     if (result["status"] != "PASS" or result["telemetry"] != "live"
-            or result["sessions"] != 4 or result["login"] is not True or result["logout"] is not True):
-        raise RuntimeError("Console não confirmou login, 4 sessões e logout")
-    result.update({"baseline_sessions": 0, "cpu": 6, "chromium_processes_verified": browsers})
+            or not sessions_ok or result["login"] is not True or result["logout"] is not True):
+        raise RuntimeError("Console não confirmou login, telemetria e logout")
+    session_proof = {"baseline_sessions": 0} if minimum is None else {"minimum_sessions": minimum}
+    result.update({**session_proof, "cpu": 6, "chromium_processes_verified": browsers})
     (out.parent / "console.json").write_text(json.dumps(result, indent=2) + "\n")
 
 

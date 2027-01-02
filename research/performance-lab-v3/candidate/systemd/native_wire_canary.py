@@ -42,27 +42,60 @@ def record_samples(root, stop, deadline):
     captures = []
     for index, offset in enumerate(rtp_sample_offsets(11.0, duration, 3), 1):
         time.sleep(max(0, origin + offset - time.monotonic()))
-        pcap = directory / f"rtp-{index}.pcap"
-        log_path = directory / f"rtp-{index}.log"
-        argv = ["taskset", "-c", str(SAMPLE_CPU), "tcpdump", "-i", "lo", "-n", "-s", "256",
-                "-Z", "root", "-B", str(SAMPLE_BUFFER_KIB), "-U", "-c", str(SAMPLE_PACKET_CAP),
-                "-w", str(pcap), SAMPLE_FILTER]
-        with log_path.open("xb") as log, recording(argv, None, log) as process:
-            ready = time.monotonic() + 3
-            while b"listening on lo" not in log_path.read_bytes():
-                if process.poll() is not None or time.monotonic() >= ready:
-                    raise RuntimeError("tcpdump não confirmou prontidão para o recorte")
-                time.sleep(0.02)
-            started = time.time()
-            # No canário, um bloco de captura pode demorar a encher. Preserve
-            # a janela útil e deixe o tcpdump drenar o último bloco.
-            time.sleep(duration + SAMPLE_DRAIN)
-            if process.poll() is not None:
-                raise RuntimeError("recorte RTP encerrou antes do prazo")
-        if b"0 packets dropped by kernel" not in log_path.read_bytes().splitlines():
-            raise RuntimeError("recorte RTP sem contador final de zero descartes")
-        captures.append((pcap, log_path, started + SAMPLE_GUARD, started + SAMPLE_GUARD + SAMPLE_DURATION))
+        captures.append(record_sample(directory, index, drain=SAMPLE_DRAIN))
     return captures
+
+
+def record_sample(directory, index, *, drain=0):
+    pcap = directory / f"rtp-{index}.pcap"
+    log_path = directory / f"rtp-{index}.log"
+    argv = ["taskset", "-c", str(SAMPLE_CPU), "tcpdump", "-i", "lo", "-n", "-s", "256",
+            "-Z", "root", "-B", str(SAMPLE_BUFFER_KIB), "-U", "-c", str(SAMPLE_PACKET_CAP),
+            "-w", str(pcap), SAMPLE_FILTER]
+    with log_path.open("xb") as log, recording(argv, None, log) as process:
+        ready = time.monotonic() + 3
+        while b"listening on lo" not in log_path.read_bytes():
+            if process.poll() is not None or time.monotonic() >= ready:
+                raise RuntimeError("tcpdump não confirmou prontidão para o recorte")
+            time.sleep(0.02)
+        started = time.time()
+        time.sleep(SAMPLE_DURATION + 2 * SAMPLE_GUARD + drain)
+        if process.poll() is not None:
+            raise RuntimeError("recorte RTP encerrou antes do prazo")
+    if b"0 packets dropped by kernel" not in log_path.read_bytes().splitlines():
+        raise RuntimeError("recorte RTP sem contador final de zero descartes")
+    return pcap, log_path, started + SAMPLE_GUARD, started + SAMPLE_GUARD + SAMPLE_DURATION
+
+
+def record_load_samples(root, stop, deadline):
+    window_file = root / "load-window.json"
+    while not window_file.is_file():
+        if stop.is_file() or time.monotonic() >= deadline:
+            raise RuntimeError("janela sustentada ausente")
+        time.sleep(0.05)
+    plan = json.loads(window_file.read_bytes())
+    if (plan["offsets"] != [1.0, 298.65, 596.3]
+            or plan["sampling"] != {"payload_seconds": SAMPLE_DURATION, "guard_seconds": SAMPLE_GUARD,
+                                    "packet_caps": [SAMPLE_PACKET_CAP] * 3, "buffer_kib": [SAMPLE_BUFFER_KIB] * 3}):
+        raise RuntimeError("cronograma de recortes diverge do controle selado")
+    directory = root / "rtp-samples"
+    directory.mkdir()
+    reports = []
+    for index, offset in enumerate(plan["offsets"], 1):
+        scheduled = plan["start_epoch"] + offset
+        while time.time() < scheduled:
+            if stop.is_file() or time.monotonic() >= deadline:
+                raise RuntimeError("campanha interrompida antes do recorte")
+            time.sleep(min(0.05, max(0, scheduled - time.time())))
+        pcap, log, start, end = record_sample(directory, index)
+        if end > plan["end_epoch"]:
+            raise RuntimeError("recorte fora da janela sustentada")
+        reports.append({"capture_file": {"path": pcap.name, "sha256": digest(pcap), "bytes": pcap.stat().st_size},
+                        "payload_window_epoch": [start, end], "capture_log_dropped": 0,
+                        "capture_log_sha256": digest(log), "packet_cap": SAMPLE_PACKET_CAP,
+                        "scheduled_epoch": scheduled})
+    (directory / "report.json").write_text(json.dumps({
+        "status": "CAPTURED_PENDING_REPLAY", "samples": reports}, indent=2) + "\n")
 
 
 def sample_rtp(path, start, end):
@@ -147,7 +180,8 @@ def main():
     group = Path("/sys/fs/cgroup/luminoraux.slice/luminor-rc1-wire.service")
     ready = root / "wire-ready"
     stop = root / "wire-stop"
-    clock = root / "clock-control" if sys.argv[1:] == ["--clock"] else None
+    load = sys.argv[1:] == ["--sustained"]
+    clock = root / "clock-control" if load or sys.argv[1:] == ["--clock"] else None
     marker_port = recorder["MARKER_PORT"]
     with ExitStack() as stack:
         if clock is not None:
@@ -158,14 +192,22 @@ def main():
             compressed_root=root, cpu_set=group / "cpuset.cpus.effective",
         ))
         ready.touch(exist_ok=False)
-        deadline = time.monotonic() + 180
-        captures = record_samples(root, stop, deadline) if clock is not None else []
+        deadline = time.monotonic() + (1400 if load else 180)
+        captures = []
+        if load:
+            record_load_samples(root, stop, deadline)
+        elif clock is not None:
+            captures = record_samples(root, stop, deadline)
         while not stop.is_file():
             if time.monotonic() >= deadline:
                 raise RuntimeError("canário excedeu a janela do gravador de cabeçalhos")
             time.sleep(0.1)
     if not result["complete"]:
         raise RuntimeError("gravador contínuo encerrou com erro ou descarte")
+    if load:
+        proof = {"status": "CAPTURED_PENDING_REPLAY", "capacity_eligible": False}
+        (root / "wire-canary.json").write_text(json.dumps(proof) + "\n")
+        return
     if captures:
         samples = verify_samples(captures, root / "wire")
         (root / "rtp-samples" / "report.json").write_text(json.dumps(samples, indent=2) + "\n")

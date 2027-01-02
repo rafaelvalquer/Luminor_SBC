@@ -1,4 +1,4 @@
-"""Reproduz o plano c1640 e qualifica somente os receptores do pacote instalado."""
+"""Prepara o perfil selado c1640 e executa as unidades SIPp do pacote instalado."""
 from contextlib import ExitStack
 import json
 from pathlib import Path
@@ -7,11 +7,15 @@ import time
 
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from native_sipp_canary import CPUS, RUNTIME, SBC_IP, SIPP, SIPP_SHA256, command, digest, start_sipp_unit
-from experiment import cap_appendix, rtp_sample_offsets
+from native_sipp_canary import (
+    CPUS, RUNTIME, SBC_IP, SIPP, SIPP_SHA256, command, digest, launch_scheduled, show, start_sipp_unit,
+    start_console, finish_console,
+)
+from experiment import cap_appendix, parse_sipp_csv, rtp_sample_offsets
 from media import prepare_fixtures
 from scenarios import write_scenarios
 from sharding import plan_shards
+from system_sampler import Sampler, process_start_ticks
 
 
 REFERENCE_SHA256 = "b3167179092692878ae10e90332a9e9a9ab93abff41d6c218b88272aebec0912"
@@ -19,7 +23,9 @@ CALLS = 1640
 
 
 def save(path, value):
-    path.write_text(json.dumps(value, indent=2, sort_keys=True) + "\n")
+    destination = path.with_suffix(".tmp")
+    destination.write_text(json.dumps(value, indent=2, sort_keys=True) + "\n")
+    destination.replace(path)
 
 
 def prepare(out, reference):
@@ -91,29 +97,160 @@ def listeners():
     return {line.split()[3] for line in command("ss", "-H", "-lun", "sport = :5060").splitlines()}
 
 
+def begin_endpoint(stack, out, item, runtime_seconds):
+    label = item["label"]
+    stem = f"luminor-rc1-c1640-{label.replace('_', '-')}"
+    return start_sipp_unit(stack, out, stem, label, CPUS, item["argv"][1:],
+                           runtime_seconds=runtime_seconds, minimum_nofile=1024)
+
+
+def start_receivers(stack, out, receivers, before, runtime_seconds):
+    expected = {f"{item['ip']}:5060" for item in receivers}
+    if expected & before:
+        raise RuntimeError("listener SIPp já presente antes do preflight")
+    units = {item["label"]: begin_endpoint(stack, out, item, runtime_seconds) for item in receivers}
+    deadline = time.monotonic() + 3
+    while listeners() != before | expected:
+        if time.monotonic() >= deadline:
+            raise RuntimeError("listeners dos quatro UAS c1640 não confirmados")
+        time.sleep(0.1)
+    return units, expected
+
+
 def preflight(out, reference):
     plan = prepare(out, reference)
     receivers = [item for item in plan["endpoints"] if item["role"] == "uas"]
-    expected = {f"{item['ip']}:5060" for item in receivers}
     before = listeners()
-    if expected & before:
-        raise RuntimeError("listener SIPp já presente antes do preflight")
     with ExitStack() as stack:
-        units = [
-            start_sipp_unit(stack, out, f"luminor-rc1-c1640-{item['label'].replace('_', '-')}",
-                            item["label"], CPUS, item["argv"][1:])
-            for item in receivers
-        ]
-        deadline = time.monotonic() + 3
-        while listeners() != before | expected:
-            if time.monotonic() >= deadline:
-                raise RuntimeError("listeners dos quatro UAS c1640 não confirmados")
-            time.sleep(0.1)
+        units, expected = start_receivers(stack, out, receivers, before, 25)
     if listeners() != before:
         raise RuntimeError("listeners residuais após parar os UAS c1640")
     proof = {
         "status": "PASS_INSTALLED_C1640_UAS_STARTUP_ONLY", "uas_started": len(units), "uac_started": 0,
-        "plan_sha256": digest(out / "plan.json"), "units": units, "released_listeners": sorted(expected),
+        "plan_sha256": digest(out / "plan.json"), "units": list(units.values()),
+        "released_listeners": sorted(expected),
     }
     save(out / "readiness.json", proof)
     return proof
+
+
+class CaptureAdmission:
+    def __init__(self, evidence):
+        self.evidence = evidence
+
+    def check(self):
+        if not (self.evidence / "wire-ready").is_file():
+            raise RuntimeError("gravador contínuo sem prontidão")
+        if show("luminor-rc1-wire.service", "SubState", "Result") != {"SubState": "running", "Result": "success"}:
+            raise RuntimeError("coletor da campanha deixou de executar")
+
+    def arm(self, plan, window):
+        save(self.evidence / "load-window.json", {
+            "start_epoch": window["start_epoch"], "end_epoch": window["end_epoch"],
+            "offsets": plan["rtp_sample_offsets_s"], "sampling": plan["rtp_sampling"],
+        })
+
+
+def wait_endpoints(units, observe, deadline, window_end):
+    remaining = set(units)
+    while remaining:
+        observe()
+        if time.monotonic() >= deadline:
+            raise RuntimeError("tempo máximo de drenagem SIPp excedido")
+        for name in sorted(remaining):
+            unit = units[name]
+            state = show(unit["unit"], "SubState", "Result", "ExecMainStatus", "InvocationID")
+            if state["InvocationID"] != unit["invocation"] or state["Result"] != "success":
+                raise RuntimeError(f"falha ou troca da invocação SIPp {name}")
+            if state["SubState"] == "exited":
+                if state["ExecMainStatus"] != "0" or time.monotonic() < window_end:
+                    raise RuntimeError(f"SIPp encerrou prematuramente ou com falha em {name}")
+                remaining.remove(name)
+            elif state["SubState"] != "running":
+                raise RuntimeError(f"SIPp em estado inesperado em {name}")
+        if remaining:
+            time.sleep(0.5)
+
+
+def collect_endpoint_stats(out, units, timing):
+    results = {}
+    for name in units:
+        expected = timing["calls_per_shard"][int(name.rsplit("_", 1)[1])]
+        row = parse_sipp_csv(out / f"{name}.csv")
+        if (not row["present"] or row["total_created"] != expected or row["successful_cumulative"] != expected
+                or row["failed_cumulative"] or row["current_call_last"]):
+            raise RuntimeError(f"contagem ou drenagem SIPp incorreta em {name}")
+        results[name] = row
+    return results
+
+
+def run_sustained(out, reference, active, observation, capture, drain):
+    """Executa o plano instalado com armamento obrigatório de captura e observação."""
+    plan = prepare(out, reference)
+    timing = plan["schedule"]
+    roots = {row["pid"]: row["start_ticks"] for row in [active["sip"], *active["media"].values()]}
+    window = {}
+    checked = 0.0
+    browser = None
+
+    def observe():
+        nonlocal checked, browser
+        observation.check()
+        capture.check()
+        now = time.monotonic()
+        if now - checked >= 1:
+            if any(process_start_ticks(pid) != started for pid, started in roots.items()):
+                raise RuntimeError("o conjunto de processos instalado mudou durante a carga")
+            checked = now
+        if window and browser is None and now >= window["start_monotonic"]:
+            browser = start_console(stack, out, minimum=1476)
+
+    def arm(epoch, monotonic):
+        offset = timing["planned_window_offset_s"]
+        window.update(start_epoch=epoch + offset, end_epoch=epoch + offset + timing["planned_window_s"],
+                      start_monotonic=monotonic + offset,
+                      end_monotonic=monotonic + offset + timing["planned_window_s"])
+        capture.arm(plan, window)
+        save(out / "window.json", window)
+
+    before = listeners()
+    runtime_seconds = int(timing["planned_total_s"]) + 190
+    receivers = [item for item in plan["endpoints"] if item["role"] == "uas"]
+    originators = [item for item in plan["endpoints"] if item["role"] == "uac"]
+    with ExitStack() as stack:
+        observe()
+        units, _ = start_receivers(stack, out, receivers, before, runtime_seconds)
+        sampler = Sampler(out / "sampler.jsonl", (16, 18, 20, 22, *CPUS),
+                          process_roots=roots.copy(), ng_ports=tuple(map(int, active["media"])), sipp_tasks=True)
+        for item in units.values():
+            sampler.process_roots[item["pid"]] = process_start_ticks(item["pid"])
+        sampler.start()
+        stack.callback(sampler.stop)
+
+        def start_originator(item):
+            unit = begin_endpoint(stack, out, item, runtime_seconds)
+            sampler.process_roots[unit["pid"]] = process_start_ticks(unit["pid"])
+            return unit
+
+        first_epoch, senders, launches = launch_scheduled(originators, start_originator, observe, arm=arm)
+        units.update(senders)
+        save(out / "launches.json", launches)
+        wait_endpoints(units, observe, window["end_monotonic"] + 240, window["end_monotonic"])
+        if browser is None:
+            raise RuntimeError("Console não entrou na janela sustentada")
+        finish_console(out, browser, minimum=1476)
+    if listeners() != before or sampler.is_alive() or sampler.errors:
+        raise RuntimeError("listeners SIPp ou coleta de recursos sem drenagem válida")
+    drained = drain()
+    if any(count != 0 for count in drained.values()):
+        raise RuntimeError("sessões de mídia residuais após o SIPp")
+    evidence = {
+        "status": "RUN_COMPLETE_PENDING_REPLAY", "capacity_eligible": False,
+        "plan_sha256": digest(out / "plan.json"), "window": window,
+        "units": units, "launches": launches, "generation": active,
+        "sipp": collect_endpoint_stats(out, units, timing),
+        "sampler_records": sampler.samples, "drain": drained,
+        "observation": observation.cover(first_epoch, time.time()),
+    }
+    save(out / "measurement.json", evidence)
+    return evidence
