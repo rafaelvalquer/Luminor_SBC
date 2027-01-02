@@ -1,0 +1,56 @@
+{
+  "status": "PASS_NATIVE_ADMISSION_AND_NEGATIVE_CASES",
+  "scope": "pre_admission_of_trusted_native_lab_rootfs",
+  "validated_cpus": [
+    16,
+    18,
+    20,
+    22
+  ],
+  "checked_namespaces": [
+    "pid",
+    "net",
+    "mnt",
+    "uts",
+    "ipc",
+    "cgroup"
+  ],
+  "systemd_pid1": true,
+  "checked_pid1_and_service_cpuset": true,
+  "checked_loopback_routes_ipv4_ipv6": true,
+  "preserved_vm_only_package_guard": true,
+  "sbc_started": false,
+  "capacity_eligible": false,
+  "isolated_cgroups_after_cleanup": 0,
+  "rootfs_mount_in_host": false,
+  "sources": {
+    "runner_sha256": "c037b79d0a3e51d956750eacd8b85ab6f914a6b93c7eb12198d3fa9e9d5650b1",
+    "admission_sha256": "cbadad65759a8fa02aa980d4f9a878b287716fd257125e55772ead86077ea13e"
+  },
+  "cases": [
+    {
+      "mode": "positive",
+      "startup_reached": true,
+      "evidence": "luminor-systemd-proof.jcVRcwnv",
+      "log_sha256": "47ad2a3e4c6be6f1e042ef6e0f96b5a7b4b5270b14a688a1a166511248a15b8c"
+    },
+    {
+      "mode": "reject-net",
+      "startup_reached": false,
+      "evidence": "luminor-systemd-proof.gH8Thi3x",
+      "log_sha256": "a2d1fea042297009e027769851d42e699eaef57d51ec0f55cde08f4c8bf3285c"
+    },
+    {
+      "mode": "reject-cpuset",
+      "startup_reached": false,
+      "evidence": "luminor-systemd-proof.VqbJaxvz",
+      "log_sha256": "41f1cde940c85ab7b9463b88737d14a0fef3891bb2bb21741c43ffb99ea67768"
+    },
+    {
+      "mode": "reject-writable",
+      "startup_reached": false,
+      "evidence": "luminor-systemd-proof.7rmvwfuS",
+      "log_sha256": "36f820212637ac9c28aec9d3ce93d2d1544ace70ee6931c830b27cd07485d033"
+    }
+  ]
+}

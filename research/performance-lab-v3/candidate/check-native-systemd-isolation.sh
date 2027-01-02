@@ -3,15 +3,21 @@
 set -euo pipefail
 umask 077
 
-if [[ $EUID != 0 || $# != 2 ]]; then
-    echo "Uso: sudo bash $0 ROOTFS CPU" >&2
+if [[ $EUID != 0 || $# -lt 2 || $# -gt 3 ]]; then
+    echo "Uso: sudo bash $0 ROOTFS LISTA_DE_CPUS [reject-net|reject-cpuset|reject-writable]" >&2
     exit 2
 fi
 root=$(realpath -e -- "$1")
 cpu=$2
+scenario=${3:-positive}
+case "$scenario" in
+    positive|reject-net|reject-cpuset|reject-writable) ;;
+    *) exit 2 ;;
+esac
+here=$(cd -- "$(dirname -- "$0")" && pwd -P)
 [[ $root =~ ^/var/tmp/luminor-native-perf\.[A-Za-z0-9_-]+/rootfs$ ]]
 [[ -f $root/.luminor-profile-f-root && -x $root/usr/lib/systemd/systemd ]]
-[[ $cpu =~ ^[0-9]{1,3}$ && -d /sys/devices/system/cpu/cpu$cpu ]]
+[[ $cpu =~ ^[0-9]{1,3}(-[0-9]{1,3})?(,[0-9]{1,3}(-[0-9]{1,3})?)*$ ]]
 [[ $(stat -f -c %T /sys/fs/cgroup) == cgroup2fs ]]
 
 exec 9<>/dev/shm/luminor-native-profile-f.lock
@@ -38,6 +44,21 @@ printf '%s\n' "$cpu" > "$delegated/cpuset.cpus"
 [[ $(<"$delegated/cpuset.cpus.effective") == "$cpu" ]]
 evidence=$(mktemp -d /var/tmp/luminor-systemd-proof.XXXXXXXX)
 printf 'Evidência %s\n' "$evidence"
+python3 -B - "$cpu" "$evidence/host-context.json" <<'HOST'
+import json
+import os
+from pathlib import Path
+import sys
+
+names = ("pid", "net", "mnt", "uts", "ipc", "cgroup")
+cpus = []
+for part in sys.argv[1].split(","):
+    limits = part.split("-", 1)
+    cpus.extend(range(int(limits[0]), int(limits[-1]) + 1))
+context = {"host_namespaces": {name: os.readlink(f"/proc/self/ns/{name}") for name in names},
+           "sbc_cpus": cpus}
+Path(sys.argv[2]).write_text(json.dumps(context, sort_keys=True) + "\n")
+HOST
 host_pid_ns=$(readlink /proc/self/ns/pid)
 host_net_ns=$(readlink /proc/self/ns/net)
 host_mount_ns=$(readlink /proc/self/ns/mnt)
@@ -52,7 +73,7 @@ timeout --kill-after=5s 40s \
         shift
         exec unshare --cgroup -- /bin/bash -se -- "$@"
     ' luminor-systemd-probe "$delegated" "$root" "$cpu" "$host_pid_ns" "$host_net_ns" \
-    "$host_mount_ns" "$host_cgroup_ns" "$host_uts_ns" "$evidence" <<'NAMESPACE'
+    "$host_mount_ns" "$host_cgroup_ns" "$host_uts_ns" "$evidence" "$here" "$scenario" <<'NAMESPACE'
 set -eu
 root=$1
 cpu=$2
@@ -88,6 +109,33 @@ printf 'luminor-systemd-probe\n' > "$root/run/hostname"
 mount --bind "$root/run/hostname" "$root/etc/hostname"
 mount -o remount,bind,ro "$root/etc/hostname"
 
+install -d -m 0755 "$root/run/luminor-rc1-native"
+install -m 0444 "$9/check_rc1_native_admission.py" "$root/run/check_rc1_native_admission.py"
+context="$8/host-context.json"
+# Exercita entradas adversas no mesmo preflight que protege a unidade.
+if [[ ${10} == reject-net || ${10} == reject-cpuset ]]; then
+    python3 -B - "$context" "${10}" <<'CASE'
+import json
+import os
+from pathlib import Path
+import sys
+
+path = Path(sys.argv[1])
+context = json.loads(path.read_bytes())
+if sys.argv[2] == "reject-net":
+    context["host_namespaces"]["net"] = os.readlink("/proc/self/ns/net")
+else:
+    context["sbc_cpus"] = [999]
+path.write_text(json.dumps(context, sort_keys=True) + "\n")
+CASE
+fi
+guard_file="$root/run/luminor-rc1-native/host-context.json"
+touch "$guard_file"
+mount --bind "$context" "$guard_file"
+if [[ ${10} != reject-writable ]]; then
+    mount -o remount,bind,ro "$guard_file"
+fi
+
 install -d "$root/run/systemd/system"
 cat > "$root/run/systemd/system/luminor-probe.target" <<'TARGET'
 [Unit]
@@ -107,6 +155,7 @@ CPUAffinity=$cpu
 AllowedCPUs=$cpu
 StandardOutput=append:/run/evidence/probe.log
 StandardError=append:/run/evidence/probe.log
+ExecStartPre=/usr/bin/python3 -IB /run/check_rc1_native_admission.py
 ExecStart=/usr/bin/bash -x /run/probe.sh $cpu
 ExecStopPost=/usr/bin/systemctl --no-block exit
 UNIT
@@ -129,4 +178,18 @@ exec chroot "$root" /usr/bin/env -i container=luminor-lab \
     PATH=/usr/sbin:/usr/bin:/sbin:/bin SYSTEMD_LOG_TARGET=console \
     /usr/lib/systemd/systemd --system --unit=luminor-probe.target
 NAMESPACE
-grep -Fx "PASS_NATIVE_ISOLATED_SYSTEMD cpu=$cpu" "$evidence/probe.log"
+log="$evidence/probe.log"
+case "$scenario" in
+    positive)
+        grep -Fx "PASS_RC1_NATIVE_ADMISSION cpu=$cpu" "$log"
+        grep -Fx "PASS_NATIVE_ISOLATED_SYSTEMD cpu=$cpu" "$log"
+        exit 0
+        ;;
+    reject-net) reason='namespace net coincide com o host' ;;
+    reject-cpuset) reason='cpuset ou afinidade divergente no PID 1' ;;
+    reject-writable) reason='descritor do host fora de montagem somente leitura' ;;
+esac
+grep -Fx "Pré-admissão RC.1 recusada: $reason" "$log"
+if grep -Eq '^PASS_(RC1_NATIVE_ADMISSION|NATIVE_ISOLATED_SYSTEMD)' "$log"; then
+    exit 1
+fi

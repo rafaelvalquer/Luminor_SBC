@@ -147,6 +147,10 @@ A repetição passou na VM Debian do Ryzen. A falha programada do set 53 na oper
 
 ## Pacote Debian experimental
 
+A pré-admissão nativa confere a requisição de CPUs contra o cpuset efetivo e a afinidade do PID 1 e do serviço. Os identificadores dos namespaces do host vêm de um descritor regular, de root e aberto em montagem somente leitura. O verificador confere que o PID 1 e a unidade estão fora dos namespaces do host e que só existem loopback e rotas locais. Essa é uma validação do ambiente confiável preparado pelo executor do laboratório.
+
+Use `sudo bash candidate/check-native-systemd-isolation.sh ROOTFS 16,18,20,22` para repetir a prova. Os argumentos opcionais `reject-net`, `reject-cpuset` e `reject-writable` exercitam a recusa em `ExecStartPre`. A unidade de prova só iniciou no caso positivo. O pacote RC.1 de VM conservou sua guarda. A integração com as unidades instaladas do perfil nativo requer um ensaio próprio. [Evidência](ryzen-rc1-native-admission.json)
+
 A prova nativa `sudo bash candidate/check-native-systemd-isolation.sh ROOTFS CPU` iniciou systemd 257 como PID 1, com namespaces de PID, rede, montagem, UTS, IPC e cgroup, rootfs somente leitura e uma unidade `oneshot`. O processo e o cgroup do serviço ficaram restritos à CPU escolhida, em execuções separadas nas CPUs 16 e 22. A CPU ausente 999 foi recusada. Depois de mover os supervisores de tempo e namespace para fora do cgroup delegado, o systemd habilitou o controlador cpuset na unidade. Montagens e grupos temporários foram liberados ao encerrar.
 
 Dentro do namespace, a condição `ConditionKernelCommandLine=luminor.rc1_fixture=1` do pacote atual continuou recusando a ativação. Para avançar, use um perfil de laboratório específico para a execução nativa, com admissão que verifique o isolamento e o pacote instalado antes de subir os serviços. O teste atual exercitou apenas o init e uma unidade de prova. [Evidência](ryzen-native-systemd-isolation.json)
