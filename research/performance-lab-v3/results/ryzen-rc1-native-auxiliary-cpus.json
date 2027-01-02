@@ -1,0 +1,70 @@
+{
+  "status": "PASS_NATIVE_INSTALLED_RC1_CANARY_WITH_AUXILIARY_CPUS",
+  "source_revision": "5aa293c2",
+  "sbc_cpus": [
+    16,
+    18,
+    20,
+    22
+  ],
+  "postgres": {
+    "cpu": 4,
+    "same_invocation": true,
+    "process_samples": {
+      "startup": 6,
+      "drained": 8
+    },
+    "cpu_ns_start_end": [
+      50504000,
+      606649000
+    ],
+    "cgroup_bytes_start_end": [
+      18337792,
+      45654016
+    ],
+    "socket_released": true
+  },
+  "capture": {
+    "cpu": 14,
+    "same_invocation": true,
+    "process_samples": {
+      "startup": 1,
+      "drained": 1
+    },
+    "cpu_ns_start_end": [
+      11939000,
+      32793000
+    ],
+    "cgroup_bytes_start_end": [
+      1589248,
+      2482176
+    ],
+    "packets_captured": 1083,
+    "capture_drops": 0,
+    "rtp_pt18_by_direction": {
+      "sbc_to_uac": 72,
+      "sbc_to_uas": 72,
+      "uac_to_sbc": 72,
+      "uas_to_sbc": 72
+    }
+  },
+  "cdr": {
+    "events": 45,
+    "milestones": 45,
+    "sessions": 9
+  },
+  "pending_cdr_events": 0,
+  "listeners_released": true,
+  "capacity_eligible": false,
+  "private_evidence": "LuminorP7Recovery:/var/tmp/luminor-rc1-native-transition.pg-20270102-021851-112057",
+  "hashes": {
+    "inputs.sha256": "0783e59117864b453928db18644c4e51223211f5170abc412ff99beb063e7673",
+    "proof/package-result.txt": "ffaf79ec90fd7fd837fc1c5951b1cc3c74744bf38dd4a96f349efae12da3b669",
+    "proof/queue-result.json": "a9ee54684d8af0984c5ae7fa65b5776c300ed592b24dff29fafdaf8d8db4afed",
+    "proof/postgres-cpu.tsv": "7ebbaf9b84ea1d5821ed3a516246cb288a0cd230d7ac4efc40fa551b13b6e86d",
+    "proof/capture-cpu.tsv": "5dcd4ee98b9e1f9c5658baa62af6a2eaaa6c4be19e2af1c1f7c7be2a484dd437",
+    "proof/capture.log": "fa92fe16bbfec5791229381d26fe12d049ee5843ae49ab3a14d13e56f3b5e8d9",
+    "proof/rc1-mixed.pcap": "d84c3fbd13031019e38521b28f2559ddd3a5a8c5521e6528ff8932338587740b"
+  },
+  "package_sha256": "20b707f2c4bcdc7d09718e886531f7717bc71b9db34336fe84b0fe28aa229297"
+}
