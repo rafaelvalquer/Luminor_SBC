@@ -1,0 +1,31 @@
+{
+  "status": "PASS_LOOPBACK_DIAGNOSTIC_ONLY",
+  "capacity_eligible": false,
+  "kernel": "6.6.87.2-microsoft-standard-WSL2",
+  "clock": "mono",
+  "trace_sha256": "712ecbe25ff3ef801b7d1c2393979f3d13d76666f0f6eddfcad2a82fcf5ff8fa",
+  "helper_sha256": "7e002c2d974df350b77b7d5a5e121dd3d9d7e638779829368833b59ce285d0f8",
+  "source_sha256": {
+    "network/sipp_send_trace.py": "87d03009e66f454065332caa2ae746cc09e9084d0c67d9c7b6a61719e1320b5d",
+    "network/virtio_sched_trace.py": "9ac9b2c992ec809faeb6dcaa4608bbec8e6cef3d540cd006503134da7b877b0d",
+    "network/check_sipp_send_trace_loopback.py": "2f833fc9b720f12fac301adac0fd584a00df9767bc7945cb9696ca4c0bee0aa0",
+    "network/virtio_sched_tid.c": "0f5baefd8e0c384704c66c6341c140c5ebef4d1acb0d9be9eaa25aaefd187dbd"
+  },
+  "scheduled_start_gate_ns": 5000000,
+  "receiver_datagrams": 13,
+  "successful_selected_sends": 12,
+  "selected_send_errors_by_errno": {
+    "EMSGSIZE": 1
+  },
+  "excluded_datagrams": 1,
+  "emitter_tids_matched": 2,
+  "trace_discarded_events": 0,
+  "passive_calibration_pause_ns": 0,
+  "bridge_sched_offline_checks": 2,
+  "preliminary_attempts": [
+    "The WSL namespace-local TIDs did not select events before passive mapping.",
+    "The kernel used its pretty-printed sendto format, now decoded alongside the raw format."
+  ],
+  "sipp_full_sbc_validated": false,
+  "khomp_paused": false
+}

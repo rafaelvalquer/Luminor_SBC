@@ -133,3 +133,9 @@ lab=research/performance-lab-v3
 python3 -B "$lab/profiling/g729_gap_offer_order.py" "$run" "$scratch" \
   "$lab/profiling/g729-gap-offer-order-inputs.json"
 ```
+
+## Sonda de envio UDP
+
+O coletor `network/sipp_send_trace.py` vincula portas locais ao inode e ao descritor UDP em um processo gerador. A calibração passiva associa os TIDs visíveis no WSL aos TIDs do tracefs sem enviar sinais. O recorte marca a entrada e a saída de `sendto` em relógio monotônico e registra os endereços dos sockets selecionados e os retornos dos syscalls. Os registros privados ficam no disco de evidências.
+
+Aplique primeiro a um conjunto pequeno que contenha fluxos afetados e fluxos de controle. Antes do recorte, verifique que o PID, as portas e os sockets conectados pertencem ao processo SIPp previsto. Use uma instância privada de tracefs no namespace de montagem, com o helper `virtio_sched_tid.c` compilado. Agende o início do trace com `--start-ns` no relógio monotônico da sustentação e compare com os marcadores da captura RTP. O coletor rejeita troca de inode ou TID, descarte de eventos, ausência de qualquer envio observado e atraso de abertura superior a 5 ms. Um recorte de 0,05 a 2 segundos aceita até 64 portas de origem de um processo. O canário `network/check_sipp_send_trace_loopback.py` comprova o vínculo e o filtro. [Evidência](../results/ryzen-g729-sipp-send-trace-canary.json)

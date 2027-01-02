@@ -1,5 +1,7 @@
 # Próxima ação
 
+Qualificada em loopback no WSL a sonda para a janela tardia G.729. O trace vinculou dois TIDs a 12 envios UDP bem-sucedidos e a um retorno EMSGSIZE. O datagrama de controle foi recebido e ficou fora do trace. A janela monotônica abriu dentro de 5 ms, sem perdas e sem suspender as threads. Ainda falta integrar e executar o recorte sincronizado em carga no SBC completo. Bridge 2×2 c1000/120 s a 10 CAPS segue na frente da fila de carga após liberar disco e autorizar a janela. [Evidência](results/ryzen-g729-sipp-send-trace-canary.json)
+
 Manter o Bridge 2×2 c1000/120 s a 10 CAPS como primeira carga após recuperar C: e revalidar a janela autorizada. Para o G.729, preparar o vínculo do TID de envio do SIPp às tuplas RTP no recorte de 589 s.
 
 A pausa G.729 c1720/600 s alinhou-se à ordem de abertura das chamadas. Os 49 fluxos com hiato de egresso na NG 22253 ocuparam 49 das posições 1500–1549, com contagem iniciada em zero. A chamada restante registrou um único pacote de ingresso durante a janela de 166,012 ms e hiato de 151,854 ms. Na NG 22251, 48 fluxos sem ingresso se concentraram em outro bloco de 50. Os blocos coincidem com o limite padrão de tarefas RTP por worker no SIPp. A atribuição a um worker exige observar o TID de envio. A rodada continua FAIL e c1640/600 s a 10 CAPS permanece a referência sustentada. [Evidência](results/ryzen-g729-c1720-w600-gap-offer-order.json)

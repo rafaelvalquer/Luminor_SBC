@@ -34,7 +34,7 @@ def binding(pid):
             "tasks": tasks}
 
 
-def calibrate(pid, roster, mount, helper, *, confirm_stop=None):
+def calibrate(pid, roster, mount, helper, *, confirm_stop=None, passive=False):
     event = mount / "events/sched/sched_switch"
     event_id = (event / "id").read_text().strip()
     match = re.search(r"\bprev_pid;\s+offset:(\d+);\s+size:4;", (event / "format").read_text())
@@ -53,22 +53,24 @@ def calibrate(pid, roster, mount, helper, *, confirm_stop=None):
                 raise ValueError(f"perf_event_open sem prontidão no TID {tid}")
         if binding(pid) != roster:
             raise ValueError("identidade RTPengine mudou antes da calibração")
-        # Nenhuma chamada foi iniciada. A parada curta provoca um switch-out
-        # inclusive nas tarefas adormecidas, sem renomear ou migrar os TIDs.
-        pause_start = time.monotonic_ns()
-        try:
-            signal.pidfd_send_signal(pidfd, signal.SIGSTOP)
-            if confirm_stop is None:
-                deadline = time.monotonic() + 1
-                while not all(identity(Path(f"/proc/{pid}/task/{tid}"))[1] == "T" for tid in samplers):
-                    if time.monotonic() >= deadline:
-                        raise ValueError("RTPengine não confirmou parada para mapear TIDs")
-                    time.sleep(0.005)
-            else:
-                confirm_stop()
-        finally:
-            signal.pidfd_send_signal(pidfd, signal.SIGCONT)
-        pause_ns = time.monotonic_ns() - pause_start
+        pause_ns = 0
+        if not passive:
+            # Nenhuma chamada foi iniciada. A parada curta provoca um switch-out
+            # inclusive nas tarefas adormecidas, sem renomear ou migrar os TIDs.
+            pause_start = time.monotonic_ns()
+            try:
+                signal.pidfd_send_signal(pidfd, signal.SIGSTOP)
+                if confirm_stop is None:
+                    deadline = time.monotonic() + 1
+                    while not all(identity(Path(f"/proc/{pid}/task/{tid}"))[1] == "T" for tid in samplers):
+                        if time.monotonic() >= deadline:
+                            raise ValueError("RTPengine não confirmou parada para mapear TIDs")
+                        time.sleep(0.005)
+                else:
+                    confirm_stop()
+            finally:
+                signal.pidfd_send_signal(pidfd, signal.SIGCONT)
+            pause_ns = time.monotonic_ns() - pause_start
         mapping = {}
         for local_tid, sampler in samplers.items():
             line, _ = sampler.communicate(timeout=4)

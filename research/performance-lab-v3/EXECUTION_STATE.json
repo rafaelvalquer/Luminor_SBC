@@ -1,4 +1,9 @@
-{  "g729_c1720_w600_gap_offer_order": {
+{  "g729_sipp_send_trace_canary": {
+    "status": "PASS_LOOPBACK_DIAGNOSTIC_ONLY",
+    "evidence": "results/ryzen-g729-sipp-send-trace-canary.json",
+    "sha256": "73dc706a4cb7717b3c274a64129f4675e253f1e2c22635d42c10eb1ade7a931e"
+  },
+  "g729_c1720_w600_gap_offer_order": {
     "status": "DIAGNOSTIC_ONLY_ORIGINAL_FAIL",
     "legs": 6852,
     "evidence": "results/ryzen-g729-c1720-w600-gap-offer-order.json",
