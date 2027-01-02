@@ -1,0 +1,510 @@
+{
+  "scope": "single_accepted_pair_ten_descriptive_blocks_per_arm",
+  "clk_tck": 100,
+  "control": {
+    "run": "g729-c624-w300-1x4-20261228-230608",
+    "result_sha256": "e1a2ffae69042e91ce9b31b0799b566b4bb9830b4200cb4026f13cc1d2a99d0e",
+    "sampler_sha256": "cf5055095adef8dcba625dc9ad1706b414c3cd077a1d864c5d42338f4f401071",
+    "whole_window": {
+      "sampled_s": 299.0,
+      "ng_user_packets": 18657812,
+      "cpu_us_per_ng_packet": {
+        "cdr-spool": 0.58099,
+        "management-api": 0.006432,
+        "node-agent": 0.0,
+        "opensips": 0.307646,
+        "rtpengine": 17.033616,
+        "sipp": 19.167842,
+        "sbc": 17.928683
+      },
+      "guest_sbc_cpus": {
+        "busy_pct": 22.675,
+        "softirq_pct": 3.239,
+        "steal_pct": 0.0
+      }
+    },
+    "blocks": [
+      {
+        "nominal_start_s": 0,
+        "sampled_s": 30.0,
+        "ng_user_packets": 1872664,
+        "cpu_us_per_ng_packet": {
+          "cdr-spool": 0.587398,
+          "management-api": 0.05874,
+          "node-agent": 0.0,
+          "opensips": 0.299039,
+          "rtpengine": 17.093296,
+          "sipp": 19.30405,
+          "sbc": 18.038474
+        },
+        "guest_sbc_cpus": {
+          "busy_pct": 22.705,
+          "softirq_pct": 3.204,
+          "steal_pct": 0.0
+        }
+      },
+      {
+        "nominal_start_s": 30,
+        "sampled_s": 30.0,
+        "ng_user_packets": 1871546,
+        "cpu_us_per_ng_packet": {
+          "cdr-spool": 0.582406,
+          "management-api": 0.0,
+          "node-agent": 0.0,
+          "opensips": 0.320591,
+          "rtpengine": 16.921839,
+          "sipp": 19.112541,
+          "sbc": 17.824836
+        },
+        "guest_sbc_cpus": {
+          "busy_pct": 22.72,
+          "softirq_pct": 3.293,
+          "steal_pct": 0.0
+        }
+      },
+      {
+        "nominal_start_s": 60,
+        "sampled_s": 30.0,
+        "ng_user_packets": 1871974,
+        "cpu_us_per_ng_packet": {
+          "cdr-spool": 0.576931,
+          "management-api": 0.0,
+          "node-agent": 0.0,
+          "opensips": 0.299149,
+          "rtpengine": 17.014125,
+          "sipp": 19.156249,
+          "sbc": 17.890206
+        },
+        "guest_sbc_cpus": {
+          "busy_pct": 22.326,
+          "softirq_pct": 3.133,
+          "steal_pct": 0.0
+        }
+      },
+      {
+        "nominal_start_s": 90,
+        "sampled_s": 30.0,
+        "ng_user_packets": 1872008,
+        "cpu_us_per_ng_packet": {
+          "cdr-spool": 0.592946,
+          "management-api": 0.0,
+          "node-agent": 0.0,
+          "opensips": 0.320511,
+          "rtpengine": 17.131337,
+          "sipp": 19.300131,
+          "sbc": 18.044795
+        },
+        "guest_sbc_cpus": {
+          "busy_pct": 22.701,
+          "softirq_pct": 3.172,
+          "steal_pct": 0.0
+        }
+      },
+      {
+        "nominal_start_s": 120,
+        "sampled_s": 30.0,
+        "ng_user_packets": 1872012,
+        "cpu_us_per_ng_packet": {
+          "cdr-spool": 0.587603,
+          "management-api": 0.0,
+          "node-agent": 0.0,
+          "opensips": 0.304485,
+          "rtpengine": 17.136642,
+          "sipp": 19.257355,
+          "sbc": 18.028731
+        },
+        "guest_sbc_cpus": {
+          "busy_pct": 22.631,
+          "softirq_pct": 3.422,
+          "steal_pct": 0.0
+        }
+      },
+      {
+        "nominal_start_s": 150,
+        "sampled_s": 30.0,
+        "ng_user_packets": 1871995,
+        "cpu_us_per_ng_packet": {
+          "cdr-spool": 0.576925,
+          "management-api": 0.0,
+          "node-agent": 0.0,
+          "opensips": 0.30983,
+          "rtpengine": 17.163507,
+          "sipp": 19.252188,
+          "sbc": 18.050262
+        },
+        "guest_sbc_cpus": {
+          "busy_pct": 22.915,
+          "softirq_pct": 3.279,
+          "steal_pct": 0.0
+        }
+      },
+      {
+        "nominal_start_s": 180,
+        "sampled_s": 30.0,
+        "ng_user_packets": 1871990,
+        "cpu_us_per_ng_packet": {
+          "cdr-spool": 0.576926,
+          "management-api": 0.0,
+          "node-agent": 0.0,
+          "opensips": 0.299147,
+          "rtpengine": 16.837697,
+          "sipp": 18.990486,
+          "sbc": 17.71377
+        },
+        "guest_sbc_cpus": {
+          "busy_pct": 22.613,
+          "softirq_pct": 3.213,
+          "steal_pct": 0.0
+        }
+      },
+      {
+        "nominal_start_s": 210,
+        "sampled_s": 30.0,
+        "ng_user_packets": 1871980,
+        "cpu_us_per_ng_packet": {
+          "cdr-spool": 0.571587,
+          "management-api": 0.005342,
+          "node-agent": 0.0,
+          "opensips": 0.30449,
+          "rtpengine": 16.992703,
+          "sipp": 19.065375,
+          "sbc": 17.874123
+        },
+        "guest_sbc_cpus": {
+          "busy_pct": 22.698,
+          "softirq_pct": 3.173,
+          "steal_pct": 0.0
+        }
+      },
+      {
+        "nominal_start_s": 240,
+        "sampled_s": 30.0,
+        "ng_user_packets": 1872038,
+        "cpu_us_per_ng_packet": {
+          "cdr-spool": 0.582253,
+          "management-api": 0.0,
+          "node-agent": 0.0,
+          "opensips": 0.315165,
+          "rtpengine": 16.992176,
+          "sipp": 19.080809,
+          "sbc": 17.889594
+        },
+        "guest_sbc_cpus": {
+          "busy_pct": 22.449,
+          "softirq_pct": 3.374,
+          "steal_pct": 0.0
+        }
+      },
+      {
+        "nominal_start_s": 270,
+        "sampled_s": 29.0,
+        "ng_user_packets": 1809605,
+        "cpu_us_per_ng_packet": {
+          "cdr-spool": 0.574711,
+          "management-api": 0.0,
+          "node-agent": 0.0,
+          "opensips": 0.303934,
+          "rtpengine": 17.053445,
+          "sipp": 19.158877,
+          "sbc": 17.93209
+        },
+        "guest_sbc_cpus": {
+          "busy_pct": 23.001,
+          "softirq_pct": 3.122,
+          "steal_pct": 0.0
+        }
+      }
+    ]
+  },
+  "candidate": {
+    "run": "g729-c624-w300-4x1-20261228-221106",
+    "result_sha256": "1518053753cd37cfddd8b29d2655b7925883c7c22ef7db30b6ad701099ef918a",
+    "sampler_sha256": "65ada2eeb799821c87b990c28f1fbfe29b5576354af597480ca5daf230f1f6dd",
+    "whole_window": {
+      "sampled_s": 299.0,
+      "ng_user_packets": 18657777,
+      "cpu_us_per_ng_packet": {
+        "cdr-spool": 0.578311,
+        "management-api": 0.006968,
+        "node-agent": 0.000536,
+        "opensips": 0.325334,
+        "rtpengine": 12.903466,
+        "sipp": 14.977669,
+        "sbc": 13.814615
+      },
+      "guest_sbc_cpus": {
+        "busy_pct": 9.276,
+        "softirq_pct": 1.532,
+        "steal_pct": 0.0
+      }
+    },
+    "blocks": [
+      {
+        "nominal_start_s": 0,
+        "sampled_s": 30.0,
+        "ng_user_packets": 1873056,
+        "cpu_us_per_ng_packet": {
+          "cdr-spool": 0.571259,
+          "management-api": 0.058728,
+          "node-agent": 0.005339,
+          "opensips": 0.314993,
+          "rtpengine": 12.781252,
+          "sipp": 14.948832,
+          "sbc": 13.73157
+        },
+        "guest_sbc_cpus": {
+          "busy_pct": 9.349,
+          "softirq_pct": 1.655,
+          "steal_pct": 0.0
+        }
+      },
+      {
+        "nominal_start_s": 30,
+        "sampled_s": 30.0,
+        "ng_user_packets": 1871119,
+        "cpu_us_per_ng_packet": {
+          "cdr-spool": 0.566506,
+          "management-api": 0.0,
+          "node-agent": 0.0,
+          "opensips": 0.320664,
+          "rtpengine": 12.660873,
+          "sipp": 14.745187,
+          "sbc": 13.548043
+        },
+        "guest_sbc_cpus": {
+          "busy_pct": 8.639,
+          "softirq_pct": 1.409,
+          "steal_pct": 0.0
+        }
+      },
+      {
+        "nominal_start_s": 60,
+        "sampled_s": 30.0,
+        "ng_user_packets": 1872047,
+        "cpu_us_per_ng_packet": {
+          "cdr-spool": 0.571567,
+          "management-api": 0.0,
+          "node-agent": 0.0,
+          "opensips": 0.315163,
+          "rtpengine": 12.66528,
+          "sipp": 14.74322,
+          "sbc": 13.55201
+        },
+        "guest_sbc_cpus": {
+          "busy_pct": 8.474,
+          "softirq_pct": 1.43,
+          "steal_pct": 0.0
+        }
+      },
+      {
+        "nominal_start_s": 90,
+        "sampled_s": 30.0,
+        "ng_user_packets": 1871924,
+        "cpu_us_per_ng_packet": {
+          "cdr-spool": 0.571604,
+          "management-api": 0.0,
+          "node-agent": 0.0,
+          "opensips": 0.315184,
+          "rtpengine": 12.831718,
+          "sipp": 14.893767,
+          "sbc": 13.718506
+        },
+        "guest_sbc_cpus": {
+          "busy_pct": 8.857,
+          "softirq_pct": 1.322,
+          "steal_pct": 0.0
+        }
+      },
+      {
+        "nominal_start_s": 120,
+        "sampled_s": 30.0,
+        "ng_user_packets": 1872013,
+        "cpu_us_per_ng_packet": {
+          "cdr-spool": 0.592945,
+          "management-api": 0.0,
+          "node-agent": 0.0,
+          "opensips": 0.331194,
+          "rtpengine": 13.087516,
+          "sipp": 15.154809,
+          "sbc": 14.011655
+        },
+        "guest_sbc_cpus": {
+          "busy_pct": 9.787,
+          "softirq_pct": 1.704,
+          "steal_pct": 0.0
+        }
+      },
+      {
+        "nominal_start_s": 150,
+        "sampled_s": 30.0,
+        "ng_user_packets": 1871997,
+        "cpu_us_per_ng_packet": {
+          "cdr-spool": 0.576924,
+          "management-api": 0.0,
+          "node-agent": 0.0,
+          "opensips": 0.336539,
+          "rtpengine": 13.167756,
+          "sipp": 15.208358,
+          "sbc": 14.081219
+        },
+        "guest_sbc_cpus": {
+          "busy_pct": 9.952,
+          "softirq_pct": 1.597,
+          "steal_pct": 0.0
+        }
+      },
+      {
+        "nominal_start_s": 180,
+        "sampled_s": 30.0,
+        "ng_user_packets": 1872022,
+        "cpu_us_per_ng_packet": {
+          "cdr-spool": 0.582258,
+          "management-api": 0.0,
+          "node-agent": 0.0,
+          "opensips": 0.325851,
+          "rtpengine": 12.857755,
+          "sipp": 14.941064,
+          "sbc": 13.765864
+        },
+        "guest_sbc_cpus": {
+          "busy_pct": 9.315,
+          "softirq_pct": 1.549,
+          "steal_pct": 0.0
+        }
+      },
+      {
+        "nominal_start_s": 210,
+        "sampled_s": 30.0,
+        "ng_user_packets": 1871997,
+        "cpu_us_per_ng_packet": {
+          "cdr-spool": 0.576924,
+          "management-api": 0.005342,
+          "node-agent": 0.0,
+          "opensips": 0.320513,
+          "rtpengine": 12.89532,
+          "sipp": 14.941263,
+          "sbc": 13.798099
+        },
+        "guest_sbc_cpus": {
+          "busy_pct": 9.181,
+          "softirq_pct": 1.388,
+          "steal_pct": 0.0
+        }
+      },
+      {
+        "nominal_start_s": 240,
+        "sampled_s": 30.0,
+        "ng_user_packets": 1871967,
+        "cpu_us_per_ng_packet": {
+          "cdr-spool": 0.592959,
+          "management-api": 0.0,
+          "node-agent": 0.0,
+          "opensips": 0.347228,
+          "rtpengine": 13.178651,
+          "sipp": 15.288731,
+          "sbc": 14.118839
+        },
+        "guest_sbc_cpus": {
+          "busy_pct": 10.124,
+          "softirq_pct": 1.729,
+          "steal_pct": 0.0
+        }
+      },
+      {
+        "nominal_start_s": 270,
+        "sampled_s": 29.0,
+        "ng_user_packets": 1809635,
+        "cpu_us_per_ng_packet": {
+          "cdr-spool": 0.580228,
+          "management-api": 0.005526,
+          "node-agent": 0.0,
+          "opensips": 0.326033,
+          "rtpengine": 12.90868,
+          "sipp": 14.909084,
+          "sbc": 13.820467
+        },
+        "guest_sbc_cpus": {
+          "busy_pct": 9.067,
+          "softirq_pct": 1.538,
+          "steal_pct": 0.0
+        }
+      }
+    ]
+  },
+  "comparison": {
+    "sbc": {
+      "block_delta_percent": [
+        -23.876,
+        -23.993,
+        -24.249,
+        -23.975,
+        -22.282,
+        -21.989,
+        -22.287,
+        -22.804,
+        -21.078,
+        -22.929
+      ],
+      "median_delta_percent": -22.8665,
+      "candidate_lower_in_all_blocks": true,
+      "descriptive_cost_ratio_to_sipp": {
+        "control": 0.935352,
+        "candidate": 0.922347,
+        "delta_percent": -1.39
+      }
+    },
+    "rtpengine": {
+      "block_delta_percent": [
+        -25.227,
+        -25.18,
+        -25.56,
+        -25.098,
+        -23.628,
+        -23.281,
+        -23.637,
+        -24.113,
+        -22.443,
+        -24.305
+      ],
+      "median_delta_percent": -24.209,
+      "candidate_lower_in_all_blocks": true,
+      "descriptive_cost_ratio_to_sipp": {
+        "control": 0.888656,
+        "candidate": 0.861514,
+        "delta_percent": -3.054
+      }
+    },
+    "opensips": {
+      "block_delta_percent": [
+        5.335,
+        0.023,
+        5.353,
+        -1.662,
+        8.772,
+        8.621,
+        8.927,
+        5.262,
+        10.173,
+        7.271
+      ],
+      "median_delta_percent": 6.312,
+      "candidate_lower_in_all_blocks": false
+    },
+    "sipp": {
+      "block_delta_percent": [
+        -22.561,
+        -22.851,
+        -23.037,
+        -22.831,
+        -21.304,
+        -21.005,
+        -21.323,
+        -21.631,
+        -19.874,
+        -22.182
+      ],
+      "median_delta_percent": -21.9065,
+      "candidate_lower_in_all_blocks": true
+    }
+  }
+}

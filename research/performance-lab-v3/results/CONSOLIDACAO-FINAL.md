@@ -1586,3 +1586,20 @@ O SBC negou o cliente sem certificado. A chamada de teste usou TLS 1.3 e SDES na
 A primeira tentativa encontrou módulos TLS 3.6.11 com o core 3.6.10. O loader recusou a ABI divergente. Com os módulos exatos, o canário ainda precisou selecionar o Python do Debian, que já tinha `pylibsrtp`. A repetição aprovada preservou os binários selados e usou os novos módulos somente na fixture.
 
 Reproduza com `LUMINOR_NAT_TLS_MODULES` apontando para os três módulos TLS 3.6.10-1 e `run-bridge-poller-pin-nat.sh CHECKOUT RUNTIME SIPP NFT_ROOT DIRETÓRIO_EVIDÊNCIA --sdes-nat`. A prova é de uma instância sob NAT e renegociação. A prova NAT simultânea 2×2 permanece a da campanha UDP. [Evidências e hashes](ryzen-bridge-pinned-nat-sdes-functional.json)
+
+### Persistência do custo G.729 no par c624 de cinco minutos
+
+A leitura dos samplers vinculados ao par aprovado 4×1 → 1×4 reproduziu o resultado agregado em 299 s observados por braço. O auditor dividiu a janela nominal em dez blocos de 30 s e usou deltas dos contadores por PID com identidade estável, divididos pelos pacotes NG em userspace. Os dois braços registraram 18.657.812 e 18.657.777 pacotes, respectivamente para 1×4 e 4×1.
+
+| Processo ou grupo | 1×4, µs/pacote NG | 4×1, µs/pacote NG | Variação observada por bloco |
+| --- | ---: | ---: | ---: |
+| SBC completo | 17,929 | 13,815 | −24,25% a −21,08% |
+| RTPengine | 17,034 | 12,903 | −25,56% a −22,44% |
+| SIPp | 19,168 | 14,978 | −23,04% a −19,87% |
+| OpenSIPS | 0,308 | 0,325 | −1,66% a +10,17% |
+
+O ganho observado do SBC persistiu ao longo desta rodada. O SIPp também ficou mais barato nos dez blocos, embora tenha usado CPUs reservadas separadamente. Nas quatro vCPUs do SBC, o tempo observado em softirq caiu de 3,239% para 1,532%. A razão descritiva CPU do SBC ÷ CPU do SIPp passou de 0,935 para 0,922, com variação de −1,390%. A razão RTPengine ÷ SIPp passou de 0,889 para 0,862, com variação de −3,054%. Essas razões descrevem a variação conjunta e não estimam um efeito causal ajustado. Os blocos são subamostras de um único par.
+
+O resultado bruto de 22,95% de economia se mantém para o par arquivado. Sua atribuição isolada à topologia continua limitada pela variação concomitante do gerador e pela ordem única. O resultado compara eficiência em c624. Os patamares sustentados aprovados e o plano de testes continuam os da campanha existente.
+
+Reproduza com `audit_g729_c624_cpu_blocks.py CONTROLE CANDIDATA LAUDO_PUBLICADO TICKS`, usando o `CLK_TCK` de 100 Hz da bancada e o [laudo de identidade do par](ryzen-g729-c624-paired-archive-integrity.json). [Blocos, contadores e hashes](ryzen-g729-c624-cpu-blocks.json)
