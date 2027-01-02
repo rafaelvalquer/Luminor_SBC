@@ -57,6 +57,7 @@ function ProfileForm({ editor, revision, cancel, save, busy }: {
   const [error, setError] = useState("");
   const [review, setReview] = useState<{ name: string; media: MediaProfile } | null>(null);
   const affected = references(revision.profile, editor.base);
+  const usedByNaps = !editor.copy && affected.trunks.length > 0;
   function preview(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (review) return;
@@ -84,6 +85,10 @@ function ProfileForm({ editor, revision, cancel, save, busy }: {
       else delete media.allowed_codecs;
       if (preferred.length) media.preferred_codecs = preferred;
       else delete media.preferred_codecs;
+      if (usedByNaps && !isNapVoipProfile(media)) {
+        setError("As NAPs vinculadas exigem RTP nas duas pontas, codecs explícitos e DTMF padrão. Copie o perfil para usar outra política em uma rota.");
+        return;
+      }
       setError("");
       setReview({ name, media });
     } catch (failure) {
@@ -107,6 +112,7 @@ function ProfileForm({ editor, revision, cancel, save, busy }: {
       <Field label="Ordem de preferência" name="preferred" defaultValue={base?.preferred_codecs?.join(", ")} readOnly={!!review}
         hint="Informe os codecs permitidos na ordem desejada, separados por vírgula." />
     </div>
+    {usedByNaps && <p>O perfil está associado a NAPs. Para aplicar SRTP ou outro formato DTMF a uma rota, copie o perfil.</p>}
     {fixed && <p>A política legada de conversão para {base?.transcode_to} será preservada.</p>}
     {error && <Notice tone="danger">{error}</Notice>}
     {review && <p>Confirme a proposta para o perfil <strong>{review.name}</strong>. A mudança entra como rascunho da revisão.</p>}

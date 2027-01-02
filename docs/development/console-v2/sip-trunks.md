@@ -101,6 +101,8 @@ O compilador passou a aceitar listeners sem NAP associada. O OpenSIPS abre o soc
 
 As três áreas editam a revisão de configuração usada pelo Gerenciador de Rotas e por SIP Trunks. O rascunho preserva os demais campos, o Node Agent compila a configuração, e a aplicação e o retorno usam o histórico existente. A ausência de `voip_mode` mantém a política legada por rota, inclusive conversões já instaladas. A ausência de `voip_profile` mantém os codecs definidos pela rota naquele trunk. A atualização dispensa uma migração de banco.
 
+Ao editar um perfil já vinculado a NAPs, o Console valida a mesma elegibilidade usada na associação. A revisão exige RTP nas duas pernas, codecs explícitos, DTMF padrão e perfil sem conversão fixa. Para uma rota que precisa de SRTP ou outro DTMF, copie o perfil e associe a cópia à rota. A revisão mostra as NAPs e rotas vinculadas, e a criação da cópia preserva o perfil original e seus vínculos.
+
 ### Configurações VoIP
 
 **Bridge** mantém duas pernas SIP no B2BUA e mídia ancorada no RTPengine, sem converter codecs de áudio. **Pass-through** conserva a ancoragem e negocia os codecs autorizados em comum. Ao escolher um desses modos, o compilador recusa conversão fixa em rotas alcançáveis, inclusive em alternativas de grupo. Perfis fixos sem rota ativa podem continuar cadastrados. DTMF continua seguindo o perfil de rota. O modo legado permite voltar à política anterior por uma revisão explícita.
@@ -389,7 +391,7 @@ O HTTPS autenticado mostrou a opção de exibição em desktop e celular, os doi
 | Usar IP de origem em vez de Contact | Disponível para requisições do diálogo na perna de entrada UDP, com precedência de Record-Route. [Provas e limites](#controle-de-destino-das-requisições-no-diálogo) |
 | Usar número chamado da URI | Em Entrada e Bidirecional, a Request-URI é o padrão. Ao desmarcar, o número B vem do usuário do To após autorização de origem. [Provas](#origem-do-número-chamado) |
 | Solicitar RTCP mux na saída | O editor ajusta a política da perna de saída. As chamadas Standard e W2 passaram em laboratório, com aceite, recusa, failover e reofertas nos dois sentidos. A instalação tem validação própria. |
-| Adicionar proxy ao cabeçalho Route | O proxy de transporte do B2BUA e o cabeçalho Route têm efeitos distintos. A opção depende de comprovar o cabeçalho no fio e o próximo salto aplicado. |
+| Adicionar proxy ao cabeçalho Route | Disponível na perna de saída UDP ou TCP. O laboratório confirmou o cabeçalho no fio com Digest, failover e o próximo salto. [Contrato e provas](#proxy-no-cabeçalho-route-de-saída) |
 | Balancear entre proxies ativos | Depende do cadastro de proxies e de evidências de sondagem, seleção, falha e recuperação. A seleção de trunks por grupos permanece no gerenciador de rotas. |
 | Aguardar timeout de desconexão da transferência | Depende de identificar e acompanhar a perna que concluiu a transferência. |
 | Repassar parâmetros de Refer-To | Depende de preservar o destino autorizado, validar os parâmetros aceitos e comprovar o INVITE resultante. |

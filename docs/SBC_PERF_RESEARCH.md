@@ -4,6 +4,8 @@ Estado corrente da pesquisa de performance do SBC. Este arquivo é a memória de
 deve ser lido antes de cada iteração (inclusive após troca automática de modelo) e atualizado
 ao final dela.
 
+A validação de elegibilidade na edição de perfis VoIP foi restrita ao Console. A hipótese, os baselines e o próximo passo de performance seguem registrados abaixo.
+
 A repetição funcional do roteamento V2 com NAPs e perfis VoIP usou Standard e W2 nap7 em namespaces isolados. As medições e o próximo passo da pesquisa seguem registrados abaixo.
 
 A prova funcional de transcodificação sob demanda usou W2 nap7 em namespace isolado. Ela comparou codecs, áudio e reofertas. A hipótese e os baselines de desempenho permanecem registrados abaixo.

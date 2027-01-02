@@ -1,5 +1,7 @@
 # Estado do projeto
 
+O editor de Perfis VoIP valida a compatibilidade com as NAPs já vinculadas antes de criar o rascunho. Alterar os codecs de um perfil elegível preserva os vínculos. Copiar o perfil permite preparar SRTP para outra rota. [Operação](docs/development/console-v2/sip-trunks.md#configurações-voip-listeners-e-perfis-voip)
+
 A integração do Gerenciador de Rotas, SIP Trunks, Perfis VoIP e Configurações VoIP passou 32 casos de sinalização em Standard e W2 nap7, com comparação de A, B e trunk no simulador. Management API, Node Agent, configuração e regressões do compilador passaram em Debian. A Hostinger mantém a revisão SIP 5 pendente. [Evidências](docs/development/console-v2/routing-manager.md#integração-com-sip-trunks)
 
 O Console agora mostra as faixas RTP observadas no NG de cada relay. O laboratório conferiu W2 e Standard no mesmo IPv4 e confirmou que a perda do Standard preserva a leitura da W2. A alteração de faixa no sistema instalado continua pendente. [Evidências](docs/development/console-v2/sip-trunks.md#faixas-rtp-observadas)

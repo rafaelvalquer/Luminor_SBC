@@ -17,12 +17,12 @@ const profile = {
   },
 };
 
-async function open(page: Page, title: string, role = "admin", relayInventory?: unknown[]) {
+async function open(page: Page, title: string, role = "admin", relayInventory?: unknown[], currentProfile = profile) {
   await page.route("**/api/v1/**", (route) => route.fulfill({ status: 503, json: {} }));
   await page.route("**/api/v1/auth/login", (route) => route.fulfill({ json: { access_token: "voip-fixture",
     expires_at: new Date(Date.now() + 120_000).toISOString(), user: { username: "noc", role } } }));
   await page.route("**/api/v1/config/deployments", (route) => route.fulfill({ json: { active, latest: null } }));
-  await page.route("**/api/v1/config/versions/12", (route) => route.fulfill({ json: { ...revision, profile } }));
+  await page.route("**/api/v1/config/versions/12", (route) => route.fulfill({ json: { ...revision, profile: currentProfile } }));
   await page.route("**/api/v1/config/versions/13/compare?base=12", (route) =>
     route.fulfill({ json: { base: revision, target: candidate, removed: [], added: [], restart_required: true } }));
   if (relayInventory) {
@@ -84,19 +84,57 @@ test("Transcoding sob demanda cria revisão com modo explícito e preserva os pe
   await expect(page.getByRole("heading", { name: "Validação da revisão #13" })).toBeVisible();
 });
 
+const sharedProfile = {
+  ...profile,
+  trunks: [{ ...profile.trunks[0], voip_profile: "alaw" }, profile.trunks[1]],
+};
+
+test("Perfis VoIP impede que a edição invalide NAPs vinculadas", async ({ page }) => {
+  await open(page, "Perfis VoIP", "admin", undefined, sharedProfile);
+  let saves = 0;
+  await page.route("**/api/v1/config/drafts", (route) => {
+    saves++;
+    expect(route.request().postDataJSON().profile).toEqual({
+      ...sharedProfile, media_profiles: {
+        ...sharedProfile.media_profiles, alaw: { ...sharedProfile.media_profiles.alaw, allowed_codecs: ["PCMA", "PCMU"] },
+      },
+    });
+    return route.fulfill({ status: 201, json: candidate });
+  });
+  await page.getByRole("button", { name: "Editar alaw" }).click();
+  await expect(page.getByText("NAPs vinculadas: pbx", { exact: true })).toBeVisible();
+
+  const review = page.getByRole("button", { name: "Revisar perfil" });
+  const allowed = page.getByLabel("Codecs permitidos");
+  const preferred = page.getByLabel("Ordem de preferência");
+  await allowed.clear();
+  await preferred.clear();
+  await review.click();
+  await expect(page.getByRole("alert")).toContainText("As NAPs vinculadas exigem");
+  await expect(page.getByRole("button", { name: "Criar rascunho" })).toHaveCount(0);
+
+  await allowed.fill("PCMA, PCMU");
+  await preferred.fill("PCMA");
+  await review.click();
+  await page.getByRole("button", { name: "Criar rascunho" }).click();
+  await expect(page.getByRole("heading", { name: "Validação da revisão #13" })).toBeVisible();
+  expect(saves).toBe(1);
+});
+
 test("Perfis VoIP copia política sem alterar o perfil compartilhado", async ({ page }, testInfo) => {
-  await open(page, "Perfis VoIP");
+  await open(page, "Perfis VoIP", "admin", undefined, sharedProfile);
   await expect(page.getByRole("table", { name: "Perfis VoIP" })).toContainText("1 rotas ou membros");
   await page.screenshot({ path: testInfo.outputPath("perfis-voip-lista.png") });
   await page.route("**/api/v1/config/drafts", (route) => {
-    expect(route.request().postDataJSON().profile).toEqual({ ...profile, media_profiles: {
+    expect(route.request().postDataJSON().profile).toEqual({ ...sharedProfile, media_profiles: {
       ...profile.media_profiles, novo: { ...profile.media_profiles.alaw,
-        allowed_codecs: ["PCMA", "PCMU"], preferred_codecs: ["PCMU"] },
+        allowed_codecs: ["PCMA", "PCMU"], preferred_codecs: ["PCMU"], callee: "sdes" },
     } });
     return route.fulfill({ status: 201, json: candidate });
   });
   await page.getByRole("button", { name: "Copiar alaw" }).click();
   await page.getByLabel("Nome do perfil").fill("novo");
+  await page.getByLabel("Transporte RTP no destino").selectOption("sdes");
   await page.getByLabel("Codecs permitidos").fill("PCMA, PCMU");
   await page.getByLabel("Ordem de preferência").fill("PCMU");
   await page.getByRole("button", { name: "Revisar perfil" }).click();
