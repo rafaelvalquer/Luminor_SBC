@@ -1,6 +1,6 @@
 # Próxima ação
 
-Acompanhar o replay de coortes da pausa G.729 de 589 s. O pré-teste no Ryzen encontrou QEMU ativo e enfileirou só o replay offline após exclusividade. A Hostinger voltou a recusar SSH em BatchMode e a Lightsail respondeu com dois vCPUs e trava funcional livre. A próxima carga Bridge continua condicionada à janela autorizada e ao preflight. [Amostras](results/ryzen-g729-c1720-w600-sampler-around-gap.json)
+Concluído o replay de coortes G.729. A lacuna de ingresso foi seletiva por fluxo. A causa exige cruzar cadência de envio, ingresso e fila de recepção no mesmo relógio. Priorizar o Bridge 2×2 c1000/120 s a 10 CAPS quando C: voltar ao mínimo do preflight (1.304.077.403 bytes), com exclusividade e janela autorizada. A Hostinger recusa SSH em BatchMode. A Lightsail tem duas vCPUs. [Evidência](results/ryzen-g729-c1720-w600-gap-cohort.json)
 
 O CDR genérico v1 está comprovado para o retorno direto da RC.1 4×1, incluindo replay em disco. Bridge 2×2 c1000/120 s a 10 CAPS com dois recortes permanece como próxima carga na janela autorizada, após revalidar disco e exclusividade. Persistência por reboot, CDR v2, Routing r2 e RTCP W2 têm gates próprios. [Evidência](results/rc1-cdr-v1-4x1-replay.json)
 

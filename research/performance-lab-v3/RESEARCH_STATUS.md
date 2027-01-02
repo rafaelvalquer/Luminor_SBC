@@ -1,5 +1,7 @@
 # Estado da pesquisa 3.0
 
+O replay G.729 c1720/600 s verificou 267.356.802 registros. Durante 166,012 ms, os 49 fluxos de ida afetados ficaram sem RTP no ingresso da NG 22253. Os 379 controles de ida da mesma instância e os sentidos reversos das 49 chamadas receberam RTP nessa janela. A mesma instância apresentou 47 egressos de ida dos fluxos afetados e 50 egressos reversos de controle sem RTP na janela. Houve pausas em outras instâncias. A rodada permanece FAIL. [Evidência](results/ryzen-g729-c1720-w600-gap-cohort.json)
+
 O retorno direto da RC.1 4×1 para o destino Essential v1 passou em VM com journal em disco de evidências. Os quatro trunks tiveram RTP bidirecional. O replay após desligar a VM confirmou 15 eventos e a posição do cursor, e rejeitou a cópia alterada. A rodada anterior reprovou RTP no canário após rollback interno 1×4, antes do retorno. [Evidência](results/rc1-cdr-v1-4x1-replay.json)
 
 O retorno RC.1 com destino Essential v1 aprovou na VM Debian. O spool genérico independente conciliou 15 eventos, 15 marcos e três origens SIP, com cursor 3.598/3.598 bytes e zero pendências. O journal e o spool preservaram a identidade durante a troca. A revisão subsequente foi aplicada após o ACK. [Evidência](results/rc1-generic-return-ordinary-cdr-v1.json)

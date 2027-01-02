@@ -1,0 +1,444 @@
+{
+  "scope": "G.729 c1720/600 s, fluxos estáveis em torno da pausa tardia",
+  "classification": "DIAGNOSTIC_ONLY_ORIGINAL_FAIL",
+  "cohort_selection": "Reservas contínuas durante as três janelas, sem BYE ou DELETE na janela total.",
+  "windows_after_sustained_us": [
+    [
+      588883989,
+      589050001
+    ],
+    [
+      589290001,
+      589456013
+    ],
+    [
+      589576013,
+      589742025
+    ]
+  ],
+  "omitted_long_gap_directions": 0,
+  "capture_sha256": "6dc17aa411f7b1652c7383aafd0236b8eeab2597c83bc93bd43e4f8c86680fcb",
+  "capture_records": 267356802,
+  "groups": [
+    {
+      "ng_port": 22250,
+      "direction": "forward",
+      "leg": "egress",
+      "cohort": "control",
+      "flows": 428,
+      "active_in_both_reference_windows": 428,
+      "zero_during_among_reference_active": 0,
+      "zero_packets_by_window": [
+        0,
+        0,
+        0
+      ],
+      "median_packets_by_window": [
+        9.0,
+        7.0,
+        9.0
+      ],
+      "max_gap_ms": 119.691,
+      "gaps_at_least_100ms": 333
+    },
+    {
+      "ng_port": 22250,
+      "direction": "forward",
+      "leg": "ingress",
+      "cohort": "control",
+      "flows": 428,
+      "active_in_both_reference_windows": 428,
+      "zero_during_among_reference_active": 0,
+      "zero_packets_by_window": [
+        0,
+        0,
+        0
+      ],
+      "median_packets_by_window": [
+        9.0,
+        10.0,
+        8.0
+      ],
+      "max_gap_ms": 100.376,
+      "gaps_at_least_100ms": 17
+    },
+    {
+      "ng_port": 22250,
+      "direction": "reverse",
+      "leg": "egress",
+      "cohort": "control",
+      "flows": 428,
+      "active_in_both_reference_windows": 428,
+      "zero_during_among_reference_active": 58,
+      "zero_packets_by_window": [
+        0,
+        58,
+        0
+      ],
+      "median_packets_by_window": [
+        8.0,
+        3.0,
+        10.0
+      ],
+      "max_gap_ms": 186.271,
+      "gaps_at_least_100ms": 389
+    },
+    {
+      "ng_port": 22250,
+      "direction": "reverse",
+      "leg": "ingress",
+      "cohort": "control",
+      "flows": 428,
+      "active_in_both_reference_windows": 428,
+      "zero_during_among_reference_active": 0,
+      "zero_packets_by_window": [
+        0,
+        0,
+        0
+      ],
+      "median_packets_by_window": [
+        8.0,
+        8.0,
+        8.0
+      ],
+      "max_gap_ms": 110.572,
+      "gaps_at_least_100ms": 49
+    },
+    {
+      "ng_port": 22251,
+      "direction": "forward",
+      "leg": "egress",
+      "cohort": "control",
+      "flows": 428,
+      "active_in_both_reference_windows": 428,
+      "zero_during_among_reference_active": 23,
+      "zero_packets_by_window": [
+        0,
+        23,
+        0
+      ],
+      "median_packets_by_window": [
+        8.0,
+        8.0,
+        8.0
+      ],
+      "max_gap_ms": 229.234,
+      "gaps_at_least_100ms": 50
+    },
+    {
+      "ng_port": 22251,
+      "direction": "forward",
+      "leg": "ingress",
+      "cohort": "control",
+      "flows": 428,
+      "active_in_both_reference_windows": 428,
+      "zero_during_among_reference_active": 48,
+      "zero_packets_by_window": [
+        0,
+        48,
+        0
+      ],
+      "median_packets_by_window": [
+        8.0,
+        8.0,
+        8.0
+      ],
+      "max_gap_ms": 201.263,
+      "gaps_at_least_100ms": 50
+    },
+    {
+      "ng_port": 22251,
+      "direction": "reverse",
+      "leg": "egress",
+      "cohort": "control",
+      "flows": 428,
+      "active_in_both_reference_windows": 428,
+      "zero_during_among_reference_active": 0,
+      "zero_packets_by_window": [
+        0,
+        0,
+        0
+      ],
+      "median_packets_by_window": [
+        8.0,
+        7.0,
+        9.0
+      ],
+      "max_gap_ms": 113.26,
+      "gaps_at_least_100ms": 71
+    },
+    {
+      "ng_port": 22251,
+      "direction": "reverse",
+      "leg": "ingress",
+      "cohort": "control",
+      "flows": 428,
+      "active_in_both_reference_windows": 428,
+      "zero_during_among_reference_active": 0,
+      "zero_packets_by_window": [
+        0,
+        0,
+        0
+      ],
+      "median_packets_by_window": [
+        8.0,
+        8.0,
+        8.0
+      ],
+      "max_gap_ms": 93.156,
+      "gaps_at_least_100ms": 0
+    },
+    {
+      "ng_port": 22252,
+      "direction": "forward",
+      "leg": "egress",
+      "cohort": "control",
+      "flows": 429,
+      "active_in_both_reference_windows": 429,
+      "zero_during_among_reference_active": 28,
+      "zero_packets_by_window": [
+        0,
+        28,
+        0
+      ],
+      "median_packets_by_window": [
+        8,
+        7,
+        9
+      ],
+      "max_gap_ms": 233.199,
+      "gaps_at_least_100ms": 126
+    },
+    {
+      "ng_port": 22252,
+      "direction": "forward",
+      "leg": "ingress",
+      "cohort": "control",
+      "flows": 429,
+      "active_in_both_reference_windows": 429,
+      "zero_during_among_reference_active": 0,
+      "zero_packets_by_window": [
+        0,
+        0,
+        0
+      ],
+      "median_packets_by_window": [
+        8,
+        8,
+        8
+      ],
+      "max_gap_ms": 199.254,
+      "gaps_at_least_100ms": 104
+    },
+    {
+      "ng_port": 22252,
+      "direction": "reverse",
+      "leg": "egress",
+      "cohort": "control",
+      "flows": 429,
+      "active_in_both_reference_windows": 429,
+      "zero_during_among_reference_active": 0,
+      "zero_packets_by_window": [
+        0,
+        0,
+        0
+      ],
+      "median_packets_by_window": [
+        8,
+        7,
+        9
+      ],
+      "max_gap_ms": 153.743,
+      "gaps_at_least_100ms": 110
+    },
+    {
+      "ng_port": 22252,
+      "direction": "reverse",
+      "leg": "ingress",
+      "cohort": "control",
+      "flows": 429,
+      "active_in_both_reference_windows": 429,
+      "zero_during_among_reference_active": 0,
+      "zero_packets_by_window": [
+        0,
+        0,
+        0
+      ],
+      "median_packets_by_window": [
+        8,
+        8,
+        8
+      ],
+      "max_gap_ms": 136.456,
+      "gaps_at_least_100ms": 80
+    },
+    {
+      "ng_port": 22253,
+      "direction": "forward",
+      "leg": "egress",
+      "cohort": "control",
+      "flows": 379,
+      "active_in_both_reference_windows": 379,
+      "zero_during_among_reference_active": 0,
+      "zero_packets_by_window": [
+        0,
+        0,
+        0
+      ],
+      "median_packets_by_window": [
+        8,
+        6,
+        10
+      ],
+      "max_gap_ms": 245.431,
+      "gaps_at_least_100ms": 330
+    },
+    {
+      "ng_port": 22253,
+      "direction": "forward",
+      "leg": "egress",
+      "cohort": "long_gap",
+      "flows": 49,
+      "active_in_both_reference_windows": 49,
+      "zero_during_among_reference_active": 47,
+      "zero_packets_by_window": [
+        0,
+        47,
+        0
+      ],
+      "median_packets_by_window": [
+        9,
+        0,
+        9
+      ],
+      "max_gap_ms": 278.366,
+      "gaps_at_least_100ms": 49
+    },
+    {
+      "ng_port": 22253,
+      "direction": "forward",
+      "leg": "ingress",
+      "cohort": "control",
+      "flows": 379,
+      "active_in_both_reference_windows": 379,
+      "zero_during_among_reference_active": 0,
+      "zero_packets_by_window": [
+        0,
+        0,
+        0
+      ],
+      "median_packets_by_window": [
+        8,
+        8,
+        9
+      ],
+      "max_gap_ms": 168.143,
+      "gaps_at_least_100ms": 127
+    },
+    {
+      "ng_port": 22253,
+      "direction": "forward",
+      "leg": "ingress",
+      "cohort": "long_gap",
+      "flows": 49,
+      "active_in_both_reference_windows": 49,
+      "zero_during_among_reference_active": 49,
+      "zero_packets_by_window": [
+        0,
+        49,
+        0
+      ],
+      "median_packets_by_window": [
+        8,
+        0,
+        8
+      ],
+      "max_gap_ms": 191.241,
+      "gaps_at_least_100ms": 49
+    },
+    {
+      "ng_port": 22253,
+      "direction": "reverse",
+      "leg": "egress",
+      "cohort": "control",
+      "flows": 379,
+      "active_in_both_reference_windows": 379,
+      "zero_during_among_reference_active": 50,
+      "zero_packets_by_window": [
+        0,
+        50,
+        0
+      ],
+      "median_packets_by_window": [
+        8,
+        5,
+        10
+      ],
+      "max_gap_ms": 231.948,
+      "gaps_at_least_100ms": 194
+    },
+    {
+      "ng_port": 22253,
+      "direction": "reverse",
+      "leg": "egress",
+      "cohort": "opposite_of_long_gap",
+      "flows": 49,
+      "active_in_both_reference_windows": 49,
+      "zero_during_among_reference_active": 0,
+      "zero_packets_by_window": [
+        0,
+        0,
+        0
+      ],
+      "median_packets_by_window": [
+        8,
+        9,
+        11
+      ],
+      "max_gap_ms": 135.892,
+      "gaps_at_least_100ms": 49
+    },
+    {
+      "ng_port": 22253,
+      "direction": "reverse",
+      "leg": "ingress",
+      "cohort": "control",
+      "flows": 379,
+      "active_in_both_reference_windows": 379,
+      "zero_during_among_reference_active": 0,
+      "zero_packets_by_window": [
+        0,
+        0,
+        0
+      ],
+      "median_packets_by_window": [
+        8,
+        8,
+        9
+      ],
+      "max_gap_ms": 198.422,
+      "gaps_at_least_100ms": 100
+    },
+    {
+      "ng_port": 22253,
+      "direction": "reverse",
+      "leg": "ingress",
+      "cohort": "opposite_of_long_gap",
+      "flows": 49,
+      "active_in_both_reference_windows": 49,
+      "zero_during_among_reference_active": 0,
+      "zero_packets_by_window": [
+        0,
+        0,
+        0
+      ],
+      "median_packets_by_window": [
+        8,
+        10,
+        9
+      ],
+      "max_gap_ms": 120.465,
+      "gaps_at_least_100ms": 25
+    }
+  ]
+}

@@ -1,4 +1,11 @@
-{"rc1_cdr_v1_4x1_replay": {
+{  "g729_c1720_w600_gap_cohort": {
+    "status": "PASS_OFFLINE_DIAGNOSTIC_ORIGINAL_FAIL",
+    "evidence": "results/ryzen-g729-c1720-w600-gap-cohort.json",
+    "sha256": "72afd4e69419431d6de859edd16be254bcf645601d96794c83ea6d3df64cce25",
+    "scanner_commit": "b8c89919",
+    "observations_sha256": "3c8c13eb069bbbd5a3e0d5eb92b96261daca962444ebcc5d8519cc9e03cd1c9b"
+  },
+"rc1_cdr_v1_4x1_replay": {
   "status": "PASS_VM_4X1_RETURN_AND_OFFLINE_CDR_V1_REPLAY",
   "worktree_commit": "247998d6bd019602de58bb707e5cc05477825ec9",
   "evidence": "results/rc1-cdr-v1-4x1-replay.json"

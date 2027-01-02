@@ -113,3 +113,7 @@ go build -o "$scratch/cohort-scan" "$p/gap-scan/main.go"
 python3 -B "$p/g729_gap_cohort.py" summarize "$scratch/cohort.json" \
   "$scratch/observations.json" > "$scratch/report.json"
 ```
+
+## Replay de coortes
+
+O replay G.729 c1720/600 s verificou 267.356.802 registros. Durante 166,012 ms, os 49 fluxos de ida afetados ficaram sem RTP no ingresso da NG 22253. Os 379 controles de ida da mesma instância e os sentidos reversos das 49 chamadas receberam RTP nessa janela. A mesma instância apresentou 47 egressos de ida dos fluxos afetados e 50 egressos reversos de controle sem RTP na janela. Houve pausas em outras instâncias. A rodada permanece FAIL. O padrão descarta um silêncio de toda a instância nessa janela. O PCAP registra o tráfego observado no ponto de captura e não resolve a causa no emissor nem nas filas de recepção. [Evidência](../results/ryzen-g729-c1720-w600-gap-cohort.json)

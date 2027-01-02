@@ -1,5 +1,7 @@
 # SBC_PERF_RESEARCH.md
 
+O replay G.729 c1720/600 s verificou 267.356.802 registros. Durante 166,012 ms, os 49 fluxos de ida afetados ficaram sem RTP no ingresso da NG 22253. Os 379 controles de ida da mesma instância e os sentidos reversos das 49 chamadas receberam RTP nessa janela. A mesma instância apresentou 47 egressos de ida dos fluxos afetados e 50 egressos reversos de controle sem RTP na janela. Houve pausas em outras instâncias. A rodada permanece FAIL. A baseline sustentada G.729 segue em c1640/600 s a 10 CAPS. A próxima carga é Bridge 2×2 c1000/120 s a 10 CAPS após recuperar espaço em C: e revalidar exclusividade e janela de pausa. [Evidência](../research/performance-lab-v3/results/ryzen-g729-c1720-w600-gap-cohort.json)
+
 A VM confirmou o retorno direto da RC.1 4×1 ao destino CDR v1. O journal genérico e o cursor preservados em disco passaram no replay após desligar a VM. A baseline de capacidade segue registrada abaixo. O próximo teste de carga continua sendo Bridge 2×2 c1000/120 s a 10 CAPS após revalidação e janela autorizada. [Evidência](../research/performance-lab-v3/results/rc1-cdr-v1-4x1-replay.json)
 
 A VM aprovou o CDR genérico Essential v1 após retorno da RC.1, com 15 eventos e 15 marcos para três chamadas e fila drenada. A hipótese seguinte é reproduzir a mesma entrega com o journal preservado no disco de evidências. As métricas de capacidade permanecem as da campanha registrada abaixo. [Evidência](../research/performance-lab-v3/results/rc1-generic-return-ordinary-cdr-v1.json)
