@@ -1030,3 +1030,5 @@ O reteste de fallback confirmou a resposta 100 Trying nos dois relays sem medir 
 A validação de duração máxima por trunk usou chamadas funcionais, sem medição de capacidade. A hipótese, os baselines históricos e o próximo passo de pesquisa permanecem acima.
 
 O Gerenciador de Rotas do Console 2.0 foi verificado com Chromium, PostgreSQL descartável e chamadas SIP em namespace isolado. Nenhuma nova medição de capacidade foi realizada. Hipótese, referências de CPS, latência, jitter, CPU e RAM e próximo passo atômico de pesquisa permanecem os registrados acima.
+
+O reteste do Gerenciador de Rotas confirmou geração e transições de publicação em PostgreSQL descartável. As referências de CPS, latência, jitter, CPU e RAM, a hipótese e o próximo passo de pesquisa permanecem os registrados acima.
