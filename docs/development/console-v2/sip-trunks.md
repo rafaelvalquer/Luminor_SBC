@@ -270,6 +270,8 @@ O ensaio com Digest passou em doze casos com Standard e W2, incluindo SIP e TEL,
 
 O executor de ativação para um nó existente preserva os bytes do perfil da revisão aplicada, confere uma compilação idêntica pelo Node Agent e abre uma publicação auditada para o artefato com REGISTER. Execute a ativação em janela de manutenção depois de drenar o ingresso e confirmar a ausência de chamadas. O pacote valida os dois schemas SQL oficiais do OpenSIPS 3.6.11 que acompanham a distribuição unificada.
 
+Antes da reserva, o executor compara as conexões ordinárias livres no PostgreSQL com as tarefas atuais da unidade de sinalização e uma margem de dois slots para a inicialização. A consulta desconta as conexões em uso e as reservas do cluster. O OpenSIPS abre a conexão do registrante por processo. A estimativa considera também as threads que aparecem em TasksCurrent, por isso é conservadora. A recusa inicial mantém a configuração e os processos ativos. A recusa na segunda medição, antes do restart de ativação, aciona a compensação existente. Essa recuperação pode reiniciar a sinalização para restaurar a composição anterior. O executor não redimensiona o PostgreSQL. [OpenSIPS 3.6.11](https://github.com/OpenSIPS/opensips/blob/3.6.11/modules/uac_registrant/registrant.c) · [PostgreSQL 17](https://www.postgresql.org/docs/17/runtime-config-connection.html)
+
 Se a ativação for interrompida antes de concluir, mantenha a janela de manutenção e execute localmente o recuperador específico.
 
 ```bash

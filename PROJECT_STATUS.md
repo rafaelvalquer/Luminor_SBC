@@ -1,6 +1,8 @@
 # Estado do projeto
 
-A prova de instalação limpa com REGISTER e listeners UDP/TCP revelou que os processos do OpenSIPS esgotavam as 16 conexões do PostgreSQL. O provisionamento compartilhado passa a definir 100 conexões. A atualização preserva o perfil e o processo do cluster ativo e recusa divergências tardias. A prova na VM com o novo limite ainda está pendente.
+A prova de instalação limpa com REGISTER e listeners UDP/TCP revelou que os processos do OpenSIPS esgotavam as 16 conexões do PostgreSQL. O provisionamento compartilhado passa a definir 100 conexões. A atualização preserva o perfil e o processo do cluster ativo e recusa divergências tardias. O bundle nap8 de d4121138 passou na VM limpa e após reboot, com renovação do REGISTER e chamada V2 com RTP/RTCP nos dois sentidos.
+
+A ativação do REGISTER em instalação existente mede as conexões ordinárias disponíveis antes de reservar a publicação e novamente antes de reiniciar a sinalização. A falta de capacidade bloqueia a primeira tentativa sem alterar o PostgreSQL ou a sinalização. A prova com PostgreSQL 17 confirmou a recusa quando uma sessão tomou o último slot da estimativa. [Procedimento](docs/development/console-v2/sip-trunks.md#recuperação-da-ativação-inicial)
 
 O editor de Perfis VoIP valida a compatibilidade com as NAPs já vinculadas antes de criar o rascunho. Alterar os codecs de um perfil elegível preserva os vínculos. Copiar o perfil permite preparar SRTP para outra rota. [Operação](docs/development/console-v2/sip-trunks.md#configurações-voip-listeners-e-perfis-voip)
 

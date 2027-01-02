@@ -273,6 +273,32 @@ SELECT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'luminor_registrant'),
                      database="postgres").split("|"))
 
 
+def check_database_capacity():
+    tasks = systemctl("show", "-P", "TasksCurrent", SERVICE).stdout.strip()
+    if not re.fullmatch(rb"[1-9][0-9]*", tasks):
+        raise TransitionError("O systemd não informou os processos ativos da sinalização.")
+
+    # OpenSIPS 3.6.11 opens a REGISTER connection in each module child.
+    # Count all current tasks and leave two additional slots for startup.
+    required = int(tasks) + 2
+    available = sql("""
+SELECT current_setting('max_connections')::integer
+       - current_setting('reserved_connections')::integer
+       - current_setting('superuser_reserved_connections')::integer
+       - count(*)
+FROM pg_stat_activity
+WHERE backend_type IN ('client backend', 'walsender') AND pid <> pg_backend_pid();""",
+                    database="postgres")
+    if not re.fullmatch(r"-?[0-9]+", available):
+        raise TransitionError("O PostgreSQL não informou a capacidade de conexões.")
+    slots = int(available)
+    if slots < required:
+        raise TransitionError(
+            f"Capacidade PostgreSQL insuficiente para ativar o REGISTER: "
+            f"{max(0, slots)} conexões disponíveis, estimativa de {required} necessárias. "
+            "Revise a capacidade do cluster antes de tentar novamente.")
+
+
 def prereqs():
     if any(os.path.lexists(path) for path in NEW_PATHS):
         raise TransitionError("A seleção ou os serviços do REGISTER já existem ou precisam de recuperação.")
@@ -404,6 +430,7 @@ def install_selected_runtime(state, candidate):
     install_file(ACTIVE, candidate, state["active_mode"], owner=(0, state["active_gid"]))
     run("/usr/bin/bash", str(Path(state["release"]) / "registrant-admin/install.sh"), timeout=55)
     drained()
+    check_database_capacity()
     systemctl("restart", SERVICE)
     sip_ready()
     broker_ready()
@@ -506,6 +533,7 @@ def begin(schema_directory, expected_deployment):
     schemas = schema_files(schema_directory)
     drained()
     sip_ready()
+    check_database_capacity()
     state = create_journal(source, artifact, candidate, launcher, schemas)
     PRE["check_artifact"](launcher, "--check", ACTIVE)
     PRE["check_artifact"](launcher, "--check-registrant-artifact", JOURNAL / "candidate.cfg")

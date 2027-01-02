@@ -3,10 +3,11 @@
 import json
 import os
 from pathlib import Path
-import stat
-from types import SimpleNamespace
 import runpy
+import stat
 import subprocess
+from tempfile import TemporaryDirectory
+from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock, call, patch
 
@@ -26,6 +27,71 @@ STATE = {
     "profile_sha": ACTIVATE["digest"](PROFILE),
     "candidate_sha": ACTIVATE["digest"](CANDIDATE),
 }
+
+
+class ActivationCapacityTests(unittest.TestCase):
+    def test_accepts_exact_budget_and_rejects_one_slot_less(self):
+        systemctl = Mock(return_value=SimpleNamespace(stdout=b"17\n"))
+        sql = Mock(side_effect=["19", "18"])
+        with patch.dict(GLOBALS, {"systemctl": systemctl, "sql": sql}):
+            ACTIVATE["check_database_capacity"]()
+            with self.assertRaisesRegex(ACTIVATE["TransitionError"], "18 conexões.*19 necessárias"):
+                ACTIVATE["check_database_capacity"]()
+        systemctl.assert_called_with("show", "-P", "TasksCurrent", ACTIVATE["SERVICE"])
+        query = sql.call_args.args[0]
+        self.assertIn("reserved_connections", query)
+        self.assertIn("pid <> pg_backend_pid()", query)
+        self.assertEqual(sql.call_args.kwargs["database"], "postgres")
+
+    def test_rejects_missing_task_count_without_querying_postgres(self):
+        sql = Mock()
+        with patch.dict(GLOBALS, {"systemctl": Mock(return_value=SimpleNamespace(stdout=b"[not set]\n")),
+                                  "sql": sql}):
+            with self.assertRaisesRegex(ACTIVATE["TransitionError"], "processos ativos"):
+                ACTIVATE["check_database_capacity"]()
+        sql.assert_not_called()
+
+    def test_insufficient_capacity_does_not_prepare_or_reserve_transition(self):
+        prepare, reserve = Mock(), Mock()
+        refuse = Mock(side_effect=ACTIVATE["TransitionError"]("capacidade insuficiente"))
+        with patch.dict(GLOBALS, {
+            "prereqs": Mock(), "schema_files": Mock(), "drained": Mock(), "sip_ready": Mock(),
+            "check_database_capacity": refuse, "create_journal": prepare, "reserve": reserve,
+        }), patch.dict(ACTIVATE["PRE"], {
+            "installed_launcher": Mock(), "read_root_file": Mock(return_value=BASELINE),
+            "verify_source": Mock(return_value=(1, PROFILE)), "query_database": Mock(),
+            "verify_agent_compiler": Mock(),
+        }), patch("os.path.lexists", return_value=False):
+            with self.assertRaisesRegex(ACTIVATE["TransitionError"], "capacidade insuficiente"):
+                ACTIVATE["begin"](Path("/schemas"), 1)
+        prepare.assert_not_called()
+        reserve.assert_not_called()
+
+    def test_capacity_drop_during_transition_triggers_rollback(self):
+        check_capacity = Mock(side_effect=[None, ACTIVATE["TransitionError"]("capacidade insuficiente")])
+        finish, restore, systemctl = Mock(), Mock(), Mock()
+        release = ROOT.resolve()
+        temporary = Path(self.enterContext(TemporaryDirectory()))
+        paths = {name: temporary / name for name in (
+            "RELEASE_HELPER", "SIGNAL_POSTGRES", "ACTIVE_BINDINGS", "ACTIVE_PROFILE", "ACTIVE_MARKER")}
+
+        with patch.dict(GLOBALS, {
+            "prereqs": Mock(), "schema_files": Mock(), "drained": Mock(), "sip_ready": Mock(),
+            "check_database_capacity": check_capacity, "create_journal": Mock(return_value={"release": str(release),
+                "active_mode": 0o640, "active_gid": 0}), "reserve": Mock(return_value=2),
+            "run": Mock(), "sql": Mock(return_value="0"), "systemctl": systemctl, "new_file_contents": Mock(return_value=dict.fromkeys(paths.values(), b"")),
+            "install_file": Mock(), "finish": finish, "restore": restore,
+        }), patch.dict(ACTIVATE["PRE"], {
+            "installed_launcher": Mock(), "read_root_file": Mock(return_value=BASELINE),
+            "verify_source": Mock(return_value=(1, PROFILE)), "query_database": Mock(),
+            "verify_agent_compiler": Mock(), "check_artifact": Mock(), "ALPHA_CURRENT": release,
+        }), patch("os.path.lexists", return_value=False), \
+                patch.dict(GLOBALS, paths):
+            with self.assertRaisesRegex(ACTIVATE["TransitionError"], "capacidade insuficiente"):
+                ACTIVATE["begin"](Path("/schemas"), 1)
+        systemctl.assert_not_called()
+        finish.assert_not_called()
+        restore.assert_called_once()
 
 
 class TransitionRecoveryTests(unittest.TestCase):
