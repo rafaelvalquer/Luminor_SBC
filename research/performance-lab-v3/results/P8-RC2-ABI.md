@@ -42,3 +42,20 @@ O reteste local completou 8/8 coortes e 80/80 chamadas. Cada coorte cruzou uma d
 | PCMU decoder | 1,626 | 1,446 |
 
 A primeira série c10 parou porque a suíte arquivada deixou de incluir check-p7-media-call-correlation.py, importado pelo verificador de ciclos NG. A suíte recomposta vem do mesmo commit 2899e98d e tem SHA-256 c005735e8a5ec4a0ad701260be1936a522a166c5c916090524ddc1c18951bc09. A repetição completa foi feita em .work/p8-direction-cohorts-retry-20261226-002850. Há uma repetição por combinação e o custo de CPU variou entre 0,19 e 0,28 s por coorte. A série sustenta a prova direcional e a latência amostral. A comparação de eficiência precisa de repetições pareadas com janela sustentada. [Amostras e hashes](p8-coortes-ryzen.csv)
+
+## Latência RTP nas capturas direcionais do Ryzen
+
+O replay reconciliou 16.000 pares RTP por tupla SIP/NG, sequência e relógio
+de mídia. O tempo registrado mede o intervalo entre a captura de ingresso e
+a captura de egresso no SBC. Inclui a espera pelo processamento e pela
+packetização. As duas variantes produziram o mesmo payload de egresso em
+todas as trilhas verificadas.
+
+| Direção | Reference p99 RTP (ms) | Optimized p99 RTP (ms) |
+| --- | ---: | ---: |
+| PCMA → G,729 | 51,43 | 20,04 |
+| G,729 → PCMA | 20,09 | 20,18 |
+| PCMU → G,729 | 53,49 | 54,05 |
+| G,729 → PCMU | 22,84 | 62,90 |
+
+Cada p99 usa a janela SIP original de dois segundos e uma coorte de dez chamadas. As caudas favoreceram variantes diferentes conforme a direção. A comparação de capacidade ainda depende de rodadas pareadas. [Evidência](./ryzen-rc2-directional-rtp-transit.json)

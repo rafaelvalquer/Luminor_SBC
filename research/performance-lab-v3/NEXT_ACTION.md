@@ -1,5 +1,7 @@
 # Próxima ação
 
+O replay das oito coortes de transcoding no Ryzen vinculou 16.000 pares RTP a 80 diálogos SIP/NG. Reference e Optimized produziram payload de egresso idêntico em PCMA e PCMU nos dois sentidos. No patamar SIP de dois segundos, o p99 RTP PCMA → G.729 foi 51,43/20,04 ms em Reference/Optimized, enquanto G.729 → PCMU foi 22,84/62,90 ms. As caudas divergiram em sentidos opostos e há uma rodada curta por variante. A seleção de capacidade continua pendente. [Evidência](results/ryzen-rc2-directional-rtp-transit.json)
+
 No próximo canário de transcoding autorizado, usar o mesmo PCMA nas pernas do SBC completo com Standard e RC.2 e vincular os payloads capturados ao controle offline já medido. A comparação deve preservar o gate tonal e a avaliação de voz separada. Bridge segue primeiro na fila de carga. [Evidência](results/ryzen-rc2-tonal-debian-encoder-control.json)
 
 O executor de diagnóstico G.729 4×1 c1720/600 s a 10 CAPS passou no preflight com API na CPU 6 e checkout em E:. O recorte de 950 ms começa aos 588,900 s da janela sustentada. O comparador recusou uma rodada instrumentada marcada como PASS. Dez testes offline adicionais passaram. A execução no SBC completo aguarda a rodada Bridge e a bancada livre. [Evidência](results/ryzen-g729-c1720-late-send-launch-preflight.json)

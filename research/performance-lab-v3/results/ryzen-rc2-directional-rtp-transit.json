@@ -1,0 +1,304 @@
+{
+  "scope": "offline_ryzen_rc2_directional_sip_rtp_cohorts",
+  "capacity_eligible": false,
+  "window_per_call_s": 4,
+  "paired_rtp_packets": 16000,
+  "profiles": {
+    "PCMA-encoder": {
+      "equal_decoded_or_encoded_payloads": true,
+      "reference": {
+        "pcap_sha256": "b18ccec2d3c56a5493dd4ed15c09f507275339b4dc9cb1a953bff7c3b27929cb",
+        "pilot_sha256": "c8212d2bf16d9f72737e7666c951c67144dac03e49ff7a64b26f9b1120237e1d",
+        "library_sha256": "d710246a5350d00055d171c01b7446c2151b074d24f85cb87d0082fa3de08d8d",
+        "output_payload_fingerprints": [
+          "8748eb395d41f7abb420fcd0e9124046a552ddd91267bfa95734ef9401d14ebb",
+          "8748eb395d41f7abb420fcd0e9124046a552ddd91267bfa95734ef9401d14ebb",
+          "8748eb395d41f7abb420fcd0e9124046a552ddd91267bfa95734ef9401d14ebb",
+          "8748eb395d41f7abb420fcd0e9124046a552ddd91267bfa95734ef9401d14ebb",
+          "8748eb395d41f7abb420fcd0e9124046a552ddd91267bfa95734ef9401d14ebb",
+          "8748eb395d41f7abb420fcd0e9124046a552ddd91267bfa95734ef9401d14ebb",
+          "8748eb395d41f7abb420fcd0e9124046a552ddd91267bfa95734ef9401d14ebb",
+          "8748eb395d41f7abb420fcd0e9124046a552ddd91267bfa95734ef9401d14ebb",
+          "8748eb395d41f7abb420fcd0e9124046a552ddd91267bfa95734ef9401d14ebb",
+          "8748eb395d41f7abb420fcd0e9124046a552ddd91267bfa95734ef9401d14ebb"
+        ],
+        "dialogs": 10,
+        "paired_rtp_packets": 2000,
+        "rtp_timestamp_offsets_ticks": [
+          80
+        ],
+        "rtp_transit_ms": {
+          "p50": 2.753,
+          "p95": 47.094,
+          "p99": 63.667,
+          "max": 83.387
+        },
+        "rtp_sip_plateau_packets": 1000,
+        "rtp_sip_plateau_transit_ms": {
+          "p50": 2.654,
+          "p95": 45.84,
+          "p99": 51.426,
+          "max": 63.326
+        }
+      },
+      "optimized": {
+        "pcap_sha256": "fc0703141de0ee16af4d6b172ec279d9ab5d3ad388470aa8a0d74b5bedfee4ce",
+        "pilot_sha256": "3e7b06665653a2e559963a86ba625746c1fd4e140f888075a665bb7fe7af5666",
+        "library_sha256": "0e681d9805e787a8976a9b655225dad75c410800b07ee747fdb1ef0e9db4b33b",
+        "output_payload_fingerprints": [
+          "8748eb395d41f7abb420fcd0e9124046a552ddd91267bfa95734ef9401d14ebb",
+          "8748eb395d41f7abb420fcd0e9124046a552ddd91267bfa95734ef9401d14ebb",
+          "8748eb395d41f7abb420fcd0e9124046a552ddd91267bfa95734ef9401d14ebb",
+          "8748eb395d41f7abb420fcd0e9124046a552ddd91267bfa95734ef9401d14ebb",
+          "8748eb395d41f7abb420fcd0e9124046a552ddd91267bfa95734ef9401d14ebb",
+          "8748eb395d41f7abb420fcd0e9124046a552ddd91267bfa95734ef9401d14ebb",
+          "8748eb395d41f7abb420fcd0e9124046a552ddd91267bfa95734ef9401d14ebb",
+          "8748eb395d41f7abb420fcd0e9124046a552ddd91267bfa95734ef9401d14ebb",
+          "8748eb395d41f7abb420fcd0e9124046a552ddd91267bfa95734ef9401d14ebb",
+          "8748eb395d41f7abb420fcd0e9124046a552ddd91267bfa95734ef9401d14ebb"
+        ],
+        "dialogs": 10,
+        "paired_rtp_packets": 2000,
+        "rtp_timestamp_offsets_ticks": [
+          80
+        ],
+        "rtp_transit_ms": {
+          "p50": 2.96,
+          "p95": 7.676,
+          "p99": 20.126,
+          "max": 24.157
+        },
+        "rtp_sip_plateau_packets": 1000,
+        "rtp_sip_plateau_transit_ms": {
+          "p50": 2.057,
+          "p95": 3.96,
+          "p99": 20.038,
+          "max": 20.195
+        }
+      }
+    },
+    "PCMA-decoder": {
+      "equal_decoded_or_encoded_payloads": true,
+      "reference": {
+        "pcap_sha256": "927c99186f233f0da9edff2ffcfa9d47705de54804a86052da80c86785eb0c85",
+        "pilot_sha256": "1c122223d06c7260793f7fb318a933f0043ea391ed2ea8e39b5653645f765894",
+        "library_sha256": "d710246a5350d00055d171c01b7446c2151b074d24f85cb87d0082fa3de08d8d",
+        "output_payload_fingerprints": [
+          "0a0150b115936a557527db96ac701e7c567fb6357626cbbc7d3d14d70d3659f5",
+          "0a0150b115936a557527db96ac701e7c567fb6357626cbbc7d3d14d70d3659f5",
+          "0a0150b115936a557527db96ac701e7c567fb6357626cbbc7d3d14d70d3659f5",
+          "0a0150b115936a557527db96ac701e7c567fb6357626cbbc7d3d14d70d3659f5",
+          "0a0150b115936a557527db96ac701e7c567fb6357626cbbc7d3d14d70d3659f5",
+          "0a0150b115936a557527db96ac701e7c567fb6357626cbbc7d3d14d70d3659f5",
+          "0a0150b115936a557527db96ac701e7c567fb6357626cbbc7d3d14d70d3659f5",
+          "0a0150b115936a557527db96ac701e7c567fb6357626cbbc7d3d14d70d3659f5",
+          "0a0150b115936a557527db96ac701e7c567fb6357626cbbc7d3d14d70d3659f5",
+          "0a0150b115936a557527db96ac701e7c567fb6357626cbbc7d3d14d70d3659f5"
+        ],
+        "dialogs": 10,
+        "paired_rtp_packets": 2000,
+        "rtp_timestamp_offsets_ticks": [
+          0
+        ],
+        "rtp_transit_ms": {
+          "p50": 2.021,
+          "p95": 3.929,
+          "p99": 20.074,
+          "max": 20.324
+        },
+        "rtp_sip_plateau_packets": 1000,
+        "rtp_sip_plateau_transit_ms": {
+          "p50": 2.075,
+          "p95": 3.945,
+          "p99": 20.094,
+          "max": 20.189
+        }
+      },
+      "optimized": {
+        "pcap_sha256": "dc8befa3ca7d8b14beec278673b6f1897bc59fbd931c2ed79e232558517e528e",
+        "pilot_sha256": "df2cbfaa9198b4be774ce2652ce70618722b37baba7dcc595da5a2ac64be7242",
+        "library_sha256": "0e681d9805e787a8976a9b655225dad75c410800b07ee747fdb1ef0e9db4b33b",
+        "output_payload_fingerprints": [
+          "0a0150b115936a557527db96ac701e7c567fb6357626cbbc7d3d14d70d3659f5",
+          "0a0150b115936a557527db96ac701e7c567fb6357626cbbc7d3d14d70d3659f5",
+          "0a0150b115936a557527db96ac701e7c567fb6357626cbbc7d3d14d70d3659f5",
+          "0a0150b115936a557527db96ac701e7c567fb6357626cbbc7d3d14d70d3659f5",
+          "0a0150b115936a557527db96ac701e7c567fb6357626cbbc7d3d14d70d3659f5",
+          "0a0150b115936a557527db96ac701e7c567fb6357626cbbc7d3d14d70d3659f5",
+          "0a0150b115936a557527db96ac701e7c567fb6357626cbbc7d3d14d70d3659f5",
+          "0a0150b115936a557527db96ac701e7c567fb6357626cbbc7d3d14d70d3659f5",
+          "0a0150b115936a557527db96ac701e7c567fb6357626cbbc7d3d14d70d3659f5",
+          "0a0150b115936a557527db96ac701e7c567fb6357626cbbc7d3d14d70d3659f5"
+        ],
+        "dialogs": 10,
+        "paired_rtp_packets": 2000,
+        "rtp_timestamp_offsets_ticks": [
+          0
+        ],
+        "rtp_transit_ms": {
+          "p50": 2.151,
+          "p95": 4.101,
+          "p99": 20.176,
+          "max": 20.314
+        },
+        "rtp_sip_plateau_packets": 1000,
+        "rtp_sip_plateau_transit_ms": {
+          "p50": 2.318,
+          "p95": 4.16,
+          "p99": 20.175,
+          "max": 20.304
+        }
+      }
+    },
+    "PCMU-encoder": {
+      "equal_decoded_or_encoded_payloads": true,
+      "reference": {
+        "pcap_sha256": "d03efedf8da0d83abe81f47c78cba8171925311fe32cf55f4d03a3ec34d0ab16",
+        "pilot_sha256": "a0b6866b2a05ba68973f76a83f49fdd21a98f999f778a8191af27f0f78d8d412",
+        "library_sha256": "d710246a5350d00055d171c01b7446c2151b074d24f85cb87d0082fa3de08d8d",
+        "output_payload_fingerprints": [
+          "29c19c3f4ceef1cf6b93520e6178dbdcc5b5bcbbde65a3a083d13b2d1f447463",
+          "29c19c3f4ceef1cf6b93520e6178dbdcc5b5bcbbde65a3a083d13b2d1f447463",
+          "29c19c3f4ceef1cf6b93520e6178dbdcc5b5bcbbde65a3a083d13b2d1f447463",
+          "29c19c3f4ceef1cf6b93520e6178dbdcc5b5bcbbde65a3a083d13b2d1f447463",
+          "29c19c3f4ceef1cf6b93520e6178dbdcc5b5bcbbde65a3a083d13b2d1f447463",
+          "29c19c3f4ceef1cf6b93520e6178dbdcc5b5bcbbde65a3a083d13b2d1f447463",
+          "29c19c3f4ceef1cf6b93520e6178dbdcc5b5bcbbde65a3a083d13b2d1f447463",
+          "29c19c3f4ceef1cf6b93520e6178dbdcc5b5bcbbde65a3a083d13b2d1f447463",
+          "29c19c3f4ceef1cf6b93520e6178dbdcc5b5bcbbde65a3a083d13b2d1f447463",
+          "29c19c3f4ceef1cf6b93520e6178dbdcc5b5bcbbde65a3a083d13b2d1f447463"
+        ],
+        "dialogs": 10,
+        "paired_rtp_packets": 2000,
+        "rtp_timestamp_offsets_ticks": [
+          80
+        ],
+        "rtp_transit_ms": {
+          "p50": 3.104,
+          "p95": 54.599,
+          "p99": 65.031,
+          "max": 80.084
+        },
+        "rtp_sip_plateau_packets": 1000,
+        "rtp_sip_plateau_transit_ms": {
+          "p50": 3.072,
+          "p95": 46.265,
+          "p99": 53.488,
+          "max": 63.236
+        }
+      },
+      "optimized": {
+        "pcap_sha256": "58f778a81fde010740bef6de5233a9ba3e954fc68054f773c5e950376102d693",
+        "pilot_sha256": "1ff38ac6e6a90699707a21b4391f8309bfbd7b57818c5707af803c6e4c888fa9",
+        "library_sha256": "0e681d9805e787a8976a9b655225dad75c410800b07ee747fdb1ef0e9db4b33b",
+        "output_payload_fingerprints": [
+          "29c19c3f4ceef1cf6b93520e6178dbdcc5b5bcbbde65a3a083d13b2d1f447463",
+          "29c19c3f4ceef1cf6b93520e6178dbdcc5b5bcbbde65a3a083d13b2d1f447463",
+          "29c19c3f4ceef1cf6b93520e6178dbdcc5b5bcbbde65a3a083d13b2d1f447463",
+          "29c19c3f4ceef1cf6b93520e6178dbdcc5b5bcbbde65a3a083d13b2d1f447463",
+          "29c19c3f4ceef1cf6b93520e6178dbdcc5b5bcbbde65a3a083d13b2d1f447463",
+          "29c19c3f4ceef1cf6b93520e6178dbdcc5b5bcbbde65a3a083d13b2d1f447463",
+          "29c19c3f4ceef1cf6b93520e6178dbdcc5b5bcbbde65a3a083d13b2d1f447463",
+          "29c19c3f4ceef1cf6b93520e6178dbdcc5b5bcbbde65a3a083d13b2d1f447463",
+          "29c19c3f4ceef1cf6b93520e6178dbdcc5b5bcbbde65a3a083d13b2d1f447463",
+          "29c19c3f4ceef1cf6b93520e6178dbdcc5b5bcbbde65a3a083d13b2d1f447463"
+        ],
+        "dialogs": 10,
+        "paired_rtp_packets": 2000,
+        "rtp_timestamp_offsets_ticks": [
+          80
+        ],
+        "rtp_transit_ms": {
+          "p50": 3.19,
+          "p95": 54.373,
+          "p99": 65.259,
+          "max": 83.869
+        },
+        "rtp_sip_plateau_packets": 1000,
+        "rtp_sip_plateau_transit_ms": {
+          "p50": 3.196,
+          "p95": 46.717,
+          "p99": 54.048,
+          "max": 64.454
+        }
+      }
+    },
+    "PCMU-decoder": {
+      "equal_decoded_or_encoded_payloads": true,
+      "reference": {
+        "pcap_sha256": "b6ce21f128d64630e9e5b4b35045162fbb3ceac9bada9f79e2e721a50ae00977",
+        "pilot_sha256": "a645dbf4756e34a478d363de194b154e8211cf0a2e3c01f38ccdca4335c77eed",
+        "library_sha256": "d710246a5350d00055d171c01b7446c2151b074d24f85cb87d0082fa3de08d8d",
+        "output_payload_fingerprints": [
+          "3080e0ae9c097aaaa255f1ceb95db055aa9d02aa7f1763c96caa10e1213abe5f",
+          "3080e0ae9c097aaaa255f1ceb95db055aa9d02aa7f1763c96caa10e1213abe5f",
+          "3080e0ae9c097aaaa255f1ceb95db055aa9d02aa7f1763c96caa10e1213abe5f",
+          "3080e0ae9c097aaaa255f1ceb95db055aa9d02aa7f1763c96caa10e1213abe5f",
+          "3080e0ae9c097aaaa255f1ceb95db055aa9d02aa7f1763c96caa10e1213abe5f",
+          "3080e0ae9c097aaaa255f1ceb95db055aa9d02aa7f1763c96caa10e1213abe5f",
+          "3080e0ae9c097aaaa255f1ceb95db055aa9d02aa7f1763c96caa10e1213abe5f",
+          "3080e0ae9c097aaaa255f1ceb95db055aa9d02aa7f1763c96caa10e1213abe5f",
+          "3080e0ae9c097aaaa255f1ceb95db055aa9d02aa7f1763c96caa10e1213abe5f",
+          "3080e0ae9c097aaaa255f1ceb95db055aa9d02aa7f1763c96caa10e1213abe5f"
+        ],
+        "dialogs": 10,
+        "paired_rtp_packets": 2000,
+        "rtp_timestamp_offsets_ticks": [
+          0
+        ],
+        "rtp_transit_ms": {
+          "p50": 2.533,
+          "p95": 4.917,
+          "p99": 22.717,
+          "max": 24.014
+        },
+        "rtp_sip_plateau_packets": 1000,
+        "rtp_sip_plateau_transit_ms": {
+          "p50": 2.345,
+          "p95": 19.99,
+          "p99": 22.838,
+          "max": 23.084
+        }
+      },
+      "optimized": {
+        "pcap_sha256": "cd8181350451d89c6f1c19536a9241ab865b1610ba9ff28ffeba41dce3137013",
+        "pilot_sha256": "050cacac887ffc2fb2f2852e3986500f598ba4866f3376f26278f48defd968ae",
+        "library_sha256": "0e681d9805e787a8976a9b655225dad75c410800b07ee747fdb1ef0e9db4b33b",
+        "output_payload_fingerprints": [
+          "3080e0ae9c097aaaa255f1ceb95db055aa9d02aa7f1763c96caa10e1213abe5f",
+          "3080e0ae9c097aaaa255f1ceb95db055aa9d02aa7f1763c96caa10e1213abe5f",
+          "3080e0ae9c097aaaa255f1ceb95db055aa9d02aa7f1763c96caa10e1213abe5f",
+          "3080e0ae9c097aaaa255f1ceb95db055aa9d02aa7f1763c96caa10e1213abe5f",
+          "3080e0ae9c097aaaa255f1ceb95db055aa9d02aa7f1763c96caa10e1213abe5f",
+          "3080e0ae9c097aaaa255f1ceb95db055aa9d02aa7f1763c96caa10e1213abe5f",
+          "3080e0ae9c097aaaa255f1ceb95db055aa9d02aa7f1763c96caa10e1213abe5f",
+          "3080e0ae9c097aaaa255f1ceb95db055aa9d02aa7f1763c96caa10e1213abe5f",
+          "3080e0ae9c097aaaa255f1ceb95db055aa9d02aa7f1763c96caa10e1213abe5f",
+          "3080e0ae9c097aaaa255f1ceb95db055aa9d02aa7f1763c96caa10e1213abe5f"
+        ],
+        "dialogs": 10,
+        "paired_rtp_packets": 2000,
+        "rtp_timestamp_offsets_ticks": [
+          0
+        ],
+        "rtp_transit_ms": {
+          "p50": 2.328,
+          "p95": 42.66,
+          "p99": 60.556,
+          "max": 79.998
+        },
+        "rtp_sip_plateau_packets": 1003,
+        "rtp_sip_plateau_transit_ms": {
+          "p50": 2.373,
+          "p95": 50.363,
+          "p99": 62.895,
+          "max": 79.998
+        }
+      }
+    }
+  },
+  "verification": {
+    "mismatched_capture_hash_rejected": true,
+    "source_csv_sha256": "32a7ebf4e50fb280b59542498919c3bbe35b339daeed6cf2ca99490d565606bf"
+  }
+}
