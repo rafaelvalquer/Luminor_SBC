@@ -1,4 +1,9 @@
-{  "ryzen_bridge_p7_compression_preflight": {
+{  "g729_late_send_audit_synthetic": {
+    "status": "PASS_SYNTHETIC_AUDIT_ONLY",
+    "evidence": "results/ryzen-g729-c1720-late-send-audit-synthetic.json",
+    "sha256": "56f0fe4203b360e6a5c507099b60355bca9dc6f18c99a476c94ef3a33e3bfe88"
+  },
+  "ryzen_bridge_p7_compression_preflight": {
     "status": "PASS_PREFLIGHT_ONLY",
     "evidence": "results/ryzen-bridge-c1000-preflight-after-p7-compression.json",
     "sha256": "7508bc175e2e176c9e35e3aaff1516a9868ef0097b607ca70a001b646cae3d2a"

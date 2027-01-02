@@ -1,5 +1,7 @@
 # SBC_PERF_RESEARCH.md
 
+A auditoria do recorte tardio G.729 passou com uma captura sintética de 64 fluxos e 5.888 registros. Vinculou 46 envios por fluxo, cruzou ingresso e egresso por SSRC e sequência, marcou cobertura indeterminada quando faltou um evento e rejeitou hash divergente e salto de relógio acima de 100 µs. A validação no SBC completo depende da rodada diagnóstica. A carga Bridge permanece primeira na fila, aguardando a janela autorizada. [Evidência](../research/performance-lab-v3/results/ryzen-g729-c1720-late-send-audit-synthetic.json)
+
 O preflight Bridge 2×2 c1000/120 s a 10 CAPS passou com 1.837 MiB em C:, acima dos 1.244 MiB exigidos. A compactação NTFS verificou 20 PCAPs históricos por SHA-256 e preservou arquivos, tamanhos e datas. As imagens e os componentes da bancada passaram na conferência. O Khomp segue ativo e a próxima carga aguarda a janela de pausa já solicitada. [Evidência](../research/performance-lab-v3/results/ryzen-bridge-c1000-preflight-after-p7-compression.json)
 
 Preparado o braço diagnóstico G.729 4×1 c1720/600 s a 10 CAPS com a API na CPU 6. O coletor arma 950 ms a partir de 588,900 s no relógio monotônico da sustentação, observa o shard 3 e grava a evidência após o recorte. Na captura histórica, a seleção de 64 portas cobriu os 49 fluxos afetados. A cobertura tem de ser confirmada novamente pelo replay SIP/NG e RTP. O patch passou nos controles de perfil e de seleção, e ainda aguarda validação em carga. [Evidência](../research/performance-lab-v3/results/ryzen-g729-c1720-late-send-trace-preparation.json)

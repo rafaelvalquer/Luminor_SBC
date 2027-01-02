@@ -151,3 +151,16 @@ O canário `network/check_sipp_send_trace_g729.py` reutiliza as fixtures e utili
 Preparado o braço diagnóstico G.729 4×1 c1720/600 s a 10 CAPS com a API na CPU 6. O coletor arma 950 ms a partir de 588,900 s no relógio monotônico da sustentação, observa o shard 3 e grava a evidência após o recorte. Na captura histórica, a seleção de 64 portas cobriu os 49 fluxos afetados. A cobertura tem de ser confirmada novamente pelo replay SIP/NG e RTP. O patch passou nos controles de perfil e de seleção, e ainda aguarda validação em carga. [Evidência](../results/ryzen-g729-c1720-late-send-trace-preparation.json)
 
 Use `git apply --check` e aplique o [patch](../candidate/g729-c1720-late-sipp-send-trace.patch) em checkout descartável de `20f258e134af41146debfe5f9f2414cec8f9d287`. Ative `LUMINOR_NATIVE_G729_LATE_SEND_TRACE=1` no wrapper nativo selado com G.729 c1720/600 s, 4×1 e API na CPU 6. Preserve `g729-late-sipp-send.json`, `g729-late-sipp-plan.json`, o log do coletor e a captura contínua privada. O coletor compartilha a CPU 14 com a captura auxiliar. Trate a rodada inteira como diagnóstica e use uma rodada equivalente sem a sonda para capacidade.
+
+## Auditoria do recorte SIPp e RTPengine
+
+A auditoria do recorte tardio G.729 passou com uma captura sintética de 64 fluxos e 5.888 registros. Vinculou 46 envios por fluxo, cruzou ingresso e egresso por SSRC e sequência, marcou cobertura indeterminada quando faltou um evento e rejeitou hash divergente e salto de relógio acima de 100 µs. A validação no SBC completo depende da rodada diagnóstica. A carga Bridge permanece primeira na fila, aguardando a janela autorizada. [Evidência](../results/ryzen-g729-c1720-late-send-audit-synthetic.json)
+
+Após o diagnóstico opt-in, use o SHA-256 do PCAP contínuo registrado no manifesto privado verificado da rodada. O scanner lê todo o PCAP comprimido e confirma hash, registros e recorte. O auditor confere o hash do trace, os contadores de descartes, os pares de relógio e a reserva SIP/NG por tupla antes do pareamento. Sem o vínculo da reserva ou com perda de trace, a associação fica recusada. O relatório de diagnóstico não altera o veredito original de mídia.
+
+```sh
+lab=research/performance-lab-v3
+go build -o "$scratch/gap-scan" "$lab/profiling/gap-scan/main.go"
+python3 -B "$lab/profiling/audit_g729_late_send.py" "$run" \
+  "$scratch/gap-scan" "$capture_sha256" "$scratch" > "$scratch/late-send-report.json"
+```

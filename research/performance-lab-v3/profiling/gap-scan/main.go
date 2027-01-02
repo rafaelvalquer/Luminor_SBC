@@ -33,6 +33,12 @@ type cohortObservation struct {
 	MaxGapUS int64
 }
 
+type packetStamp struct {
+	AtUS     int64
+	Sequence uint16
+	SSRC     uint32
+}
+
 type watch struct {
 	target
 	packets         int
@@ -40,6 +46,7 @@ type watch struct {
 	seen            [8192]byte
 	last, edge, gap int64
 	cohort          cohortObservation
+	timeline        []packetStamp
 }
 
 type inputs struct {
@@ -48,6 +55,7 @@ type inputs struct {
 	StartUS, EndUS int64
 	Targets        []target
 	Windows        []timeSlice
+	Timeline       bool
 }
 
 func packet(frame []byte) (flowKey, uint16, uint32, bool) {
@@ -73,6 +81,15 @@ func packet(frame []byte) (flowKey, uint16, uint32, bool) {
 }
 
 func (w *watch) observe(at int64, sequence uint16, ssrc uint32, control inputs) error {
+	if control.Timeline {
+		if at >= control.StartUS && at < control.EndUS {
+			if len(w.timeline) >= 512 {
+				return fmt.Errorf("fluxo excedeu o limite de 512 amostras no recorte")
+			}
+			w.timeline = append(w.timeline, packetStamp{at, sequence, ssrc})
+		}
+		return nil
+	}
 	if len(control.Windows) != 0 {
 		for i, interval := range control.Windows {
 			if at >= interval.StartUS && at < interval.EndUS {
@@ -124,6 +141,10 @@ func run() error {
 	if control.Records <= 0 || len(control.Targets) == 0 || control.EndUS <= control.StartUS {
 		return fmt.Errorf("janela, registros ou fluxos ausentes")
 	}
+	if control.Timeline && (len(control.Windows) != 0 || len(control.Targets) > 128 ||
+		control.EndUS-control.StartUS > 2_000_000) {
+		return fmt.Errorf("recorte limitado a 128 fluxos por dois segundos")
+	}
 	if len(control.Windows) > 16 {
 		return fmt.Errorf("máximo de 16 janelas de coorte")
 	}
@@ -137,8 +158,8 @@ func run() error {
 	index := make(map[flowKey][]*watch)
 	watches := make([]watch, len(control.Targets))
 	for i, item := range control.Targets {
-		if item.FromUS >= item.ToUS || (len(control.Windows) == 0 && (item.Count <= 0 || item.GapUS < 0)) ||
-			(len(control.Windows) != 0 && (item.FromUS > control.StartUS || item.ToUS < control.EndUS)) {
+		if item.FromUS >= item.ToUS || (!control.Timeline && len(control.Windows) == 0 && (item.Count <= 0 || item.GapUS < 0)) ||
+			((control.Timeline || len(control.Windows) != 0) && (item.FromUS > control.StartUS || item.ToUS < control.EndUS)) {
 			return fmt.Errorf("reserva inválida no fluxo %d", i)
 		}
 		for _, previous := range index[item.Key] {
@@ -211,6 +232,13 @@ func run() error {
 	}
 	if records != control.Records || fmt.Sprintf("%x", hash.Sum(nil)) != control.SHA256 {
 		return fmt.Errorf("hash da captura ou número de registros diverge do laudo")
+	}
+	if control.Timeline {
+		observations := make([][]packetStamp, len(watches))
+		for i, item := range watches {
+			observations[i] = item.timeline
+		}
+		return json.NewEncoder(os.Stdout).Encode(observations)
 	}
 	if len(control.Windows) != 0 {
 		observations := make([]cohortObservation, len(watches))

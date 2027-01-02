@@ -1,0 +1,25 @@
+{
+  "status": "PASS_SYNTHETIC_AUDIT_ONLY",
+  "capacity_eligible": false,
+  "real_full_sbc_validated": false,
+  "scope": "G.729 c1720 late SIPp send, RTP ingress and RTP egress correlation",
+  "fixture": {
+    "timed_flows": 64,
+    "captured_records": 5888,
+    "matched_sends_per_flow": 46,
+    "expected_relay_latency_ns": 90000
+  },
+  "controls": {
+    "legacy_go_tests": "PASS",
+    "synthetic_complete_trace": "PASS",
+    "one_missing_trace_event": "INDETERMINATE_SEND_TRACE_COVERAGE",
+    "wrong_pcap_hash": "REJECTED",
+    "clock_step_100001ns": "REJECTED"
+  },
+  "source_sha256": {
+    "profiling/audit_g729_late_send.py": "756c3c2c3bca280477d93b50773a0bc33881442d95d212241f335723220a4c20",
+    "profiling/gap-scan/main.go": "a429d8b247d42c5120c303087a94599d963833905a0557658371f3e74973ee98"
+  },
+  "runtime_trace_required": "Actual opt-in G.729 c1720/600 s complete SBC run with control context and full header PCAP",
+  "khomp_paused": false
+}
