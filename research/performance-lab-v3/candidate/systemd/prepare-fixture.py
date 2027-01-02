@@ -99,6 +99,7 @@ def main():
     parser.add_argument("--lab-deb", type=Path)
     parser.add_argument("--cdr-spool", type=Path, help="binário CDR verificado da bancada")
     parser.add_argument("--sipp", type=Path, help="SIPp fixado da referência G.729 para o canário nativo")
+    parser.add_argument("--c1640-reference", type=Path, help="resultado selado para preparar somente os UAS c1640")
     parser.add_argument("--expand-g729", action="store_true", help="habilita só o perfil G.729 4×1 selado c1640")
     args = parser.parse_args()
     if (args.lab_deb is not None or args.cdr_spool is not None) and args.admin_binaries is None:
@@ -112,6 +113,8 @@ def main():
         parser.error("o pacote nativo exige --expand-g729")
     if args.sipp is not None and not native:
         parser.error("--sipp exige o pacote nativo")
+    if args.c1640_reference is not None and (args.sipp is None or not args.c1640_reference.is_file()):
+        parser.error("--c1640-reference exige um resultado regular e --sipp")
     os.umask(0o022)
     copy_bundle(args.stage, args.runtime, args.mi_module, args.g729_library)
     if args.admin_binaries is None:
@@ -170,6 +173,10 @@ def main():
             shutil.copy2(args.sipp, bin_dir / "sipp")
             (bin_dir / "sipp").chmod(0o755)
             members.extend(("bin/sipp", "repo/research/performance-lab-v3/candidate/systemd/native_sipp_canary.py"))
+        if args.c1640_reference is not None:
+            shutil.copyfile(args.c1640_reference, args.stage / "native-c1640-reference.json")
+            members.extend(("native-c1640-reference.json",
+                            "repo/research/performance-lab-v3/candidate/systemd/native_sipp_c1640.py"))
         (args.stage / "fixture-qualification.sha256").write_text("".join(
             f"{digest_bytes((args.stage / name).read_bytes())}  {name}\n" for name in members
         ))

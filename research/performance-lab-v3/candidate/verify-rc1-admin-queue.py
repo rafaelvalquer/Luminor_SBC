@@ -22,6 +22,7 @@ CDR_JOURNAL = EVIDENCE / "cdr/calls.log"
 CDR_STATE = Path("/var/lib/luminor-rc1-lab-cdr")
 NATIVE = os.environ.get("LUMINOR_LAB_RC1_TARGET") == "native"
 SIPP_CANARY = NATIVE and os.environ.get("LUMINOR_LAB_RC1_SIPP_CANARY") == "1"
+C1640_PREFLIGHT = NATIVE and os.environ.get("LUMINOR_LAB_RC1_C1640_PREFLIGHT") == "1"
 CONSOLE_CANARY = NATIVE and os.environ.get("LUMINOR_LAB_RC1_CONSOLE_CANARY") == "1"
 PACKAGE = os.environ.get("LUMINOR_LAB_RC1_PACKAGE", "luminor-sbc-rc1-lab")
 
@@ -236,7 +237,15 @@ def verify_runtime(admin, route, request, pending, ids, state):
     proof = {"port_conflict_rejected_id": rejected_id, "same_invocations_after_port_rejection": True,
              "compensated_id": pending["id"], "reconciled_id": replacement["id"],
              "same_invocations_after_reconcile": True}
-    if SIPP_CANARY:
+    if C1640_PREFLIGHT:
+        profile = runpy.run_path(str(BASE / "systemd/native_sipp_c1640.py"))
+        proof["c1640_preflight"] = profile["preflight"](
+            EVIDENCE / "c1640-preflight", Path("/opt/luminor-rc1/native-c1640-reference.json"),
+        )
+        for row in new_rows:
+            assert suite["ng"].list_calls(port=row["ng_port"])["count"] == 0
+        assert backend.ready(new_base, new_rows) == active
+    elif SIPP_CANARY:
         canary = runpy.run_path(str(BASE / "systemd/native_sipp_canary.py"))
         sipp = canary["run_canary"](EVIDENCE / "sipp", with_console=CONSOLE_CANARY)
         assert len(sipp["origins"]) == 4 and not origins.intersection(sipp["origins"])

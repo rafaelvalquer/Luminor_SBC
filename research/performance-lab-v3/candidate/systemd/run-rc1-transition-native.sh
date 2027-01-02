@@ -17,6 +17,11 @@ out=$(realpath -m -- "$3")
 (cd "$input/runtime"; sha256sum --strict --check --quiet SHA256SUMS)
 console=
 probe=
+c1640_preflight=0
+if [[ -f $input/native-c1640-reference.json ]]; then
+    [[ $# == 3 && -x $input/bin/sipp ]]
+    c1640_preflight=1
+fi
 if [[ $# == 5 ]]; then
     console=$(realpath -e -- "$4")
     probe=$(realpath -e -- "$5")
@@ -66,7 +71,7 @@ if [[ -n $console ]]; then
 fi
 sipp_canary=0
 if [[ -x $input/bin/sipp ]]; then
-    sipp_canary=1
+    sipp_canary=$((1 - c1640_preflight))
     parent_cpus+=,24,26,28,30
 fi
 printf '%s\n' "$parent_cpus" > "$delegated/cpuset.cpus"
@@ -100,7 +105,7 @@ timeout --kill-after=10s 400s \
         shift
         exec unshare --cgroup -- /bin/bash -se -- "$@"
     ' rc1-native "$delegated" "$root" "$input" "$out" "$cpus" "$postgres_cpu" "$capture_cpu" "$sipp_canary" \
-    "$console_canary" "$console" "$probe" > "$out/init.log" 2>&1 <<'NAMESPACE'
+    "$console_canary" "$console" "$probe" "$c1640_preflight" > "$out/init.log" 2>&1 <<'NAMESPACE'
 set -eu
 lower=$1
 fixture=$2
@@ -112,6 +117,7 @@ sipp_canary=$7
 console_canary=$8
 console=$9
 probe=${10}
+c1640_preflight=${11}
 root=$out/root
 mount -t overlay overlay -o "lowerdir=$lower,upperdir=$out/upper,workdir=$out/work" "$root"
 for path in run tmp dev sys; do
@@ -180,6 +186,7 @@ Environment=LUMINOR_LAB_RC1_TARGET=native
 Environment=LUMINOR_LAB_RC1_POSTGRES_CPU=$postgres_cpu
 Environment=LUMINOR_LAB_RC1_CAPTURE_CPU=$capture_cpu
 Environment=LUMINOR_LAB_RC1_SIPP_CANARY=$sipp_canary
+Environment=LUMINOR_LAB_RC1_C1640_PREFLIGHT=$c1640_preflight
 Environment=LUMINOR_LAB_RC1_CONSOLE_CANARY=$console_canary
 StandardOutput=append:/proof/native-exercise.log
 StandardError=append:/proof/native-exercise.log
@@ -221,4 +228,16 @@ fi
 if [[ $console_canary == 1 ]]; then
     test -s "$out/proof/console.json"
     printf 'PASS_RC1_CONSOLE_ISOLATED cpu=6\n'
+fi
+if [[ $c1640_preflight == 1 ]]; then
+    python3 -B - "$out/proof/c1640-preflight/readiness.json" <<'VERIFY_C1640'
+import json
+from pathlib import Path
+import sys
+
+proof = json.loads(Path(sys.argv[1]).read_text())
+assert proof["status"] == "PASS_INSTALLED_C1640_UAS_STARTUP_ONLY"
+assert proof["uas_started"] == 4 and proof["uac_started"] == 0
+print(proof["status"])
+VERIFY_C1640
 fi

@@ -46,24 +46,19 @@ def show(unit, *properties):
     return dict(line.split("=", 1) for line in output.splitlines())
 
 
-def start(stack, out, role, shard, ip, options):
-    unit = f"luminor-rc1-sipp-{role}-{shard}.service"
-    base = PORTS[role] + 20 * shard
-    cpu = CPUS[shard]
-    name = f"{role}_{shard}"
+def start_sipp_unit(stack, out, unit_stem, name, cpus, args):
+    unit = f"{unit_stem}.service"
+    cpu_list = ",".join(map(str, cpus))
     stack.callback(command, "systemctl", "stop", unit)
     command(
         "systemd-run", "--quiet", f"--unit={unit}", "--slice=luminoraux.slice",
-        "-pType=exec", "-pRemainAfterExit=yes", f"-pAllowedCPUs={cpu}", f"-pCPUAffinity={cpu}",
+        "-pType=exec", "-pRemainAfterExit=yes", f"-pAllowedCPUs={cpu_list}", f"-pCPUAffinity={cpu_list}",
         "-pNoNewPrivileges=yes", "-pRuntimeMaxSec=25s", "-pTimeoutStopSec=8s",
         f"-pWorkingDirectory={out}",
         f"-pStandardOutput=append:{out / (name + '.log')}",
         f"-pStandardError=append:{out / (name + '.log')}",
         f"--setenv=LD_LIBRARY_PATH={RUNTIME / 'lib'}",
-        "--", str(SIPP), *options, "-sf", str(out / f"{name}.xml"),
-        "-i", ip, "-p", "5060", "-mi", ip, "-min_rtp_port", str(base),
-        "-max_rtp_port", str(base + 19), "-m", "1", "-l", "1", "-timeout", "20s",
-        "-trace_stat", "-stf", str(out / f"{name}.csv"), "-fd", "1", "-nostdin",
+        "--", str(SIPP), *args,
     )
     state = show(unit, "MainPID", "ControlGroup", "InvocationID")
     pid = int(state["MainPID"])
@@ -73,11 +68,24 @@ def start(stack, out, role, shard, ip, options):
     path = Path("/sys/fs/cgroup") / group.lstrip("/")
     proc = Path("/proc") / str(pid)
     tasks = sorted(int(child.name) for child in (proc / "task").iterdir())
-    if ((path / "cpuset.cpus.effective").read_text().strip() != str(cpu)
+    if ((path / "cpuset.cpus.effective").read_text().strip() != cpu_list
             or not (proc / "exe").samefile(SIPP)
-            or any(os.sched_getaffinity(tid) != {cpu} for tid in tasks)):
+            or any(os.sched_getaffinity(tid) != set(cpus) for tid in tasks)):
         raise RuntimeError(f"{unit} não respeitou o binário e a CPU selados")
-    return {"unit": unit, "invocation": state["InvocationID"], "cpu": cpu, "threads": len(tasks)}
+    return {"unit": unit, "invocation": state["InvocationID"], "cpus": list(cpus), "threads": len(tasks)}
+
+
+def start(stack, out, role, shard, ip, options):
+    base = PORTS[role] + 20 * shard
+    cpu = CPUS[shard]
+    name = f"{role}_{shard}"
+    args = [*options, "-sf", str(out / f"{name}.xml"),
+            "-i", ip, "-p", "5060", "-mi", ip, "-min_rtp_port", str(base),
+            "-max_rtp_port", str(base + 19), "-m", "1", "-l", "1", "-timeout", "20s",
+            "-trace_stat", "-stf", str(out / f"{name}.csv"), "-fd", "1", "-nostdin"]
+    proof = start_sipp_unit(stack, out, f"luminor-rc1-sipp-{role}-{shard}", name, [cpu], args)
+    proof["cpu"], = proof.pop("cpus")
+    return proof
 
 
 def verify_finished(unit, invocation):
