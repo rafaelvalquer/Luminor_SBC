@@ -1,4 +1,11 @@
 {
+  "rc1_debian_c1640_native_receivers": {
+    "status": "PASS_INSTALLED_C1640_UAS_STARTUP_ONLY",
+    "source_revision": "3cfbbe35",
+    "package_revision": "f5400661",
+    "evidence": "results/ryzen-rc1-native-c1640-receivers.json",
+    "capacity_eligible": false
+  },
   "rc1_debian_c1640_native_console": {
     "status": "PASS_NATIVE_INSTALLED_RC1_CONSOLE_AND_SIPP_CANARY",
     "source_revision": "888abc88",

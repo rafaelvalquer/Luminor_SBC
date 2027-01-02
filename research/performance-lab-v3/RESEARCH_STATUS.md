@@ -1,5 +1,7 @@
 # Estado da pesquisa 3.0
 
+O pacote RC.1 no Ryzen iniciou os quatro receptores SIPp do perfil G.729 de 1.640 chamadas por 600 s a 10 CAPS, com afinidade 24/26/28/30. Os oito cenários e os dois arquivos de mídia reproduziram os hashes da referência. Os receptores liberaram as portas e a transição, o rollback e a remoção do pacote passaram. A rodada iniciou zero originadores SIPp. O próximo gate é integrar a captura contínua, os recortes de mídia e o observador externo antes de habilitar a carga. [Evidência](results/ryzen-rc1-native-c1640-receivers.json)
+
 O Console no Chromium da CPU 6 aprovou login, telemetria de zero a quatro sessões G.729 no pacote instalado e logout. O replay conciliou 400 pares RTP, e o PostgreSQL fechou 13 sessões e 65 eventos e marcos. Os orçamentos do SBC, gerador, captura, banco e navegador coincidem com os da referência. O próximo gate de capacidade é ligar o perfil SIPp sustentado c1640 e o observador externo ao executor instalado. [Evidência](results/ryzen-rc1-native-console-preflight.json)
 
 O SIPp fixado do controle completou quatro chamadas G.729 no pacote RC.1 instalado em 4×1. Os quatro pares UAC/UAS rodaram nas CPUs 24/26/28/30 e o replay confirmou 50 pacotes íntegros por shard e direção. O CDR reconciliou as quatro chamadas SIPp com as nove da fixture, totalizando 13 sessões, 65 eventos e 65 marcos. O rollback e a purga passaram. Resta ligar o navegador na CPU 6 e a observação externa para qualificar a rodada de capacidade do pacote. [Evidência](results/ryzen-rc1-native-installed-sipp-canary.json)

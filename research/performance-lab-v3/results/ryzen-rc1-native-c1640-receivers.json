@@ -1,0 +1,40 @@
+{
+  "status": "PASS_INSTALLED_C1640_UAS_STARTUP_ONLY",
+  "machine": "Ryzen 9 5950X / WSL2",
+  "source_revision": "3cfbbe3563e539b82a138b0c9c3a3f00412b945f",
+  "package_revision": "f5400661",
+  "historical_reference_sha256": "b3167179092692878ae10e90332a9e9a9ab93abff41d6c218b88272aebec0912",
+  "target_calls": 1640,
+  "target_caps": 10,
+  "target_window_s": 600,
+  "scheduled_calls": 7692,
+  "call_pause_ms": 164160,
+  "uas_started": 4,
+  "uac_started": 0,
+  "receiver_cpus": [
+    24,
+    26,
+    28,
+    30
+  ],
+  "sbc_cpus": [
+    16,
+    18,
+    20,
+    22
+  ],
+  "postgres_cpu": 4,
+  "canary_capture_cpu": 14,
+  "matching_scenarios": 8,
+  "matching_media_files": 2,
+  "released_uas_listeners": 4,
+  "canary_packets_captured": 1095,
+  "canary_capture_drops": 0,
+  "installed_transition_rollback_and_purge": "PASS",
+  "capacity_eligible": false,
+  "sha256": {
+    "plan.json": "ad5d03a0b17c9184cacc153341097d822d1538d236d30f5dca9f4f023b8bc813",
+    "readiness.json": "bb4d88d23f2d823b2110a552a1c284c177f5f5dc6a1357ccf87b85f8d900dad8",
+    "package-result.txt": "ffaf79ec90fd7fd837fc1c5951b1cc3c74744bf38dd4a96f349efae12da3b669"
+  }
+}
