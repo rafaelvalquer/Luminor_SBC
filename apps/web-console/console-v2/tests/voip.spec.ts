@@ -161,6 +161,23 @@ test("SIP Trunks associa perfil VoIP à NAP sem alterar o perfil da rota", async
   await expect(page.getByRole("heading", { name: "Validação da revisão #13" })).toBeVisible();
 });
 
+test("NAP consulta interfaces observadas e referências aos perfis", async ({ page }) => {
+  const linked = { ...profile, trunks: profile.trunks.map((trunk) => ({ ...trunk, voip_profile: "alaw" })) };
+  await open(page, "SIP Trunks", "admin", [
+    { role: "primary", observed: true, interfaces: [{ name: "internal", address: "192.168.60.20",
+      port_pool: { min: 20000, max: 20999 } }] },
+    { role: "standard", observed: false, interfaces: null },
+  ], linked);
+  await page.getByRole("button", { name: "Editar pbx", exact: true }).click();
+  const media = page.getByRole("region", { name: "Mídia", exact: true });
+  const inventory = media.getByRole("table", { name: "Faixas RTP observadas" });
+  await expect(inventory.getByRole("row", { name: /Relay primário/ })).toContainText("internal · 192.168.60.20 · 20000–20999");
+  await expect(inventory.getByRole("row", { name: /Standard/ })).toContainText("Indisponível");
+  const profiles = media.getByRole("table", { name: "Perfis de mídia da revisão" });
+  await expect(profiles.getByRole("row", { name: /alaw/ })).toContainText("Compartilhado em 0 destinos de rota · 2 pernas de NAP");
+  await expect(profiles.getByRole("row", { name: /plain/ })).toContainText("1 destino de rota · 0 pernas de NAP");
+});
+
 test("operador consulta perfis e modo VoIP sem editar", async ({ page }) => {
   await open(page, "Configurações VoIP", "operator");
   await expect(page.getByText("Política por rota (legado)", { exact: true })).toBeVisible();

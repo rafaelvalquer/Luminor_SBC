@@ -4,6 +4,8 @@ Estado corrente da pesquisa de performance do SBC. Este arquivo é a memória de
 deve ser lido antes de cada iteração (inclusive após troca automática de modelo) e atualizado
 ao final dela.
 
+A consulta de interfaces RTP na NAP foi validada funcionalmente com W2 e Standard em namespace isolado. Hipótese, baselines e próximo passo de performance seguem abaixo.
+
 A criação de grupos de admissão no Console foi validada com uma quota compartilhada em laboratório. Hipótese, baselines e próximo passo de performance seguem abaixo.
 
 O temporizador de inatividade SIP por NAP foi verificado em chamadas funcionais Standard e W2. A hipótese, os baselines e o próximo passo de performance seguem registrados abaixo.

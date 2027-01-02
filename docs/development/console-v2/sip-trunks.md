@@ -161,6 +161,10 @@ O Alpha `f1c0ad3bb437dc67aa2210c5ec23f063bddada7c` passou no instalador offline 
 
 ### Faixas RTP observadas
 
+Em **Mídia** no cadastro e nos detalhes da NAP, o inventário identifica interface lógica, endereço e faixa RTP por instância. Esses dados descrevem os relays disponíveis no nó. A escolha para uma chamada depende da rota, do perfil e da negociação. A lista de perfis conta separadamente referências de destinos de rota e de pernas de NAP, incluindo vínculos compartilhados.
+
+A regressão com o Node Agent do bundle `e636aa3a` voltou a observar ambas as faixas. Após interromper o Standard no namespace, o resultado da W2 permaneceu idêntico. As respostas têm os mesmos hashes da prova anterior e estão em `LuminorP7Recovery:/var/tmp/luminor-nap-relay-read.v5XRIZdE`.
+
 A página consulta o Node Agent pela rota `GET /api/v1/media/relays`, sob a autorização de leitura de mídia. Cada instância configurada é observada separadamente por NG em loopback. A resposta contém somente metadados das interfaces e dos pools de portas. A CLI usa o mesmo parser. Se um relay estiver indisponível, a tela mantém as medições do outro. Se faltarem informações do pool, a faixa aparece como não observada.
 
 O Node Agent em laboratório identificou W2 em `20000–20999` e Standard em `22000–22999` no mesmo IPv4. Após parar somente o Standard no namespace, manteve a faixa da W2 e devolveu a ausência de observação do Standard. Os SHA-256 de `both.json` e `primary.json` são `61d25955a09bfc0541e7916647a2139f69d052e901be9a2db4c2b79bca394606` e `de96fe0105e0746056dd59a9fe6f77933faa531da2c14bf13a1eb74fada90f35`, em `LuminorP7Recovery:/var/tmp/luminor-voip-relay-inventory.wnKbzCrS`. O relatório dos 12 testes Chromium em desktop e celular com API simulada é `nap-evidence/voip-relay-inventory-frontend.json`, SHA-256 `e3af721695a95e1c0aaaf3139666484fd171a043a90c8390a86e277178729c71`.

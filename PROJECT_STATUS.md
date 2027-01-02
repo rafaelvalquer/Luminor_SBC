@@ -1,5 +1,7 @@
 # Estado do projeto
 
+A seção Mídia da NAP consulta as interfaces, endereços e faixas RTP observados nas instâncias. A lista de perfis identifica referências em pernas de NAP e destinos de rota. [Evidências e limites](docs/development/console-v2/sip-trunks.md#faixas-rtp-observadas)
+
 O editor de NAP de entrada já permite criar o primeiro grupo de admissão IP ou mover uma NAP para um grupo novo. O rascunho preserva as demais NAPs e quotas. A API confirmou persistência e o OpenSIPS nap9 confirmou recusa e readmissão com a quota ocupada. [Contrato e evidências](docs/development/console-v2/sip-trunks.md#criar-grupo-de-admissão-ip-na-nap)
 
 A inatividade SIP por NAP foi implementada no B2BUA e validada em chamadas com os módulos Debian nap9. Requisições válidas das duas pernas renovaram o prazo. A duração máxima continuou independente, e as chamadas expiradas terminaram com BYE e drenagem nos ensaios Standard e W2. [Contrato e evidências](docs/development/console-v2/sip-trunks.md#tempo-de-inatividade-sip-por-nap)

@@ -4,9 +4,10 @@ import { Data, errorMessage, useResource, type Access } from "../../../src/resou
 import { hasRC2Media, type VoipMode } from "../../../src/routing-v2-model";
 import { RouteRevisionReview, useRouteDeployment } from "../../../src/routing-v2-review";
 import { Button, Select } from "../design/controls";
-import { DataTable, Notice, Panel, ResourceState } from "../design/operations";
+import { Notice, Panel, ResourceState } from "../design/operations";
 import { projectArtifact } from "./artifact";
 import type { ProfileRevision } from "./profile";
+import { RelayInventory } from "./relay-inventory";
 import "./shared.css";
 
 type Page = { access: Access; refresh: number; canEdit: boolean };
@@ -110,25 +111,6 @@ export function VoipRevision({ access, refresh, canEdit, children }: Page & { ch
   return <Data resource={state}>{() => active ? show(active, true) : <Data resource={versions}>{(items) =>
     items[0] ? show(items[0].id, false) : <ResourceState state="empty" message="Crie uma configuração SIP inicial." />
   }</Data>}</Data>;
-}
-
-type Relay = {
-  role: "primary" | "standard"; observed: boolean;
-  interfaces: { name: string; address: string; port_pool: { min: number; max: number } | null }[] | null;
-};
-
-function RelayInventory({ access, refresh }: { access: Access; refresh: number }) {
-  const sample = useResource<Relay[]>(access, "/media/relays", refresh);
-  return <Data resource={sample}>{(relays) => <DataTable label="Faixas RTP observadas" rows={relays} rowKey={(relay) => relay.role}
-    columns={[
-      { id: "relay", label: "Instância", cell: (relay) => relay.role === "standard" ? "Standard" : "Relay primário" },
-      { id: "state", label: "Observação", cell: (relay) => relay.observed ? "NG respondeu" : "Indisponível" },
-      { id: "interfaces", label: "Interfaces e portas RTP", cell: (relay) => relay.interfaces?.length
-        ? <ul>{relay.interfaces.map((entry) => <li key={entry.name + "/" + entry.address}>
-          {entry.name} · {entry.address} · {entry.port_pool
-            ? `${entry.port_pool.min}–${entry.port_pool.max}` : "Faixa não observada"}
-        </li>)}</ul> : "—" },
-    ]} />}</Data>;
 }
 
 export default function VoipSettings(page: Page) {

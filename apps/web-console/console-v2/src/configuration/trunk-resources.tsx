@@ -3,6 +3,7 @@ import { useResource, type Access } from "../../../src/resources";
 import { targetName, transcodingEngineLabels, type MediaProfile, type Profile } from "../../../src/routing-v2-model";
 import { DataTable } from "../design/operations";
 import { record, scalar } from "./profile";
+import { RelayInventory } from "./relay-inventory";
 
 type Trunk = Profile["trunks"][number];
 
@@ -124,13 +125,17 @@ export function mediaAssignments(profile: Profile): MediaAssignment[] {
   return items;
 }
 
-export function TrunkMediaContext({ profile, editedIDs }: { profile: Profile; editedIDs: ReadonlySet<string> }) {
+export function TrunkMediaContext({ access, profile, editedIDs }: { access: Access; profile: Profile; editedIDs: ReadonlySet<string> }) {
   const all = mediaAssignments(profile);
   const related = all.filter(({ inbound, outbound }) => editedIDs.has(inbound) || editedIDs.has(outbound));
   const media = Object.entries(profile.media_profiles ?? {});
   return <div className="stack">
+    <section className="stack" aria-label="Interfaces do relay de mídia">
+      <RelayInventory access={access} refresh={0} />
+      <p className="muted">As interfaces e faixas observadas pertencem às instâncias do SBC. A interface usada pela chamada depende do relay selecionado.</p>
+    </section>
     <p className="muted">A rota seleciona o perfil de mídia. Em um grupo de saída, o perfil do membro pode prevalecer.
-      Uma chamada pode usar outro perfil ao mudar de rota ou de tentativa. A interface de mídia é selecionada pela política do relay.</p>
+      Uma chamada pode usar outro perfil ao mudar de rota ou de tentativa.</p>
     {related.length > 0 ? <DataTable label="Mídia por rota e tentativa" rows={related} rowKey={(item) => item.key} columns={[
       { id: "route", label: "Rota", cell: ({ route, active }) => route + (active ? "" : " (desativada)") },
       { id: "legs", label: "Entrada → saída", cell: ({ inbound, outbound, group }) => `${inbound} → ${outbound}${group ? " (" + group + ")" : ""}` },
@@ -142,8 +147,11 @@ export function TrunkMediaContext({ profile, editedIDs }: { profile: Profile; ed
       <DataTable label="Perfis de mídia da revisão" rows={media} rowKey={([name]) => name} columns={[
         { id: "name", label: "Perfil", cell: ([name]) => name },
         { id: "usage", label: "Referência", cell: ([name]) => {
-          const use = all.filter(({ media }) => media === name);
-          return use.length > 1 ? `Compartilhado em ${use.length} destinos de rota` : use.length ? "Em uso" : "Sem uso nas rotas";
+          const routes = all.filter(({ media }) => media === name).length;
+          const legs = profile.trunks.filter((trunk) => record(trunk).voip_profile === name).length;
+          if (!routes && !legs) return "Sem referência";
+          const summary = `${routes} ${routes === 1 ? "destino de rota" : "destinos de rota"} · ${legs} ${legs === 1 ? "perna de NAP" : "pernas de NAP"}`;
+          return routes + legs > 1 ? "Compartilhado em " + summary : summary;
         } },
         { id: "caller", label: "Origem", cell: ([, item]) => item.caller.toUpperCase() },
         { id: "callee", label: "Destino", cell: ([, item]) => item.callee.toUpperCase() },

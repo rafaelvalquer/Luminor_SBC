@@ -139,7 +139,7 @@ function Trunks({ revision, access, canEdit, applied, latest }: {
         <h3>Identificação de origem</h3>
         <TrunkSourceContext profile={profile} trunk={current} editedIDs={new Set([current.id])} />
         <h3>Mídia</h3>
-        <TrunkMediaContext profile={profile}
+        <TrunkMediaContext access={access} profile={profile}
           editedIDs={new Set(currentEntry?.pair ? [currentEntry.pair.ingress, currentEntry.pair.egress] : [current.id])} />
         {canEdit && <Button onClick={() => goToEditor(editor.entry.id)}>Editar</Button>}
       </div>}

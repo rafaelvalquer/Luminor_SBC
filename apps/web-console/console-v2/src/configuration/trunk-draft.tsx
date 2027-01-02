@@ -809,7 +809,7 @@ export function TrunkDraft({ access, revision, trunk, logicalID, pair, registrat
           Transporte, DTMF e demais parâmetros do relay continuam na política da rota.</p>
         {voipOptions.length === 1 && <p className="muted">A associação requer um perfil RTP com codecs permitidos explícitos.</p>}
         <p><a href="#/voip-profiles" target="_blank" rel="noopener noreferrer">Gerenciar perfis VoIP em outra aba</a></p>
-        <TrunkMediaContext profile={revision.profile} editedIDs={editedIDs} />
+        <TrunkMediaContext access={access} profile={revision.profile} editedIDs={editedIDs} />
         <MediaDraftControl profile={revision.profile} form={form} assignments={relatedMedia}
           change={(read) => { mediaReader.current = read; }} />
       </TrunkSection>

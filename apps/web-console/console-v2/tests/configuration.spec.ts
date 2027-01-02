@@ -107,6 +107,7 @@ test("edição de trunk valida IPv4, exige revisão e preserva o restante do per
   await page.getByLabel("Domínio", { exact: true }).fill("203.0.113.8");
   await page.getByRole("button", { name: "Revisar alterações" }).click();
   await expect(page.getByRole("alert")).toContainText("IPv4 privado");
+  await expect(page.getByText("Inventário RTP indisponível.")).toBeVisible();
   await page.getByLabel("Domínio", { exact: true }).fill("192.168.60.11");
   await page.getByRole("button", { name: "Revisar alterações" }).click();
   expect(drafts).toBe(0);
