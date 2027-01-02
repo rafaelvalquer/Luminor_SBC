@@ -6,6 +6,8 @@ ao final dela.
 
 A seleção RTP do perfil SIP passou chamadas diretas e failover PCMA com os dois relays no laboratório. Hipótese, baselines e próximo passo de performance seguem abaixo.
 
+O bundle `90bd4fd7` confirmou a paridade do simulador com a sinalização em seis chamadas funcionais de NAP, perfil, modo global e rota V2. A verificação de publicação em VM permanece funcional. A hipótese, os baselines e o próximo passo de pesquisa continuam registrados abaixo.
+
 A validação de instalação e firewall para interfaces nomeadas foi funcional e isolada. Hipótese, baselines e próximo passo de performance seguem abaixo.
 
 A seleção de interface no `local_route` passou reofertas e failover funcional com NAT em Standard e W2. Hipótese, baselines e próximo passo de performance seguem abaixo.

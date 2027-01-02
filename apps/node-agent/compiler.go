@@ -92,7 +92,11 @@ func compile(w http.ResponseWriter, r *http.Request, operation string) {
 			return
 		}
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 4*time.Second)
+	timeout := 4 * time.Second
+	if operation == "validate" {
+		timeout = configuration.OpenSIPSValidationTimeout
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), timeout)
 	defer cancel()
 	directory, err := os.MkdirTemp("", "luminor-config-")
 	if err != nil {

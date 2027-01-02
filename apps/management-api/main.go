@@ -282,7 +282,7 @@ func newConsoleHTTPServer(handler http.Handler) *http.Server {
 		Handler:           handler,
 		ReadHeaderTimeout: 2 * time.Second,
 		ReadTimeout:       4 * time.Second,
-		WriteTimeout:      10 * time.Second,
+		WriteTimeout:      12 * time.Second,
 		IdleTimeout:       15 * time.Second,
 		MaxHeaderBytes:    8 << 10,
 		TLSConfig: &tls.Config{

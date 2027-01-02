@@ -195,7 +195,7 @@ func run(ctx context.Context, socket string, standardNGPort uint) error {
 		Handler:           handlerWithHealth(healthHistory, mediaReader),
 		ReadHeaderTimeout: 2 * time.Second,
 		ReadTimeout:       4 * time.Second,
-		WriteTimeout:      6 * time.Second,
+		WriteTimeout:      8 * time.Second,
 		IdleTimeout:       10 * time.Second,
 		MaxHeaderBytes:    8 << 10,
 	}

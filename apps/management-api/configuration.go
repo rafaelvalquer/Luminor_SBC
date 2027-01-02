@@ -178,7 +178,9 @@ func registerConfiguration(router chi.Router, client *http.Client, identity auth
 		request.Header.Set("Content-Type", "application/json")
 		request.Header.Set("X-Luminor-Artifact-SHA256", draft.OpenSIPSSHA256)
 		result, status := "unavailable", http.StatusServiceUnavailable
-		if response, err := client.Do(request); err == nil {
+		validationClient := *client
+		validationClient.Timeout = configuration.OpenSIPSValidationTimeout + time.Second
+		if response, err := validationClient.Do(request); err == nil {
 			response.Body.Close()
 			switch response.StatusCode {
 			case http.StatusOK:

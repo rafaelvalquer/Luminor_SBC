@@ -13,11 +13,13 @@ A página usa a revisão aplicada como referência. A edição cria um rascunho 
 | Keep Alive | **SIP OPTIONS** testa o peer de Entrada, Saída ou Bidirecional. O intervalo individual aceita de 1 a 60 segundos. O valor anterior do intervalo compartilhado continua válido em perfis legados. Entradas TLS ficam sem sonda. |
 | Origem e listener | O listener e o transporte precisam ser compatíveis. O grupo de origens, onde admitido, continua sujeito aos controles de rede, porta e autorização do compilador. |
 
-## Configurações com integração pendente
+## Disponibilidade das configurações
 
 - O transporte de mídia é definido pelos perfis de mídia das rotas. RTCP mux pode ser negociado no egresso com o conjunto descrito nesta página. RTP sobre TCP permanece indisponível. Os transportes e perfis TLS/SRTP existentes continuam sujeitos às políticas configuradas.
-- Interfaces de mídia, STUN, endereços externos, seleção de proxies e balanceamento precisam de contrato e prova próprios para configuração por trunk. O roteamento por grupos, a escolha de perfis de mídia e o NAT já existente mantêm seus fluxos próprios.
-- A transferência por REFER ainda precisa de implementação e ensaios por trunk. A inatividade SIP por NAP requer o runtime nap9 ou equivalente. From no destino e User-Agent por perna dependem dos módulos B2BUA compatíveis.
+- A NAP pode selecionar uma interface RTP lógica por perna quando o mesmo nome e bind estão provisionados nos dois relays. O anúncio SIP fixo fica no listener. O IPv4 externo de mídia é provisionado na interface lógica do relay. Consulte [seleção da interface RTP](#seleção-de-interface-rtp-no-cadastro-da-nap) e [anúncio SIP fixo](#novo-listener-com-anúncio-sip-fixo-na-nap).
+- O proxy de ingresso admite uma origem autorizada e a opção de egresso pode incluir o proxy no cabeçalho Route. O balanceamento de próximos saltos dentro da mesma NAP permanece indisponível. Os grupos de rotas continuam selecionando trunks distintos.
+- STUN permanece indisponível. Habilitar esse modo exige descobrir e atualizar o anúncio a partir do socket SIP que será usado e verificar a alcançabilidade do RTP/RTCP do relay. Uma descoberta isolada em outra porta não comprova o mapeamento da chamada.
+- As políticas de transferência por REFER, o repasse de parâmetros do Refer-To e seu temporizador permanecem indisponíveis por NAP. A inatividade SIP por NAP requer o runtime nap9 ou equivalente. From no destino e User-Agent por perna dependem dos módulos B2BUA compatíveis.
 
 ### Criar grupo de admissão IP na NAP
 
@@ -274,7 +276,7 @@ A instalação limpa do Alpha `1b58f23e` com o trio nap5 ativou as engines e o b
 
 ## Contratos da configuração integrada
 
-O endereço remoto e a porta do domínio identificam o destino SIP da perna de saída. Para uma perna de entrada UDP, a porta configurada restringe a porta de origem por padrão. O listener determina bind, protocolo e destino local. Em saída, o compilador escolhe o socket SIP e a rota do Linux determina o caminho de rede. O compilador exige listeners compatíveis com o transporte, impede binds incompatíveis e rejeita listeners sem trunks associados.
+O endereço remoto e a porta do domínio identificam o destino SIP da perna de saída. Para uma perna de entrada UDP, a porta configurada restringe a porta de origem por padrão. O listener determina bind, protocolo e destino local. Em saída, o compilador escolhe o socket SIP e a rota do Linux determina o caminho de rede. O compilador exige listeners compatíveis com o transporte e impede binds incompatíveis. Um listener sem trunk associado pode abrir o socket. As mensagens recebidas por ele continuam sujeitas à ACL e não são associadas a um trunk de outro listener.
 
 O IP do pacote identifica a origem SIP. Grupos de rede adicionam IPs, prefixos IPv4 e domínios com IP previamente aprovado. O compilador rejeita sobreposição entre origens de trunks de entrada e entre essas origens e destinos de saída ou endereços locais. As quotas de grupos em `ip_groups` são um recurso distinto dos grupos de redes em `network_groups`. O limite de sessões do trunk é aplicado na entrada pelo mecanismo de admissão do B2BUA.
 
@@ -286,7 +288,7 @@ As provas incluem 25 INVITEs de admissão no OpenSIPS 3.6.11, com 403 por falta 
 
 A ativação numa instalação existente depende de provar diferença restrita ao bloco REGISTER, backup, prontidão de OpenSIPS e PostgreSQL, revisão auditada e retorno coordenado. A inspeção atual da Hostinger encontrou o Alpha `4433cd39`, a revisão 2 com seu hash aplicado, OpenSIPS 3.6.11 e seu driver PostgreSQL da mesma versão, PostgreSQL 17.12 e sinalização com usuário estático `opensips`. O banco dedicado, a seleção do runtime e o contrato de vínculos estavam ausentes. O firewall, o HTTPS, o agente e a sinalização responderam. A inspeção não alterou o servidor. A instalação limpa pode passar um JSON privado com `{"registrations":[]}` ao provisionador. Se houver registros armazenados, a proteção continua recusando uma entrada que os omita.
 
-Route para proxies, balanceamento de proxies, controles de transferência, tempo de inatividade, STUN e RTP sobre TCP exigem contratos ou validações próprios. A capacidade de SDP, failover, HMR ou re-INVITE em outros fluxos não comprova essas políticas por trunk.
+O [Route de saída](#proxy-no-cabeçalho-route-de-saída) e a [inatividade SIP](#tempo-de-inatividade-sip-por-nap) têm contratos e evidências próprios. Balanceamento de proxies por NAP, transferência por NAP, STUN e RTP sobre TCP permanecem indisponíveis.
 
 ## Editor completo do SIP Trunk
 

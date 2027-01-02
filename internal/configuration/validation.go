@@ -5,6 +5,10 @@ import (
 	"time"
 )
 
+// OpenSIPSValidationTimeout covers compilation and the independent parser
+// check, including the installed Standard/W2 capability checks.
+const OpenSIPSValidationTimeout = 6 * time.Second
+
 type Validation struct {
 	ID         int64     `json:"id"`
 	RevisionID int64     `json:"revision_id"`
