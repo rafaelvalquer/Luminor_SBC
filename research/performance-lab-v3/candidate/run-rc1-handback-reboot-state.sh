@@ -3,14 +3,16 @@
 set -euo pipefail
 umask 077
 if [[ $# -lt 2 || $# -gt 3 || $EUID != 0 ]]; then
-    echo "Uso como root: $0 IMAGEM_VM_ENCERRADA DIRETÓRIO_EVIDÊNCIA [--media|--automatic-media]" >&2
+    echo "Uso como root: $0 IMAGEM_VM_ENCERRADA DIRETÓRIO_EVIDÊNCIA [--media|--automatic-media|--persistent-media]" >&2
     exit 2
 fi
 mode=${3:-}
-[[ -z $mode || $mode == --media || $mode == --automatic-media ]]
+[[ -z $mode || $mode == --media || $mode == --automatic-media || $mode == --persistent-media ]]
 boot_unit=luminor-rc1-reboot-check.service
 automatic=0
-if [[ $mode == --automatic-media ]]; then
+persistent=0
+if [[ $mode == --persistent-media ]]; then persistent=1; fi
+if [[ $mode == --automatic-media || $mode == --persistent-media ]]; then
     boot_unit=multi-user.target
     automatic=1
 fi
@@ -45,6 +47,13 @@ if [[ -n $mode ]]; then
     fixture_flag=' luminor.rc1_fixture=1'
     vm_timeout=210s
     service_timeout=150
+fi
+if ((persistent)); then
+    cdr_disk=$out/persistent-cdr.raw
+    [[ ! -e $cdr_disk ]]
+    truncate -s 512M "$cdr_disk"
+    mkfs.ext4 -q -F -L luminor-rc1-cdr "$cdr_disk"
+    extra_disks+=(-drive "if=virtio,file=$cdr_disk,format=raw")
 fi
 sha256sum -- "${inputs[@]}" > "$out/inputs.sha256"
 cp --sparse=always -- "$archived/root.raw" "$out/reboot-root.raw"
@@ -123,7 +132,7 @@ $boot_requirements
 
 [Service]
 Type=oneshot
-Environment=LUMINOR_RC1_REBOOT_AUTOMATIC=$automatic
+Environment=LUMINOR_RC1_REBOOT_AUTOMATIC=$automatic LUMINOR_RC1_REBOOT_PERSISTENT=$persistent
 StandardOutput=journal+console
 StandardError=journal+console
 TimeoutStartSec=$service_timeout
@@ -138,7 +147,7 @@ if [[ -n $mode ]]; then
     printf 'write %s /etc/systemd/system/luminor-rc1-reboot-media.sh\nset_inode_field /etc/systemd/system/luminor-rc1-reboot-media.sh mode 0100644\n' "$guest_media" >> "$out/edit.txt"
 fi
 if ((automatic)); then
-    cat > "$out/fixture.service" <<'UNIT'
+    cat > "$out/fixture.service" <<UNIT
 [Unit]
 Description=Mount the sealed RC.1 test fixture for normal boot
 ConditionKernelCommandLine=luminor.rc1_reboot_state=1
@@ -148,7 +157,7 @@ Before=luminor-sbc-media.service luminor-sbc-signaling.service
 Type=oneshot
 RemainAfterExit=yes
 TimeoutStartSec=90
-Environment=LUMINOR_RC1_REBOOT_AUTOMATIC=1 LUMINOR_RC1_REBOOT_PREP_ONLY=1
+Environment=LUMINOR_RC1_REBOOT_AUTOMATIC=1 LUMINOR_RC1_REBOOT_PREP_ONLY=1 LUMINOR_RC1_REBOOT_PERSISTENT=$persistent
 ExecStart=/bin/bash /etc/systemd/system/luminor-rc1-reboot-fixture.sh
 UNIT
     cat > "$out/fixture.sh" <<'GUEST'
@@ -187,20 +196,38 @@ if ((automatic)); then
             cmp -- "$out/fixture.$name" -
     done
 fi
+boot() {
+    local logdir=$1 cycle_flag=${2:-} status
+    status=0
+    timeout --kill-after=10s "$vm_timeout" qemu-system-x86_64 \
+        -L /usr/share/qemu -bios /usr/share/seabios/bios.bin \
+        -machine q35,accel=tcg -cpu max -smp 2 -m 1536 -nodefaults -nic none \
+        -display none -monitor none -no-reboot -serial "file:$logdir/serial.log" \
+        -kernel "$kernel" -initrd "$initrd" \
+        -append "root=/dev/vda rw noresume console=ttyS0,115200n8 systemd.unit=$boot_unit luminor.rc1_reboot_state=1$cycle_flag$fixture_flag" \
+        -drive "if=virtio,file=$out/reboot-root.raw,format=raw" \
+        -drive "if=virtio,file=$archived/evidence.raw,format=raw,readonly=on,cache=none" "${extra_disks[@]}" || status=$?
+    printf '%s\n' "$status" > "$logdir/qemu.status"
+    return "$status"
+}
 status=0
-timeout --kill-after=10s "$vm_timeout" qemu-system-x86_64 \
-    -L /usr/share/qemu -bios /usr/share/seabios/bios.bin \
-    -machine q35,accel=tcg -cpu max -smp 2 -m 1536 -nodefaults -nic none \
-    -display none -monitor none -no-reboot -serial "file:$out/serial.log" \
-    -kernel "$kernel" -initrd "$initrd" \
-    -append "root=/dev/vda rw noresume console=ttyS0,115200n8 systemd.unit=$boot_unit luminor.rc1_reboot_state=1$fixture_flag" \
-    -drive "if=virtio,file=$out/reboot-root.raw,format=raw" \
-    -drive "if=virtio,file=$archived/evidence.raw,format=raw,readonly=on,cache=none" "${extra_disks[@]}" || status=$?
-printf '%s\n' "$status" > "$out/qemu.status"
+if ((persistent)); then
+    for cycle in 1 2; do
+        logdir=$out/cycle-$cycle
+        mkdir "$logdir"
+        echo "Boot persistente $cycle"
+        boot "$logdir" " luminor.rc1_reboot_cycle=$cycle" || { status=$?; break; }
+        python3 -B "$here/audit_rc1_reboot_state.py" "$logdir" --require-automatic > "$logdir/result.json" ||
+            { status=$?; break; }
+    done
+else
+    boot "$out" || status=$?
+fi
 sha256sum --check --strict "$out/inputs.sha256"
 [[ $status == 0 ]]
 audit_args=()
 if [[ -n $mode ]]; then audit_args+=(--require-media); fi
 if ((automatic)); then audit_args+=(--require-automatic); fi
+if ((persistent)); then audit_args+=(--require-persistent); fi
 python3 -B "$here/audit_rc1_reboot_state.py" "$out" "${audit_args[@]}" > "$out/result.json"
 cat "$out/result.json"

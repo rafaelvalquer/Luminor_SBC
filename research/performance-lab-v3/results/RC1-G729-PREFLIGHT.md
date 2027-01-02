@@ -478,3 +478,18 @@ A primeira tentativa habilitou diretamente as duas units no alvo. O ExecConditio
 A sonda concluiu uma chamada G.729 com oito pacotes por sentido, zero sessões NG residuais e as identidades de mídia e sinalização esperadas. A projeção CDR passou de 3 para 4 sessões e de 15 para 20 eventos e marcos. O PostgreSQL foi reconstruído do journal retido. O diretório de dados original em `/tmp/rc1-queue-pg/db` não está na imagem arquivada. O guest reportou falha da unit de carregamento de módulos. O SBC de userspace passou o canário.
 
 Use `run-rc1-handback-reboot-state.sh IMAGEM_VM_ENCERRADA DIRETÓRIO_EVIDÊNCIA --automatic-media` para reproduzir a prova. A partida foi comprovada para a fixture de laboratório. A inicialização autônoma pelo pacote de produção e o reuso de um banco persistente estabelecido antes do reboot exigem prova própria. [Resultado e hashes](rc1-handback-reboot-automatic-media.json)
+
+### Retomada do banco e do cursor em disco persistente
+
+A fixture de rollback Debian 13 passou por duas inicializações da mesma cópia de VM sem NIC. Na primeira, um cluster PostgreSQL novo reconstruiu os CDRs arquivados. O verificador encerrou o PostgreSQL de forma limpa após o canário. Na segunda, a fixture retomou esse mesmo cluster do disco, sem executar `initdb` nem reaplicar as migrations. O identificador do cluster e os hashes ordenados das três tabelas, do journal e do cursor corresponderam exatamente ao checkpoint final do primeiro boot.
+
+| Boot | Sessões antes → depois | Eventos antes → depois | Marcos antes → depois |
+| --- | ---: | ---: | ---: |
+| 1 | 3 → 4 | 15 → 20 | 15 → 20 |
+| 2 | 4 → 5 | 20 → 25 | 20 → 25 |
+
+Cada boot iniciou mídia e sinalização pelo alvo do systemd e concluiu uma chamada G.729 com oito pacotes RTP íntegros por direção e zero sessões NG residuais. Os dois encerramentos do PostgreSQL foram limpos. Os discos arquivados foram conferidos por SHA-256 após a execução.
+
+A tentativa com o journal no dispositivo raiz ativou a proteção do OpenSIPS e deixou a configuração efetiva fora do selo esperado. O ensaio aprovado usa um disco ext4 dedicado ao PostgreSQL, ao journal e ao cursor, com a proteção preservada. O guest reportou falha da unit de carregamento de módulos nos dois boots. O canário usa media em espaço de usuário.
+
+Reproduza com `run-rc1-handback-reboot-state.sh IMAGEM_VM_ENCERRADA DIRETÓRIO_EVIDÊNCIA --persistent-media`. Use `audit_rc1_reboot_state.py DIRETÓRIO_DA_RODADA --require-persistent` no resultado privado para revalidar a continuidade. O cluster é o da fixture persistente criada no primeiro boot da prova. A retomada de um banco de produção preexistente e a instalação do pacote de produção continuam com gates próprios. [Resultados e hashes](rc1-handback-reboot-persistent-cdr.json)

@@ -1,0 +1,172 @@
+{
+  "boots": [
+    {
+      "boot_id_changed": true,
+      "cursor_bytes": 3593,
+      "cursor_sha256": "669a8fd58136b6d6bd807beffb138ea06a0a6a651e124f6ca02138b6fa119eed",
+      "evidence_disk_read_only": true,
+      "guest_module_service_failed": true,
+      "journal_sha256": "ba970e122cb71b0c8ec65d46cfd194ec19ddfdae54de37bd092e03c3a060424c",
+      "legacy_generation_link_resolved": true,
+      "media": {
+        "artifact_sha256": "3a4f55fea9efa643657d2491891828699bbd443bb9a65dbdf5f4c250fff5b9cd",
+        "automatic_sip_media_start": true,
+        "check_exec_start_monotonic_us": 53775255,
+        "effective_sha256": "82296114e09499ec9d6eeb689077573c426604f9fbaf9955ccb2acf3a2cf5cde",
+        "media_active_enter_monotonic_us": 50438722,
+        "original_database_reused": false,
+        "postgres_after_canary": {
+          "events": 20,
+          "milestones": 20,
+          "sessions": 4
+        },
+        "postgres_rebuilt_before_canary": {
+          "events": 15,
+          "milestones": 15,
+          "sessions": 3
+        },
+        "rtp_packets": [
+          8,
+          8
+        ],
+        "session_residual": 0,
+        "sip_active_enter_monotonic_us": 53737939,
+        "sip_dialogues": 1,
+        "status": "PASS_GENERIC_SIP_RTP_AFTER_REBOOT"
+      },
+      "persistent": {
+        "after": {
+          "cluster_system_identifier_sha256": "1433652dfae521986c54fa97610a9eb125694e70da078257bfe6f6f6ed0f2184",
+          "counts": {
+            "events": 20,
+            "milestones": 20,
+            "sessions": 4
+          },
+          "cursor_sha256": "8b43328c4e9caad2e826d1b09194fb97df161281ca7b07d78a5f507c6a573fbe",
+          "events_sha256": "9fa49110bc8ad238f1c19c8834a7ecef30130cd8b3878a6ad467b2bbe4a73053",
+          "journal_sha256": "697408074d11074e44a76b87a9f9482a2221320da976db22c92f9073a6421de3",
+          "milestones_sha256": "781b93fdbac57ef185719770e78b62e24aaaa98fd737ae57a916703893aaee83",
+          "sessions_sha256": "43a24171666dde2009748c7098fb8073d5bc95909f36e12d76ac8a628d229b44"
+        },
+        "before": {
+          "cluster_system_identifier_sha256": "1433652dfae521986c54fa97610a9eb125694e70da078257bfe6f6f6ed0f2184",
+          "counts": {
+            "events": 15,
+            "milestones": 15,
+            "sessions": 3
+          },
+          "cursor_sha256": "09f848a8c620cd0299cd559de7949a536c455d19e7ec269da3abbd8ec4f79c47",
+          "events_sha256": "082c759b71933b09dbdd5cae35d2055ad2562d35bf3c02b5ab107c6dca6a45e4",
+          "journal_sha256": "ba970e122cb71b0c8ec65d46cfd194ec19ddfdae54de37bd092e03c3a060424c",
+          "milestones_sha256": "42b6a30cb4703e1146bca21a3d735c944ae2175ba070f653a7f9d6ed452c8463",
+          "sessions_sha256": "6506521833d5596cd27a99dde467bc9bdd572bb2bb4e7c4a4a09b3c128db3e05"
+        },
+        "boot_id_sha256": "74c92707733caa1b9d94430ced3855ab50a1a489279e847d89306be5891878d5",
+        "cycle": 1,
+        "journal_on_distinct_device": true,
+        "postgres_stopped_cleanly": true
+      },
+      "phase": "generic_committed",
+      "post_reboot_sip_rtp_exercised": true,
+      "postgres_counts_from_original_boot": {
+        "events": 15,
+        "milestones": 15,
+        "sessions": 3
+      },
+      "qemu_exit_code": 0,
+      "queue_sha256": "b8cb25ec27108af6cbd717bc6d104f15d825d423f5a93d8a534b324180b68226",
+      "return_state_sha256": "beb1bc17f9835a195dc2d8d75ac97980e9f44e95a31c58a56e9e6e9c90022779",
+      "serial_sha256": "9cabdac157e326043bedaf2d2c50de35267aa5473ea07c013d2d27426a8d12f4",
+      "status": "PASS_RETAINED_HANDBACK_STATE"
+    },
+    {
+      "boot_id_changed": true,
+      "cursor_bytes": 3593,
+      "cursor_sha256": "669a8fd58136b6d6bd807beffb138ea06a0a6a651e124f6ca02138b6fa119eed",
+      "evidence_disk_read_only": true,
+      "guest_module_service_failed": true,
+      "journal_sha256": "ba970e122cb71b0c8ec65d46cfd194ec19ddfdae54de37bd092e03c3a060424c",
+      "legacy_generation_link_resolved": true,
+      "media": {
+        "artifact_sha256": "3a4f55fea9efa643657d2491891828699bbd443bb9a65dbdf5f4c250fff5b9cd",
+        "automatic_sip_media_start": true,
+        "check_exec_start_monotonic_us": 34983227,
+        "effective_sha256": "82296114e09499ec9d6eeb689077573c426604f9fbaf9955ccb2acf3a2cf5cde",
+        "media_active_enter_monotonic_us": 31374634,
+        "original_database_reused": false,
+        "postgres_after_canary": {
+          "events": 25,
+          "milestones": 25,
+          "sessions": 5
+        },
+        "rtp_packets": [
+          8,
+          8
+        ],
+        "session_residual": 0,
+        "sip_active_enter_monotonic_us": 34936022,
+        "sip_dialogues": 1,
+        "status": "PASS_GENERIC_SIP_RTP_AFTER_REBOOT"
+      },
+      "persistent": {
+        "after": {
+          "cluster_system_identifier_sha256": "1433652dfae521986c54fa97610a9eb125694e70da078257bfe6f6f6ed0f2184",
+          "counts": {
+            "events": 25,
+            "milestones": 25,
+            "sessions": 5
+          },
+          "cursor_sha256": "53e19528e4c8135f0855b702d0f09bbf966e35c67dcf5743434d4473430231b5",
+          "events_sha256": "354cadc442e16a91b262ce91a93525bc9233f645b1cee98f759ccec32460b4db",
+          "journal_sha256": "a6afaf626da75cb417dc564940dd5779722f3f98ed51be0551730ab9ba80656a",
+          "milestones_sha256": "f684a0baff30a390fcb14ce6700627e457b04ca4dbcd9850797c00a4791367ed",
+          "sessions_sha256": "010ab9b6d1bf42f2effe01dbd0d2ee97ac9da1606f493f2990f51f5772bb7f8f"
+        },
+        "before": {
+          "cluster_system_identifier_sha256": "1433652dfae521986c54fa97610a9eb125694e70da078257bfe6f6f6ed0f2184",
+          "counts": {
+            "events": 20,
+            "milestones": 20,
+            "sessions": 4
+          },
+          "cursor_sha256": "8b43328c4e9caad2e826d1b09194fb97df161281ca7b07d78a5f507c6a573fbe",
+          "events_sha256": "9fa49110bc8ad238f1c19c8834a7ecef30130cd8b3878a6ad467b2bbe4a73053",
+          "journal_sha256": "697408074d11074e44a76b87a9f9482a2221320da976db22c92f9073a6421de3",
+          "milestones_sha256": "781b93fdbac57ef185719770e78b62e24aaaa98fd737ae57a916703893aaee83",
+          "sessions_sha256": "43a24171666dde2009748c7098fb8073d5bc95909f36e12d76ac8a628d229b44"
+        },
+        "boot_id_sha256": "1d69663920f8f7ae6af0bfb6710b9087fd8a718a34e1a0c3b8f1a1094c03956e",
+        "cycle": 2,
+        "journal_on_distinct_device": true,
+        "postgres_stopped_cleanly": true
+      },
+      "phase": "generic_committed",
+      "post_reboot_sip_rtp_exercised": true,
+      "postgres_counts_from_original_boot": {
+        "events": 15,
+        "milestones": 15,
+        "sessions": 3
+      },
+      "qemu_exit_code": 0,
+      "queue_sha256": "b8cb25ec27108af6cbd717bc6d104f15d825d423f5a93d8a534b324180b68226",
+      "return_state_sha256": "beb1bc17f9835a195dc2d8d75ac97980e9f44e95a31c58a56e9e6e9c90022779",
+      "serial_sha256": "87fd336232a0d69904844bdbb942e0e2cfd8f787f33bc38d2b5ed834d5af1d05",
+      "status": "PASS_RETAINED_HANDBACK_STATE"
+    }
+  ],
+  "capacity_eligible": false,
+  "first_attempt": {
+    "serial_sha256": "e9f245c8cf996ee82c67f487486267bd884fd87c1a02f0e3009e7f4f5d3b6bc7",
+    "status": "REFUSED_EFFECTIVE_CONFIG_WITH_JOURNAL_ON_ROOT_DEVICE"
+  },
+  "fixture_only": true,
+  "new_persistent_test_cluster": true,
+  "original_disks_verified_after_run": true,
+  "same_cluster_and_projection_across_reboot": true,
+  "scripts_sha256": {
+    "audit_rc1_reboot_state.py": "0b20723aad43aa8a8714d06e041af1e82a10423cec27e12e9524e8ac0ade2d64",
+    "rc1-reboot-media-guest.sh": "f21b94c37abbfd6aa62b5fc048a4955895284c3db8fa324bd7db80fd1cf7f9e0",
+    "run-rc1-handback-reboot-state.sh": "b12e53410b9892163541ea90bf99bf046dadd1e92eed18882325c2e6fbf7e989"
+  },
+  "status": "PASS_PERSISTENT_POSTGRES_AFTER_HANDBACK"
+}
