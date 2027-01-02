@@ -1,0 +1,64 @@
+{
+  "classification": "PASS_PREFLIGHT_ONLY",
+  "compression_in_place_reversible": true,
+  "verified_hash_length_and_mtime_files": 777,
+  "batches": [
+    {
+      "sha256": "b35722c2be8550772473f188a2e6a642f6fb4f249aa5b1438fac4e0417aaef48",
+      "scope": "ntfs_compression_of_identical_archived_hostinger_logs",
+      "verified_files": 444,
+      "total_logical_bytes": 1697252493.0,
+      "free_c_before_bytes": 402690048,
+      "free_c_after_bytes": 1243299840,
+      "files_deleted": 0
+    },
+    {
+      "sha256": "fed0beee179e8402357cd7b55d8d61633ee961fbe32348a485f2144b34757048",
+      "scope": "ntfs_compression_of_identical_archived_hostinger_fixtures",
+      "verified_files": 333,
+      "total_logical_bytes": 730527778.0,
+      "free_c_before_bytes": 1243856896,
+      "free_c_after_bytes": 1698197504,
+      "files_deleted": 0
+    }
+  ],
+  "admission": {
+    "status": "PASS",
+    "free_c_bytes": 1697824768,
+    "planned_capture_bytes": 1035641947,
+    "minimum_free_c_bytes": 1304077403,
+    "windows_contenders": 0,
+    "wsl_contenders_excluding_docker_desktop": 0,
+    "docker_desktop_scope": "verified_after_pause_by_external_observer",
+    "khomp": "khomp-lab-vsbc-1",
+    "khomp_state": "running",
+    "pause_attempted": false
+  },
+  "profile": {
+    "revision": "0b9acc60569177a1876ccb5e27100c6293b3ed57",
+    "unmodified_sources_verified": 13,
+    "expected_diagnostic_changes": [
+      "benchmarks/capacity-cps10/generator/experiment.py",
+      "research/performance-lab-v3/candidate/docker-isolated.sh",
+      "research/performance-lab-v3/candidate/run-full-sbc-docker.ps1",
+      "research/performance-lab-v3/capacity/audit_bridge_engine_sched.py",
+      "research/performance-lab-v3/capacity/test_audit_bridge_engine_sched.py",
+      "research/performance-lab-v3/network/bridge_sched_trace.py",
+      "research/performance-lab-v3/network/test_bridge_sched_trace.py"
+    ],
+    "images_verified": true,
+    "executables_and_console_verified": true,
+    "bridge": {
+      "caps": 10,
+      "duration_s": 120,
+      "calls": 1000,
+      "instances": 2
+    },
+    "competing_containers": [
+      "khomp-lab-vsbc-1 running"
+    ]
+  },
+  "preflight_sha256": "e35198db9801147e365f86b27ce53168b717c7bbea3520ae45cb64bd3f90dd95",
+  "free_c_margin_over_minimum_bytes": 393747365,
+  "benchmark_started": false
+}
