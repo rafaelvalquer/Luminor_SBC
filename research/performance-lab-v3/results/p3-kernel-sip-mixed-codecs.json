@@ -1,0 +1,59 @@
+{
+  "status": "PASS_FUNCTIONAL_MIXED_SIP_B2BUA_KERNEL",
+  "capacity_eligible": false,
+  "environment": {
+    "guest": "Debian 13 amd64, QEMU TCG sem NIC",
+    "qemu": "10.0.13",
+    "kernel": "6.12.122+deb13-amd64",
+    "opensips": "3.6.10",
+    "rtpengine": "12.5.1.31-1+deb13u1"
+  },
+  "guest_image_provenance": "results/p3-kernel-sip-three-codecs.json",
+  "qemu_exit": 0,
+  "guest_status": "PASS",
+  "exclusive_kernel_table": 43,
+  "simultaneous_dialogs": 3,
+  "codecs": [
+    "PCMA",
+    "PCMU",
+    "G729"
+  ],
+  "rtp_verified": 1640,
+  "rtcp_verified": 20,
+  "removed_codec": "PCMA",
+  "surviving_codecs": [
+    "PCMU",
+    "G729"
+  ],
+  "residual_sessions": 0,
+  "measured_rtp_packets_per_leg_by_codec": {
+    "PCMA": [
+      260,
+      260
+    ],
+    "PCMU": [
+      260,
+      260
+    ],
+    "G729": [
+      260,
+      260
+    ]
+  },
+  "after_selective_bye_rtp_packets_per_surviving_leg": {
+    "PCMU": [
+      280,
+      280
+    ],
+    "G729": [
+      280,
+      280
+    ]
+  },
+  "firewall_rules_preserved": true,
+  "manifest_verified_files": 194,
+  "manifest_sha256": "865613b6ef08737e08350886b5797a07ca0b9d474160c0c9fba10ed5b7dce236",
+  "sip_result_sha256": "b60115a634e374c117b2eecba329994847d0fccc2bcb2101442f3760f8c61140",
+  "offline_tests_passed": 8,
+  "khomp_paused": false
+}

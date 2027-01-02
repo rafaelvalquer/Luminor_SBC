@@ -132,13 +132,13 @@ PYTHON
 python3 -B "$proof/verify_kernel_cpu_control.py" "$out/cpu-control" "${pids[0]}" "$user_pid" \
     > "$out/cpu-control-console.json"
 if [[ -d /opt/luminor-sip ]]; then
-    for address in 192.168.56.10 192.168.56.20 192.168.56.30; do
+    for address in 192.168.56.10 192.168.56.11 192.168.56.12 192.168.56.20                    192.168.56.30 192.168.56.31 192.168.56.32; do
         ip -4 addr add "$address/32" dev lo
     done
     sip=/opt/luminor-sip
     PYTHONPATH="$proof:$sip/lab" \
         python3 -B "$sip/research/performance-lab-v3/kernel-forwarding/verify_kernel_sip.py" "$sip" "$out/sip" \
-            --g729-fixture "$proof/uac.g729" \
+            --mixed --g729-fixture "$proof/uac.g729" \
             --g729-sha256 7b8bfbf94c4730cdf8a526119a7b044f521ebbe37d98a520fa19b42a4bf277b4
 fi
 nft -s list ruleset > "$out/rules-after.txt"

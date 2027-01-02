@@ -221,7 +221,7 @@ def kernel_counters(table_dump, call, codec):
     return kernel_counts_for_calls(table_dump, (call,), codec)
 
 
-def kernel_counts_for_calls(table_dump, calls, codec):
+def kernel_counts_for_calls(table_dump, calls, codec, *, permitted_calls=None):
     instance = calls[0].instance
     entries = {}
     for block in re.split(r"(?m)^local inet4 ", table_dump)[1:]:
@@ -235,7 +235,8 @@ def kernel_counts_for_calls(table_dump, calls, codec):
     if re.search(r"(?m)^local (?!inet4 )", table_dump):
         raise ValueError(f"{instance.name}: outra família na tabela exclusiva IPv4")
     expected = {pair[0][1] for call in calls for pair in call.endpoints}
-    allowed = {port for call in calls for pair in call.endpoints for _, port in pair}
+    permitted = calls if permitted_calls is None else permitted_calls
+    allowed = {port for call in permitted for pair in call.endpoints for _, port in pair}
     if not expected <= entries.keys() <= allowed:
         raise ValueError(f"{instance.name}: portas kernel não correspondem às sessões negociadas")
     pattern = rf"RTP payload type\s+{codec.payload_type}:\s+\d+ bytes,\s+([1-9]\d*) packets"
@@ -248,7 +249,7 @@ def kernel_counts_for_calls(table_dump, calls, codec):
     return counts
 
 
-def snapshot(evidence, phase, call, codec, expected_packets, expected_rtcp):
+def snapshot(evidence, phase, call, codec, expected_packets, expected_rtcp, *, active_calls=None):
     base = evidence / f"{call.instance.name}-{phase}"
     raw_table = call.instance.kernel_list.read_text()
     (base.with_suffix(".table.txt")).write_text(raw_table, encoding="utf-8")
@@ -277,7 +278,8 @@ def snapshot(evidence, phase, call, codec, expected_packets, expected_rtcp):
             raise RuntimeError(f"{call.instance.name}: streams/contadores NG divergentes em {phase}: {streams}")
         time.sleep(0.2)
     emit(base.with_suffix(".ng.json"), response)
-    return {"rtp_kernel_packets": kernel_counters(raw_table, call, codec), "streams": streams,
+    counters = kernel_counts_for_calls(raw_table, (call,), codec, permitted_calls=active_calls)
+    return {"rtp_kernel_packets": counters, "streams": streams,
             "rtcp_by_port": {s["local port"]: {"ingress": s["stats"], "egress": s["stats_out"]}
                              for s in rtcp}}
 

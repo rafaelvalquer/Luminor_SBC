@@ -84,3 +84,9 @@ Os arquivos estão em `E:/Luminor-SBC-evidence/P3-kernel-local.6VEDrbcp/kernel-p
 O guest Debian 13 com OpenSIPS B2BUA confirmou kernel forwarding PCMA, PCMU e G.729 em três diálogos executados em sequência. Foram 520 pacotes RTP e quatro RTCP íntegros por diálogo, contadores da tabela 43 de 240 para 260 por sentido, BYE/200 e zero sessões residuais. As regras nftables permaneceram iguais. A prova funcional em QEMU TCG não cobre tráfego misto simultâneo nem capacidade nativa.
 
 A raiz Debian veio da imagem P3 local já verificada. O guest encerrou com código zero e 169 arquivos passaram no manifesto. O host preservou o Khomp ativo. Passaram oito testes offline P3. [Resultado e hashes](../results/p3-kernel-sip-three-codecs.json)
+
+## Tráfego misto simultâneo com BYE seletivo
+
+PCMA, PCMU e G.729 passaram simultaneamente pelo OpenSIPS B2BUA e pela tabela 43 de kernel no guest Debian 13. O teste verificou 1.640 pacotes RTP e 20 RTCP. Após o BYE seletivo de PCMA, PCMU e G.729 passaram de 260 para 280 pacotes por perna no kernel. As regras nftables permaneceram iguais e a drenagem final deixou zero sessões. Capacidade nativa e CPU por chamada continuam pendentes.
+
+Os 194 arquivos de evidência passaram na verificação do manifesto. Os oito testes offline P3 passaram. [Evidência](../results/p3-kernel-sip-mixed-codecs.json)

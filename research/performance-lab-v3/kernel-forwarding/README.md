@@ -118,3 +118,7 @@ sudo unshare --mount --propagation private bash \
 ```
 
 O veredito exige Call-IDs distintos e correlacionados nas duas pernas, SDP ancorado, RTP PCMA, PCMU e G.729 e RTCP íntegros, incremento esperado por porta no kernel e esvaziamento da lista NG e da tabela após cada BYE. Os três diálogos são executados em sequência. A pasta `guest/sip/` contém configuração, rastros da sinalização recebida, consultas NG, contadores por fluxo e hashes do runtime.
+
+### Três codecs simultâneos
+
+O mesmo guest abre diálogos PCMA, PCMU e G.729 em três pares de trunks. Envia todos os fluxos de cada quadro antes de aguardar as recepções e confere a tabela exclusiva, a origem, o payload, o SSRC e a sequência. Encerra seletivamente PCMA via SIP BYE e verifica mais um lote nas sessões PCMU e G.729. Qualifica a convivência funcional e a limpeza, com capacidade nativa fora da prova QEMU.

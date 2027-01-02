@@ -48,7 +48,10 @@ if [[ $qemu_status == 0 && -s $run/guest/kernel-flow.json &&
    grep -Fqx '  "status": "PASS",' "$run/guest/hybrid-reoffer/result.json" &&
    grep -Fqx '  "status": "PASS",' "$run/guest/cohort/result.json" &&
    grep -Fqx '  "status": "PASS",' "$run/guest/cpu-control/result.json" &&
-   { [[ ! -d $guest_root/opt/luminor-sip ]] || grep -Fqx '  "status": "PASS",' "$run/guest/sip/result.json"; } &&
+   { [[ ! -d $guest_root/opt/luminor-sip ]] || {
+       grep -Fqx '  "status": "PASS",' "$run/guest/sip/result.json" &&
+       grep -Fqx '    "simultaneous_dialogs": 3,' "$run/guest/sip/result.json"
+   }; } &&
    grep -Eq '^LUMINOR_KERNEL_PROOF=PASS[[:space:]]*$' "$run/serial.log"; then
     printf 'PASS\n' > "$run/status"
 else

@@ -1,4 +1,9 @@
-{  "p3_kernel_sip_three_codecs": {
+{  "p3_kernel_sip_mixed_codecs": {
+    "status": "PASS_FUNCTIONAL_MIXED_SIP_B2BUA_KERNEL",
+    "evidence": "results/p3-kernel-sip-mixed-codecs.json",
+    "sha256": "d83907308946a3023c50a3662b75718b941e6b35fb4726b20845986692303985"
+  },
+  "p3_kernel_sip_three_codecs": {
     "status": "PASS_FUNCTIONAL_SIP_B2BUA_KERNEL_THREE_CODECS",
     "evidence": "results/p3-kernel-sip-three-codecs.json",
     "sha256": "f2ba0937d263af5c20616ced6dd778cad2f1e110b5add9e6f373e7152ca593fe"
