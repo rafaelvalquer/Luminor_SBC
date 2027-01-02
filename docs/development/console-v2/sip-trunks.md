@@ -304,6 +304,12 @@ O módulo B2BUA de bancada tem SHA-256 `9230e5db1a470ba4707d11266ea5ed46ed3215ff
 
 A regressão TLS mútuo com o módulo de bancada passou em Standard. Foram confirmados a recusa de cliente sem certificado, a recusa de identidade fora da lista, o uso de PAI autenticado, a chamada com From na ausência de PAI, mídia PCMA e drenagem. O SHA-256 do log é `5c14ab83f5f26639e9a02ce1bc68b797bb6fd7156cf51df259bd293120c925d1` em `LuminorP7Recovery:/var/tmp/luminor-pin-source-regression-mtls.UrCIZZ/result.log`.
 
+#### Composição Debian nap6
+
+As seis chamadas passaram em Standard e W2 com a sinalização extraída do trio Debian `0.1.0~sipinventory2.rtporder1.sec2.nap6+w2pcma2+w2deferred5`. O diretório `LuminorP7Recovery:/var/tmp/luminor-w2-pin-source-package.KoWkp48F/qualification.Wrva6IGd` contém o manifesto `PAIR.sha256`, de SHA-256 `7308c726b8ef1db6a1b54058c3578c11d213909c7ca3cea08c73afacc481ab93`, e os logs `standard.log` e `w2-calls.log`, ambos de SHA-256 `20fb35c156d1865cbe98d85a6f04ddde85259a0136b62caa5833501c2929dccf`.
+
+O Alpha `1e4c284a` tem SHA-256 `1b8105937c37b8092d00182e3f3003520f0d88b74231942b2360fe36819138b8`. O instalador validou offline o perfil integrado, incluindo ingresso UDP/TCP e próximo salto UDP, e preservou o inventário Debian. O SHA-256 do manifesto é `ef007d371e16cb36f9679ba3220e9c971f5f4149a2550e8b045239872d2164c8`. A evidência está em `LuminorP7Recovery:/var/tmp/luminor-w2-pin-source-package.KoWkp48F/installer-preflight.0RZZwI9f`. A instalação dessa revisão ainda exige prova própria.
+
 #### Controle anterior de destino pelo Contact
 
 No comportamento atual, o teste enviou o INVITE de `192.168.56.10:5060` com Contact na porta `5098`. Em Standard e W2, um BYE iniciado pela outra perna chegou à porta do Contact e conservou o Contact na linha inicial da mensagem. As chamadas tiveram RTP e RTCP PCMA nos dois sentidos, responderam SIP 200 ao BYE e drenaram a mídia. Esse ensaio estabeleceu a referência com a opção desligada.

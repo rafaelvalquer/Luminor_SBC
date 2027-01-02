@@ -1,5 +1,7 @@
 # Estado do projeto
 
+O Alpha `1e4c284a` passou na conferência offline com o trio Debian nap6 e perfil integrado de sinalização. Os binários extraídos repetiram as provas do próximo salto UDP em Standard e W2. [Pacotes e hashes](docs/development/console-v2/sip-trunks.md#composição-debian-nap6)
+
 O próximo salto das requisições na perna UDP direta pode usar o IP e a porta observados no INVITE autorizado. Standard e W2 confirmaram re-INVITE, ACK, BYE, preservação de Contact e Record-Route, mídia e drenagem. [Contrato e evidências](docs/development/console-v2/sip-trunks.md#controle-de-destino-das-requisições-no-diálogo)
 
 O Alpha `34ea26d9` passou na conferência offline com os listeners UDP e TCP no perfil integrado. O Alpha anterior `1b58f23e` com nap5 passou em VM limpa e no reteste instalado de número chamado, mídia, duração e Keep Alive. [Bundle e hashes](docs/development/console-v2/sip-trunks.md#entrada-sip-em-udp-e-tcp)
