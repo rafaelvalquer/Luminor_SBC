@@ -75,6 +75,8 @@ A API retornou `not_provisioned` e o Console exibiu a indisponibilidade do cadas
 
 Em **Opções SIP**, **Forçar chamadas de entrada pelo proxy configurado** exige uma única origem em **Origens autorizadas**. Informe um IPv4, um prefixo /32 ou um FQDN associado a um IPv4 aprovado. O endereço precisa ser diferente do peer direto. Com a opção ativa, o OpenSIPS aceita a origem do proxy e recusa o acesso direto. A porta UDP, o protocolo, o listener, o domínio local, o Digest e as políticas da rota continuam valendo. O cadastro da saída segue a perna de saída.
 
+O Alpha `20eb53bc` e o trio nap6 passaram na conferência offline do instalador com proxy obrigatório, Keep Alive, ingresso UDP/TCP e os perfis Standard/W2. O inventário Debian permaneceu idêntico. O SHA-256 do Alpha é `2b97c654a941aa5f4324472f2db0933daa3ce8a868de84fd484f41700926e9a8` e o do manifesto é `98ef543275c324b279df2d03afb7564a8ca20961eb53a6c31491fe71d25c68e0`. A evidência está em `LuminorP7Recovery:/var/tmp/luminor-w2-pin-source-package.KoWkp48F/installer-preflight.8HuKEnaI`.
+
 Em trunks somente de Entrada UDP ou TCP, o Keep Alive consulta o proxy na porta cadastrada. Em Bidirecional, a sonda continua usando o destino da perna de saída. Em Entrada TLS, o Keep Alive permanece indisponível.
 
 Os ensaios com OpenSIPS nap6 e relays Standard e W2 confirmaram oito chamadas via proxy com Digest, RTP e RTCP PCMA bilaterais, BYE e drenagem. Outros 28 casos verificaram, conforme a condição, SIP 403 ou 404 sem egresso. As sondas UDP e TCP passaram por SIP 200, SIP 503, silêncio e recuperação com SIP 200. O endereço direto ficou sem sondas. O perfil com a opção desativada conservou os bytes do artefato anterior.
@@ -264,6 +266,14 @@ Em **SIP Trunks → Editar → Keep Alive**, selecione **SIP OPTIONS** e marque 
 A engine observa o status antes de qualquer processamento do Console. O estado inicial é **Aguardando sonda**. SIP 2xx confirma **Respondendo**, uma resposta final 3xx ou superior marca **Falha na sonda** e a ausência de resposta marca falha após o prazo de dois intervalos, avaliado no envio periódico. Um novo 2xx após a falha restabelece o estado.
 
 Em Entrada UDP ou TCP, o OpenSIPS envia a sonda ao IP cadastrado ou ao IPv4 aprovado do FQDN, na porta configurada e pelo listener correspondente. O destino permanece o mesmo quando **Ignorar porta de origem** está marcado. Grupos de origem e portas observadas em chamadas não geram destinos de sonda. Em Bidirecional, as duas pernas compartilham o mesmo endereço, porta, transporte e listener. Uma única sonda usa o identificador interno da saída. A observação mede a resposta do peer ao OPTIONS. As ACLs, a autenticação e as rotas de chamadas continuam definidas pelas políticas do trunk.
+
+No reteste da composição nap6 com o compilador de `20eb53bc`, o perfil **Bidirecional** enviou uma única sonda ao endereço compartilhado em UDP e em TCP. A consulta retornou somente o identificador da perna de saída. Nos dois transportes, o estado começou pendente, passou a UP com SIP 200, caiu com SIP 503, recuperou, caiu por silêncio e voltou a UP com uma resposta nova. O teste também confirmou ausência de sessões de mídia. A prova de Saída confirmou que dois trunks mudam de estado independentemente. Entradas exclusivas UDP e TCP já haviam passado na mesma composição, com o proxy obrigatório.
+
+| Prova | Registro no Debian de laboratório | SHA-256 |
+| --- | --- | --- |
+| Bidirecional UDP | `/var/tmp/luminor-nap-force-proxy-probes.8V0Drrer/result.log` | `0df7fe43423bfd999b0847e57ff4199b13ddec082e958c9a2a70aa6a315aab49` |
+| Bidirecional TCP | `/var/tmp/luminor-nap-force-proxy-probes.iwJe7ijB/result.log` | `6a1cc09bab14afd982c5c49f7e372aedae985a08ce632b7f174d4eb777249636` |
+| Saída com dois trunks | `/var/tmp/luminor-nap6-egress-probes.E78ZAtF0/result.log` | `8bafe8d776c5381d8737c20df1274e413b44d3456ea36771e5b5bbce328531c2` |
 
 O ensaio `lab/verify-ingress-trunk-probes.py` passou para Entrada UDP e TCP no OpenSIPS 3.6.11 extraído do pacote Debian `nap2`. Foram confirmados IPv4 aprovado, Via e From do listener esperado, SIP 200, SIP 503, timeout, retorno a UP e zero sessões de mídia. Para TCP, a conexão iniciada usou uma porta local efêmera e o Via anunciou o listener configurado. As evidências estão em `LuminorP7Recovery:/var/tmp/luminor-ingress-probes.skZAsJzz`. Os SHA-256 dos logs UDP e TCP são `bdbd58bf47a5ec53179a481c8eae232b32e6d057f2564a28ccf315413efa2308` e `e2f1b13d4d5a6d899a8ce71c5aa2a44fb09b4621d07e32af726c4fade36bdcc2`.
 

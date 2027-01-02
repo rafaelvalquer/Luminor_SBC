@@ -1,5 +1,7 @@
 # Estado do projeto
 
+O Keep Alive com OpenSIPS nap6 passou em Entrada, Saída e Bidirecional no laboratório. O par bidirecional UDP ou TCP usa uma sonda por peer. O Alpha `20eb53bc` passou na conferência offline e aguarda instalação. [Resultados](docs/development/console-v2/sip-trunks.md#estado-operacional-do-keep-alive)
+
 Trunks podem exigir um proxy autorizado na entrada. Standard e W2 passaram chamadas com Digest e mídia bilateral, com recusa do acesso direto. O Keep Alive de Entrada UDP e TCP confirmou falha e recuperação do proxy. [Contrato e evidências](docs/development/console-v2/sip-trunks.md#proxy-obrigatório-na-entrada)
 
 O Alpha `1e4c284a` passou na conferência offline com o trio Debian nap6 e perfil integrado de sinalização. Os binários extraídos repetiram as provas do próximo salto UDP em Standard e W2. [Pacotes e hashes](docs/development/console-v2/sip-trunks.md#composição-debian-nap6)

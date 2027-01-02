@@ -1,4 +1,4 @@
-"""Exercise inbound-only SIP OPTIONS probes over UDP or TCP in an isolated namespace."""
+"""Exercise SIP OPTIONS for inbound and bidirectional trunks in an isolated namespace."""
 
 import argparse
 from contextlib import ExitStack
@@ -71,7 +71,7 @@ class ProbePeer:
         print(f"{self.transport.upper()} OPTIONS Call-ID={call_id} received {status}", flush=True)
 
 
-def prepare_config(out, modules, transport, force_ingress_proxy):
+def prepare_config(out, modules, transport, force_ingress_proxy, bidirectional):
     profile = UDP["profile"]()
     profile["trunks"] = [row for row in profile["trunks"] if row["id"] != "alternate"]
     profile["routes"] = [profile["routes"][1]]
@@ -88,8 +88,16 @@ def prepare_config(out, modules, transport, force_ingress_proxy):
     if force_ingress_proxy:
         trunks["pbx"].update(address=DIRECT_WITH_PROXY, source_group="trusted_proxy", force_ingress_proxy=True)
         profile["network_groups"] = {"trusted_proxy": ["ingress.invalid"]}
+    probe_id = "pbx"
+    if bidirectional:
+        probe_id = "pbx_out"
+        profile["trunks"].append({
+            "id": probe_id, "direction": "outbound", "address": trunks["pbx"]["address"],
+            "port": PEER[1], "transport": transport, "listener": "front",
+        })
+        profile["trunk_pairs"] = {"pbx": {"ingress": "pbx", "egress": probe_id}}
     profile["trunk_probes"] = {
-        "interval": 30, "trunks": ["pbx"], "intervals": {"pbx": 3}, "report_state": True,
+        "interval": 30, "trunks": [probe_id], "intervals": {probe_id: 3}, "report_state": True,
     }
     source, config = out / "profile.json", out / "opensips.cfg"
     source.write_text(json.dumps(profile), encoding="utf-8")
@@ -97,8 +105,9 @@ def prepare_config(out, modules, transport, force_ingress_proxy):
                     source, "--out", config], check=True)
     text = config.read_text(encoding="utf-8")
     assert "ingress.invalid" not in text
+    assert text.count('t_new_request("OPTIONS"') == 1, "expected one periodic OPTIONS probe"
     config.write_text(f'mpath="{modules.rstrip("/")}/"\n' + text, encoding="utf-8")
-    return config
+    return config, probe_id
 
 
 def observe(sock, serial, destination=READINESS, domain="127.0.0.1:15060"):
@@ -113,7 +122,7 @@ def observe(sock, serial, destination=READINESS, domain="127.0.0.1:15060"):
     return dict(pairs)
 
 
-def verify(stack, peer, other):
+def verify(stack, peer, other, probe_id):
     client = UDP["endpoint"](stack, ("127.0.0.1", 0))
     serial = 0
 
@@ -121,8 +130,8 @@ def verify(stack, peer, other):
         nonlocal serial
         serial += 1
         observed = observe(client, serial)
-        assert set(observed) == {"pbx"}, observed
-        return observed["pbx"]
+        assert set(observed) == {probe_id}, observed
+        return observed[probe_id]
 
     def wait_for(expected, timeout=12):
         deadline = time.monotonic() + timeout
@@ -154,7 +163,8 @@ def verify(stack, peer, other):
     else:
         raise AssertionError("a fresh SIP 200 did not recover the ingress probe")
     assert not ng("list")["calls"], "OPTIONS created a media session"
-    print(f"PASS: {peer.transport.upper()} ingress-only OPTIONS, 200/503, timeout and recovery", flush=True)
+    direction = "inbound-only" if probe_id == "pbx" else "bidirectional"
+    print(f"PASS: {peer.transport.upper()} {direction} OPTIONS, 200/503, timeout and recovery", flush=True)
 
 
 def main():
@@ -165,7 +175,10 @@ def main():
     parser.add_argument("--modules", required=True)
     parser.add_argument("--rtpengine", required=True)
     parser.add_argument("--force-ingress-proxy", action="store_true")
+    parser.add_argument("--bidirectional", action="store_true")
     args = parser.parse_args()
+    if args.bidirectional and args.force_ingress_proxy:
+        parser.error("--force-ingress-proxy in this test requires an inbound-only trunk")
     if os.stat("/proc/self/ns/net").st_ino == os.stat("/proc/1/ns/net").st_ino:
         raise SystemExit("run with unshare --net in the dedicated lab")
     links = json.loads(subprocess.check_output(["ip", "-j", "link", "show"]))
@@ -175,7 +188,7 @@ def main():
     for ip in {FRONT[0], REAR[0], PEER[0], OTHER[0], EGRESS[0], DIRECT_WITH_PROXY}:
         subprocess.run(["ip", "address", "add", f"{ip}/32", "dev", "lo"], check=True)
     args.out.mkdir()
-    config = prepare_config(args.out, args.modules, args.transport, args.force_ingress_proxy)
+    config, probe_id = prepare_config(args.out, args.modules, args.transport, args.force_ingress_proxy, args.bidirectional)
     with (args.out / "opensips-check.log").open("xb") as output:
         subprocess.run([args.opensips, "-C", "-f", config], stdout=output, stderr=output, check=True)
     with ExitStack() as stack:
@@ -199,7 +212,7 @@ def main():
         if args.force_ingress_proxy:
             direct = (UDP["endpoint"](stack, (DIRECT_WITH_PROXY, PEER[1])) if args.transport == "udp"
                       else TCP["listener"](stack, DIRECT_WITH_PROXY, PEER[1]))
-        verify(stack, peer, other)
+        verify(stack, peer, other, probe_id)
         if args.force_ingress_proxy:
             assert not select.select([direct], [], [], 0)[0], "SIP OPTIONS targeted the direct peer"
 
