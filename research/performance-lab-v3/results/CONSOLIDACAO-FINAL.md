@@ -1576,3 +1576,13 @@ A variante `--dual-rport` do canário Bridge 2×2 traduziu a porta SIP do segund
 Os dois diálogos estiveram ativos ao mesmo tempo, um por NG. Cada ponta recebeu 200 pacotes PCMA, com quatro tons distintos, sem perdas, duplicações ou tráfego direto. As quatro máscaras de poller foram preservadas até a drenagem. O laudo inicial de captura parou por um filtro que tratava `sip.Via.rport` como inteiro. A execução SIP/RTP já havia encerrado e a auditoria corrigida aprovou os mesmos PCAPs, com zero descartes.
 
 A prova é funcional em UDP e PCMA, em três namespaces privados. A capacidade sustentada e o comportamento em TLS ou após troca de mapeamento durante um diálogo têm provas próprias. [Agregados e hashes](ryzen-bridge-pinned-nat-rport-functional.json)
+
+### TLS e SDES atrás de NAT com afinidade por poller
+
+O modo `--sdes-nat` executou a fixture P2 de re-INVITE reverso `reverse-change` em três namespaces privados. O runtime usou OpenSIPS 3.6.10 e os módulos TLS oficiais 3.6.10-1 em uma sobreposição descartável. O RTPengine manteve um poller na CPU 16 e outro na 18 na partida, durante a chamada e após o encerramento.
+
+O SBC negou o cliente sem certificado. A chamada de teste usou TLS 1.3 e SDES nas duas pernas. O tronco iniciou o re-INVITE e as pontas autenticaram 200 pacotes PCMA antes e 200 depois da troca de portas. A captura encontrou 200 retornos na porta externa 41000 e outros 200 na 41010. Em cada fase e ponta, os respectivos tons foram confirmados em 20 de 20 janelas. Houve zero comunicação direta entre os endpoints, zero descartes pelo capturador e zero sessões NG após BYE.
+
+A primeira tentativa encontrou módulos TLS 3.6.11 com o core 3.6.10. O loader recusou a ABI divergente. Com os módulos exatos, o canário ainda precisou selecionar o Python do Debian, que já tinha `pylibsrtp`. A repetição aprovada preservou os binários selados e usou os novos módulos somente na fixture.
+
+Reproduza com `LUMINOR_NAT_TLS_MODULES` apontando para os três módulos TLS 3.6.10-1 e `run-bridge-poller-pin-nat.sh CHECKOUT RUNTIME SIPP NFT_ROOT DIRETÓRIO_EVIDÊNCIA --sdes-nat`. A prova é de uma instância sob NAT e renegociação. A prova NAT simultânea 2×2 permanece a da campanha UDP. [Evidências e hashes](ryzen-bridge-pinned-nat-sdes-functional.json)

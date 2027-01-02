@@ -1,5 +1,7 @@
 # Próxima ação
 
+A fixture P2 aprovou TLS mútuo e SDES nas duas pernas atrás de NAT, com os pollers fixados em 16/18. O re-INVITE do tronco trocou a porta externa de 41000 para 41010, com 200 pacotes autenticados por ponta antes e depois e drenagem NG. A Hostinger segue com SSH em lote indisponível e a Lightsail expõe duas vCPUs. A próxima carga continua Bridge 2×2 c1000/120 s a 10 CAPS na janela autorizada. [Evidência](results/ryzen-bridge-pinned-nat-sdes-functional.json)
+
 O canário Bridge 2×2 aprovou NAT simultâneo com tradução da porta SIP 5064 → 5060 no segundo chamador e rport explícito. A resposta voltou à porta 5064 interna, os quatro sentidos entregaram 200 pacotes PCMA e as duas NGs drenaram. O diagnóstico de capacidade continua Bridge 2×2 c1000/120 s a 10 CAPS na janela autorizada. [Evidência](results/ryzen-bridge-pinned-nat-rport-functional.json)
 
 O Bridge 2×2 com afinidade por poller aprovou duas chamadas NAT simultâneas em um OpenSIPS, com um diálogo por NG 22250/22251, 200 pacotes PCMA por ponta, quatro tons distintos e zero sessões residuais. O canário manteve as portas SIP e traduziu endereços e portas RTP. A próxima carga permanece Bridge 2×2 c1000/120 s a 10 CAPS na janela autorizada. [Evidência](results/ryzen-bridge-pinned-nat-dual-functional.json)

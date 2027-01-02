@@ -1,0 +1,67 @@
+{
+  "status": "PASS_FUNCTIONAL_ONLY",
+  "capacity_eligible": false,
+  "scope": "single pinned RTPengine daemon, dual SDES behind IPv4 NAT, far-end re-INVITE",
+  "tls": "1.3",
+  "client_without_certificate_rejected": true,
+  "poller_masks": [
+    [
+      16
+    ],
+    [
+      18
+    ]
+  ],
+  "poller_snapshot_sha256": "39b27f658c768767073ca7eb536945902e82b9e3d00b0fdbb210b178593a92bd",
+  "same_masks_at_start_active_and_drained": true,
+  "nat_return_packets_by_port": {
+    "41000": 200,
+    "41010": 200
+  },
+  "authenticated_pcma_per_peer_per_phase": 200,
+  "received_tone_windows_per_peer_per_phase": 20,
+  "direct_packets": 0,
+  "kernel_capture_drops": 0,
+  "remaining_ng_sessions": 0,
+  "pcap_sha256": {
+    "sbc": "218e2d44ea118bc520a4768b8d4a0f007d88c6ed85195912f98c243b2a902bce",
+    "client": "bbe2169c985f46613f8adf5e0262e0d69077eac454d071e8edc13a077e85798e"
+  },
+  "inputs_sha256": {
+    "run-p2-nat-isolated.sh": "a9fb73e0a8db85e74c27385eb044b11ee086f4663e3ca108869abb67faa7463e",
+    "nat-fixture.sh": "be5cba72d49d68c3c9052d81a2e2992b9a6d0973b4ca4ae04028e6aa0cfc28cf",
+    "bridge-poller-pin-nat-peer.py": "2eac92c0dfd93452f7d3471c596dd6a4300432aaf27f7c838ffa38bd4758956b",
+    "experiment.py": "866e0ca050c5e262da7429e12117bf583d475ecc051c578eced5248aa0ce4ddf",
+    "sipp": "d903da291250c18eaad8ae3f06bc2783797c00af65c5a7f8024aa70264ff58a8",
+    "opensips": "29f2d909bf0d4443dd74f71d53913f2881d7866cae97d4376575114327534087",
+    "rtpengine": "702e6f7fd98f1827bcea8fa7256316cd95bd05b7c9be1dbebc9282506a0356f8",
+    "nft": "57bdb96c8a48844ddd6dd469c267cda951b9a466be93d254c928891ed8c3b7f0"
+  },
+  "tls_module_sha256": {
+    "proto_tls.so": "bd942ca8716a2b35279e01d1b1c47cb22e6820bf59a6ac20c10a843de0819bd3",
+    "tls_mgm.so": "3af275a0f817f9e4d5bbe7d060d7bd474a1ee25ee5b9c08169ab28a7e04be7fc",
+    "tls_openssl.so": "25cab3dfdb5269cc9edeae27917b9bdc1ecbeb8db9b13c99762e6acebe2b1db8"
+  },
+  "tls_deb_sha256": {
+    "opensips-tls-module_3.6.10-1_amd64.deb": "53c9bfa405bab5f2992c118052a7f67a3b2804bd9e31ee5ccc36fb5783ab34c1",
+    "opensips-tls-openssl-module_3.6.10-1_amd64.deb": "bfd74d6da697c8a5573ace8e6d26256baa349ebadd7687fca31261561b218a65",
+    "opensips-tlsmgm-module_3.6.10-1_amd64.deb": "93f6c2dbb4ff6b6a4934c4cc03b67154fd84569155a7769091d775a80dc2e02f"
+  },
+  "first_attempt": {
+    "scope": "setup",
+    "cause": "TLS module 3.6.11 rejected by OpenSIPS 3.6.10",
+    "log_sha256": "d92fe41a8ca66be617400b20e5202dad4a22c012daa9504abbe4d75c66aa986c"
+  },
+  "second_attempt": {
+    "scope": "generator_setup",
+    "cause": "default interpreter lacked pylibsrtp",
+    "log_sha256": "faaa69821effdffbdd4332b2981d49b7da5e5d5bb250b85a54cbcefe15afdf18"
+  },
+  "remote_read_only_recheck": {
+    "hostinger_ssh_batch": "denied_keyboard_interactive",
+    "lightsail_vcpus": 2,
+    "lightsail_available_memory_kib": 650136,
+    "lightsail_xt_rtpengine_loaded": false,
+    "lightsail_running_lab_processes": 0
+  }
+}

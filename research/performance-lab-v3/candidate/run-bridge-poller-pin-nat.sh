@@ -4,9 +4,9 @@ set -euo pipefail
 umask 077
 [[ ( $# == 5 || $# == 6 ) && $EUID == 0 ]]
 mode=${6:-}
-[[ -z $mode || $mode == --dual || $mode == --dual-rport ]]
+[[ -z $mode || $mode == --dual || $mode == --dual-rport || $mode == --sdes-nat ]]
 export LUMINOR_NAT_DUAL=0 LUMINOR_NAT_RPORT=0
-if [[ -n $mode ]]; then LUMINOR_NAT_DUAL=1; fi
+if [[ $mode == --dual || $mode == --dual-rport ]]; then LUMINOR_NAT_DUAL=1; fi
 if [[ $mode == --dual-rport ]]; then LUMINOR_NAT_RPORT=1; fi
 here=$(cd -- "$(dirname -- "$0")" && pwd)
 export LUMINOR_NAT_REPO
@@ -44,6 +44,19 @@ wrap nft "$nft_root/usr/sbin/nft" "$nft_root/usr/lib/x86_64-linux-gnu"
 export PATH=$LUMINOR_NAT_WRAPPERS:$PATH
 export LUMINOR_LAB_MODULE_DIR=$LUMINOR_NAT_RUNTIME/modules LUMINOR_LAB_EXPECT_MEDIA_MODE=USERSPACE
 export LUMINOR_LAB_NFT=$LUMINOR_NAT_WRAPPERS/nft
+if [[ $mode == --sdes-nat ]]; then
+    /usr/bin/python3 -c 'import pylibsrtp'
+    wrap python3 /usr/bin/python3 ""
+    tls_modules=$(realpath -e -- "${LUMINOR_NAT_TLS_MODULES:?diretório com módulos TLS 3.6.10}")
+    export LUMINOR_LAB_MODULE_DIR=$LUMINOR_NAT_WRAPPERS/modules
+    mkdir -- "$LUMINOR_LAB_MODULE_DIR"
+    cp -- "$LUMINOR_NAT_RUNTIME/modules/"*.so "$LUMINOR_LAB_MODULE_DIR/"
+    for name in proto_tls tls_mgm tls_openssl; do
+        [[ ! -e $LUMINOR_LAB_MODULE_DIR/$name.so ]]
+        cp -- "$tls_modules/$name.so" "$LUMINOR_LAB_MODULE_DIR/"
+    done
+    sha256sum "$LUMINOR_LAB_MODULE_DIR/"{proto_tls,tls_mgm,tls_openssl}.so > "$out/tls-modules.sha256"
+fi
 "$LUMINOR_LAB_NFT" --version
 unshare --net "$LUMINOR_LAB_NFT" list tables >/dev/null
 
@@ -117,6 +130,14 @@ if [[ $LUMINOR_NAT_DUAL == 1 ]]; then
         cmp "$trial/pollers-$port-start.json" "$trial/pollers-$port-active.json"
         cmp "$trial/pollers-$port-start.json" "$trial/pollers-$port-drained.json"
     done
+elif [[ $mode == --sdes-nat ]]; then
+    trial=$out/sdes-reverse-change
+    env LUMINOR_NAT_POLLER_CPUS=16,18 LUMINOR_LAB_SDES_REINVITE=reverse-change \
+        bash "$out/nat-fixture.sh" "$trial" sdes-both
+    validate_wire "$trial"
+    cmp "$trial/pollers-start.json" "$trial/pollers-active.json"
+    cmp "$trial/pollers-start.json" "$trial/pollers-drained.json"
+    sha256sum --check --strict "$out/tls-modules.sha256"
 else
     for cpus in 16,18 20,22; do
         printf 'NAT funcional, CPUs %s\n' "$cpus"
