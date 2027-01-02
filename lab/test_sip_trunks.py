@@ -442,3 +442,41 @@ class TrunkAdditionalIngressListenerTests(unittest.TestCase):
         self.profile["setup_timeout_seconds"] = 12
         with self.assertRaisesRegex(ValueError, "requires static UDP"):
             compile_profile(self.profile)
+
+
+class TrunkUDPSourceRoutingTests(unittest.TestCase):
+    def test_explicit_off_keeps_legacy_config_and_enabled_uses_only_udp_after_auth(self):
+        profile = deepcopy(routing.EXAMPLE)
+        ingress = profile["trunks"][0]
+        ingress["digest"] = {"username": "pbx", "realm": "pin-source", "secret_env": "LUMINOR_SIP_LAB"}
+        baseline = compile_profile(profile)
+        ingress["route_requests_to_source"] = False
+        self.assertEqual(compile_profile(profile), baseline)
+        ingress["route_requests_to_source"] = True
+        artifact = compile_profile(profile)
+        condition = '$socket_in(proto) == "UDP" && ($var(ingress_trunk) == "pbx") && !b2b_pin_udp_source()'
+        self.assertIn(condition, artifact)
+        self.assertLess(artifact.index('pv_proxy_authorize("pin-source")'), artifact.index(condition))
+
+    def test_egress_and_non_boolean_are_refused(self):
+        profile = deepcopy(routing.EXAMPLE)
+        profile["trunks"][0]["route_requests_to_source"] = "true"
+        with self.assertRaisesRegex(ValueError, "route_requests_to_source"):
+            compile_profile(profile)
+        profile["trunks"][0]["route_requests_to_source"] = True
+        profile["trunks"][1]["route_requests_to_source"] = True
+        with self.assertRaisesRegex(ValueError, "route_requests_to_source"):
+            compile_profile(profile)
+
+    def test_alternate_udp_allows_pinning_but_only_for_udp_packets(self):
+        case = TrunkAdditionalIngressListenerTests()
+        case.setUp()
+        case.ingress.update(transport="tcp", listener="tcp_access", additional_ingress_listener="udp_access",
+                            route_requests_to_source=True)
+        for row in case.profile["trunks"][1:]:
+            row.update(transport="tcp", listener="tcp_access")
+        artifact = compile_profile(case.profile)
+        self.assertIn('$socket_in(proto) == "UDP" && ($var(ingress_trunk) == "pbx") && !b2b_pin_udp_source()', artifact)
+        del case.ingress["additional_ingress_listener"]
+        with self.assertRaisesRegex(ValueError, "route_requests_to_source"):
+            compile_profile(case.profile)

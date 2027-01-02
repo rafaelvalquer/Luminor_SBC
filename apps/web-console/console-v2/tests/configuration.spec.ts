@@ -1009,7 +1009,7 @@ test("trunk bidirecional em TCP recebe também por UDP sem mudar o listener de s
     expect(route.request().postDataJSON().profile).toEqual({
       ...current,
       trunks: [
-        { ...incoming, additional_ingress_listener: "acesso_udp", ignore_source_port: true },
+        { ...incoming, additional_ingress_listener: "acesso_udp", ignore_source_port: true, route_requests_to_source: true },
         existingOutbound,
         { id: "pbx-out", direction: "outbound", address: incoming.address, port: incoming.port,
           transport: "tcp", listener: "acesso_tcp" },
@@ -1023,6 +1023,8 @@ test("trunk bidirecional em TCP recebe também por UDP sem mudar o listener de s
   const editor = page.getByRole("region", { name: "Editar pbx", exact: true });
   await editor.getByLabel("Direção", { exact: true }).selectOption("bidirectional");
   await expect(editor.getByLabel("Ignorar porta de origem")).toHaveCount(0);
+  const routeToSource = editor.getByLabel("Enviar requisições ao IP e porta de origem", { exact: true });
+  await expect(routeToSource).toHaveCount(0);
   await editor.getByLabel("Aceitar entrada por outro transporte SIP").press("Space");
   const additional = editor.getByLabel("Listener SIP adicional de entrada", { exact: true });
   const review = editor.getByRole("button", { name: "Revisar alterações" });
@@ -1031,8 +1033,11 @@ test("trunk bidirecional em TCP recebe também por UDP sem mudar o listener de s
   await expect(editor.getByText(/Selecione um listener SIP adicional com o transporte oposto/)).toBeVisible();
   await additional.selectOption("acesso_udp");
   await editor.getByLabel("Ignorar porta de origem").check();
+  await expect(routeToSource).not.toBeChecked();
+  await routeToSource.press("Space");
   await review.press("Enter");
   await expect(editor.locator("dd").getByText("acesso_udp · UDP", { exact: true })).toBeVisible();
+  await expect(editor.locator("dd").getByText("IP e porta de origem", { exact: true })).toBeVisible();
   await editor.getByRole("button", { name: "Criar rascunho" }).press("Enter");
   await expect(editor.getByText(/Rascunho #13 criado/)).toBeVisible();
 });
@@ -1075,12 +1080,13 @@ for (const shared of [true, false]) {
   test("desativar listener adicional " + (shared ? "preserva socket compartilhado e limpa a política UDP" : "recusa socket órfão"), async ({ page }) => {
     await login(page);
     const incoming = { ...profile.trunks[0], transport: "tcp", listener: "acesso_tcp",
-      additional_ingress_listener: "acesso_udp", ignore_source_port: true };
+      additional_ingress_listener: "acesso_udp", ignore_source_port: true, route_requests_to_source: true };
     const existingOutbound = { ...profile.trunks[1], transport: shared ? "udp" : "tcp",
       listener: shared ? "acesso_udp" : "acesso_tcp" };
     const current = { ...profile, sip_listeners: ingressListeners, trunks: [incoming, existingOutbound] };
     await page.route("**/api/v1/config/versions/12", (route) => route.fulfill({ json: { ...revision, profile: current } }));
-    const { additional_ingress_listener: _ingress, ignore_source_port: _port, ...primaryOnly } = incoming;
+    const { additional_ingress_listener: _ingress, ignore_source_port: _port,
+      route_requests_to_source: _route, ...primaryOnly } = incoming;
     await page.route("**/api/v1/config/drafts", (route) => {
       expect(route.request().postDataJSON().profile).toEqual({
         ...current, trunks: [primaryOnly, existingOutbound],
@@ -1092,6 +1098,7 @@ for (const shared of [true, false]) {
       await page.getByRole("button", { name: "Editar operadora", exact: true }).click();
       const outbound = page.getByRole("region", { name: "Editar operadora", exact: true });
       await expect(outbound.getByLabel("Aceitar entrada por outro transporte SIP")).toHaveCount(0);
+      await expect(outbound.getByLabel("Enviar requisições ao IP e porta de origem")).toHaveCount(0);
       await expect(outbound.getByLabel("Editar o listener deste trunk")).toHaveCount(0);
       await expect(outbound.getByText(/Este listener é compartilhado/)).toBeVisible();
       await expect(outbound.getByRole("table", { name: "Listeners compatíveis" })).toContainText("pbx");
@@ -1099,18 +1106,50 @@ for (const shared of [true, false]) {
     }
     await page.getByRole("button", { name: "Editar pbx", exact: true }).click();
     const editor = page.getByRole("region", { name: "Editar pbx", exact: true });
+    const routeToSource = editor.getByLabel("Enviar requisições ao IP e porta de origem", { exact: true });
     await expect(editor.getByLabel("Ignorar porta de origem")).toBeChecked();
+    await expect(routeToSource).toBeChecked();
     await editor.getByLabel("Aceitar entrada por outro transporte SIP").press("Space");
     await expect(editor.getByLabel("Ignorar porta de origem")).toHaveCount(0);
+    await expect(routeToSource).toHaveCount(0);
     await editor.getByRole("button", { name: "Revisar alterações" }).press("Enter");
     if (!shared) {
       await expect(editor.getByText(/deixaria o listener acesso_udp sem trunks/)).toBeVisible();
       await expect(editor.getByRole("button", { name: "Criar rascunho" })).toHaveCount(0);
       return;
     }
-    await expect(editor.locator("dd").getByText("Desativado", { exact: true })).toBeVisible();
+    for (const label of ["Listener SIP adicional de entrada", "Destino de requisições no ingresso UDP"]) {
+      await expect(editor.locator("dl.v2-details > div").filter({ has: page.getByText(label, { exact: true }) }))
+        .toContainText("Desativado");
+    }
     await expect(editor.locator("dd").getByText("Não", { exact: true })).toBeVisible();
     await editor.getByRole("button", { name: "Criar rascunho" }).press("Enter");
     await expect(editor.getByText(/Rascunho #13 criado/)).toBeVisible();
   });
 }
+
+test("destino pelo IP de origem pode ser desativado sem perder outras opções do ingresso UDP", async ({ page }) => {
+  await login(page);
+  const expectedIngress = { ...profile.trunks[0], source_user_match: "from", ignore_source_port: true };
+  const incoming = { ...expectedIngress, route_requests_to_source: true };
+  await page.route("**/api/v1/config/versions/12", (route) => route.fulfill({
+    json: { ...revision, profile: { ...profile, trunks: [incoming, profile.trunks[1]] } },
+  }));
+  await page.route("**/api/v1/config/drafts", (route) => {
+    expect(route.request().postDataJSON().profile).toEqual({
+      ...profile, trunks: [expectedIngress, profile.trunks[1]],
+    });
+    return route.fulfill({ status: 201, json: { ...revision, id: 13 } });
+  });
+  await page.getByRole("link", { name: "SIP Trunks", exact: true }).click();
+  await page.getByRole("button", { name: "Editar pbx", exact: true }).click();
+  const editor = page.getByRole("region", { name: "Editar pbx", exact: true });
+  const routeToSource = editor.getByLabel("Enviar requisições ao IP e porta de origem", { exact: true });
+  await expect(routeToSource).toBeChecked();
+  await expect(routeToSource).toHaveAccessibleDescription(/Record-Route.*Request-URI/);
+  await routeToSource.press("Space");
+  await editor.getByRole("button", { name: "Revisar alterações" }).press("Enter");
+  await expect(editor.locator("dd").getByText("Desativado", { exact: true })).toBeVisible();
+  await editor.getByRole("button", { name: "Criar rascunho" }).press("Enter");
+  await expect(editor.getByText(/Rascunho #13 criado/)).toBeVisible();
+});

@@ -255,6 +255,7 @@ if ((sip_inventory)); then
     if [[ $upstream == 3.6.11 && $negotiated_v5 == 1 ]]; then
         patch --batch -F0 -p1 < "$repo/engines/opensips/patches/3.6.11-nap-user-agent.patch"
         patch --batch -F0 -p1 < "$repo/engines/opensips/patches/3.6.11-nap-session-duration.patch"
+        patch --batch -F0 -p1 < "$repo/engines/opensips/patches/3.6.11-nap-pin-udp-source.patch"
     fi
     build_modules+=(modules/mi_datagram)
 fi

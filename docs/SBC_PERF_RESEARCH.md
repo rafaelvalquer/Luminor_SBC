@@ -1036,3 +1036,5 @@ O Gerenciador de Rotas do Console 2.0 foi verificado com Chromium, PostgreSQL de
 O reteste do Gerenciador de Rotas confirmou geração e transições de publicação em PostgreSQL descartável. As referências de CPS, latência, jitter, CPU e RAM, a hipótese e o próximo passo de pesquisa permanecem os registrados acima.
 
 A prova de ingresso em UDP e TCP foi funcional. Os baselines, a hipótese e o próximo passo da pesquisa continuam acima.
+
+A validação do próximo salto UDP foi funcional. Hipótese, baselines e próximo passo da pesquisa permanecem acima.

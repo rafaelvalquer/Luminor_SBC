@@ -17,7 +17,7 @@ A página usa a revisão aplicada como referência. A edição cria um rascunho 
 
 - O transporte de mídia é definido pelos perfis de mídia das rotas. RTCP mux pode ser negociado no egresso com o conjunto descrito nesta página. RTP sobre TCP permanece indisponível. Os transportes e perfis TLS/SRTP existentes continuam sujeitos às políticas configuradas.
 - Interfaces de mídia, STUN, endereços externos, seleção de proxies e balanceamento precisam de contrato e prova próprios para configuração por trunk. O roteamento por grupos, a escolha de perfis de mídia e o NAT já existente mantêm seus fluxos próprios.
-- Alterações de Contact, REFER e temporizadores precisam de semântica e ensaios específicos para controle por trunk. From no destino e User-Agent por perna dependem dos módulos B2BUA compatíveis.
+- Transferência por REFER e inatividade ainda precisam de implementação e ensaios por trunk. From no destino e User-Agent por perna dependem dos módulos B2BUA compatíveis.
 
 ## Validação em laboratório
 
@@ -109,7 +109,7 @@ As provas incluem 25 INVITEs de admissão no OpenSIPS 3.6.11, com 403 por falta 
 
 A ativação numa instalação existente depende de provar diferença restrita ao bloco REGISTER, backup, prontidão de OpenSIPS e PostgreSQL, revisão auditada e retorno coordenado. A inspeção atual da Hostinger encontrou o Alpha `4433cd39`, a revisão 2 com seu hash aplicado, OpenSIPS 3.6.11 e seu driver PostgreSQL da mesma versão, PostgreSQL 17.12 e sinalização com usuário estático `opensips`. O banco dedicado, a seleção do runtime e o contrato de vínculos estavam ausentes. O firewall, o HTTPS, o agente e a sinalização responderam. A inspeção não alterou o servidor. A instalação limpa pode passar um JSON privado com `{"registrations":[]}` ao provisionador. Se houver registros armazenados, a proteção continua recusando uma entrada que os omita.
 
-Proxy de ingresso, substituição do destino Contact pela origem IP, Route para proxies, pool de proxies, controles de transferência, temporizadores individuais, STUN e RTP sobre TCP exigem contratos ou validações próprios. A capacidade de SDP, failover, HMR ou re-INVITE em outros fluxos não comprova essas políticas por trunk.
+Proxy de ingresso, Route para proxies, pool de proxies, controles de transferência, tempo de inatividade, STUN e RTP sobre TCP exigem contratos ou validações próprios. A capacidade de SDP, failover, HMR ou re-INVITE em outros fluxos não comprova essas políticas por trunk.
 
 ## Editor completo do SIP Trunk
 
@@ -281,7 +281,7 @@ O HTTPS autenticado mostrou a opção de exibição em desktop e celular, os doi
 | Usar o IP do pacote como origem | A autorização atual usa o IP observado, o listener, o transporte e Digest quando configurado. Uma alternativa exige uma associação autenticada equivalente. |
 | Forçar entrada por proxy | Depende de identificar proxies autorizados e preservar o controle de origem da NAP. |
 | Ignorar porta de origem | Disponível em ingresso UDP. A origem, o listener e o transporte continuam obrigatórios. O laboratório confirmou a porta alternativa e recusou IP e socket incorretos. |
-| Usar IP de origem em vez de Contact | Depende de validar a construção do destino no diálogo, a topologia NAT, as retransmissões e as duas pernas. |
+| Usar IP de origem em vez de Contact | Disponível para requisições do diálogo na perna de entrada UDP, com precedência de Record-Route. [Provas e limites](#controle-de-destino-das-requisições-no-diálogo) |
 | Usar número chamado da URI | Em Entrada e Bidirecional, a Request-URI é o padrão. Ao desmarcar, o número B vem do usuário do To após autorização de origem. [Provas](#origem-do-número-chamado) |
 | Solicitar RTCP mux na saída | O editor ajusta a política da perna de saída. As chamadas Standard e W2 passaram em laboratório, com aceite, recusa, failover e reofertas nos dois sentidos. A instalação tem validação própria. |
 | Adicionar proxy ao cabeçalho Route | O proxy de transporte do B2BUA e o cabeçalho Route têm efeitos distintos. A opção depende de comprovar o cabeçalho no fio e o próximo salto aplicado. |
@@ -294,7 +294,15 @@ O prazo global do B2BUA limita o tempo total de estabelecimento em segundos. A e
 
 ### Controle de destino das requisições no diálogo
 
-No comportamento atual, o teste enviou o INVITE de `192.168.56.10:5060` com Contact na porta `5098`. Em Standard e W2, um BYE iniciado pela outra perna chegou à porta do Contact e conservou o Contact na linha inicial da mensagem. As chamadas tiveram RTP e RTCP PCMA nos dois sentidos, responderam SIP 200 ao BYE e drenaram a mídia. A opção para escolher IP e porta de origem do pacote segue pendente. O próximo salto e a URI lógica são conceitos distintos. O tratamento de Record-Route requer verificação própria.
+Em **Opções SIP**, **Enviar requisições ao IP e porta de origem** aplica-se à perna de entrada UDP, inclusive quando UDP é o listener adicional. O OpenSIPS grava o endereço IPv4 e a porta observados no INVITE inicial autorizado. Para o diálogo UDP direto, o TM usa esse endereço como próximo salto e conserva o Contact na Request-URI. O Record-Route tem precedência quando presente. As chamadas TCP/TLS e as respostas ao INVITE continuam nas políticas já configuradas.
+
+Standard e W2 confirmaram re-INVITE, ACK e BYE com Contact na URI e próximo salto na porta realmente observada `5077`, diferente da porta cadastrada `5060`. O Contact usava um domínio de teste e a porta `5098`. Com a opção desligada, as requisições chegaram ao Contact na porta `5098`. Com Record-Route, chegaram à porta `5099`. Os casos com a opção ativa usaram Digest. Todos tiveram RTP e RTCP PCMA bidirecionais e drenagem. O Console passou 12 testes Playwright com API simulada, incluindo limpeza do campo ao retirar o último ingresso UDP.
+
+O módulo B2BUA de bancada tem SHA-256 `9230e5db1a470ba4707d11266ea5ed46ed3215ffe40f4ed6b7b02a916150e419`. Os logs têm SHA-256 `20fb35c156d1865cbe98d85a6f04ddde85259a0136b62caa5833501c2929dccf` em `LuminorP7Recovery:/var/tmp/luminor-nap-pin-udp.cXahA14O/result.log` (Standard) e `LuminorP7Recovery:/var/tmp/luminor-nap-pin-udp.xXyDg6X5/result.log` (W2). O parser nap5 recusou o novo comando. O patch pode ser retirado quando houver suporte equivalente no módulo upstream.
+
+#### Controle anterior de destino pelo Contact
+
+No comportamento atual, o teste enviou o INVITE de `192.168.56.10:5060` com Contact na porta `5098`. Em Standard e W2, um BYE iniciado pela outra perna chegou à porta do Contact e conservou o Contact na linha inicial da mensagem. As chamadas tiveram RTP e RTCP PCMA nos dois sentidos, responderam SIP 200 ao BYE e drenaram a mídia. Esse ensaio estabeleceu a referência com a opção desligada.
 
 Os resultados estão em `LuminorP7Recovery:/var/tmp/luminor-nap-contact-baseline.Wtv0FgZP/result.log` (Standard) e `LuminorP7Recovery:/var/tmp/luminor-nap-contact-baseline.QSh4f82O/result.log` (W2). Ambos têm SHA-256 `4da4c1e86f2d8402f1f457a042036ef96dc358e9fc79d95399b248ef8eb1ffb5`.
 

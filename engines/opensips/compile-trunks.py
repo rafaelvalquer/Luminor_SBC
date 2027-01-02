@@ -679,7 +679,7 @@ def read_trunks(rows, listener, sip_listeners=None, endpoints=None, *, groups=No
                                                 "ignore_source_port", "hold_forwarding", "rtcp_mux", "egress_from",
                                                 "user_agent", "trust_asserted_identity", "fallback_timeout_ms",
                                                 "max_session_duration_seconds", "called_number_source",
-                                                "additional_ingress_listener") if field in row)
+                                                "additional_ingress_listener", "route_requests_to_source") if field in row)
         require_fields(row, fields)
         name = row["id"]
         if not isinstance(name, str) or not re.fullmatch(r"[a-z][a-z0-9_-]{0,31}", name) or name in trunks:
@@ -749,10 +749,10 @@ def read_trunks(rows, listener, sip_listeners=None, endpoints=None, *, groups=No
             mode = row["source_user_match"]
             if direction != "inbound" or not isinstance(mode, str) or mode not in SOURCE_USER_FIELDS:
                 raise ValueError(f"{name}: source_user_match requires a supported inbound user check")
-        if "ignore_source_port" in row:
-            udp_ingress = transport == "udp" or (additional_ingress is not None and additional_ingress.transport == "udp")
-            if direction != "inbound" or not udp_ingress or type(row["ignore_source_port"]) is not bool:
-                raise ValueError(f"{name}: ignore_source_port requires an inbound UDP listener and a Boolean value")
+        udp_ingress = transport == "udp" or (additional_ingress is not None and additional_ingress.transport == "udp")
+        for option in ("ignore_source_port", "route_requests_to_source"):
+            if option in row and (direction != "inbound" or not udp_ingress or type(row[option]) is not bool):
+                raise ValueError(f"{name}: {option} requires an inbound UDP listener and a Boolean value")
         if "hold_forwarding" in row and type(row["hold_forwarding"]) is not bool:
             raise ValueError(f"{name}: hold_forwarding requires a Boolean value")
         if "rtcp_mux" in row and (direction != "outbound" or type(row["rtcp_mux"]) is not bool):
@@ -2026,7 +2026,8 @@ def render_routes(routes, listener, digest, caller_id, b2b_profiles, domain_prox
                   number_normalization, capture_hmr, *, source_user_matches=None, sip_inventory=False, routing_trace=False, routing_unmatched=False, routing_availability=False,
                   trace_provenance=False, trace_evaluation=False, advertised_ip=None, setup_timeout=None,
                   trunk_listeners=None, hold_blocked=None, rtcp_mux=None, nap_from=None, nap_ua=None,
-                  asserted_identity=None, fallback_timeouts=None, max_session_durations=None, called_number_from_to=()):
+                  asserted_identity=None, fallback_timeouts=None, max_session_durations=None, called_number_from_to=(),
+                  route_requests_to_source=()):
     destination_check = f'$rd != "{listener}"'
     if advertised_ip is not None:
         destination_check += f' && $rd != "{advertised_ip}"'
@@ -2043,6 +2044,14 @@ def render_routes(routes, listener, digest, caller_id, b2b_profiles, domain_prox
     lines.extend(render_source_user_checks(source_user_matches or {}))
     v2_ingresses = {route.inbound for route in routes if route.v2}
     lines.extend(render_caller_id_policies(caller_id, listener, v2_ingresses, asserted_identity))
+    if route_requests_to_source:
+        ingress = " || ".join(f'$var(ingress_trunk) == "{name}"' for name in sorted(route_requests_to_source))
+        lines.extend([
+            f'if ($socket_in(proto) == "UDP" && ({ingress}) && !b2b_pin_udp_source()) {{',
+            '    send_reply(400, "Invalid UDP Dialog Source");',
+            '    exit;',
+            '}',
+        ])
     if called_number_from_to:
         ingress = " || ".join(f'$var(ingress_trunk) == "{name}"' for name in sorted(called_number_from_to))
         lines.extend([
@@ -3847,7 +3856,9 @@ def compile_profile(profile, config, *, ng_context_identity=False, rc2_affinity=
                                  asserted_identity=asserted_identity, fallback_timeouts=fallback_timeouts,
                                  max_session_durations=max_session_durations,
                                  called_number_from_to={row["id"] for row in profile["trunks"]
-                                                        if row.get("called_number_source") == "to"})
+                                                        if row.get("called_number_source") == "to"},
+                                 route_requests_to_source={row["id"] for row in profile["trunks"]
+                                                           if row.get("route_requests_to_source") is True})
     retry_caller_id = any(route.v2 and route.uses_retry_caller_id for route in routes)
     failover_trunks = {member.trunk for route in routes if route.group and route.group.failover_retries
                        for member in route.group.members[1:]}

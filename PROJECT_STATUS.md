@@ -1,5 +1,7 @@
 # Estado do projeto
 
+O próximo salto das requisições na perna UDP direta pode usar o IP e a porta observados no INVITE autorizado. Standard e W2 confirmaram re-INVITE, ACK, BYE, preservação de Contact e Record-Route, mídia e drenagem. [Contrato e evidências](docs/development/console-v2/sip-trunks.md#controle-de-destino-das-requisições-no-diálogo)
+
 O Alpha `34ea26d9` passou na conferência offline com os listeners UDP e TCP no perfil integrado. A prova do pacote instalado em VM usa o Alpha anterior `1b58f23e` e segue em execução. [Bundle e hashes](docs/development/console-v2/sip-trunks.md#entrada-sip-em-udp-e-tcp)
 
 SIP Trunks de Entrada e Bidirecionais podem receber por UDP e TCP em listeners nomeados. Standard e W2 confirmaram Digest, saída no transporte previsto, mídia PCMA bilateral e os controles de origem, listener e destino. [Contrato e evidências](docs/development/console-v2/sip-trunks.md#entrada-sip-em-udp-e-tcp)

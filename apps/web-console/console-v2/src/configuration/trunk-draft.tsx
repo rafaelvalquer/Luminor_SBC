@@ -119,6 +119,7 @@ export function TrunkDraft({ access, revision, trunk, logicalID, pair, registrat
   const selectedAdditionalListener = hasIngress && acceptAdditionalIngress ? compatibleAdditionalListener : "";
   const hasUDPIngress = hasIngress && (transport === "udp" || (transport === "tcp" && !!selectedAdditionalListener));
   const [ignorePort, setIgnorePort] = useState(originalIngress.ignore_source_port === true);
+  const [sendToSource, setSendToSource] = useState(originalIngress.route_requests_to_source === true);
   const originalHoldIn = originalIngress.hold_forwarding !== false;
   const originalTrustPAI = originalIngress.trust_asserted_identity === true;
   const originalUseRequestUri = originalIngress.called_number_source !== "to";
@@ -171,6 +172,7 @@ export function TrunkDraft({ access, revision, trunk, logicalID, pair, registrat
     maxSessionDuration?: number | null;
     calledNumberSource?: "request_uri" | "to";
     additionalIngressListener?: string | null;
+    routeRequestsToSource?: boolean;
   } | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -414,6 +416,8 @@ export function TrunkDraft({ access, revision, trunk, logicalID, pair, registrat
     setProposed({ id, changes, approved: approvedIP, sourceGroup, probe, listenerChange, mediaChange, hold, registration,
       assertedIdentity, fallbackTimeout, maxSessionDuration,
       additionalIngressListener: selectedAdditionalListener || (originalAdditionalListener ? null : undefined),
+      routeRequestsToSource: hasUDPIngress && sendToSource ? true :
+        originalIngress.route_requests_to_source !== undefined ? false : undefined,
       calledNumberSource: hasIngress && useRequestUri !== originalUseRequestUri
         ? (useRequestUri ? "request_uri" : "to") : undefined,
       userAgent: agentChanges,
@@ -429,7 +433,8 @@ export function TrunkDraft({ access, revision, trunk, logicalID, pair, registrat
     setError("");
     const { id, changes, approved: approvedIP, sourceGroup, probe, listenerChange, mediaChange, hold,
       rtcpMux: proposedRtcpMux, egressFrom: proposedEgressFrom, registration, userAgent: agentChanges,
-      assertedIdentity, fallbackTimeout, maxSessionDuration, calledNumberSource, additionalIngressListener } = proposed;
+      assertedIdentity, fallbackTimeout, maxSessionDuration, calledNumberSource, additionalIngressListener,
+      routeRequestsToSource } = proposed;
     const apply = (item: Trunk): Trunk => {
       const holdForwarding = hold[item.direction];
       const updated = { ...record(item), ...item, ...changes,
@@ -456,10 +461,15 @@ export function TrunkDraft({ access, revision, trunk, logicalID, pair, registrat
         }
         for (const key of ["max_sessions", "max_caps", "source_group", "reuse_tls_flow", "digest", "caller_id",
           "source_user_match", "ignore_source_port", "trust_asserted_identity", "called_number_source",
-          "fallback_timeout_ms", "max_session_duration_seconds", "additional_ingress_listener"]) {
+          "fallback_timeout_ms", "max_session_duration_seconds", "additional_ingress_listener", "route_requests_to_source"]) {
           delete (updated as Record<string, unknown>)[key];
         }
       } else {
+        if (routeRequestsToSource !== undefined) {
+          const trunkFields = updated as Record<string, unknown>;
+          if (routeRequestsToSource) trunkFields.route_requests_to_source = true;
+          else delete trunkFields.route_requests_to_source;
+        }
         if (additionalIngressListener === null) delete (updated as Record<string, unknown>).additional_ingress_listener;
         else if (additionalIngressListener) (updated as Record<string, unknown>).additional_ingress_listener = additionalIngressListener;
         if (calledNumberSource === "request_uri") delete (updated as Record<string, unknown>).called_number_source;
@@ -638,6 +648,12 @@ export function TrunkDraft({ access, revision, trunk, logicalID, pair, registrat
           onChange={(event) => setIgnorePort(event.target.checked)} />}
         {hasUDPIngress &&
           <p className="muted">A opção vale para o ingresso UDP. Os controles por IP, transporte e listener continuam ativos.</p>}
+        {hasUDPIngress && <>
+          <Check label="Enviar requisições ao IP e porta de origem" checked={sendToSource}
+            aria-describedby={form + "-route-to-source"} onChange={(event) => setSendToSource(event.target.checked)} />
+          <p id={form + "-route-to-source"} className="muted">Em diálogos UDP diretos, usa o IP e a porta de origem como próximo salto.
+            Se houver Record-Route, a rota registrada tem precedência. A Request-URI é preservada.</p>
+        </>}
         {hasIngress && <Check label="Encaminhar HOLD iniciado pela perna de entrada" checked={holdIn}
           onChange={(event) => setHoldIn(event.target.checked)} />}
         <p className="muted">Ao desmarcar, o SBC recusa pedidos de HOLD iniciados nessa perna durante a chamada.
@@ -646,7 +662,7 @@ export function TrunkDraft({ access, revision, trunk, logicalID, pair, registrat
           onChange={(event) => setUseRequestUri(event.target.checked)} />
         <p className="muted" id={form + "-called-number"}>Ao desmarcar, o roteamento usa a parte de usuário do cabeçalho To.</p>
         {hasEgress && outboundOptions}
-        <p className="muted">Controles individuais de uso do endereço de origem do pacote, proxy de entrada, destino de requisições no lugar de Contact, Route, balanceamento, transferência e Refer-To ainda indisponíveis.</p>
+        <p className="muted">Controles individuais de uso do endereço de origem do pacote, proxy de entrada, Route, balanceamento, transferência e Refer-To ainda indisponíveis.</p>
       </TrunkSection>}
       {hasIngress && <TrunkSection name="limits">
         <Field label="Timeout de fallback (ms)" name="fallback_timeout_ms" form={form} type="number"
@@ -750,6 +766,8 @@ export function TrunkDraft({ access, revision, trunk, logicalID, pair, registrat
           <dd>{proposed.mediaChange.name} · {proposed.mediaChange.route.inbound} → {proposed.mediaChange.route.outbound}</dd></div>}
         {proposed.changes.source_user_match && <div><dt>Identificação de origem</dt>
           <dd>{sources.find(({ value }) => value === proposed.changes.source_user_match)?.label}</dd></div>}
+        {proposed.routeRequestsToSource !== undefined && <div><dt>Destino de requisições no ingresso UDP</dt>
+          <dd>{proposed.routeRequestsToSource ? "IP e porta de origem" : "Desativado"}</dd></div>}
         {proposed.calledNumberSource && <div><dt>Número chamado na entrada</dt>
           <dd>{proposed.calledNumberSource === "to" ? "Usuário do cabeçalho To" : "Usuário da Request-URI"}</dd></div>}
         {proposed.assertedIdentity && <div><dt>P-Asserted-Identity na entrada</dt>

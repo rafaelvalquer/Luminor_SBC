@@ -1,0 +1,118 @@
+--- a/parser/msg_parser.h
++++ b/parser/msg_parser.h
+@@ -136,6 +136,7 @@
+ #define FL_B2B_PIN_TLS_FLOW  (1<<27) /* bind a B2B server dialog to this TLS connection */
+ #define FL_TM_LOCAL_ANSWER_OMIT_BODY (1U<<28) /* offer and answer already completed */
+ #define FL_TM_LOCAL_ANSWER_SUPPRESS (1U<<29) /* reliable answer cannot be sent yet */
++#define FL_B2B_PIN_UDP_SOURCE (1U<<30) /* pin a direct UDP B2B server dialog to the INVITE source */
+
+ /* define the # of unknown URI parameters to parse */
+ #define URI_MAX_U_PARAMS 10
+--- a/modules/b2b_entities/b2b_entities.c
++++ b/modules/b2b_entities/b2b_entities.c
+@@ -137,7 +137,24 @@
+ 	return 0;
+ }
+
++static int b2b_pin_udp_source(struct sip_msg *msg)
++{
++	if (msg->first_line.type != SIP_REQUEST ||
++			msg->first_line.u.request.method_value != METHOD_INVITE ||
++			msg->rcv.proto != PROTO_UDP || msg->rcv.src_su.s.sa_family != AF_INET ||
++			!su_getport(&msg->rcv.src_su) ||
++			parse_headers(msg, HDR_EOH_F, 0) < 0 || !msg->to ||
++			!get_to(msg) || get_to(msg)->tag_value.len)
++		return -1;
++
++	/* An explicit route set takes precedence over a symmetric UDP next hop. */
++	if (!msg->record_route)
++		msg->msg_flags |= FL_B2B_PIN_UDP_SOURCE;
++	return 1;
++}
++
+ static const cmd_export_t cmds[] = {
++	{"b2b_pin_udp_source", (cmd_function)b2b_pin_udp_source, {{0,0,0}}, REQUEST_ROUTE},
+ 	{"luminor_b2be_nap_ua_v1", (cmd_function)bind_nap_ua, {{0,0,0}}, 0},
+ 	{"b2b_pin_tls_flow", (cmd_function)b2b_pin_tls_flow, {{0,0,0}}, REQUEST_ROUTE},
+ 	{"ua_session_server_init", (cmd_function)b2b_ua_server_init, {
+--- a/modules/b2b_entities/dlg.h
++++ b/modules/b2b_entities/dlg.h
+@@ -126,7 +126,8 @@
+ 	dlg_leg_t*           legs;
+ 	const struct socket_info*  send_sock;
+ 	unsigned int tls_flow_id;
+-	union sockaddr_union tls_flow_peer;
++	union sockaddr_union pinned_peer;
++	unsigned char pin_udp_source;
+ 	unsigned int         last_reply_code;
+ 	int                  db_flag;
+ 	int                  replicated;
+--- a/modules/b2b_entities/dlg.c
++++ b/modules/b2b_entities/dlg.c
+@@ -482,7 +482,8 @@
+ 	new_dlg->db_flag          = dlg->db_flag;
+ 	new_dlg->send_sock        = dlg->send_sock;
+ 	new_dlg->tls_flow_id      = dlg->tls_flow_id;
+-	new_dlg->tls_flow_peer    = dlg->tls_flow_peer;
++	new_dlg->pinned_peer      = dlg->pinned_peer;
++	new_dlg->pin_udp_source   = dlg->pin_udp_source;
+
+ 	return new_dlg;
+ }
+@@ -2757,7 +2758,10 @@
+ 	dlg.send_sock = msg->rcv.bind_address;
+ 	if (!init_dlg && (msg->msg_flags & FL_B2B_PIN_TLS_FLOW)) {
+ 		dlg.tls_flow_id = msg->rcv.proto_reserved1;
+-		dlg.tls_flow_peer = msg->rcv.src_su;
++		dlg.pinned_peer = msg->rcv.src_su;
++	} else if (!init_dlg && (msg->msg_flags & FL_B2B_PIN_UDP_SOURCE)) {
++		dlg.pin_udp_source = 1;
++		dlg.pinned_peer = msg->rcv.src_su;
+ 	}
+ 	if(init_dlg) { /* called on reply, while the existing dialog is locked */
+ 		dlg.contact[CALLER_LEG]=*local_contact;
+--- a/modules/b2b_entities/server.c
++++ b/modules/b2b_entities/server.c
+@@ -131,11 +131,18 @@
+ }
+
+
++struct pinned_udp_dialog {
++	dlg_t dialog;
++	char next_hop[sizeof("sip:255.255.255.255:65535;transport=udp")];
++};
++
+ dlg_t* b2b_server_build_dlg(b2b_dlg_t* dlg, unsigned int maxfwd)
+ {
+ 	dlg_t* td =NULL;
+
+ 	size_t size = dlg->tls_flow_id ? sizeof(struct pinned_tls_dialog) : sizeof(dlg_t);
++	if (dlg->pin_udp_source)
++		size = sizeof(struct pinned_udp_dialog);
+ 	td = pkg_malloc(size);
+ 	if(td == NULL)
+ 	{
+@@ -177,7 +184,22 @@
+ 	if (dlg->tls_flow_id) {
+ 		td->T_flags |= T_PIN_TLS_FLOW_FLAG | T_NO_DNS_FAILOVER_FLAG;
+ 		td->tls_flow_id = dlg->tls_flow_id;
+-		td->forced_to_su = dlg->tls_flow_peer;
++		td->forced_to_su = dlg->pinned_peer;
++	} else if (dlg->pin_udp_source && !td->route_set) {
++		struct pinned_udp_dialog *pinned = (struct pinned_udp_dialog *)td;
++		char ip[INET_ADDRSTRLEN];
++		int size;
++
++		if (!inet_ntop(AF_INET, &dlg->pinned_peer.sin.sin_addr, ip, sizeof(ip)))
++			goto error;
++		size = snprintf(pinned->next_hop, sizeof(pinned->next_hop), "sip:%s:%u;transport=udp",
++				ip, (unsigned int)su_getport(&dlg->pinned_peer));
++		if (size < 0 || (size_t)size >= sizeof(pinned->next_hop))
++			goto error;
++
++		/* TM builds the Request-URI from the Contact, and sends to obp. */
++		td->obp = (str){pinned->next_hop, size};
++		td->T_flags |= T_NO_DNS_FAILOVER_FLAG;
+ 	}
+
+ 	return td;
