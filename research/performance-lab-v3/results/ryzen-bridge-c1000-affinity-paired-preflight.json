@@ -1,0 +1,44 @@
+{
+  "status": "PASS_SHARED_AND_PINNED_PREFLIGHT_ONLY",
+  "scope": "same patched source and images, one Bridge arm selected per invocation",
+  "capacity_eligible": false,
+  "benchmark_started": false,
+  "khomp_paused": false,
+  "revision": "0b9acc60569177a1876ccb5e27100c6293b3ed57",
+  "calls": 1000,
+  "instances": 2,
+  "caps": 10,
+  "window_s": 120,
+  "trace_recuts": [
+    1,
+    2
+  ],
+  "arms": [
+    {
+      "name": "Shared",
+      "PinMediaPollers": false
+    },
+    {
+      "name": "Pinned",
+      "PinMediaPollers": true
+    }
+  ],
+  "verified_in_each_arm": {
+    "unchanged_source_files": 13,
+    "diagnostic_source_files": 7,
+    "images": true,
+    "engine_sipp_services_console": true
+  },
+  "proven_functional_evidence": [
+    "results/ryzen-bridge-c32-poller-pin-functional.json",
+    "results/ryzen-bridge-pinned-lifecycle-functional.json",
+    "results/ryzen-bridge-pinned-daemon-failure-functional.json"
+  ],
+  "launcher_patch": "candidate/bridge-c1000-affinity-arm-launcher.patch",
+  "launcher_patch_sha256": "51d125b2aeef7628ece413f2338efb13f171a5ee4ec44b28b294bf0ad08b7c96",
+  "raw_local_source_sha256": "6a113d59daec6ec8a00cca01331aaf2f48cd8d36ed36c177c2858f0a4f346584",
+  "normalized_base_launcher_sha256": "01915ebe2dbde1982f59e515f2af112cefd2060cf39f7cfd9ddf7939aa9d4ba6",
+  "patched_launcher_sha256": "dd2ace8f0486b3d7924a54eb057317b1a7fd9a2d8615c1d216ce046c2f7057e1",
+  "prior_original_control_stays_separate": true,
+  "selection_safety": "Execute requires the specific Khomp container already paused, plus a fresh workload-specific permission."
+}

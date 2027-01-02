@@ -1,4 +1,9 @@
-{  "bridge_c1000_central_poller_media": {
+{  "bridge_c1000_affinity_pair_preflight": {
+    "status": "PASS_SHARED_AND_PINNED_PREFLIGHT_ONLY",
+    "evidence": "results/ryzen-bridge-c1000-affinity-paired-preflight.json",
+    "sha256": "4608eb79e7e46184bc4247a7051639a2e742da77fbca0aa2f04b7bac1edc0062"
+  },
+  "bridge_c1000_central_poller_media": {
     "status": "DIAGNOSTIC_ONLY",
     "evidence": "results/ryzen-bridge-c1000-central-poller-media.json",
     "sha256": "22b97b5700c7a74d8cfc336211da455e3a266535f50b70475039cab2d8239b1c"

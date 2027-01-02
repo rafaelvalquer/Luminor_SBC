@@ -1,0 +1,73 @@
+--- a/run-bridge-c1000-2x2-two-recuts.ps1
++++ b/run-bridge-c1000-2x2-two-recuts.ps1
+@@ -1,10 +1,11 @@
+ param(
++    [Parameter(Mandatory)][ValidateSet('Shared','Pinned')][string]$Arm,
+     [switch]$Execute,
+     [ValidatePattern('^khomp-lab-vsbc-[A-Za-z0-9_.-]+$')][string]$PausedKhomp
+ )
+ 
+ $ErrorActionPreference = 'Stop'
+-$repo = Join-Path $PSScriptRoot 'bridge-c1000-2x2-two-recuts'
++$repo = 'E:/Luminor-SBC-evidence/bridge-c1000-poller-pin-checkout'
+ $worktrees = 'D:/Projetos/Luminor_SBC/.worktrees'
+ $evidence = 'E:/Luminor-SBC-evidence'
+ $reference = Join-Path $evidence 'bridge-c1000-w120-i1-20261228-150931-9867f9c779'
+@@ -36,10 +37,20 @@
+     throw 'O checkout diagnóstico contém mudanças fora do patch previsto.'
+ }
+ $patch = Join-Path $PSScriptRoot 'rc1-research-notes/research/performance-lab-v3/candidate/bridge-c1000-2x2-sched-two-recuts.patch'
+-& git -C $repo apply --reverse --check $patch
++& git -C (Join-Path $PSScriptRoot 'bridge-c1000-2x2-two-recuts') apply --reverse --check $patch
+ if ($LASTEXITCODE) { throw 'O checkout diagnóstico diverge do patch publicado.' }
++$pinAdmission = Join-Path $PSScriptRoot 'rc1-research-notes/research/performance-lab-v3/results/ryzen-bridge-c1000-poller-pin-admission.json'
++$pinContract = Get-Content -LiteralPath $pinAdmission -Raw | ConvertFrom-Json
++$pinPatch = Join-Path $PSScriptRoot 'rc1-research-notes/research/performance-lab-v3/candidate/bridge-c1000-poller-pin.patch'
++Assert-Hash $pinPatch $pinContract.patch_sha256
++& git -C $repo apply --reverse --check $pinPatch
++if ($LASTEXITCODE) { throw 'A cópia de comparação diverge do patch de afinidade publicado.' }
+ $patchedHashes = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'bridge-c1000-two-recuts-patched-hashes.json') -Raw | ConvertFrom-Json
+-foreach ($name in $expectedChanges) { Assert-Hash (Join-Path $repo $name) $patchedHashes.$name }
++foreach ($name in $expectedChanges) {
++    $pinned = $pinContract.inputs.PSObject.Properties[$name]
++    $expectedHash = if ($pinned) { $pinned.Value.patched_sha256 } else { $patchedHashes.$name }
++    Assert-Hash (Join-Path $repo $name) $expectedHash
++}
+ foreach ($file in $profile.source_sha256.PSObject.Properties) {
+     if ($file.Name -notin $expectedChanges) { Assert-Hash (Join-Path $repo $file.Name) $file.Value }
+ }
+@@ -60,6 +71,8 @@
+ if ($LASTEXITCODE -ne 0) { throw 'Não foi possível observar a bancada Docker.' }
+ $competing = @($containers | Where-Object { $_ -match '^(khomp-lab-vsbc-|luminor-v3-full-|luminor-p4-pg-)' -and (!$PausedKhomp -or $_ -cne "$PausedKhomp paused") })
+ [ordered]@{
++    arm = $Arm
++    pin_media_pollers = ($Arm -ceq "Pinned")
+     revision = $profile.revision
+     unmodified_sources_verified = @($profile.source_sha256.PSObject.Properties | Where-Object Name -NotIn $expectedChanges).Count
+     expected_diagnostic_changes = $expectedChanges
+@@ -69,6 +82,7 @@
+     competing_containers = $competing
+ } | ConvertTo-Json -Depth 3
+ if (-not $Execute) { return }
++if (!$PausedKhomp) { throw 'Execute somente dentro da janela de pausa do Khomp já autorizada.' }
+ if ($PausedKhomp -and "$PausedKhomp paused" -cnotin $containers) {
+     throw 'O contêiner esperado não está em pausa.' 
+ }
+@@ -92,6 +106,7 @@
+     EvidenceRoot = $evidence
+     SchedDiagnostic = $true
+     SchedFirstAndCentral = $true
++    PinMediaPollers = ($Arm -ceq "Pinned")
+     SippBinary = $sipp
+     SippSha256 = $profile.sipp_override_sha256
+ }
+@@ -140,7 +155,8 @@
+             $actual = Get-Content -Raw -LiteralPath $runProfile | ConvertFrom-Json
+             if ($actual.revision -eq $profile.revision -and $actual.mode -eq 'bridge' -and
+                 $actual.sched_diagnostic -and $actual.sched_first_and_central -and $actual.instances -eq 2 -and $actual.calls -eq 1000 -and $actual.window_s -eq 120 -and
+-                $actual.caps -eq 10 -and $actual.image -eq $profile.image -and
++                $actual.caps -eq 10 -and ($null -ne $actual.pin_media_pollers) -and
++                $actual.pin_media_pollers -eq ($Arm -ceq 'Pinned') -and $actual.image -eq $profile.image -and
+                 $actual.postgres_image -eq $profile.postgres_image -and
+                 $actual.sipp_override_sha256 -eq $profile.sipp_override_sha256) {
+                 foreach ($artifact in @($statusPath,$samplesPath)) {
