@@ -1,0 +1,75 @@
+{
+  "status": "PASS_FUNCTIONAL_ONLY",
+  "capacity_eligible": false,
+  "scope": "P2 IPv4 SNAT test with one daemon per run, two CPUs and one media poller per CPU",
+  "source_base": "0b9acc60569177a1876ccb5e27100c6293b3ed57",
+  "khomp_paused": false,
+  "nft_binary_version": "1.1.3",
+  "inputs_sha256": {
+    "run-p2-nat-isolated.sh": "a9fb73e0a8db85e74c27385eb044b11ee086f4663e3ca108869abb67faa7463e",
+    "nat-fixture.sh": "be5cba72d49d68c3c9052d81a2e2992b9a6d0973b4ca4ae04028e6aa0cfc28cf",
+    "bridge-poller-pin-nat-peer.py": "0a39a0cd5ca858e3b3a4dd30313a2ce9b1829dc07d4988ab3dfc5a1118acdc8c",
+    "experiment.py": "866e0ca050c5e262da7429e12117bf583d475ecc051c578eced5248aa0ce4ddf",
+    "sipp": "d903da291250c18eaad8ae3f06bc2783797c00af65c5a7f8024aa70264ff58a8",
+    "opensips": "29f2d909bf0d4443dd74f71d53913f2881d7866cae97d4376575114327534087",
+    "rtpengine": "702e6f7fd98f1827bcea8fa7256316cd95bd05b7c9be1dbebc9282506a0356f8",
+    "nft": "57bdb96c8a48844ddd6dd469c267cda951b9a466be93d254c928891ed8c3b7f0"
+  },
+  "results": [
+    {
+      "cpus": [
+        16,
+        18
+      ],
+      "poller_masks": [
+        [
+          16
+        ],
+        [
+          18
+        ]
+      ],
+      "poller_snapshot_sha256": "90be97af7e13d1482ba8e94a8448698954f52e86de10e3cb7b6a1301e618d557",
+      "same_masks_at_start_active_and_drained": true,
+      "rtp_at_each_receiver": 200,
+      "duplicate_packets": 0,
+      "missing_samples": 0,
+      "dropped_by_capture": 0,
+      "observed_direct_packets": 0,
+      "userspace_streams": 2,
+      "remaining_ng_sessions": 0,
+      "pcap_sha256": {
+        "sbc": "ecbcd5654e1cc6bde59f1c1be1e87dcbe68a89df550e9a829171071941d0656a",
+        "client": "3600e70b4551b721d28668519d836a2e0eb01618f5dc113ff6f48f810442e13c"
+      }
+    },
+    {
+      "cpus": [
+        20,
+        22
+      ],
+      "poller_masks": [
+        [
+          20
+        ],
+        [
+          22
+        ]
+      ],
+      "poller_snapshot_sha256": "8b9efdad6398ef1f723c5d4dc1b06717998a6265aa9675f105b4e63679569a7e",
+      "same_masks_at_start_active_and_drained": true,
+      "rtp_at_each_receiver": 200,
+      "duplicate_packets": 0,
+      "missing_samples": 0,
+      "dropped_by_capture": 0,
+      "observed_direct_packets": 0,
+      "userspace_streams": 2,
+      "remaining_ng_sessions": 0,
+      "pcap_sha256": {
+        "sbc": "fd921d87cb9a5c2d2bf0805a226fc10b612e8947489667b18292db2eed73499e",
+        "client": "6127cbd40b39899c710d6e761fddab2babe334dbbcc7bac049314af13f629d33"
+      }
+    }
+  ],
+  "published_helper_sha256": "91a629d75c3052be4c1cf38c65d414bc3b3aa4d6888925dc6e43fde6677a0041"
+}

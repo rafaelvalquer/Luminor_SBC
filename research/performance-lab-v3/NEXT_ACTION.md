@@ -1,5 +1,7 @@
 # Próxima ação
 
+A fixture P2 aprovou NAT IPv4 real com as máscaras 16/18 e 20/22 da candidata Bridge, em chamadas separadas. Houve 200 pacotes PCMA por sentido, tons esperados, zero descartes, zero tráfego direto e drenagem NG. O próximo diagnóstico de capacidade continua Bridge 2×2 c1000/120 s a 10 CAPS na janela autorizada. [Evidência](results/ryzen-bridge-pinned-nat-functional.json)
+
 O pareamento do Bridge c1000 separou o hiato tardio de 12 ms do acúmulo central. No tardio, as duas NGs tinham zero pares de ida acima de 5 ms no ponto médio. Os 18 ingressos tardios da NG 22251 saíram em até 0,638 ms. No central havia 357 pares de ida envelhecidos no ponto médio. O trace central segue como prioridade no Bridge 2×2 c1000/120 s a 10 CAPS, na janela autorizada. [Evidência](results/ryzen-bridge-c1000-late-prefix-pairs.json)
 
 O scanner conferiu 90.080.001 registros das duas capturas contínuas Bridge 2×2 c1000. Na rodada com trace central, localizou 12 ms de pausa simultânea no egresso de ida a +89,619 s, fora dos recortes de payload e trace. A próxima carga mantém os dois recortes previstos a 10 CAPS por 120 s. O ponto tardio fica registrado como alvo adicional. [Evidência](results/ryzen-bridge-c1000-wire-cadence.json)

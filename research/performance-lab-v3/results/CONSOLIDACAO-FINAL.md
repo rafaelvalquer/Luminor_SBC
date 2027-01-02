@@ -1547,3 +1547,11 @@ No hiato tardio de 12 ms, os 18 ingressos da NG 22251 chegaram de 11,667 a 11,99
 A janela tardia serve de controle de escassez de ingresso observado no loopback. O episódio central continua prioritário para localizar o acúmulo entre os pontos de captura. O pareamento por prefixo limita a verificação de conteúdo aos bytes retidos. A interpretação dos timestamps e do encaminhamento continua restrita à captura local. A capacidade aprovada permanece a já registrada. [Agregados e controle](ryzen-bridge-c1000-late-prefix-pairs.json)
 
 Para reproduzir, gere os insumos com `audit_bridge_wire_backlog.py RODADA INÍCIO_US DURAÇÃO_US`. Execute `gap-scan --bridge-extract INSUMOS CAPTURA.PCAP.GZ > RECORTE.PCAP` e repita o comando Python com `--extract RECORTE.PCAP`. Início e duração são relativos à janela sustentada, em microssegundos. Preserve os recortes no arquivo privado.
+
+### NAT IPv4 com as máscaras de poller da candidata Bridge
+
+A fixture P2 executou uma chamada OpenSIPS/B2BUA com SNAT IPv4 real em três namespaces WSL isolados. O RTPengine de referência da candidata foi executado com dois workers e um poller de mídia por CPU. As máscaras 16/18 e 20/22 foram testadas em rodadas sequenciais, com um daemon por rodada. O hash do binário e as máscaras efetivas foram conferidos na partida, com o diálogo ativo e após a drenagem.
+
+Cada lado recebeu 200 pacotes PCMA sem perdas ou duplicação. O chamador recebeu 880 Hz e o receptor 440 Hz em 20/20 janelas. Os dois fluxos NG seguiram em userspace. As capturas interna e externa registraram zero descartes e zero pacotes de comunicação direta entre os endpoints. A oferta com endereço privado, a porta-fonte RTP traduzido, os dois diálogos SIP, a recusa 403 da porta SIP fora do trunk e o encerramento com zero sessões NG foram verificados.
+
+A reprodução usa `run-bridge-poller-pin-nat.sh CHECKOUT RUNTIME SIPP NFT_ROOT DIRETÓRIO_EVIDÊNCIA`. Use a árvore do canário de afinidade Bridge sobre `0b9acc60569177a1876ccb5e27100c6293b3ed57`, o runtime e o SIPp selados e os pacotes Debian `nftables` e `libnftables1` extraídos em `NFT_ROOT`. O ensaio cobre RTP claro e a compatibilidade de cada máscara com o NAT. NAT simultâneo em 2×2, TLS e capacidade seguem fora da prova. As interfaces e regras do ensaio existem apenas nos namespaces próprios. [Evidência](ryzen-bridge-pinned-nat-functional.json)
