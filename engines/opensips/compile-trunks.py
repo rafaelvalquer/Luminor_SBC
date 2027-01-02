@@ -226,7 +226,7 @@ def simulate_headers(profile, inbound, raw, response_number=None, *, caller_numb
     number = response_number
     if instant is None:
         instant = int(time.time())
-    (_, _, _, _, _, _, routes, _, _, _, _, _, _, plan, _, header_rules, _, _) = read_profile(
+    (_, _, _, _, _, _, routes, _, _, _, _, _, _, plan, _, header_rules, _, _, _) = read_profile(
         profile, rc2_affinity=rc2_affinity, negotiated_v3=negotiated_v3, negotiated_v5=negotiated_v5)
     if not response:
         number_from_to = any(row["id"] == inbound and row.get("called_number_source") == "to"
@@ -2049,7 +2049,7 @@ def render_routes(routes, listener, digest, caller_id, b2b_profiles, domain_prox
                   trace_provenance=False, trace_evaluation=False, advertised_ip=None, setup_timeout=None,
                   trunk_listeners=None, hold_blocked=None, rtcp_mux=None, nap_from=None, nap_ua=None, nap_proxy_route=None,
                   nap_rtp=None, asserted_identity=None, fallback_timeouts=None, max_session_durations=None, called_number_from_to=(),
-                  route_requests_to_source=(), sip_idle_timeouts=None):
+                  route_requests_to_source=(), sip_idle_timeouts=None, egress_proxy_pools=None):
     destination_check = f'$rd != "{listener}"'
     if advertised_ip is not None:
         destination_check += f' && $rd != "{advertised_ip}"'
@@ -2279,6 +2279,8 @@ def render_routes(routes, listener, digest, caller_id, b2b_profiles, domain_prox
         if probed and not (weighted or tariffed):
             uri = f'{number_uri} + $var(healthy_target) + "{route.uri_parameters}"'
         lines.extend([f'    $ru = {uri};', f'    $var(media_profile) = "{route.media}";'])
+        if egress_proxy_pools and (proxy_pool := egress_proxy_pools.get(route.outbound)):
+            lines.extend("    " + statement for statement in render_egress_proxy_selection(route.outbound, proxy_pool))
         if rtcp_mux is not None:
             if weighted or tariffed or probed:
                 lines.append('    $rtp_relay_ctx(nap_rtcp_mux) = $var(nap_rtcp_mux);')
@@ -2353,9 +2355,23 @@ def render_routes(routes, listener, digest, caller_id, b2b_profiles, domain_prox
     return lines
 
 
+def render_primary_b2b_client(config, domain_proxy, pool_proxy, *, indent):
+    if not (domain_proxy or pool_proxy):
+        return config
+    server = f'{indent}if (!b2b_server_new("inbound") || '
+    plain_client = '!b2b_client_new("primary", $ru) ||'
+    if domain_proxy:
+        replacement = (f'{indent}if ($du == NULL) {{ $du = $ru; }}\n'
+                       + server + '!b2b_client_new("primary", $ru, $du) ||')
+    else:
+        replacement = server + ('\n' + indent + '    ($du != NULL && !b2b_client_new("primary", $ru, $du)) ||\n'
+                                + indent + '    ($du == NULL && !b2b_client_new("primary", $ru)) ||')
+    return config.replace(server + plain_client, replacement, 1)
+
+
 def render_b2b_policy(config, profiles, domain_proxy=False, *, retry_caller_id=False, setup_timeout=None,
                       retry_listeners=None, rtcp_mux=False, nap_from=False, nap_ua=False, nap_proxy_route=False,
-                      nap_rtp=False, fallback_timeout=False, nap_codec_guards=()):
+                      nap_rtp=False, fallback_timeout=False, nap_codec_guards=(), primary_proxy=False):
     start = '    if (!b2b_init_request("top hiding")) {'
     if config.count(start) != 1:
         raise ValueError("missing B2BUA setup in the template")
@@ -2707,10 +2723,7 @@ local_route {
 }
 '''
 
-    if domain_proxy:
-        config = config.replace('        if (!b2b_server_new("inbound") || !b2b_client_new("primary", $ru) ||',
-                                '        if ($du == NULL) { $du = $ru; }\n'
-                                '        if (!b2b_server_new("inbound") || !b2b_client_new("primary", $ru, $du) ||', 1)
+    config = render_primary_b2b_client(config, domain_proxy, primary_proxy, indent="        ")
     if domain_proxy or retry_caller_id or retry_listeners or rtcp_mux or nap_from or nap_ua or nap_proxy_route or nap_rtp:
         parse_entry = ['$var(retry_entry) = $(b2b_logic.ctx(failover_uris){s.select,0,|});']
         destination = "retry_entry"
@@ -3135,7 +3148,93 @@ def render_media_profiles(profiles, nap_codec_guards=(), *, routing_trace=False)
     return "".join(f"{line}\n" for line in lines)
 
 
-def render_trunk_probes(config, settings, listener, trunks, trunk_listeners, trunk_pairs, ingress_proxies):
+@dataclass(frozen=True)
+class EgressProxyPool:
+    interval: int
+    endpoints: tuple[tuple[str, int], ...]
+    transport: str
+    include_route: bool
+
+
+def read_egress_proxy_pools(profile, trunks, sip_listeners, routes, allow_public):
+    configured = profile.get("egress_proxy_pools", {})
+    if not isinstance(configured, dict):
+        raise ValueError("egress_proxy_pools requires a map keyed by outbound trunk")
+    local_addresses = {profile["listener"], profile.get("advertised_ip")}
+    for listener in sip_listeners.values():
+        local_addresses.update((listener.bind, listener.advertised_ip))
+    direct_trunks = {row["id"]: row for row in profile["trunks"]}
+    group_trunks = {member.trunk for route in routes if route.group for member in route.group.members}
+    pools = {}
+    for trunk, settings in sorted(configured.items()):
+        if trunk not in trunks or trunks[trunk][0] != "outbound" or trunks[trunk][3] not in ("udp", "tcp"):
+            raise ValueError(f"{trunk}: egress_proxy_pools requires an outbound UDP/TCP trunk")
+        if trunk in group_trunks:
+            raise ValueError(f"{trunk}: egress proxy pools currently require a direct route")
+        require_fields(settings, ("interval", "endpoints"))
+        interval, entries = settings["interval"], settings["endpoints"]
+        if type(interval) is not int or not 1 <= interval <= 60:
+            raise ValueError(f"{trunk}: egress proxy probe interval must be 1 to 60 seconds")
+        if not isinstance(entries, list) or not 2 <= len(entries) <= 8:
+            raise ValueError(f"{trunk}: egress proxy pool requires 2 to 8 endpoints")
+        endpoints = []
+        for entry in entries:
+            require_fields(entry, ("address", "port"))
+            ip = address(entry["address"], allow_public=allow_public)
+            port = entry["port"]
+            if ip in local_addresses or ip == trunks[trunk][1]:
+                raise ValueError(f"{trunk}: egress proxy address must differ from local addresses and the trunk peer")
+            if type(port) is not int or not 1024 <= port <= 65535:
+                raise ValueError(f"{trunk}: egress proxy port must be between 1024 and 65535")
+            endpoints.append((ip, port))
+        if len(set(endpoints)) != len(endpoints):
+            raise ValueError(f"{trunk}: egress proxy endpoints must be distinct")
+        pools[trunk] = EgressProxyPool(interval, tuple(endpoints), trunks[trunk][3],
+                                       direct_trunks[trunk].get("include_proxy_route", False))
+    if sum(len(pool.endpoints) for pool in pools.values()) > 32:
+        raise ValueError("egress proxy pools support at most 32 endpoints in total")
+    return pools
+
+
+def proxy_probe_name(trunk, index):
+    return f"nap_proxy_{trunk}_{index}"
+
+
+def proxy_uri(ip, port, transport):
+    return f"sip:{ip}:{port}" + (";transport=tcp" if transport == "tcp" else "")
+
+
+def render_egress_proxy_selection(trunk, pool):
+    lines = ["$var(nap_proxy_count) = 0;"]
+    for index in range(len(pool.endpoints)):
+        eligible = f"$var(nap_proxy_up_{index})"
+        lines.extend([
+            f"{eligible} = $shv({proxy_probe_name(trunk, index)}_state);",
+            f"if ({eligible} == 1) {{ $var(nap_proxy_count) = $var(nap_proxy_count) + 1; }}",
+        ])
+    lines.extend([
+        "if ($var(nap_proxy_count) == 0) {",
+        '    send_reply(503, "No Active Proxy");',
+        "    exit;",
+        "}",
+        "$var(nap_proxy_slot) = $(ci{s.md5}{s.substr,0,7}{s.hex2dec}) % $var(nap_proxy_count);",
+    ])
+    for index, (ip, port) in enumerate(pool.endpoints):
+        lines.extend([
+            f"if ($var(nap_proxy_up_{index}) == 1) {{",
+            f'    if ($var(nap_proxy_slot) == 0) {{ $du = "{proxy_uri(ip, port, pool.transport)}"; }}',
+            "    $var(nap_proxy_slot) = $var(nap_proxy_slot) - 1;",
+            "}",
+        ])
+    if pool.include_route:
+        lines.append('$b2b_logic.ctx(nap_proxy_route) = $du + ";lr";')
+    return lines
+
+
+def render_trunk_probes(config, settings, listener, trunks, trunk_listeners, trunk_pairs, ingress_proxies, proxy_pools=None):
+    only_proxy_probes = settings is None
+    if only_proxy_probes:
+        settings = {"interval": 5, "trunks": []}
     fields = ("interval", "trunks")
     if isinstance(settings, dict):
         fields += tuple(field for field in ("intervals", "report_state") if field in settings)
@@ -3146,7 +3245,7 @@ def render_trunk_probes(config, settings, listener, trunks, trunk_listeners, tru
     interval, names = settings["interval"], settings["trunks"]
     if type(interval) is not int or not 5 <= interval <= 300:
         raise ValueError("trunk probe interval must be between 5 and 300 seconds")
-    if (not isinstance(names, list) or not 1 <= len(names) <= 32
+    if (not isinstance(names, list) or not (0 if only_proxy_probes else 1) <= len(names) <= 32
             or any(not isinstance(name, str) or name not in trunks for name in names)
             or len(set(names)) != len(names)):
         raise ValueError("trunk probes require distinct configured trunks")
@@ -3164,10 +3263,16 @@ def render_trunk_probes(config, settings, listener, trunks, trunk_listeners, tru
         config = config.replace('loadmodule "maxfwd.so"', 'loadmodule "maxfwd.so"\nloadmodule "cfgutils.so"', 1)
     anchor = 'modparam("b2b_entities", "db_mode", 0)'
     params = []
-    timers, captures, replies, exported = {}, [], [], []
+    timers, captures, replies, exported, proxy_exported = {}, [], [], [], []
+    entries = []
     for name in sorted(names):
         _, ip, port, transport = trunks[name]
-        ip = ingress_proxies.get(name, ip)
+        entries.append((name, f"probe:{name}", ingress_proxies.get(name, ip), port,
+                        transport, intervals.get(name, interval), False, 0))
+    for trunk, pool in (proxy_pools or {}).items():
+        for index, (ip, port) in enumerate(pool.endpoints):
+            entries.append((trunk, f"nap-proxy:{trunk}:{index}", ip, port, pool.transport, pool.interval, True, index))
+    for name, probe_context, ip, port, transport, seconds, is_proxy, index in entries:
         scheme = "sips" if transport == "tls" else "sip"
         suffix = ";transport=tcp" if transport == "tcp" else ""
         target = f"{scheme}:{ip}:{port}{suffix}"
@@ -3179,9 +3284,20 @@ def render_trunk_probes(config, settings, listener, trunks, trunk_listeners, tru
             probe_force = f" {socket.force()}"
             probe_socket_match = f" && {socket.ingress_match()}"
         # IDs may contain hyphens. The shared-variable name is quoted in shvset.
-        state, last = f"$shv(probe_state_{name})", f"$shv(probe_last_{name})"
-        call_id = f"$shv(probe_call_{name})"
-        if report_state:
+        if is_proxy:
+            key = proxy_probe_name(name, index)
+            state_key, last_key, call_key = f"{key}_state", f"{key}_last", f"{key}_call"
+        else:
+            state_key, last_key, call_key = f"probe_state_{name}", f"probe_last_{name}", f"probe_call_{name}"
+        state, last, call_id = f"$shv({state_key})", f"$shv({last_key})", f"$shv({call_key})"
+        if is_proxy:
+            for value, status in ((1, "up"), (-1, "down"), (0, "pending")):
+                proxy_exported.extend([
+                    f"                if ({state} == {value}) {{",
+                    f'                    append_to_reply("X-Luminor-Nap-Proxy: {name} {ip}:{port} {status}\\r\\n");',
+                    "                }",
+                ])
+        elif report_state:
             exported.extend([
                 f"                if ({state} == 1) {{",
                 f'                    append_to_reply("X-Luminor-Trunk-Probe: {name} up\\r\\n");',
@@ -3191,43 +3307,66 @@ def render_trunk_probes(config, settings, listener, trunks, trunk_listeners, tru
                 f'                    append_to_reply("X-Luminor-Trunk-Probe: {name} pending\\r\\n");',
                 "                }",
             ])
-        params.extend([f'modparam("cfgutils", "shvset", "probe_call_{name}=s:unset")',
-                       f'modparam("cfgutils", "shvset", "probe_state_{name}=i:0")',
-                       f'modparam("cfgutils", "shvset", "probe_last_{name}=i:0")'])
-        seconds = intervals.get(name, interval)
-        timers.setdefault(seconds, []).extend([
-            f"    if ({last} == 0) {{ {last} = $Ts; }}",
-            f"    $var(probe_age) = $Ts - {last};",
+        params.extend([f'modparam("cfgutils", "shvset", "{call_key}=s:unset")',
+                       f'modparam("cfgutils", "shvset", "{state_key}=i:0")',
+                       f'modparam("cfgutils", "shvset", "{last_key}=i:0")'])
+        log_peer = f"proxy probe {name} {ip}:{port}" if is_proxy else f"trunk probe {name}"
+        request = f't_new_request("OPTIONS", "{target}", "{scheme}:health@{origin}", "{target}", , "{probe_context}");'
+        expired = [
             f"    if ({state} != -1 && $var(probe_age) >= {2 * seconds}) {{",
             f"        {state} = -1;",
-            f'        xlog("L_WARN", "Luminor trunk probe {name} down (timeout)\\n");',
+            f'        xlog("L_WARN", "Luminor {log_peer} down (timeout)\\n");',
             "    }",
-            f'    t_new_request("OPTIONS", "{target}", "{scheme}:health@{origin}", "{target}", , "probe:{name}");',
-        ])
-        captures.append(f'    if ($avp(uac_ctx) == "probe:{name}") {{{probe_force} {call_id} = $ci; }}')
+        ]
+        timer = timers.setdefault(seconds, [])
+        if is_proxy:
+            # Do not replace an outstanding transaction before its deadline.
+            timer.extend([
+                f'    if ({call_id} != "unset") {{',
+                f"        $var(probe_age) = $Ts - {last};",
+                f"        if ($var(probe_age) >= {2 * seconds}) {{",
+                f'            {call_id} = "unset";',
+                "        }",
+                *["    " + line for line in expired],
+                "    }",
+                f'    if ({call_id} == "unset") {{',
+                f"        {last} = $Ts;",
+                "        " + request,
+                "    }",
+            ])
+        else:
+            timer.extend([
+                f"    if ({last} == 0) {{ {last} = $Ts; }}",
+                f"    $var(probe_age) = $Ts - {last};",
+                *expired, "    " + request,
+            ])
+        captures.append(f'    if ($avp(uac_ctx) == "{probe_context}") {{{probe_force} {call_id} = $ci; }}')
         replies.extend([
             f'    if ($rm == "OPTIONS" && $ci == {call_id} && $si == "{ip}" && $sp == {port} &&'
             f' $socket_in(proto) == "{transport.upper()}"{probe_socket_match}) {{',
+            *([f'        if ($rs >= 200) {{ {call_id} = "unset"; }}'] if is_proxy else []),
             '        if ($rs >= 200 && $rs < 300) {',
-            f'            {last} = $Ts;',
+            *([] if is_proxy else [f'            {last} = $Ts;']),
             f'            if ({state} != 1) {{',
             f"                {state} = 1;",
-            f'                xlog("L_NOTICE", "Luminor trunk probe {name} up ($rs)\\n");',
+            f'                xlog("L_NOTICE", "Luminor {log_peer} up ($rs)\\n");',
             '            }',
             f'        }} else if ($rs >= 300 && {state} != -1) {{',
             f'            {state} = -1;',
-            f'            xlog("L_WARN", "Luminor trunk probe {name} down ($rs)\\n");',
+            f'            xlog("L_WARN", "Luminor {log_peer} down ($rs)\\n");',
             '        }',
             '    }',
         ])
     config = config.replace(anchor, "\n".join(params) + "\n" + anchor, 1)
-    if exported:
+    for request_name, report in (("luminor-trunk-probes", exported), ("luminor-nap-proxy-probes", proxy_exported)):
+        if not report:
+            continue
         readiness = '        if ($si == "127.0.0.1" && is_method("OPTIONS") && !has_totag()) {\n'
         if config.count(readiness) != 1:
             raise ValueError("missing local SIP readiness route")
         config = config.replace(readiness, readiness +
-                                '            if ($rU == "luminor-trunk-probes") {\n' +
-                                "\n".join(exported) + "\n            }\n", 1)
+                                f'            if ($rU == "{request_name}") {{\n' +
+                                "\n".join(report) + "\n            }\n", 1)
     local = "local_route {\n"
     capture = "\n".join(captures) + "\n"
     if local in config:
@@ -3487,7 +3626,7 @@ def read_profile(profile, *, rc2_affinity=False, negotiated_v3=False, negotiated
     if isinstance(profile, dict) and "resolved_endpoints" in profile:
         fields += ("resolved_endpoints",)
     if isinstance(profile, dict):
-        fields += tuple(field for field in ("allow_public_sip_peers", "network_groups", "trunk_pairs", "voip_mode") if field in profile)
+        fields += tuple(field for field in ("allow_public_sip_peers", "network_groups", "trunk_pairs", "voip_mode", "egress_proxy_pools") if field in profile)
     require_fields(profile, fields)
     global_caps = profile.get("global_max_caps")
     if "global_max_caps" in profile and (type(global_caps) is not int or not 1 <= global_caps <= 2147483647):
@@ -3566,9 +3705,10 @@ def read_profile(profile, *, rc2_affinity=False, negotiated_v3=False, negotiated
             if row.get("fallback_timeout_ms", 0) >= timeout * 1000:
                 raise ValueError(f'{row["id"]}: fallback_timeout_ms must be shorter than setup_timeout_seconds')
     header_rules = read_header_rules(profile.get("header_rules", []), trunks)
+    egress_proxy_pools = read_egress_proxy_pools(profile, trunks, sip_listeners, routes, allow_public)
     return (listener, trunks, digest, caller_id, profiles, transports, routes, tls_flows, caps,
             session_limits, group_limits, global_caps, direction_limits, routing_plan, number_normalization, header_rules,
-            sip_listeners, source_networks)
+            sip_listeners, source_networks, egress_proxy_pools)
 
 
 def admission_refusal(reason, policy, scope, cause, observe, indent):
@@ -4010,7 +4150,7 @@ def compile_profile(profile, config, *, ng_context_identity=False, rc2_affinity=
             raise ValueError("engine session limits require a supported RC.2 engine and a positive signed 32-bit integer")
     (listener, trunks, digest, caller_id, profiles, transports, routes, tls_flows,
      caps, session_limits, group_limits, global_caps, direction_limits, routing_plan, number_normalization,
-     header_rules, sip_listeners, source_networks) = read_profile(
+     header_rules, sip_listeners, source_networks, egress_proxy_pools) = read_profile(
          profile, rc2_affinity=rc2_affinity, negotiated_v3=negotiated_v3, negotiated_v5=negotiated_v5)
     trunk_listeners = ({trunk["id"]: (trunk["listener"], sip_listeners[trunk["listener"]])
                         for trunk in profile["trunks"]} if sip_listeners else {})
@@ -4077,7 +4217,7 @@ def compile_profile(profile, config, *, ng_context_identity=False, rc2_affinity=
               if (policy := nap_user_agent_policy(row["user_agent"], row["id"]))}
     nap_proxy_route = {}
     for row in profile["trunks"]:
-        if row.get("include_proxy_route") is True:
+        if row.get("include_proxy_route") is True and row["id"] not in egress_proxy_pools:
             _, ip, port, transport = trunks[row["id"]]
             transport_parameter = ";transport=tcp" if transport == "tcp" else ""
             nap_proxy_route[row["id"]] = f"sip:{ip}:{port}{transport_parameter};lr"
@@ -4098,6 +4238,7 @@ def compile_profile(profile, config, *, ng_context_identity=False, rc2_affinity=
                                  nap_proxy_route=nap_proxy_route, nap_rtp=nap_rtp,
                                  asserted_identity=asserted_identity, fallback_timeouts=fallback_timeouts,
                                  max_session_durations=max_session_durations, sip_idle_timeouts=sip_idle_timeouts,
+                                 egress_proxy_pools=egress_proxy_pools,
                                  called_number_from_to={row["id"] for row in profile["trunks"]
                                                         if row.get("called_number_source") == "to"},
                                  route_requests_to_source={row["id"] for row in profile["trunks"]
@@ -4116,6 +4257,7 @@ def compile_profile(profile, config, *, ng_context_identity=False, rc2_affinity=
             rtcp_mux=rtcp_mux is not None, nap_from=bool(nap_from), nap_ua=bool(nap_ua),
             nap_proxy_route=bool(nap_proxy_route), nap_rtp=bool(nap_rtp),
             fallback_timeout=bool(fallback_timeouts), nap_codec_guards=nap_codec_guards,
+            primary_proxy=bool(egress_proxy_pools),
         )
     if any(media.rtp_to_sip_info or media.dtmf_info_leg for media in profiles.values()):
         config = config.replace('loadmodule "rtpengine.so"\n',
@@ -4152,13 +4294,8 @@ event_route[E_RTPENGINE_NOTIFICATION] {
         destinations.extend(f'remove_hf("{header}");' for header in headers if header not in request_headers)
         anchor = 'modparam("b2b_logic", "db_mode", 0)\n'
         config = config.replace(anchor, anchor + f'modparam("b2b_logic", "custom_headers", "{";".join(headers)}")\n', 1)
-    if domain_proxy and (response_rules or mappings):
-        config = config.replace(
-            '    if (!b2b_server_new("inbound") || !b2b_client_new("primary", $ru) ||\n'
-            '        !b2b_init_request("luminor_hmr",',
-            '    if ($du == NULL) { $du = $ru; }\n'
-            '    if (!b2b_server_new("inbound") || !b2b_client_new("primary", $ru, $du) ||\n'
-            '        !b2b_init_request("luminor_hmr",', 1)
+    if response_rules or mappings:
+        config = render_primary_b2b_client(config, domain_proxy, bool(egress_proxy_pools), indent="    ")
     additional_ingress_listeners = {row["id"]: sip_listeners[row["additional_ingress_listener"]]
                                     for row in profile["trunks"] if "additional_ingress_listener" in row}
     ingress_proxies = {row["id"]: str(source_networks[row["id"]][0].network_address)
@@ -4248,11 +4385,14 @@ event_route[E_RTPENGINE_NOTIFICATION] {
                                 'modparam("b2b_logic", "b2bl_from_spec_param", "$var(caller_id_from)")\n', 1)
     config = replace_policy(config, "ingress", ingress)
     config = replace_policy(config, "destination", destinations)
-    if "trunk_probes" in profile:
+    if "trunk_probes" in profile or egress_proxy_pools:
         trunk_pairs = read_trunk_pairs(profile.get("trunk_pairs", {}))
-        config = render_trunk_probes(config, profile["trunk_probes"], listener, trunks, trunk_listeners, trunk_pairs,
-                                     ingress_proxies)
-    if nap_proxy_route:
+        settings = profile["trunk_probes"] if "trunk_probes" in profile else None
+        if settings is None and "trunk_probes" in profile:
+            raise ValueError("trunk_probes requires a probe configuration")
+        config = render_trunk_probes(config, settings, listener, trunks, trunk_listeners, trunk_pairs,
+                                     ingress_proxies, proxy_pools=egress_proxy_pools)
+    if nap_proxy_route or any(pool.include_route for pool in egress_proxy_pools.values()):
         config = config.replace('loadmodule "tm.so"\n',
                                 'loadmodule "tm.so"\nmodparam("tm", "luminor_local_route_ack", 1)\n', 1)
         local = "local_route {\n"
@@ -4479,7 +4619,7 @@ def describe_effective_voip(profile, profiles, media_name):
 
 
 def simulate_v2(profile, inbound, original_a, original_b, instant, call_id=None, *, rc2_affinity=False, negotiated_v3=False, negotiated_v5=False):
-    (listener, trunks, _, caller_id, profiles, _, routes, _, _, _, _, _, _, plan, normalization, _, _, _) = read_profile(
+    (listener, trunks, _, caller_id, profiles, _, routes, _, _, _, _, _, _, plan, normalization, _, _, _, proxy_pools) = read_profile(
         profile, rc2_affinity=rc2_affinity, negotiated_v3=negotiated_v3, negotiated_v5=negotiated_v5)
     if plan is None or inbound not in trunks or trunks[inbound][0] != "inbound":
         raise ValueError("V2 simulation requires a V2 profile and a configured ingress")
@@ -4592,6 +4732,8 @@ def simulate_v2(profile, inbound, original_a, original_b, instant, call_id=None,
             "attempt": index, "outbound": trunk, "uri": f"{route.scheme}:{attempt_b}{target}",
             "from": f"<sip:{attempt_a}@{listener}>", "a": attempt_a, "b": attempt_b,
         }
+        if trunk in proxy_pools:
+            attempt["next_hop_policy"] = "active_egress_proxy_pool"
         if filters or expressions:
             attempt["expressions"] = filters + expressions
         decision["attempts"].append(attempt)
@@ -4600,7 +4742,7 @@ def simulate_v2(profile, inbound, original_a, original_b, instant, call_id=None,
 
 def simulate(profile, inbound, number, instant, call_id=None, *, rc2_affinity=False, negotiated_v3=False, negotiated_v5=False,
              sip_inventory=False):
-    listener, trunks, _, _, profiles, transports, routes, *_, number_normalization, _, sip_listeners, _ = read_profile(
+    listener, trunks, _, _, profiles, transports, routes, *_, number_normalization, _, sip_listeners, _, _ = read_profile(
         profile, rc2_affinity=rc2_affinity, negotiated_v3=negotiated_v3, negotiated_v5=negotiated_v5)
     if "tls" in transports:
         tls_parameters(profile["tls"], listener, trunks, sip_listeners)

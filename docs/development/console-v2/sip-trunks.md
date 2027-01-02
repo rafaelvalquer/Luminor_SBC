@@ -17,7 +17,7 @@ A página usa a revisão aplicada como referência. A edição cria um rascunho 
 
 - O transporte de mídia é definido pelos perfis de mídia das rotas. RTCP mux pode ser negociado no egresso com o conjunto descrito nesta página. RTP sobre TCP permanece indisponível. Os transportes e perfis TLS/SRTP existentes continuam sujeitos às políticas configuradas.
 - A NAP pode selecionar uma interface RTP lógica por perna quando o mesmo nome e bind estão provisionados nos dois relays. O anúncio SIP fixo fica no listener. O IPv4 externo de mídia é provisionado na interface lógica do relay. Consulte [seleção da interface RTP](#seleção-de-interface-rtp-no-cadastro-da-nap) e [anúncio SIP fixo](#novo-listener-com-anúncio-sip-fixo-na-nap).
-- O proxy de ingresso admite uma origem autorizada e a opção de egresso pode incluir o proxy no cabeçalho Route. O balanceamento de próximos saltos dentro da mesma NAP permanece indisponível. Os grupos de rotas continuam selecionando trunks distintos.
+- O proxy de ingresso admite uma origem autorizada e a opção de egresso pode incluir o proxy no cabeçalho Route. O compilador aceita pools de próximos saltos em [rotas diretas](#pools-de-egresso-para-rotas-diretas). O cadastro do pool no Console segue pendente. Os grupos de rotas continuam selecionando trunks distintos.
 - STUN permanece indisponível. Habilitar esse modo exige descobrir e atualizar o anúncio a partir do socket SIP que será usado e verificar a alcançabilidade do RTP/RTCP do relay. Uma descoberta isolada em outra porta não comprova o mapeamento da chamada.
 - As políticas de transferência por REFER, o repasse de parâmetros do Refer-To e seu temporizador permanecem indisponíveis por NAP. A inatividade SIP por NAP requer o runtime nap9 ou equivalente. From no destino e User-Agent por perna dependem dos módulos B2BUA compatíveis.
 
@@ -144,6 +144,18 @@ Passaram oito chamadas UDP. A captura confirmou quatro diálogos por modo com o 
 Execute `lab/verify-nap-proxy-b2b.py` em um namespace Linux novo com `--opensips`, `--modules`, `--rtpengine` e `--pcap`. Para o segundo recorte, acrescente `--route-header` e use outro namespace. As evidências estão em `LuminorP7Recovery:/var/tmp/luminor-nap-proxy-native.hYZihNuz`. SHA-256 do PCAP com Route · `5db01d691ae8a8182a22be20538d6049a28b4150954924a416bac157989dd5de`. SHA-256 do PCAP sem Route · `ebaf5ce25ecb68aed5e77c98116b410cff642e991c173923da28a10b1f5e9ba0`.
 
 A prova usa Record-Route do próprio proxy inicial. O cadastro no Console, o contrato compilado de pools por NAP e os ensaios com TCP, Digest, Record-Route em endereço distinto, failover entre NAPs e CDR seguem pendentes.
+
+### Pools de egresso para rotas diretas
+
+O perfil pode declarar `egress_proxy_pools`, um objeto indexado pelo ID da perna de saída. Cada entrada aceita `interval` de 1 a 60 segundos e `endpoints` com dois a oito objetos `address` e `port`. Os endereços são IPv4, distintos do peer terminal e dos endereços locais. O transporte UDP ou TCP é herdado da NAP. O compilador limita a configuração a 32 endpoints e recusa pools em NAPs que integram grupos de rotas. Para desativar o pool, remova a entrada da NAP.
+
+O OpenSIPS mantém uma sonda em andamento por proxy e correlaciona as respostas por Call-ID, endereço, porta, transporte e listener quando nomeado. A sonda sem resposta expira após duas cadências. A escolha usa um retrato dos proxies UP e o Call-ID de ingresso. Sem proxy disponível, o OpenSIPS devolve SIP 503 antes de criar a perna de saída. O simulador preserva o trunk, a URI e os números e identifica a política `active_egress_proxy_pool`. A consulta real dos estados usa OPTIONS no listener de prontidão em loopback.
+
+Quando o firewall gerenciado do projeto está ativo, os IPv4 dos proxies precisam constar em `sip_peers`. O teste de UDP comprovou 503 com as respostas bloqueadas e recuperação após incluir apenas os dois endereços no namespace. A configuração do pool preserva as ACLs do OpenSIPS, do Linux e do provedor. O registro SIP mantém o destino da conta configurada.
+
+Passaram seis recortes com quatro chamadas cada, em rotas diretas legadas e V2. O ensaio cobriu SIP UDP e TCP, Route inicial opcional, retirada e recuperação de proxy, sondas de 1,2 segundo com cadência de um segundo, RTP/RTCP bilateral e drenagem. As capturas confirmaram o mesmo próximo salto para INVITE, ACK e BYE. O simulador V2 concordou com o trunk e os números observados no INVITE. Evidências em `LuminorP7Recovery:/var/tmp/luminor-nap-proxy-native.CVSCYB2d`, `LuminorP7Recovery:/var/tmp/luminor-nap-proxy-native.peP9A0gT` e `LuminorP7Recovery:/var/tmp/luminor-nap-proxy-native.dBbdVVaq`. Use `--transport tcp`, `--slow-probes`, `--nftables` e `--v2` conforme o recorte.
+
+O editor no Console, a publicação em instalação completa, a seleção nos grupos com failover, o Digest de egresso e o Record-Route com endereço diferente do proxy inicial seguem pendentes.
 
 ## Configurações VoIP, Listeners e Perfis VoIP
 
@@ -298,7 +310,7 @@ As provas incluem 25 INVITEs de admissão no OpenSIPS 3.6.11, com 403 por falta 
 
 A ativação numa instalação existente depende de provar diferença restrita ao bloco REGISTER, backup, prontidão de OpenSIPS e PostgreSQL, revisão auditada e retorno coordenado. A inspeção atual da Hostinger encontrou o Alpha `4433cd39`, a revisão 2 com seu hash aplicado, OpenSIPS 3.6.11 e seu driver PostgreSQL da mesma versão, PostgreSQL 17.12 e sinalização com usuário estático `opensips`. O banco dedicado, a seleção do runtime e o contrato de vínculos estavam ausentes. O firewall, o HTTPS, o agente e a sinalização responderam. A inspeção não alterou o servidor. A instalação limpa pode passar um JSON privado com `{"registrations":[]}` ao provisionador. Se houver registros armazenados, a proteção continua recusando uma entrada que os omita.
 
-O [Route de saída](#proxy-no-cabeçalho-route-de-saída) e a [inatividade SIP](#tempo-de-inatividade-sip-por-nap) têm contratos e evidências próprios. Balanceamento de proxies por NAP, transferência por NAP, STUN e RTP sobre TCP permanecem indisponíveis.
+O [Route de saída](#proxy-no-cabeçalho-route-de-saída) e a [inatividade SIP](#tempo-de-inatividade-sip-por-nap) têm contratos e evidências próprios. O pool de proxies em rota direta está disponível no perfil compilado. O editor do pool, a transferência por NAP, STUN e RTP sobre TCP permanecem indisponíveis no Console.
 
 ## Editor completo do SIP Trunk
 

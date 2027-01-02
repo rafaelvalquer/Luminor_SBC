@@ -4,6 +4,8 @@ Estado corrente da pesquisa de performance do SBC. Este arquivo é a memória de
 deve ser lido antes de cada iteração (inclusive após troca automática de modelo) e atualizado
 ao final dela.
 
+A integração de proxies em rotas diretas foi exercitada funcionalmente em UDP e TCP, sem medições de capacidade. Os baselines de performance seguem registrados abaixo.
+
 A prova de próximo salto por dois proxies foi funcional, isolada e sem carga. A hipótese, os baselines e o próximo passo da pesquisa de performance seguem registrados abaixo.
 
 A seleção RTP do perfil SIP passou chamadas diretas e failover PCMA com os dois relays no laboratório. Hipótese, baselines e próximo passo de performance seguem abaixo.

@@ -62,6 +62,85 @@ class TrunkProbeTests(unittest.TestCase):
                 compile_profile(self.profile)
 
 
+class EgressProxyPoolTests(unittest.TestCase):
+    def setUp(self):
+        self.profile = deepcopy(routing.EXAMPLE)
+        self.pool = {"interval": 3, "endpoints": [
+            {"address": "192.168.56.40", "port": 5062},
+            {"address": "192.168.56.41", "port": 5063},
+        ]}
+        self.profile["egress_proxy_pools"] = {"operator_a": self.pool}
+
+    def test_probe_state_and_route_are_separate_from_the_trunk(self):
+        self.profile["trunk_probes"] = {"interval": 5, "trunks": ["operator_a"], "report_state": True}
+        for row in self.profile["trunks"]:
+            row["transport"] = "tcp"
+        self.profile["trunks"][1]["include_proxy_route"] = True
+        config = compile_profile(self.profile)
+        self.assertIn('$ru = "sip:7000@192.168.56.30:5060;transport=tcp";', config)
+        self.assertIn('$du = "sip:192.168.56.40:5062;transport=tcp";', config)
+        self.assertIn('$b2b_logic.ctx(nap_proxy_route) = $du + ";lr";', config)
+        self.assertIn("luminor-nap-proxy-probes", config)
+        self.assertIn("X-Luminor-Nap-Proxy: operator_a 192.168.56.41:5063 up", config)
+        self.assertIn("X-Luminor-Trunk-Probe: operator_a up", config)
+        self.assertNotIn("X-Luminor-Trunk-Probe: nap_proxy", config)
+        self.assertEqual(config.count("onreply_route {"), 1)
+
+    def test_simulator_keeps_trunk_uri_and_identifies_runtime_proxy_policy(self):
+        profile = self.profile
+        del profile["routes"]
+        profile["trunks"][0]["caller_id"] = {"allowed": ["6000"]}
+        profile["media_profiles"] = {"plain": {"caller": "rtp", "callee": "rtp"}}
+        profile["routing_v2"] = {"routes": [
+            routing.route("pool", inbound="pbx", target={"trunk": "operator_a"}),
+        ]}
+        simulate = routing.COMPILER["simulate_v2"]
+        with_pool = simulate(profile, "pbx", "6000", "7000", 1_700_000_000)
+        attempt, = with_pool["attempts"]
+        self.assertEqual(attempt["outbound"], "operator_a")
+        self.assertEqual(attempt["uri"], "sip:7000@192.168.56.30:5060")
+        self.assertEqual(attempt.pop("next_hop_policy"), "active_egress_proxy_pool")
+        self.assertFalse(with_pool["runtime_health_applied"])
+        del profile["egress_proxy_pools"]
+        self.assertEqual(simulate(profile, "pbx", "6000", "7000", 1_700_000_000), with_pool)
+
+    def test_invalid_pool_is_not_compiled(self):
+        for field, value, expected in (
+            ("address", "192.168.56.20", "differ from local addresses"),
+            ("address", "192.168.56.30", "differ from local addresses"),
+            ("address", "203.0.113.2", "outside the private laboratory"),
+            ("port", True, "port must be"),
+            ("port", 0, "port must be"),
+        ):
+            with self.subTest(field=field, value=value), self.assertRaisesRegex(ValueError, expected):
+                profile = deepcopy(self.profile)
+                profile["egress_proxy_pools"]["operator_a"]["endpoints"][0][field] = value
+                compile_profile(profile)
+        self.pool["endpoints"][1] = self.pool["endpoints"][0].copy()
+        with self.assertRaisesRegex(ValueError, "endpoints must be distinct"):
+            compile_profile(self.profile)
+
+    def test_response_hmr_keeps_direct_client_when_no_proxy_is_selected(self):
+        self.profile["response_code_map"] = {"503": 502}
+        config = compile_profile(self.profile)
+        self.assertIn('($du != NULL && !b2b_client_new("primary", $ru, $du))', config)
+        self.assertIn('($du == NULL && !b2b_client_new("primary", $ru))', config)
+        self.assertNotIn('if ($du == NULL) { $du = $ru; }', config)
+
+    def test_pool_membership_in_route_group_is_refused(self):
+        self.profile["routes"] = [{"inbound": "pbx", "number": "7000", "route_group": "commercial"}]
+        self.profile["route_groups"] = {"commercial": {
+            "strategy": "priority", "currency": "BRL",
+            "members": [{"trunk": "operator_a", "priority": 1, "cost_micros_per_minute": 1}],
+        }}
+        with self.assertRaisesRegex(ValueError, "requires? a direct route"):
+            compile_profile(self.profile)
+
+    def test_pool_disabled_preserves_legacy_bytes(self):
+        self.profile["egress_proxy_pools"] = {}
+        self.assertEqual(compile_profile(self.profile), compile_profile(routing.EXAMPLE))
+
+
 class RTPInterfaceTests(unittest.TestCase):
     def test_bound_interface_is_checked_and_follows_retry(self):
         profile = {
