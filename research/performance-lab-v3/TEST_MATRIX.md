@@ -1,5 +1,7 @@
 # Matriz de verificação 3.0
 
+A auditoria vinculou a geração 4×1 instalada pelo pacote RC.1 aos insumos selados da rodada nativa G.729 de 1.640 chamadas por 600 s a 10 CAPS. Coincidiram os binários de mídia e sinalização, a biblioteca G.729, o compilador de trunks, a admissão, os quatro pools e o spool CDR em nice 5. Os IDs de CPU, o perfil e a configuração renderizada do OpenSIPS diferem. Para qualificar a capacidade do pacote, use a configuração instalada no executor do SBC completo e valide o selo efetivo antes da carga. A próxima carga Bridge 2×2 c1000/120 s continua vinculada à janela autorizada. [Evidência](results/rc1-c1640-package-component-binding.json)
+
 O replay do par G.729 c624/300 s reproduziu 22,95% menos CPU do SBC por pacote NG no 4×1. A economia apareceu nos dez blocos do par. O custo por pacote do gerador também caiu em todos os blocos, o que limita a atribuição do delta à topologia. O próximo diagnóstico de carga continua Bridge 2×2 c1000/120 s a 10 CAPS na janela autorizada. [Evidência](results/ryzen-g729-c624-cpu-blocks.json)
 
 A fixture P2 aprovou TLS mútuo e SDES nas duas pernas atrás de NAT, com os pollers fixados em 16/18. O re-INVITE do tronco trocou a porta externa de 41000 para 41010, com 200 pacotes autenticados por ponta antes e depois e drenagem NG. A Hostinger segue com SSH em lote indisponível e a Lightsail expõe duas vCPUs. A próxima carga continua Bridge 2×2 c1000/120 s a 10 CAPS na janela autorizada. [Evidência](results/ryzen-bridge-pinned-nat-sdes-functional.json)

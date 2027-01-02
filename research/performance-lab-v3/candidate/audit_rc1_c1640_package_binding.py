@@ -1,0 +1,114 @@
+"""Concilia a geração instalada na VM com o perfil nativo G.729 c1640."""
+import argparse
+import hashlib
+import json
+from pathlib import Path
+
+
+def digest(path):
+    with path.open("rb") as stream:
+        return hashlib.file_digest(stream, "sha256").hexdigest()
+
+
+def require(condition, message):
+    if not condition:
+        raise ValueError(message)
+
+
+def load(path, expected):
+    require(digest(path) == expected, f"SHA-256 divergente: {path.name}")
+    return json.loads(path.read_bytes())
+
+
+def audit(native, vm, package, state):
+    sustained = state["rc1_g729_sustained_10min"]
+    transition = state["rc1_debian_c1640_transition_rerun"]
+    package_sha = state["rc1_debian_g729_c1640_opt_in"]["package_sha256"]
+    require(digest(package) == package_sha, "Pacote Debian divergente")
+    require(digest(vm / "inputs.sha256") == transition["inputs_manifest_sha256"],
+            "Manifesto de entrada da VM divergente")
+    require(any(row.split()[0] == package_sha and row.endswith("/rc1-lab.deb")
+                for row in (vm / "inputs.sha256").read_text().splitlines()),
+            "Pacote ausente do manifesto de entrada da VM")
+    proof = vm / "proof"
+    require(digest(proof / "package-result.txt") == transition["package_result_sha256"],
+            "Prova da instalação divergente")
+    queue = load(proof / "queue-result.json", transition["queue_proof_sha256"])
+    require(queue["status"] == "PASS" and queue["runtime_completion"] == "systemd",
+            "Fila systemd não aprovada")
+    generation = queue["generations"]["4"]
+    require(len(generation) == 64 and all(c in "0123456789abcdef" for c in generation),
+            "Identificador da geração inválido")
+    selected = proof / "generations-proof/generations" / generation
+    descriptor = load(selected / "generation.json", generation)
+    vm_seal = load(selected / "rc1-revision.json", descriptor["rc1-revision.json"])
+    require(digest(selected / "opensips.cfg") == descriptor["opensips.cfg"],
+            "OpenSIPS efetivo da VM divergente")
+
+    bridge = native / "bridge"
+    report_sha = sustained["hashes"]["bridge/result.json"]
+    report = load(bridge / "result.json", report_sha)
+    require(report["classification"] == "PASS", "Rodada nativa não aprovada")
+    native_seal_sha = report["p4"]["rc1_revision_sha256"]
+    native_seal = load(bridge / "rc1-revision.json", native_seal_sha)
+    require(vm_seal["inputs_sha256"] == native_seal["inputs_sha256"],
+            "Insumos de mídia e sinalização divergentes")
+    require(vm_seal["admission"] == native_seal["admission"], "Admissão divergente")
+    native_media = native_seal["media"]
+    vm_media = vm_seal["media"]
+    require(native_media["capacity_calls"] == 1640 and native_media["cdr_nice"] == 5,
+            "Perfil fora do c1640 esperado")
+    require(native_media.keys() == vm_media.keys(), "Campos de mídia divergentes")
+    for key in native_media.keys() - {"daemons"}:
+        require(native_media[key] == vm_media[key], f"Perfil de mídia divergente: {key}")
+    require(len(native_media["daemons"]) == len(vm_media["daemons"]) == 4,
+            "Número de instâncias divergente")
+    for live, guest in zip(native_media["daemons"], vm_media["daemons"], strict=True):
+        require({k: v for k, v in live.items() if k != "cpus"}
+                == {k: v for k, v in guest.items() if k != "cpus"},
+                "Mapeamento de instância ou pool divergente")
+        require(len(live["cpus"]) == len(guest["cpus"]) == 1, "Afinidade fora de 4×1")
+        runtime = report["p4"]["loaded_runtime"][str(live["ng_port"])]
+        require(runtime["executable_sha256"] == native_seal["inputs_sha256"]["rtpengine"]
+                and "/runtime/lib/libbcg729.so.0" in runtime["loaded_libraries"],
+                "Runtime nativo diverge do selo")
+    priority = queue["runtime_evidence"]["cdr_spool"]["priority"]["candidate"]
+    cdr_sha = report["p4_full_services"]["component_sha256"]["/bin-lab/cdr-spool"]
+    require(cdr_sha == priority["identity"]["sha256"] == descriptor["cdr-spool"]
+            and priority["nice"] == 5 and report["p4_full_services"]["cdr_nice"] == 5,
+            "Spool CDR divergente")
+    return {
+        "status": "PASS_COMPONENT_BINDING",
+        "package_sha256": package_sha,
+        "native_result_sha256": report_sha,
+        "native_seal_sha256": native_seal_sha,
+        "vm_generation": generation,
+        "vm_seal_sha256": descriptor["rc1-revision.json"],
+        "shared_sealed_inputs": native_seal["inputs_sha256"],
+        "shared_cdr_spool_sha256": cdr_sha,
+        "shared_admission": True,
+        "shared_trunk_sets": True,
+        "shared_pools": [[d["port_min"], d["port_max"]] for d in native_media["daemons"]],
+        "same_affinity_ids": [d["cpus"] for d in native_media["daemons"]]
+        == [d["cpus"] for d in vm_media["daemons"]],
+        "same_profile_sha256": native_seal["profile_sha256"] == vm_seal["profile_sha256"],
+        "same_rendered_opensips_sha256": native_seal["opensips_sha256"]
+        == vm_seal["opensips_sha256"],
+        "capacity_eligible": False,
+    }
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    for name in ("native", "vm", "package", "state"):
+        parser.add_argument(name, type=Path)
+    args = parser.parse_args()
+    try:
+        report = audit(args.native, args.vm, args.package, json.loads(args.state.read_bytes()))
+    except (OSError, ValueError, KeyError) as error:
+        parser.exit(1, f"Auditoria recusada: {error}\n")
+    print(json.dumps(report, indent=2))
+
+
+if __name__ == "__main__":
+    main()
