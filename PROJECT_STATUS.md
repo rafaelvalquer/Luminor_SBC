@@ -2,7 +2,7 @@
 
 A origem do número B pode ser alternada entre Request-URI e To em Entrada e Bidirecional. As rotas legadas e V2 passaram em Standard e W2 com Digest, HMR, mídia e negativos. [Contrato e evidências](docs/development/console-v2/sip-trunks.md#origem-do-número-chamado)
 
-O Gerenciador de Rotas do Console 2.0 passou edição nos dois modos, retomada do rascunho, persistência e decisão simulada com API e PostgreSQL reais. O laboratório OpenSIPS confirmou numeração e destinos de chamadas em rotas diretas e por grupo. A atualização da Hostinger aguarda acesso SSH autorizado e verificação de versão, backup e retorno. [Contrato e evidências](docs/development/console-v2/routing-manager.md)
+O Gerenciador de Rotas do Console 2.0 passou edição nos dois modos, retomada do rascunho, persistência e decisão simulada com API e PostgreSQL reais. O laboratório OpenSIPS confirmou numeração e destinos de chamadas em rotas diretas e por grupo. PostgreSQL descartável confirmou geração, concorrência e retorno no histórico de publicação. A atualização da Hostinger aguarda acesso SSH autorizado e verificação de versão, backup e retorno no nó. [Contrato e evidências](docs/development/console-v2/routing-manager.md)
 
 O trio Debian nap5 repetiu as quatro provas de duração máxima. O Alpha `5d65fe6a` passou na conferência offline do manifesto e do perfil integrado. [Trio e hashes](docs/development/console-v2/sip-trunks.md#composição-debian-nap5)
 

@@ -1032,3 +1032,5 @@ A validação de duração máxima por trunk usou chamadas funcionais, sem medi�
 A validação da origem do número B em Standard e W2 foi funcional. A hipótese, os baselines e o próximo passo da pesquisa permanecem acima.
 
 O Gerenciador de Rotas do Console 2.0 foi verificado com Chromium, PostgreSQL descartável e chamadas SIP em namespace isolado. Nenhuma nova medição de capacidade foi realizada. Hipótese, referências de CPS, latência, jitter, CPU e RAM e próximo passo atômico de pesquisa permanecem os registrados acima.
+
+O reteste do Gerenciador de Rotas confirmou geração e transições de publicação em PostgreSQL descartável. As referências de CPS, latência, jitter, CPU e RAM, a hipótese e o próximo passo de pesquisa permanecem os registrados acima.
