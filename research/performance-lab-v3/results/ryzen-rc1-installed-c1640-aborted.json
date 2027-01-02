@@ -18,6 +18,21 @@
   "reason": "observador interno detectou processo concorrente; janela interrompida",
   "private_evidence": "LuminorP7Recovery:/var/tmp/luminor-rc1-native-transition.load-20270102-033443-260138",
   "capacity_eligible": false,
+  "diagnostic": {
+    "scope": "first_preserved_sample_approximate_inner_window_only",
+    "matched_packets": 196464,
+    "rtp_p99_forward_ms": 11.257,
+    "rtp_p99_reverse_ms": 12.222,
+    "historical_first_sample_rtp_p99_forward_ms": 0.751,
+    "historical_first_sample_rtp_p99_reverse_ms": 0.582,
+    "sampled_partial_cpu_seconds_coverage": 199.0,
+    "partial_rtpengine_cpu_pct_one_core": 221.995,
+    "partial_opensips_cpu_pct_one_core": 2.734,
+    "partial_sbc_rss_bytes": 388300800,
+    "capacity_replay_eligible": false,
+    "affinity_followup_revision": "f407b9ba",
+    "affinity_followup_status": "TESTED_STATIC_AND_UNIT_ONLY"
+  },
   "repeat": {
     "source_revision": "cdccc2a3",
     "status": "ABORTED_BEFORE_SIPP_HOST_CONTENTION",
