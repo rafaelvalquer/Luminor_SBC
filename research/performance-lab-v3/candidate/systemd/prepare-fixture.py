@@ -1,5 +1,6 @@
 """Stage sealed generations and runtime for the isolated systemd VM."""
 import argparse
+import io
 import json
 import os
 from pathlib import Path
@@ -7,6 +8,7 @@ import runpy
 import shutil
 import subprocess
 import sys
+import tarfile
 
 
 HERE = Path(__file__).resolve().parent
@@ -96,6 +98,7 @@ def main():
     parser.add_argument("--admin-binaries", type=Path)
     parser.add_argument("--lab-deb", type=Path)
     parser.add_argument("--cdr-spool", type=Path, help="binário CDR verificado da bancada")
+    parser.add_argument("--sipp", type=Path, help="SIPp fixado da referência G.729 para o canário nativo")
     parser.add_argument("--expand-g729", action="store_true", help="habilita só o perfil G.729 4×1 selado c1640")
     args = parser.parse_args()
     if (args.lab_deb is not None or args.cdr_spool is not None) and args.admin_binaries is None:
@@ -107,6 +110,8 @@ def main():
     ).strip() == "luminor-sbc-rc1-native-lab"
     if native and not args.expand_g729:
         parser.error("o pacote nativo exige --expand-g729")
+    if args.sipp is not None and not native:
+        parser.error("--sipp exige o pacote nativo")
     os.umask(0o022)
     copy_bundle(args.stage, args.runtime, args.mi_module, args.g729_library)
     if args.admin_binaries is None:
@@ -142,14 +147,29 @@ def main():
         (args.stage / "rc1-c1640").touch()
     (args.stage / "admin-fixture").touch()
     if native:
-        shutil.copyfile(LAB / "rc1_native_admission.py", args.stage / "native-admission.py")
-        members = (
+        data = subprocess.check_output(["dpkg-deb", "--fsys-tarfile", str(archive)])
+        guard = "./usr/lib/luminor-rc1-lab/repo/research/performance-lab-v3/multi-instance/rc1_native_admission.py"
+        with tarfile.open(fileobj=io.BytesIO(data), mode="r:") as payload:
+            member = payload.getmember(guard)
+            if not member.isfile():
+                raise ValueError("guarda nativa ausente do payload regular")
+            with payload.extractfile(member) as stream:
+                guard_bytes = stream.read()
+        expected_guard = (LAB / "rc1_native_admission.py").read_bytes()
+        if guard_bytes.replace(b"\r\n", b"\n") != expected_guard.replace(b"\r\n", b"\n"):
+            raise ValueError("guarda do pacote nativo diverge da revisão da fixture")
+        (args.stage / "native-admission.py").write_bytes(guard_bytes)
+        members = [
             "rc1-lab.deb", "native-admission.py", "exercise.sh", "exercise.py", "rc1-c1640",
             "bin/cdr-spool", "profile-input.json",
             "repo/research/performance-lab-v3/candidate/verify-rc1-admin-queue.py",
             "repo/research/performance-lab-v3/candidate/verify-rc1-admin-queue.sh",
             "repo/research/performance-lab-v3/candidate/systemd/prepare-fixture.py",
-        )
+        ]
+        if args.sipp is not None:
+            shutil.copy2(args.sipp, bin_dir / "sipp")
+            (bin_dir / "sipp").chmod(0o755)
+            members.extend(("bin/sipp", "repo/research/performance-lab-v3/candidate/systemd/native_sipp_canary.py"))
         (args.stage / "fixture-qualification.sha256").write_text("".join(
             f"{digest_bytes((args.stage / name).read_bytes())}  {name}\n" for name in members
         ))

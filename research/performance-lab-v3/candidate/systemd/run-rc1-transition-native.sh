@@ -43,6 +43,11 @@ cpus=16,18,20,22
 postgres_cpu=4
 capture_cpu=14
 parent_cpus="$postgres_cpu,$capture_cpu,$cpus"
+sipp_canary=0
+if [[ -x $input/bin/sipp ]]; then
+    sipp_canary=1
+    parent_cpus+=,24,26,28,30
+fi
 printf '%s\n' "$parent_cpus" > "$delegated/cpuset.cpus"
 [[ $(<"$delegated/cpuset.cpus.effective") == "$parent_cpus" ]]
 python3 -B - "$cpus" "$out/host-context.json" <<'HOST'
@@ -68,7 +73,7 @@ timeout --kill-after=10s 400s \
         printf "0\n" > "$1/cgroup.procs"
         shift
         exec unshare --cgroup -- /bin/bash -se -- "$@"
-    ' rc1-native "$delegated" "$root" "$input" "$out" "$cpus" "$postgres_cpu" "$capture_cpu" > "$out/init.log" 2>&1 <<'NAMESPACE'
+    ' rc1-native "$delegated" "$root" "$input" "$out" "$cpus" "$postgres_cpu" "$capture_cpu" "$sipp_canary" > "$out/init.log" 2>&1 <<'NAMESPACE'
 set -eu
 lower=$1
 fixture=$2
@@ -76,6 +81,7 @@ out=$3
 cpus=$4
 postgres_cpu=$5
 capture_cpu=$6
+sipp_canary=$7
 root=$out/root
 mount -t overlay overlay -o "lowerdir=$lower,upperdir=$out/upper,workdir=$out/work" "$root"
 for path in run tmp dev sys; do
@@ -133,6 +139,7 @@ AllowedCPUs=$cpus
 Environment=LUMINOR_LAB_RC1_TARGET=native
 Environment=LUMINOR_LAB_RC1_POSTGRES_CPU=$postgres_cpu
 Environment=LUMINOR_LAB_RC1_CAPTURE_CPU=$capture_cpu
+Environment=LUMINOR_LAB_RC1_SIPP_CANARY=$sipp_canary
 StandardOutput=append:/proof/native-exercise.log
 StandardError=append:/proof/native-exercise.log
 ExecStartPre=/usr/bin/systemctl set-property --runtime init.scope AllowedCPUs=$cpus
@@ -165,3 +172,8 @@ auxiliary_cpu_audit "$capture_cpu" "$out/proof/capture-cpu.tsv"
 grep -Eq '^[1-9][0-9]* packets captured$' "$out/proof/capture.log"
 grep -Fxq '0 packets dropped by kernel' "$out/proof/capture.log"
 printf 'PASS_RC1_CAPTURE_ISOLATED cpu=%s\n' "$capture_cpu"
+if [[ $sipp_canary == 1 ]]; then
+    here=$(cd -- "$(dirname -- "$0")" && pwd -P)
+    python3 -B "$here/native_sipp_canary.py" "$out/proof/rc1-mixed.pcap" \
+        "$out/proof/sipp/signaling.json" | tee "$out/proof/sipp/media.json"
+fi

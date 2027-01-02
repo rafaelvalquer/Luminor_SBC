@@ -21,6 +21,7 @@ EXPAND_G729 = Path("/opt/luminor-rc1/rc1-c1640")
 CDR_JOURNAL = EVIDENCE / "cdr/calls.log"
 CDR_STATE = Path("/var/lib/luminor-rc1-lab-cdr")
 NATIVE = os.environ.get("LUMINOR_LAB_RC1_TARGET") == "native"
+SIPP_CANARY = NATIVE and os.environ.get("LUMINOR_LAB_RC1_SIPP_CANARY") == "1"
 PACKAGE = os.environ.get("LUMINOR_LAB_RC1_PACKAGE", "luminor-sbc-rc1-lab")
 
 
@@ -234,6 +235,15 @@ def verify_runtime(admin, route, request, pending, ids, state):
     proof = {"port_conflict_rejected_id": rejected_id, "same_invocations_after_port_rejection": True,
              "compensated_id": pending["id"], "reconciled_id": replacement["id"],
              "same_invocations_after_reconcile": True}
+    if SIPP_CANARY:
+        canary = runpy.run_path(str(BASE / "systemd/native_sipp_canary.py"))
+        sipp = canary["run_canary"](EVIDENCE / "sipp")
+        assert len(sipp["origins"]) == 4 and not origins.intersection(sipp["origins"])
+        origins.update(sipp["origins"])
+        for row in new_rows:
+            assert suite["ng"].list_calls(port=row["ng_port"])["count"] == 0
+        assert backend.ready(new_base, new_rows) == active
+        proof["sipp_canary"] = {"calls_completed": sipp["calls_completed"], "sessions_after_bye": 0}
     if candidate_spool is not None:
         proof["candidate_spool_priority"] = candidate_spool
     return replacement, proof
