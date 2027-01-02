@@ -1,4 +1,11 @@
 {
+  "rc1_debian_c1640_native_sipp_canary": {
+    "status": "PASS_SIPP_C4_ON_NATIVE_INSTALLED_RC1",
+    "source_revision": "3a7d8860",
+    "package_revision": "f5400661",
+    "evidence": "results/ryzen-rc1-native-installed-sipp-canary.json",
+    "capacity_eligible": false
+  },
   "rc1_debian_c1640_native_auxiliary_cpus": {
     "status": "PASS_NATIVE_INSTALLED_RC1_CANARY_WITH_AUXILIARY_CPUS",
     "source_revision": "5aa293c2",

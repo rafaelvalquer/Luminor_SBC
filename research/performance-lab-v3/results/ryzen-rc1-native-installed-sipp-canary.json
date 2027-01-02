@@ -1,0 +1,68 @@
+{
+  "status": "PASS_SIPP_C4_ON_NATIVE_INSTALLED_RC1",
+  "source_revision": "3a7d8860",
+  "package_sha256": "20b707f2c4bcdc7d09718e886531f7717bc71b9db34336fe84b0fe28aa229297",
+  "sipp_sha256": "ef2e158727f8b197a24c2bde93a9bfd333bddab8876a9d11538ef28f0a8ef4a5",
+  "sbc_cpus": [
+    16,
+    18,
+    20,
+    22
+  ],
+  "postgres_cpu": 4,
+  "capture_cpu": 14,
+  "sipp_cpu_by_process": {
+    "uas_0": 24,
+    "uas_1": 26,
+    "uas_2": 28,
+    "uas_3": 30,
+    "uac_0": 24,
+    "uac_1": 26,
+    "uac_2": 28,
+    "uac_3": 30
+  },
+  "sipp_calls_completed": 4,
+  "calls_per_shard": 1,
+  "sipp_calls_after_bye": 0,
+  "rtp_pairs": {
+    "0": {
+      "uac_to_uas": 50,
+      "uas_to_uac": 50
+    },
+    "1": {
+      "uac_to_uas": 50,
+      "uas_to_uac": 50
+    },
+    "2": {
+      "uac_to_uas": 50,
+      "uas_to_uac": 50
+    },
+    "3": {
+      "uac_to_uas": 50,
+      "uas_to_uac": 50
+    }
+  },
+  "capture_records": 2039,
+  "capture_dropped": 0,
+  "cdr": {
+    "events": 65,
+    "milestones": 65,
+    "sessions": 13
+  },
+  "pending_cdr_events": 0,
+  "listeners_released": true,
+  "capacity_eligible": false,
+  "private_evidence": "LuminorP7Recovery:/var/tmp/luminor-rc1-native-transition.sipp-final-20270102-022834-132457",
+  "hashes": {
+    "inputs.sha256": "2d8956c76c5885832b7df27664a5f248025996a077f179f07ba5f7f97fea2e1a",
+    "proof/package-result.txt": "ffaf79ec90fd7fd837fc1c5951b1cc3c74744bf38dd4a96f349efae12da3b669",
+    "proof/queue-result.json": "f9030465ca782b2b49b6f050edb9aac8bd61b90d6df2dba1b3d9d0fd10d6d27d",
+    "proof/postgres-cpu.tsv": "c0e5e886b4e88a978e8366bbf4a4a7d05da8d2a6d71bc6ca5007eda69882b01f",
+    "proof/capture-cpu.tsv": "992aaa926d904eb5a77a0f7d23396c56b37dd8aeb7c8e10cc835570ba8a6193d",
+    "proof/sipp/signaling.json": "6a6b4e3d39b61fc3b0bff993e214d86ffb146ad221bd9baba0077bf7acff1561",
+    "proof/sipp/media.json": "07220c476987c51aad366417109e64137fa48426a8b6e29c3acff0cc4d7c1a3d",
+    "proof/rc1-mixed.pcap": "ea7187f56d5a280d727a75e5cd43e29b70e06871a36b58b20e11c19245d0050f"
+  },
+  "verified_rtp_pairs_total": 400,
+  "run_count": 2
+}
