@@ -1,5 +1,7 @@
 # Estado do projeto
 
+O cabeçalho Route por trunk de saída passou nas provas UDP com Digest e TCP com failover. O TM recompilado preservou o Route no ACK de resposta final negativa e as rotas aprendidas no diálogo atendido. [Provas e contrato](docs/development/console-v2/sip-trunks.md#proxy-no-cabeçalho-route-de-saída)
+
 O Keep Alive com OpenSIPS nap6 passou em Entrada, Saída e Bidirecional no laboratório. O par bidirecional UDP ou TCP usa uma sonda por peer. O Alpha `20eb53bc` passou na conferência offline e aguarda instalação. [Resultados](docs/development/console-v2/sip-trunks.md#estado-operacional-do-keep-alive)
 
 Trunks podem exigir um proxy autorizado na entrada. Standard e W2 passaram chamadas com Digest e mídia bilateral, com recusa do acesso direto. O Keep Alive de Entrada UDP e TCP confirmou falha e recuperação do proxy. [Contrato e evidências](docs/development/console-v2/sip-trunks.md#proxy-obrigatório-na-entrada)

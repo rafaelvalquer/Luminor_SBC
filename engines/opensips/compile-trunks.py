@@ -680,7 +680,7 @@ def read_trunks(rows, listener, sip_listeners=None, endpoints=None, *, groups=No
                                                 "user_agent", "trust_asserted_identity", "fallback_timeout_ms",
                                                 "max_session_duration_seconds", "called_number_source",
                                                 "additional_ingress_listener", "route_requests_to_source",
-                                                "force_ingress_proxy") if field in row)
+                                                "force_ingress_proxy", "include_proxy_route") if field in row)
         require_fields(row, fields)
         name = row["id"]
         if not isinstance(name, str) or not re.fullmatch(r"[a-z][a-z0-9_-]{0,31}", name) or name in trunks:
@@ -735,6 +735,10 @@ def read_trunks(rows, listener, sip_listeners=None, endpoints=None, *, groups=No
                 proxy_group = groups.get(row.get("source_group"), ())
                 if len(proxy_group) != 1 or proxy_group[0].prefixlen != 32 or IPv4Address(ip) in proxy_group[0]:
                     raise ValueError(f"{name}: force_ingress_proxy requires one proxy IPv4 distinct from the direct peer")
+        if "include_proxy_route" in row and (
+                direction != "outbound" or transport not in ("udp", "tcp") or
+                type(row["include_proxy_route"]) is not bool):
+            raise ValueError(f"{name}: include_proxy_route requires an outbound UDP/TCP trunk and a Boolean value")
         for field, limits in (("max_caps", caps), ("max_sessions", session_limits)):
             if field in row:
                 limit = row[field]
@@ -1542,16 +1546,18 @@ def close_probe_selection(lines, trunk, trace_evaluation):
     lines.append("}")
 
 
-def nap_identity_assignments(trunk, nap_from, nap_ua):
+def nap_identity_assignments(trunk, nap_from, nap_ua, nap_proxy_route):
     if nap_from:
         yield f'$var(nap_egress_from) = "{nap_from.get(trunk, "")}";'
     if nap_ua:
         yield f'$var(nap_ua_egress) = "{nap_ua.get(trunk, "")}";'
+    if nap_proxy_route:
+        yield f'$var(nap_proxy_route) = "{nap_proxy_route.get(trunk, "")}";'
 
 
 def render_tariff_selection(group, called_number="$rU", *, international=False, member_var=None, availability_trace=None,
                             trace_provenance=False, trace_evaluation=False, trunk_listeners=None, rtcp_mux=None,
-                            nap_from=None, nap_ua=None):
+                            nap_from=None, nap_ua=None, nap_proxy_route=None):
     # Compare compact ranks in OpenSIPS while preserving exact integer prices.
     ranks = {key: rank for rank, key in enumerate(sorted({
         (cost, member.priority, member.trunk)
@@ -1577,7 +1583,7 @@ def render_tariff_selection(group, called_number="$rU", *, international=False, 
             candidate.append(f'    $var({member_var}) = "{member.trunk}";')
         if rtcp_mux is not None:
             candidate.append(f'    $var(nap_rtcp_mux) = {int(member.trunk in rtcp_mux)};')
-        candidate.extend(f"    {line}" for line in nap_identity_assignments(member.trunk, nap_from, nap_ua))
+        candidate.extend(f"    {line}" for line in nap_identity_assignments(member.trunk, nap_from, nap_ua, nap_proxy_route))
         if trace_provenance:
             candidate.append(f'    $var(trace_selected_trunk) = "{member.trunk}";')
         if trunk_listeners:
@@ -1602,7 +1608,7 @@ def reject_no_healthy_trunk(condition, availability_trace):
 
 
 def render_weighted_selection(group, *, member_var=None, availability_trace=None, trace_provenance=False, trace_evaluation=False,
-                              trunk_listeners=None, rtcp_mux=None, nap_from=None, nap_ua=None):
+                              trunk_listeners=None, rtcp_mux=None, nap_from=None, nap_ua=None, nap_proxy_route=None):
     if group.availability == "probe":
         lines = ["$var(weight_total) = 0;"]
         # Keep the same eligible weights when computing the slot and boundaries.
@@ -1627,7 +1633,7 @@ def render_weighted_selection(group, *, member_var=None, availability_trace=None
                 lines.append(f'    $var({member_var}) = "{member.trunk}";')
             if rtcp_mux is not None:
                 lines.append(f'    $var(nap_rtcp_mux) = {int(member.trunk in rtcp_mux)};')
-            lines.extend(f"    {line}" for line in nap_identity_assignments(member.trunk, nap_from, nap_ua))
+            lines.extend(f"    {line}" for line in nap_identity_assignments(member.trunk, nap_from, nap_ua, nap_proxy_route))
             if trace_provenance:
                 lines.append(f'    $var(trace_selected_trunk) = "{member.trunk}";')
             if trunk_listeners:
@@ -1647,7 +1653,7 @@ def render_weighted_selection(group, *, member_var=None, availability_trace=None
             selection += f' $var({member_var}) = "{member.trunk}";'
         if rtcp_mux is not None:
             selection += f' $var(nap_rtcp_mux) = {int(member.trunk in rtcp_mux)};'
-        selection += "".join(f" {line}" for line in nap_identity_assignments(member.trunk, nap_from, nap_ua))
+        selection += "".join(f" {line}" for line in nap_identity_assignments(member.trunk, nap_from, nap_ua, nap_proxy_route))
         if trace_provenance:
             selection += f' $var(trace_selected_trunk) = "{member.trunk}";'
         if trunk_listeners:
@@ -1658,7 +1664,7 @@ def render_weighted_selection(group, *, member_var=None, availability_trace=None
 
 def render_probe_selection(route, number_uri, domain_proxy, *, member_var=None, availability_trace=None,
                            trace_provenance=False, trace_evaluation=False, trunk_listeners=None, rtcp_mux=None,
-                           nap_from=None, nap_ua=None):
+                           nap_from=None, nap_ua=None, nap_proxy_route=None):
     lines = ['$var(healthy_target) = "";']
     if member_var is None:
         lines.append('$var(healthy_queue) = "";')
@@ -1683,7 +1689,7 @@ def render_probe_selection(route, number_uri, domain_proxy, *, member_var=None, 
             lines.append(f'        $var({member_var}) = "{member.trunk}";')
         if rtcp_mux is not None:
             lines.append(f'        $var(nap_rtcp_mux) = {int(member.trunk in rtcp_mux)};')
-        lines.extend(f"        {line}" for line in nap_identity_assignments(member.trunk, nap_from, nap_ua))
+        lines.extend(f"        {line}" for line in nap_identity_assignments(member.trunk, nap_from, nap_ua, nap_proxy_route))
         if trace_provenance:
             lines.append(f'        $var(trace_selected_trunk) = "{member.trunk}";')
         if trunk_listeners:
@@ -1694,7 +1700,7 @@ def render_probe_selection(route, number_uri, domain_proxy, *, member_var=None, 
         if reserve_alternate:
             if member_var is None:
                 suffix = render_retry_suffix(route, member, domain_proxy)
-                entry = render_retry_start(member.trunk, number_uri, trunk_listeners, rtcp_mux, nap_from, nap_ua)
+                entry = render_retry_start(member.trunk, number_uri, trunk_listeners, rtcp_mux, nap_from, nap_ua, nap_proxy_route)
                 assignment = f'$var(healthy_queue) = $var(healthy_queue) + {entry} + "{suffix}";'
             else:
                 # Capture the same live health decision for later number processing.
@@ -1924,19 +1930,21 @@ def render_retry_suffix(route, member, domain_proxy):
     return f"{target}{route.uri_parameters}{proxy}|"
 
 
-def render_retry_start(trunk, uri, trunk_listeners, rtcp_mux=None, nap_from=None, nap_ua=None):
+def render_retry_start(trunk, uri, trunk_listeners, rtcp_mux=None, nap_from=None, nap_ua=None, nap_proxy_route=None):
     prefix = str(int(trunk in rtcp_mux)) if rtcp_mux is not None else ""
     if nap_from:
         prefix += nap_from.get(trunk, "") + "&"
     if nap_ua:
         prefix += nap_ua.get(trunk, "") + "&"
+    if nap_proxy_route:
+        prefix += nap_proxy_route.get(trunk, "") + "&"
     if trunk_listeners:
         prefix += trunk_listeners[trunk][0] + "#"
     return f'"{prefix}" + {uri}' if prefix else uri
 
 
 def render_v2_retry_queue(route, domain_proxy, caller_id, listener, *, trace_provenance=False, trace_evaluation=False,
-                          trunk_listeners=None, rtcp_mux=None, nap_from=None, nap_ua=None):
+                          trunk_listeners=None, rtcp_mux=None, nap_from=None, nap_ua=None, nap_proxy_route=None):
     # Only the contiguous valid prefix can be tried. Exhausting it leaves the last
     # SIP final reply to the existing B2BUA handler.
     lines = ['$var(routing_v2_retry_queue) = "";', '$var(routing_v2_retry_open) = 1;']
@@ -1962,7 +1970,7 @@ def render_v2_retry_queue(route, domain_proxy, caller_id, listener, *, trace_pro
         invalid = "$var(routing_v2_b_alternate) == NULL"
         number_uri = f'"{route.scheme}:" + $var(routing_v2_b_alternate)'
         append_uri = ('        $var(routing_v2_retry_queue) = $var(routing_v2_retry_queue) + '
-                      + render_retry_start(member.trunk, number_uri, trunk_listeners, rtcp_mux, nap_from, nap_ua))
+                      + render_retry_start(member.trunk, number_uri, trunk_listeners, rtcp_mux, nap_from, nap_ua, nap_proxy_route))
         if route.uses_retry_caller_id:
             source_a = policy.a if policy is not None else None
             lines.extend(f"    {line}" for line in render_v2_number(
@@ -2034,7 +2042,7 @@ def nap_hold_policy(route, blocked):
 def render_routes(routes, listener, digest, caller_id, b2b_profiles, domain_proxy, session_policies, direction_caps,
                   number_normalization, capture_hmr, *, source_user_matches=None, sip_inventory=False, routing_trace=False, routing_unmatched=False, routing_availability=False,
                   trace_provenance=False, trace_evaluation=False, advertised_ip=None, setup_timeout=None,
-                  trunk_listeners=None, hold_blocked=None, rtcp_mux=None, nap_from=None, nap_ua=None,
+                  trunk_listeners=None, hold_blocked=None, rtcp_mux=None, nap_from=None, nap_ua=None, nap_proxy_route=None,
                   asserted_identity=None, fallback_timeouts=None, max_session_durations=None, called_number_from_to=(),
                   route_requests_to_source=()):
     destination_check = f'$rd != "{listener}"'
@@ -2165,18 +2173,18 @@ def render_routes(routes, listener, digest, caller_id, b2b_profiles, domain_prox
                     selection = render_weighted_selection(route.group, member_var=member_var,
                                                           availability_trace=availability_trace, trace_provenance=trace_provenance,
                                                           trace_evaluation=trace_evaluation, trunk_listeners=trunk_listeners,
-                                                          rtcp_mux=rtcp_mux, nap_from=nap_from, nap_ua=nap_ua)
+                                                          rtcp_mux=rtcp_mux, nap_from=nap_from, nap_ua=nap_ua, nap_proxy_route=nap_proxy_route)
                 elif tariffed:
                     selection = render_tariff_selection(route.group, "$var(routing_v2_b_normalized)",
                                                         international=True, member_var=member_var,
                                                         availability_trace=availability_trace, trace_provenance=trace_provenance,
                                                         trace_evaluation=trace_evaluation, trunk_listeners=trunk_listeners,
-                                                        rtcp_mux=rtcp_mux, nap_from=nap_from, nap_ua=nap_ua)
+                                                        rtcp_mux=rtcp_mux, nap_from=nap_from, nap_ua=nap_ua, nap_proxy_route=nap_proxy_route)
                 else:
                     selection = render_probe_selection(route, number_uri, domain_proxy, member_var=member_var,
                                                        availability_trace=availability_trace, trace_provenance=trace_provenance,
                                                        trace_evaluation=trace_evaluation, trunk_listeners=trunk_listeners,
-                                                       rtcp_mux=rtcp_mux, nap_from=nap_from, nap_ua=nap_ua)
+                                                       rtcp_mux=rtcp_mux, nap_from=nap_from, nap_ua=nap_ua, nap_proxy_route=nap_proxy_route)
                 lines.extend(f"    {line}" for line in selection)
             lines.extend(f"    {line}" for line in render_v2_egress(route, caller_id[route.inbound], listener))
         elif route.selector != "number" and regex_rule:
@@ -2210,19 +2218,19 @@ def render_routes(routes, listener, digest, caller_id, b2b_profiles, domain_prox
             lines.extend(f"    {line}" for line in render_probe_selection(
                 route, number_uri, domain_proxy, member_var=member_var, availability_trace=availability_trace,
                 trace_provenance=trace_provenance, trace_evaluation=trace_evaluation,
-                trunk_listeners=trunk_listeners, rtcp_mux=rtcp_mux, nap_from=nap_from, nap_ua=nap_ua))
+                trunk_listeners=trunk_listeners, rtcp_mux=rtcp_mux, nap_from=nap_from, nap_ua=nap_ua, nap_proxy_route=nap_proxy_route))
         elif weighted and not member_selected_early:
             lines.extend(f'    {line}' for line in render_weighted_selection(
                 route.group, member_var=member_var, availability_trace=availability_trace, trace_provenance=trace_provenance,
                 trace_evaluation=trace_evaluation, trunk_listeners=trunk_listeners, rtcp_mux=rtcp_mux,
-                nap_from=nap_from, nap_ua=nap_ua))
+                nap_from=nap_from, nap_ua=nap_ua, nap_proxy_route=nap_proxy_route))
         elif tariffed and not member_selected_early:
             called_number = "$var(routing_v2_b_normalized)" if route.v2 else "$rU"
             lines.extend(f'    {line}' for line in render_tariff_selection(
                 route.group, called_number, international=route.v2 is not None, member_var=member_var,
                 availability_trace=availability_trace, trace_provenance=trace_provenance,
                 trace_evaluation=trace_evaluation, trunk_listeners=trunk_listeners, rtcp_mux=rtcp_mux,
-                nap_from=nap_from, nap_ua=nap_ua))
+                nap_from=nap_from, nap_ua=nap_ua, nap_proxy_route=nap_proxy_route))
         elif trunk_listeners and not (weighted or tariffed or probed):
             lines.append(f'    {trunk_listeners[route.outbound][1].force()}')
         failover = route.group and route.group.failover_retries
@@ -2240,9 +2248,9 @@ def render_routes(routes, listener, digest, caller_id, b2b_profiles, domain_prox
                 lines.extend(f"    {line}" for line in render_v2_retry_queue(
                     route, domain_proxy, caller_id[route.inbound], listener, trace_provenance=trace_provenance,
                     trace_evaluation=trace_evaluation, trunk_listeners=trunk_listeners, rtcp_mux=rtcp_mux,
-                    nap_from=nap_from, nap_ua=nap_ua))
+                    nap_from=nap_from, nap_ua=nap_ua, nap_proxy_route=nap_proxy_route))
             elif not probed:
-                queue = ' + '.join(f'{render_retry_start(member.trunk, number_uri, trunk_listeners, rtcp_mux, nap_from, nap_ua)} + '
+                queue = ' + '.join(f'{render_retry_start(member.trunk, number_uri, trunk_listeners, rtcp_mux, nap_from, nap_ua, nap_proxy_route)} + '
                                    f'"{render_retry_suffix(route, member, domain_proxy)}"'
                                    for member in alternatives)
                 lines.append(f'    $b2b_logic.ctx(failover_uris) = {queue};')
@@ -2290,6 +2298,15 @@ def render_routes(routes, listener, digest, caller_id, b2b_profiles, domain_prox
                 ])
             elif route.outbound in nap_ua:
                 lines.append(f'    $b2b_logic.ctx(nap_ua_egress) = "{nap_ua[route.outbound]}";')
+        if nap_proxy_route:
+            if weighted or tariffed or probed:
+                lines.extend([
+                    '    if ($var(nap_proxy_route) != "") {',
+                    '        $b2b_logic.ctx(nap_proxy_route) = $var(nap_proxy_route);',
+                    '    }',
+                ])
+            elif route.outbound in nap_proxy_route:
+                lines.append(f'    $b2b_logic.ctx(nap_proxy_route) = "{nap_proxy_route[route.outbound]}";')
         if hold_blocked:
             block_ingress, block_egress = nap_hold_policy(route, hold_blocked)
             if block_ingress:
@@ -2327,7 +2344,8 @@ def render_routes(routes, listener, digest, caller_id, b2b_profiles, domain_prox
 
 
 def render_b2b_policy(config, profiles, domain_proxy=False, *, retry_caller_id=False, setup_timeout=None,
-                      retry_listeners=None, rtcp_mux=False, nap_from=False, nap_ua=False, fallback_timeout=False):
+                      retry_listeners=None, rtcp_mux=False, nap_from=False, nap_ua=False, nap_proxy_route=False,
+                      fallback_timeout=False):
     start = '    if (!b2b_init_request("top hiding")) {'
     if config.count(start) != 1:
         raise ValueError("missing B2BUA setup in the template")
@@ -2666,7 +2684,7 @@ local_route {
         config = config.replace('        if (!b2b_server_new("inbound") || !b2b_client_new("primary", $ru) ||',
                                 '        if ($du == NULL) { $du = $ru; }\n'
                                 '        if (!b2b_server_new("inbound") || !b2b_client_new("primary", $ru, $du) ||', 1)
-    if domain_proxy or retry_caller_id or retry_listeners or rtcp_mux or nap_from or nap_ua:
+    if domain_proxy or retry_caller_id or retry_listeners or rtcp_mux or nap_from or nap_ua or nap_proxy_route:
         parse_entry = ['$var(retry_entry) = $(b2b_logic.ctx(failover_uris){s.select,0,|});']
         destination = "retry_entry"
         if rtcp_mux:
@@ -2676,7 +2694,9 @@ local_route {
                 '$var(retry_mux_target) = $(var(retry_entry){s.substr,1,0});',
             ])
             destination = "retry_mux_target"
-        identity_fields = [field for enabled, field in ((nap_from, "nap_egress_from"), (nap_ua, "nap_ua_egress")) if enabled]
+        identity_fields = [field for enabled, field in (
+            (nap_from, "nap_egress_from"), (nap_ua, "nap_ua_egress"), (nap_proxy_route, "nap_proxy_route"),
+        ) if enabled]
         for index, field in enumerate(identity_fields):
             parse_entry.extend([
                 f'$b2b_logic.ctx({field}) = NULL;',
@@ -2686,7 +2706,7 @@ local_route {
                 '}',
             ])
         if identity_fields:
-            # Generated From, encoded User-Agent and routing URI tokens exclude '&'.
+            # Generated From, encoded User-Agent and proxy URIs exclude '&'.
             parse_entry.append(f'$var(retry_nap_endpoint) = $(var({destination}){{s.select,{len(identity_fields)},&}});')
             destination = "retry_nap_endpoint"
         if retry_listeners:
@@ -3849,6 +3869,12 @@ def compile_profile(profile, config, *, ng_context_identity=False, rc2_affinity=
     nap_from = {row["id"]: row["egress_from"] for row in profile["trunks"] if row.get("egress_from")}
     nap_ua = {row["id"]: policy for row in profile["trunks"] if "user_agent" in row
               if (policy := nap_user_agent_policy(row["user_agent"], row["id"]))}
+    nap_proxy_route = {}
+    for row in profile["trunks"]:
+        if row.get("include_proxy_route") is True:
+            _, ip, port, transport = trunks[row["id"]]
+            transport_parameter = ";transport=tcp" if transport == "tcp" else ""
+            nap_proxy_route[row["id"]] = f"sip:{ip}:{port}{transport_parameter};lr"
     asserted_identity = {row["id"]: trunks[row["id"]][3] for row in profile["trunks"]
                          if row.get("trust_asserted_identity") is True}
     fallback_timeouts = {row["id"]: row["fallback_timeout_ms"] // 1000
@@ -3862,7 +3888,7 @@ def compile_profile(profile, config, *, ng_context_identity=False, rc2_affinity=
                                  routing_unmatched=routing_unmatched, routing_availability=routing_availability,
                                  trace_provenance=trace_provenance, trace_evaluation=trace_evaluation, advertised_ip=advertised_ip,
                                  setup_timeout=setup_timeout, trunk_listeners=trunk_listeners,
-                                 hold_blocked=hold_blocked, rtcp_mux=rtcp_mux, nap_from=nap_from, nap_ua=nap_ua,
+                                 hold_blocked=hold_blocked, rtcp_mux=rtcp_mux, nap_from=nap_from, nap_ua=nap_ua, nap_proxy_route=nap_proxy_route,
                                  asserted_identity=asserted_identity, fallback_timeouts=fallback_timeouts,
                                  max_session_durations=max_session_durations,
                                  called_number_from_to={row["id"] for row in profile["trunks"]
@@ -3881,6 +3907,7 @@ def compile_profile(profile, config, *, ng_context_identity=False, rc2_affinity=
             config, {name: profiles[name] for name in b2b_profiles}, domain_proxy,
             retry_caller_id=retry_caller_id, setup_timeout=setup_timeout, retry_listeners=retry_listeners,
             rtcp_mux=rtcp_mux is not None, nap_from=bool(nap_from), nap_ua=bool(nap_ua),
+            nap_proxy_route=bool(nap_proxy_route),
             fallback_timeout=bool(fallback_timeouts),
         )
     if any(media.rtp_to_sip_info or media.dtmf_info_leg for media in profiles.values()):
@@ -4018,6 +4045,21 @@ event_route[E_RTPENGINE_NOTIFICATION] {
         trunk_pairs = read_trunk_pairs(profile.get("trunk_pairs", {}))
         config = render_trunk_probes(config, profile["trunk_probes"], listener, trunks, trunk_listeners, trunk_pairs,
                                      ingress_proxies)
+    if nap_proxy_route:
+        config = config.replace('loadmodule "tm.so"\n',
+                                'loadmodule "tm.so"\nmodparam("tm", "luminor_local_route_ack", 1)\n', 1)
+        local = "local_route {\n"
+        # TM runs the local hook for both initial sends and UAC Digest replay.
+        # In-dialog requests retain the Route Set learned from Record-Route.
+        include_proxy = (
+            '    if (is_method("INVITE") && !has_totag() && $b2b_logic.ctx(nap_proxy_route) != NULL && $hdrcnt(Route) == 0) {\n'
+            '        append_hf("Route: <$b2b_logic.ctx(nap_proxy_route)>\\r\\n");\n'
+            '    }\n'
+        )
+        if local in config:
+            config = config.replace(local, local + include_proxy, 1)
+        else:
+            config += "\n" + local + include_proxy + "}\n"
     if hold_blocked:
         anchor = 'modparam("b2b_logic", "db_mode", 0)\n'
         if config.count(anchor) != 1:

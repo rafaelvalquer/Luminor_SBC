@@ -133,10 +133,13 @@ export function TrunkDraft({ access, revision, trunk, logicalID, pair, registrat
   const originalEgress = record(revision.profile.trunks.find(({ id }) => id === oldEgress));
   const originalHoldOut = originalEgress.hold_forwarding !== false;
   const originalRtcpMux = originalEgress.rtcp_mux === true;
+  const originalProxyRoute = originalEgress.include_proxy_route === true;
+  const canIncludeProxyRoute = hasEgress && transport !== "tls";
   const originalEgressFrom = typeof originalEgress.egress_from === "string" ? originalEgress.egress_from : "";
   const [holdIn, setHoldIn] = useState(originalHoldIn);
   const [holdOut, setHoldOut] = useState(originalHoldOut);
   const [rtcpMux, setRtcpMux] = useState(originalRtcpMux);
+  const [includeProxyRoute, setIncludeProxyRoute] = useState(originalProxyRoute);
   const originalAgent = {
     inbound: userAgentPolicy(revision.profile.trunks.find(({ id }) => id === oldIngress)),
     outbound: userAgentPolicy(revision.profile.trunks.find(({ id }) => id === oldEgress)),
@@ -175,6 +178,7 @@ export function TrunkDraft({ access, revision, trunk, logicalID, pair, registrat
     additionalIngressListener?: string | null;
     routeRequestsToSource?: boolean;
     ingressProxy?: string | null;
+    includeProxyRoute?: boolean;
   } | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -430,8 +434,10 @@ export function TrunkDraft({ access, revision, trunk, logicalID, pair, registrat
         maxSessionDuration = null;
       }
     }
+    const nextProxyRoute = canIncludeProxyRoute && includeProxyRoute;
     setError("");
     setProposed({ id, changes, approved: approvedIP, sourceGroup, probe, listenerChange, mediaChange, hold, registration,
+      includeProxyRoute: hasEgress && nextProxyRoute !== originalProxyRoute ? nextProxyRoute : undefined,
       assertedIdentity, fallbackTimeout, maxSessionDuration, ingressProxy,
       additionalIngressListener: selectedAdditionalListener || (originalAdditionalListener ? null : undefined),
       routeRequestsToSource: hasUDPIngress && sendToSource ? true :
@@ -452,7 +458,7 @@ export function TrunkDraft({ access, revision, trunk, logicalID, pair, registrat
     const { id, changes, approved: approvedIP, sourceGroup, probe, listenerChange, mediaChange, hold,
       rtcpMux: proposedRtcpMux, egressFrom: proposedEgressFrom, registration, userAgent: agentChanges,
       assertedIdentity, fallbackTimeout, maxSessionDuration, calledNumberSource, additionalIngressListener,
-      routeRequestsToSource, ingressProxy } = proposed;
+      routeRequestsToSource, ingressProxy, includeProxyRoute: proposedProxyRoute } = proposed;
     const apply = (item: Trunk): Trunk => {
       const holdForwarding = hold[item.direction];
       const updated = { ...record(item), ...item, ...changes,
@@ -473,6 +479,11 @@ export function TrunkDraft({ access, revision, trunk, logicalID, pair, registrat
       }
       if (pair || direction === "bidirectional") updated.transport = transport;
       if (item.direction === "outbound") {
+        if (proposedProxyRoute !== undefined) {
+          const trunkFields = updated as Record<string, unknown>;
+          if (proposedProxyRoute) trunkFields.include_proxy_route = true;
+          else delete trunkFields.include_proxy_route;
+        }
         if (proposedEgressFrom !== undefined) {
           if (proposedEgressFrom) (updated as Record<string, unknown>).egress_from = proposedEgressFrom;
           else delete (updated as Record<string, unknown>).egress_from;
@@ -513,6 +524,7 @@ export function TrunkDraft({ access, revision, trunk, logicalID, pair, registrat
         }
         delete (updated as Record<string, unknown>).rtcp_mux;
         delete (updated as Record<string, unknown>).egress_from;
+        delete (updated as Record<string, unknown>).include_proxy_route;
         if (sourceGroup !== undefined) {
           if (sourceGroup) (updated as Record<string, unknown>).source_group = sourceGroup.name;
           else delete (updated as Record<string, unknown>).source_group;
@@ -692,7 +704,7 @@ export function TrunkDraft({ access, revision, trunk, logicalID, pair, registrat
           onChange={(event) => setUseRequestUri(event.target.checked)} />
         <p className="muted" id={form + "-called-number"}>Ao desmarcar, o roteamento usa a parte de usuário do cabeçalho To.</p>
         {hasEgress && outboundOptions}
-        <p className="muted">Controles individuais de uso do endereço de origem do pacote, Route, balanceamento, transferência e Refer-To ainda indisponíveis.</p>
+        <p className="muted">Controles individuais de uso do endereço de origem do pacote, balanceamento, transferência e Refer-To ainda indisponíveis.</p>
       </TrunkSection>}
       {hasIngress && <TrunkSection name="limits">
         <Field label="Timeout de fallback (ms)" name="fallback_timeout_ms" form={form} type="number"
@@ -774,6 +786,14 @@ export function TrunkDraft({ access, revision, trunk, logicalID, pair, registrat
         {hasEgress && <Field label="Sobrescrever From no destino" value={egressFrom} maxLength={255}
           placeholder="sip:551140001234@operadora.example" onChange={(event) => setEgressFrom(event.target.value)}
           hint="Em branco, use a identidade definida pela rota ou recebida do peer. Informe a URI sem nome de exibição ou parâmetros." />}
+        {canIncludeProxyRoute && <>
+          <Check label="Incluir proxy no cabeçalho Route" checked={includeProxyRoute}
+            aria-describedby={form + "-proxy-route"} onChange={(event) => setIncludeProxyRoute(event.target.checked)} />
+          <p id={form + "-proxy-route"} className="muted">Inclui o endereço e a porta do trunk de saída como proxy no INVITE inicial.
+            Para um domínio, usa o IPv4 aprovado.</p>
+        </>}
+        {hasEgress && transport === "tls" &&
+          <p className="muted">A inclusão do proxy no cabeçalho Route está disponível para saída por UDP e TCP.</p>}
         {direction === "outbound" && <details>
           <summary>HOLD e RTCP mux na saída</summary>
           <div className="stack">{outboundOptions}</div>
@@ -825,6 +845,10 @@ export function TrunkDraft({ access, revision, trunk, logicalID, pair, registrat
           <dt>User-Agent · {leg === "inbound" ? "Entrada" : "Saída"}</dt>
           <dd>Encaminhar recebido {policy.forward ? "sim" : "não"} · Recebido {policy.received || "sem sobrescrita"} · Enviado {policy.sent || "sem sobrescrita"}</dd>
         </div>)}
+        {proposed.includeProxyRoute !== undefined && <div><dt>Proxy no cabeçalho Route</dt>
+          <dd>{proposed.includeProxyRoute
+            ? `Usar ${proposed.approved ?? proposed.changes.address}:${proposed.changes.port} no INVITE inicial`
+            : "Desativado"}</dd></div>}
         {proposed.rtcpMux !== undefined && <div><dt>RTCP mux na saída</dt>
           <dd>{proposed.rtcpMux ? "Solicitar ao destino" : "Desativado"}</dd></div>}
         {proposed.sourceGroup !== undefined && <div><dt>Grupo de origens adicional</dt>

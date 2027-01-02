@@ -147,7 +147,8 @@ if ((sip_inventory)); then
     if [[ $upstream_package == 3.6.11-1 && $fixed_v5 == 1 ]]; then
         install -m 0644 "$root/engines/opensips/patches/3.6.11-nap-user-agent.patch" \
             "$root/engines/opensips/patches/3.6.11-nap-session-duration.patch" \
-            "$root/engines/opensips/patches/3.6.11-nap-pin-udp-source.patch" "$doc/"
+            "$root/engines/opensips/patches/3.6.11-nap-pin-udp-source.patch" \
+            "$root/engines/opensips/patches/3.6.11-nap-proxy-route-ack.patch" "$doc/"
     fi
 fi
 install -m 0644 "$root/engines/opensips/patches/3.6.10-reject-unanchored-invite.patch" "$doc/"

@@ -1256,3 +1256,65 @@ test("remover proxy obrigatório no bidirecional preserva grupo, Digest e sonda 
   await editor.getByRole("button", { name: "Criar rascunho" }).press("Enter");
   await expect(editor.getByText(/Rascunho #13 criado/)).toBeVisible();
 });
+
+test("Route de saída usa o IPv4 aprovado do proxy e preserva a entrada", async ({ page, isMobile }) => {
+  const endpoint = "proxy.invalid";
+  const outbound = { ...profile.trunks[1], address: endpoint };
+  const current = {
+    ...profile,
+    trunks: [profile.trunks[0], outbound],
+    resolved_endpoints: { [endpoint]: "192.168.60.30" },
+  };
+  await login(page);
+  await page.route("**/api/v1/config/versions/12", (route) => route.fulfill({ json: { ...revision, profile: current } }));
+  await page.route("**/api/v1/config/drafts", (route) => {
+    expect(route.request().postDataJSON().profile).toEqual({
+      ...current, trunks: [current.trunks[0], { ...outbound, include_proxy_route: true }],
+    });
+    return route.fulfill({ status: 201, json: { ...revision, id: 13 } });
+  });
+  if (isMobile) await page.getByRole("button", { name: "Menu", exact: true }).click();
+  await page.getByRole("link", { name: "SIP Trunks", exact: true }).click();
+  await page.getByRole("button", { name: "Editar pbx", exact: true }).click();
+  const ingress = page.getByRole("region", { name: "Editar pbx", exact: true });
+  await expect(ingress.getByLabel("Incluir proxy no cabeçalho Route")).toHaveCount(0);
+  await ingress.getByRole("button", { name: "Cancelar" }).click();
+
+  await page.getByRole("button", { name: "Editar operadora", exact: true }).click();
+  const editor = page.getByRole("region", { name: "Editar operadora", exact: true });
+  await expect(editor.getByRole("region", { name: "Opções SIP", exact: true })).toHaveCount(0);
+  const checkbox = editor.getByRole("region", { name: "Avançado", exact: true }).getByLabel("Incluir proxy no cabeçalho Route");
+  await expect(checkbox).not.toBeChecked();
+  await checkbox.check();
+  await editor.getByRole("button", { name: "Revisar alterações" }).click();
+  await expect(editor.locator("dd").getByText(`Usar 192.168.60.30:${outbound.port} no INVITE inicial`, { exact: true })).toBeVisible();
+  await editor.getByRole("button", { name: "Criar rascunho" }).click();
+  await expect(editor.getByText(/Rascunho #13 criado/)).toBeVisible();
+});
+
+test("Route de saída pode ser desativado no par TCP sem alterar a entrada", async ({ page, isMobile }) => {
+  const ingress = { id: "par", direction: "inbound", address: "192.168.60.40", port: 5060, transport: "tcp" };
+  const egress = { ...ingress, id: "par-out", direction: "outbound" };
+  const current = {
+    ...profile,
+    trunk_pairs: { par: { ingress: ingress.id, egress: egress.id } },
+    trunks: [...profile.trunks, ingress, { ...egress, include_proxy_route: true }],
+  };
+  await login(page);
+  await page.route("**/api/v1/config/versions/12", (route) => route.fulfill({ json: { ...revision, profile: current } }));
+  await page.route("**/api/v1/config/drafts", (route) => {
+    expect(route.request().postDataJSON().profile).toEqual({ ...current, trunks: [...profile.trunks, ingress, egress] });
+    return route.fulfill({ status: 201, json: { ...revision, id: 13 } });
+  });
+  if (isMobile) await page.getByRole("button", { name: "Menu", exact: true }).click();
+  await page.getByRole("link", { name: "SIP Trunks", exact: true }).click();
+  await page.getByRole("button", { name: "Editar par", exact: true }).click();
+  const editor = page.getByRole("region", { name: "Editar par", exact: true });
+  const checkbox = editor.getByLabel("Incluir proxy no cabeçalho Route");
+  await expect(checkbox).toBeChecked();
+  await checkbox.uncheck();
+  await editor.getByRole("button", { name: "Revisar alterações" }).click();
+  await expect(editor.getByText("Proxy no cabeçalho Route", { exact: true }).locator("..").locator("dd")).toHaveText("Desativado");
+  await editor.getByRole("button", { name: "Criar rascunho" }).click();
+  await expect(editor.getByText(/Rascunho #13 criado/)).toBeVisible();
+});

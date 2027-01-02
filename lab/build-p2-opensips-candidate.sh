@@ -256,6 +256,7 @@ if ((sip_inventory)); then
         patch --batch -F0 -p1 < "$repo/engines/opensips/patches/3.6.11-nap-user-agent.patch"
         patch --batch -F0 -p1 < "$repo/engines/opensips/patches/3.6.11-nap-session-duration.patch"
         patch --batch -F0 -p1 < "$repo/engines/opensips/patches/3.6.11-nap-pin-udp-source.patch"
+        patch --batch -F0 -p1 < "$repo/engines/opensips/patches/3.6.11-nap-proxy-route-ack.patch"
     fi
     build_modules+=(modules/mi_datagram)
 fi

@@ -62,6 +62,37 @@ class TrunkProbeTests(unittest.TestCase):
                 compile_profile(self.profile)
 
 
+class ProxyRouteTests(unittest.TestCase):
+    def setUp(self):
+        self.profile = deepcopy(routing.EXAMPLE)
+        self.ingress, self.egress, _ = self.profile["trunks"]
+
+    def test_explicit_false_preserves_default_config(self):
+        baseline = compile_profile(self.profile)
+        self.egress["include_proxy_route"] = False
+        self.assertEqual(compile_profile(self.profile), baseline)
+
+    def test_generates_proxy_from_the_configured_endpoint(self):
+        ip = self.egress["address"]
+        self.egress.update(address="proxy.invalid", include_proxy_route=True)
+        self.profile["resolved_endpoints"] = {"proxy.invalid": ip}
+        config = compile_profile(self.profile)
+        self.assertIn(f'$b2b_logic.ctx(nap_proxy_route) = "sip:{ip}:5060;lr";', config)
+        self.assertIn('append_hf("Route: <$b2b_logic.ctx(nap_proxy_route)>', config)
+        self.assertNotIn("proxy.invalid", config)
+
+    def test_rejects_options_on_invalid_trunks(self):
+        self.ingress["include_proxy_route"] = True
+        with self.assertRaisesRegex(ValueError, "include_proxy_route requires an outbound UDP/TCP trunk"):
+            compile_profile(self.profile)
+        del self.ingress["include_proxy_route"]
+        for value, transport in (("true", "udp"), (True, "tls")):
+            with self.subTest(value=value, transport=transport):
+                self.egress.update(include_proxy_route=value, transport=transport)
+                with self.assertRaisesRegex(ValueError, "include_proxy_route requires an outbound UDP/TCP trunk"):
+                    compile_profile(self.profile)
+
+
 class TrunkPairTests(unittest.TestCase):
     def setUp(self):
         self.profile = deepcopy(routing.EXAMPLE)

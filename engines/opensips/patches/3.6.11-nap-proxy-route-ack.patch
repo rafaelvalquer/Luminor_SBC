@@ -1,0 +1,88 @@
+--- a/modules/tm/t_msgbuilder.c
++++ b/modules/tm/t_msgbuilder.c
+@@ -47,6 +47,8 @@
+ #include "uac.h"
+ 
+ 
++extern int luminor_local_route_ack;
++
+ #define ROUTE_PREFIX "Route: "
+ #define ROUTE_PREFIX_LEN (sizeof(ROUTE_PREFIX) - 1)
+ 
+@@ -474,6 +476,7 @@
+ 	str contact, ruri, *cont;
+ 	const struct socket_info* send_sock;
+ 	str next_hop, nap_ua = {0};
++	struct hdr_field *invite_headers = NULL, *header;
+ 
+ 	if (rpl->first_line.u.reply.statuscode < 300 ) {
+ 		/* build e2e ack for 2xx reply -> we need the route set */
+@@ -498,7 +501,7 @@
+ 		}
+ 	} else {
+ 		/* build hop-by-hop ack for negative reply ->
+-		 * ruri is the same as in INVITE; no route set */
++		 * retain the INVITE Request-URI and Route headers */
+ 		ruri = Trans->uac[branch].uri;
+ 		cont = 0;
+ 		list = 0;
+@@ -532,12 +535,16 @@
+ 	/* copy'n'paste Route headers */
+ 	*len += calc_routeset_len(list, cont);
+ 
+-	if (Trans->flags & T_B2B_USER_AGENT_FLAG) {
+-		struct hdr_field *headers = extract_parsed_hdrs(Trans->uac[branch].request.buffer.s,
++	if ((Trans->flags & T_B2B_USER_AGENT_FLAG) ||
++			(luminor_local_route_ack && rpl->first_line.u.reply.statuscode >= 300))
++		invite_headers = extract_parsed_hdrs(Trans->uac[branch].request.buffer.s,
+ 			Trans->uac[branch].request.buffer.len);
+-		nap_ua = nap_ua_from_headers(headers);
+-		free_hdr_field_lst(headers);
+-	}
++	if (Trans->flags & T_B2B_USER_AGENT_FLAG)
++		nap_ua = nap_ua_from_headers(invite_headers);
++	if (luminor_local_route_ack && rpl->first_line.u.reply.statuscode >= 300)
++		for (header = invite_headers; header; header = header->next)
++			if (header->type == HDR_ROUTE_T)
++				*len += header->len;
+ 	if (nap_ua.len)
+ 		*len += nap_ua.len;
+ 	else if (server_signature)
+@@ -572,6 +579,10 @@
+ 
+ 	/* Routeset */
+ 	p = print_rs(p, list, cont);
++	if (luminor_local_route_ack && rpl->first_line.u.reply.statuscode >= 300)
++		for (header = invite_headers; header; header = header->next)
++			if (header->type == HDR_ROUTE_T)
++				append_string(p, header->name.s, header->len);
+ 
+ 	if (nap_ua.len) {
+ 		append_string(p, nap_ua.s, nap_ua.len);
+@@ -584,11 +595,13 @@
+ 	*p = 0;
+ 
+ 	pkg_free(via);
++	free_hdr_field_lst(invite_headers);
+ 	free_rte_list(list);
+ 	return req_buf;
+ error01:
+ 	pkg_free(via);
+ error:
++	free_hdr_field_lst(invite_headers);
+ 	free_rte_list(list);
+ 	return 0;
+ }
+--- a/modules/tm/tm.c
++++ b/modules/tm/tm.c
+@@ -345,7 +345,10 @@
+ 	{0,0,{{0,0,0}},0}
+ };
+ 
++int luminor_local_route_ack = 0;
++
+ static const param_export_t params[]={
++	{"luminor_local_route_ack", INT_PARAM, &luminor_local_route_ack},
+ 	{"ruri_matching",             INT_PARAM,
+ 		&ruri_matching},
+ 	{"via1_matching",             INT_PARAM,

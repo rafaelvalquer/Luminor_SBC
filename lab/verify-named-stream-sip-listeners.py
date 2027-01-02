@@ -174,7 +174,7 @@ def options(channel, domain, scheme, transport, status, label):
     channel.read(status=status)
 
 
-def call(stack, caller, primary, alternate, contexts, transport, scheme, label, *, drop_caller=False):
+def call(stack, caller, primary, alternate, contexts, transport, scheme, label, *, drop_caller=False, proxy_route=False):
     primary_ctx, alternate_ctx = contexts
     uri = f"{scheme}:7000@{FRONT_ALIAS}"
     origin = f"<{scheme}:pbx@{CALLER}>;tag={label}"
@@ -182,18 +182,24 @@ def call(stack, caller, primary, alternate, contexts, transport, scheme, label, 
                  body=COMMON["wire_sdp"](CALLER), contact_port=5061 if drop_caller else None)
     first = accept(stack, primary, REAR, primary_ctx)
     first_invite, first_body = first.read("INVITE")
+    if proxy_route:
+        assert first_invite.get("route") == f"<sip:{PRIMARY}:{primary.getsockname()[1]};transport=tcp;lr>"
     assert REAR_ALIAS in first_invite["via"] and REAR_ALIAS in first_invite["contact"], first_invite
     print(f"Via {first_invite['via']} | Contact {first_invite['contact']}", flush=True)
     COMMON["media_destination"](first_body)
     reply(first, first_invite, "503 Service Unavailable", f"{scheme}:primary@{primary.getsockname()[0]}:{primary.getsockname()[1]}")
     second = accept(stack, alternate, FRONT, alternate_ctx)
     second_invite, second_body = second.read("INVITE")
+    if proxy_route:
+        assert second_invite.get("route") == f"<sip:{ALTERNATE}:{alternate.getsockname()[1]};transport=tcp;lr>"
     assert FRONT_ALIAS in second_invite["via"] and FRONT_ALIAS in second_invite["contact"], second_invite
     print(f"Via {second_invite['via']} | Contact {second_invite['contact']}", flush=True)
     assert len({first_invite["call-id"], second_invite["call-id"], label}) == 3
     alt_relay = COMMON["media_destination"](second_body)
     ack, _ = first.read("ACK")
     assert first_invite["call-id"] == ack["call-id"]
+    if proxy_route:
+        assert ack.get("route") == first_invite["route"]
     alt_uri = f"{scheme}:alternate@{alternate.getsockname()[0]}:{alternate.getsockname()[1]}"
     if transport == "tcp":
         alt_uri += ";transport=tcp"
@@ -205,6 +211,8 @@ def call(stack, caller, primary, alternate, contexts, transport, scheme, label, 
     send_request(caller, "ACK", destination(final), transport, caller_identity, label)
     ack, _ = second.read("ACK")
     assert second_invite["call-id"] == ack["call-id"]
+    if proxy_route:
+        assert "route" not in ack
     with ExitStack() as media:
         caller_rtp = COMMON["endpoint"](media, (CALLER, 30000))
         alternate_rtp = COMMON["endpoint"](media, (ALTERNATE, 30000))
@@ -216,6 +224,8 @@ def call(stack, caller, primary, alternate, contexts, transport, scheme, label, 
     send_request(caller, "BYE", destination(final), transport, caller_identity, label, seq=2)
     bye, _ = second.read("BYE")
     assert second_invite["call-id"] == bye["call-id"]
+    if proxy_route:
+        assert "route" not in bye
     reply(second, bye, "200 OK", alt_uri)
     caller.read(status=200)
 
@@ -227,7 +237,10 @@ def main():
     parser.add_argument("--opensips", required=True)
     parser.add_argument("--modules", required=True)
     parser.add_argument("--rtpengine", required=True)
+    parser.add_argument("--proxy-route", action="store_true")
     args = parser.parse_args()
+    if args.proxy_route and args.transport != "tcp":
+        parser.error("--proxy-route requires TCP")
     if os.stat("/proc/self/ns/net").st_ino == os.stat("/proc/1/ns/net").st_ino:
         raise SystemExit("run via unshare --net")
     interfaces = json.loads(subprocess.check_output(["ip", "-j", "link", "show"]))
@@ -248,6 +261,8 @@ def main():
         row["transport"] = transport
     for row in profile["trunks"]:
         row.update(transport=transport, port=port)
+        if args.proxy_route and row["direction"] == "outbound":
+            row["include_proxy_route"] = True
     client_ctx = branch_ctx = primary_ctx = alternate_ctx = None
     pki = args.out / "pki"
     if tls:
@@ -302,7 +317,7 @@ def main():
         options(caller, REAR_ALIAS, scheme, transport, 404, "wrong-alias")
         with ExitStack() as calls:
             call(calls, caller, listener(calls, PRIMARY, port), listener(calls, ALTERNATE, port),
-                 (primary_ctx, alternate_ctx), transport, scheme, f"{transport}-bye")
+                 (primary_ctx, alternate_ctx), transport, scheme, f"{transport}-bye", proxy_route=args.proxy_route)
         wait_cleanup(args.out, "bye")
         if tls:
             with ExitStack() as calls:

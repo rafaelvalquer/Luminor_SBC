@@ -71,6 +71,26 @@ O pacote Alpha `luminor-alpha-4433cd39f0b3b3d9ba3fd50f1759390faa2f6e61.tar.gz` p
 
 A API retornou `not_provisioned` e o Console exibiu a indisponibilidade do cadastro. Em Debian isolado, `registrant.py check` recusou `{"registrations":[]}` com o código 1. O instalador atual exige uma inscrição inicial. A ativação sobre o nó existente também exige uma transição do artefato OpenSIPS com histórico e retorno coordenados, pois o executor só publica e restaura revisões compatíveis com o modo local vigente. Nenhum registro ou configuração SIP foi gravado durante essa verificação.
 
+## Proxy no cabeçalho Route de saída
+
+Em **Avançado**, a opção **Incluir proxy no cabeçalho Route** usa o endereço e a porta SIP remota cadastrados na perna de saída, inclusive em um trunk bidirecional. Quando o cadastro usa FQDN, o cabeçalho usa o IPv4 aprovado, igual ao destino de rede já selecionado pelo compilador. A opção vale para UDP e TCP. A Request-URI conserva a política da rota. O INVITE inicial leva um único `Route: <sip:IP:porta;lr>`, com `transport=tcp` para TCP. O campo ausente ou falso preserva a configuração anterior.
+
+A opção acompanha a tentativa selecionada pelo B2BUA. Após Digest, o INVITE refeito usa o mesmo proxy. Em failover, a nova tentativa usa a configuração do trunk alternativo, inclusive quando a opção estiver desligada nele. Depois da resposta de sucesso, os pedidos dentro do diálogo seguem o Route Set negociado por Record-Route. Uma origem de chamada não pode escolher o proxy por meio de cabeçalhos SIP.
+
+O TM do OpenSIPS 3.6.11 já copia o Route transmitido no CANCEL local. No ACK local de uma resposta a partir de 300, o construtor descartava o Route. Com o parâmetro `luminor_local_route_ack` ativo, o patch copia os campos Route exclusivamente do INVITE armazenado naquela transação e mantém o construtor original para o ACK de 2xx. A configuração com a opção exige a versão preparada do módulo TM. Retire o patch quando a versão upstream fixada passar no mesmo ensaio de ACK. [RFC 3261](https://www.rfc-editor.org/rfc/rfc3261.html#section-17.1.1.3)
+
+O ensaio UDP de aprovação usou o OpenSIPS nap6 com o TM recompilado e RTPengine Standard. Passaram controle desativado, INVITE com Route, resposta 407 com ACK e reenvio autenticado, ACK de 486, failover com Route próprio e failover com o alternativo desativado para essa opção. Os casos atendidos mantiveram mídia bilateral, Route Set no ACK e BYE e drenagem. O teste TCP com o mesmo TM e RTPengine W2 confirmou listener, acesso, failover, ACK de 503, entrega RTP e drenagem. Os registros em `LuminorP7Recovery:/var/tmp` têm SHA-256 `8cad07cb43ff7fba093ce58d1ca3ad673bfa6c65a9789ecdec4d92b73d06d79b` para `luminor-nap-proxy-route.FhbQxw62/result.log` e `2bd3a995fd795d0d3c5b2c762d6b1fed5a0ee7e46318fb938cff1c65379a52c7` para `luminor-nap-proxy-route.JEaJy4Az/result.log`. A prova TCP também guardou a captura em `proof/stream.pcap`.
+
+O Console passou tipagem, build e oito testes Chromium com API simulada. Os casos novos cobriram cadastro UDP/TCP e conversão para trunk bidirecional em desktop e celular. O log `nap-evidence/egress-proxy-route-final-steps.jsonl` tem SHA-256 `ce610d1472c74cd0fbd0080b42eca840d0f8cd8b99c04197a53f4ea2cf0f8992`.
+
+### Ponto de partida para as áreas VoIP
+
+Na configuração atual, **Bridge** usa OpenSIPS B2BUA com sinalização em duas pernas e RTPengine ancorando SDP, RTP e RTCP sem converter o áudio. O perfil de passagem filtra e prioriza codecs sem gerar um codec ausente na oferta. Hoje a transcodificação seleciona pares fixos por perfil de rota. O Standard e o W2 têm capacidades e atribuições diferentes. A seleção de mídia ou de codec por rota ou tentativa também pode alterar o perfil efetivo.
+
+A associação de mídia na NAP hoje edita o perfil de uma rota direta. Os grupos preservam o perfil da rota e suas substituições por membro. A inclusão de um perfil padrão na NAP deverá manter esse comportamento nas revisões existentes. A ausência de modo global mantém o regime por rota durante a migração. A publicação futura de um modo explícito deverá mostrar incompatibilidades antes de alterar o perfil efetivo.
+
+As faixas RTP e interfaces pertencem às instâncias Standard e W2. A revisão SIP atual não publica mudanças nos arquivos de configuração dos relays. A alteração dessas faixas depende de validação de sobreposição, ativação e procedimento de retorno próprios. A transcodificação automática ainda precisa escolher o codec comum das duas pernas quando ele existir, antes de habilitar um par de conversão suportado. [Comportamento homologado de mídia](../media-p2.md)
+
 ## Proxy obrigatório na entrada
 
 Em **Opções SIP**, **Forçar chamadas de entrada pelo proxy configurado** exige uma única origem em **Origens autorizadas**. Informe um IPv4, um prefixo /32 ou um FQDN associado a um IPv4 aprovado. O endereço precisa ser diferente do peer direto. Com a opção ativa, o OpenSIPS aceita a origem do proxy e recusa o acesso direto. A porta UDP, o protocolo, o listener, o domínio local, o Digest e as políticas da rota continuam valendo. O cadastro da saída segue a perna de saída.
