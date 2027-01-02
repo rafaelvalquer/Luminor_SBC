@@ -282,6 +282,14 @@ sudo python3 -IB /opt/luminor/sbc/alpha/current/registrant-admin/activate-existi
 
 O diário privado em `/var/lib/luminor-registrant-transition` identifica os arquivos anteriores, os arquivos da ativação e a operação reservada. O retorno valida o artefato antigo, a prontidão da sinalização e a restauração das permissões PostgreSQL antes de encerrar a operação. Uma interrupção entre a criação do banco e a gravação do comentário de propriedade exige inspeção local. O recuperador preserva um banco cuja procedência não consegue comprovar. A compensação é para ativação incompleta. Um downgrade após concluir a ativação exige uma versão com suporte ao modo REGISTER instalado e à base vazia ou preenchida.
 
+### Ativação do REGISTER em Debian 13 isolado
+
+O bundle `894bb39d` nap8 de SHA-256 `741ca17a29559091df2227982cefc0b3fb35e6014f536a8d62f17818a154efa0` foi instalado em QEMU sem NIC. Com 16 conexões configuradas, o executor encontrou 11 livres para 22 necessárias e recusou a ativação, preservando os processos, a configuração SIP, o histórico e a ausência de banco e diário do REGISTER. Após ajuste de capacidade em manutenção da VM, a operação 2 foi aplicada com PID do PostgreSQL e hash das configurações preservados. Os bytes do perfil SIP permaneceram iguais nas duas revisões.
+
+Após reboot, a API, o Node Agent, o OpenSIPS, Standard, W2 e o broker ficaram ativos. O simulador do agente e a chamada confirmaram `provider`, A `6001` e B `97100`, com RTP e RTCP bidirecionais e drenagem. A restauração do vínculo do cluster na compensação foi coberta pelas regressões do executor.
+
+Os registros locais ficam em `nap-alpha-integrado-894bb39d`. SHA-256 de `refusal.log` · `7b2f19966c08f0a608ac430c17981e592515d480ae8d9e18cd92478bb497e887`. SHA-256 de `postconditions.log` · `845b5a30a92f2677f1f285f396596306df2c68b4e14dfd882e2469486d2869a9`. SHA-256 de `sip.log` · `5b7b5cbb8e91155af1df9c80089caf4b452125639b58cf40ceca9f78aaa8b0c8`. A revisão SIP 5 da Hostinger segue preservada na fila de publicação.
+
 ### Atualização da Hostinger em d3d79eb0
 
 O Alpha `d3d79eb0fd9df99f1750dea68b93fe44390bbcdf` passou no manifesto e foi instalado por SSH. O SHA-256 do pacote é `5c1e4c21144bd9defdc4ddf8cf3757fc742e39106250f8ef2ccf7042bab24a6e`. O ponto anterior para retorno ficou em `/root/luminor-register-console-update.hN4RRzhp`.
@@ -392,7 +400,7 @@ O HTTPS autenticado mostrou a opção de exibição em desktop e celular, os doi
 
 | Opção solicitada | Estado e critério restante |
 | --- | --- |
-| Encaminhar HOLD | O editor ajusta a política por perna. OpenSIPS 3.6.11 com o módulo Luminor recusa o HOLD localmente quando desmarcado. O laboratório W2 confirmou recusa, encaminhamento e retomada. A validação instalada permanece pendente. |
+| Encaminhar HOLD | O editor ajusta a política por perna. OpenSIPS 3.6.11 com o módulo Luminor recusa o HOLD localmente quando desmarcado. O bundle nap8 instalado confirmou recusa, encaminhamento e retomada nas duas pernas. [Resultados](#hold-nas-duas-pernas-na-composição-instalada-nap8) |
 | Usar o IP do pacote como origem | A autorização atual usa o IP observado, o listener, o transporte e Digest quando configurado. Uma alternativa exige uma associação autenticada equivalente. |
 | Forçar entrada por proxy | Trunks de Entrada e Bidirecionais podem exigir um proxy cadastrado em Origens autorizadas. [Contrato e provas](#proxy-obrigatório-na-entrada) |
 | Ignorar porta de origem | Disponível em ingresso UDP. A origem, o listener e o transporte continuam obrigatórios. O laboratório confirmou a porta alternativa e recusou IP e socket incorretos. |
@@ -454,6 +462,18 @@ O build gerou o trio `0.1.0~sipinventory2.rtporder1.sec2.nap1+w2pcma2+w2deferred
 Os índices internos do OpenSIPS, dos módulos e do inventário SIP conferiram. O OpenSIPS empacotado foi testado em namespaces separados com o RTPengine Standard `12.5.1.31-1+deb13u1` e o W2 da distribuição. Os quatro casos passaram em ambos os relays, com os mesmos resultados de RTP, RTCP e drenagem descritos acima. As duas saídas estruturadas têm SHA-256 `d991f4968c5ec936038bc1e132f6d7f727818bb8c6277df3cd508f630a03e10c`. Os logs e os pacotes ficam sob `LuminorP7Recovery:/var/tmp/luminor-hold-package.JyKdUKcP`. O ensaio usou executáveis extraídos e deixa a instalação por systemd e a publicação da Hostinger com verificação própria.
 
 O instalador offline com Alpha `04d8abaf` e coletor CDR de números v1 aceitou o perfil de HOLD com a composição Standard/W2, tanto sem REGISTER quanto com um armazenamento de REGISTER inicialmente vazio. A verificação de manifesto e o comparativo do inventário Debian passaram. O SHA-256 raiz do bundle de laboratório é `2854fb426906e2c7fc0e0f3fb8ec6fed5be4ef6d3a9d10e8244848089774d21a`. Os ensaios estão nos subdiretórios `installer-preflight.MJ0m5b5s` e `installer-preflight.uHWpV8sz`. O bundle foi montado sem provisionamento de suporte SSH para esse preflight local.
+
+### HOLD nas duas pernas na composição instalada nap8
+
+O ensaio retomou uma cópia QEMU do bundle `894bb39d` sem NIC. Foram usados OpenSIPS `3.6.11-1` e o `luminor-sbc-config` nap8. A configuração de observabilidade Standard exigida pelo nó foi incluída nos perfis. O Node Agent instalado compilou e validou os três artefatos pelos endpoints locais `/v1/config/compile` e `/v1/config/validate`, com conferência do SHA-256. O roteiro aplicou cada artefato somente à cópia da VM e reiniciou o serviço de sinalização. O fluxo de publicação pela Management API tem evidência própria.
+
+| Perfil | Resultado no OpenSIPS instalado |
+| --- | --- |
+| Padrão | Aceitou HOLD iniciado no ingresso. O RTP passou de 8/8 para 0/8 e voltou a 8/8. |
+| Bloqueio no ingresso | Seis ofertas de HOLD receberam 488 local, e a outra perna ficou sem a oferta. O RTP ficou em 8/8. O HOLD iniciado no egresso passou com 8/0 e voltou a 8/8. |
+| Bloqueio no egresso | Seis ofertas de HOLD receberam 488 local, e a outra perna ficou sem a oferta. O RTP ficou em 8/8. O HOLD iniciado no ingresso passou com 0/8 e voltou a 8/8. |
+
+As recusas cobriram re-INVITE, UPDATE, `sendonly`, `inactive`, atributo no nível da sessão e endereço IPv4 zero. O ensaio confirmou RTCP bilateral, BYE e zero sessões. A configuração original foi restaurada na cópia da VM e os PIDs de Standard e W2 ficaram iguais. O log `hold-observed-nap8-894bb39d.kILY4Iak/hold.log` tem SHA-256 `10d347c204c82209fe0a654c00c2e64eac6f5cd44ef7e80f9ae3e5ddf9d187a9`. Os inventários de PID antes e depois têm SHA-256 `ccadb4311ef662019efa4e1a6546db63ffc44565f11fbe3084bdb56cae1942e8`.
 
 ### Instalação offline do controle de HOLD
 

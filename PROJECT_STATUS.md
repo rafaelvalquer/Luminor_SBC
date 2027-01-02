@@ -1,6 +1,8 @@
 # Estado do projeto
 
-A ativação do REGISTER em Alpha existente valida o orçamento de conexões e desvincula o PostgreSQL do ciclo de vida administrativo antes do reinício da API. O executor confere o PID e recompõe o vínculo original em caso de retorno. O bundle integrado organiza NAPs, perfis, configuração global e Gerenciador de Rotas sob uma única identidade Git.
+A composição instalada `894bb39d` passou três chamadas de HOLD. O Node Agent compilou e aprovou os perfis padrão, bloqueio no ingresso e bloqueio no egresso. O OpenSIPS recusou doze reofertas localmente e o áudio voltou aos dois sentidos após a retomada da perna autorizada. [Prova instalada](docs/development/console-v2/sip-trunks.md#hold-nas-duas-pernas-na-composição-instalada-nap8)
+
+A ativação do REGISTER em Alpha existente valida o orçamento de conexões e desvincula o PostgreSQL do ciclo de vida administrativo antes do reinício da API. O executor confere o PID e recompõe o vínculo original em caso de retorno. A VM Debian 13 recusou a ativação com 11 slots para 22 necessários. Após ajuste de capacidade na VM, a ativação preservou PID, configuração do cluster e bytes do perfil SIP. Após reboot, o simulador e a chamada real confirmaram o trunk de destino e os números A e B na composição integrada `894bb39d`. [Prova instalada](docs/development/console-v2/sip-trunks.md#ativação-do-register-em-debian-13-isolado)
 
 A prova de instalação limpa com REGISTER e listeners UDP/TCP revelou que os processos do OpenSIPS esgotavam as 16 conexões do PostgreSQL. O provisionamento compartilhado passa a definir 100 conexões. A atualização preserva o perfil e o processo do cluster ativo e recusa divergências tardias. O bundle nap8 de d4121138 passou na VM limpa e após reboot, com renovação do REGISTER e chamada V2 com RTP/RTCP nos dois sentidos.
 
