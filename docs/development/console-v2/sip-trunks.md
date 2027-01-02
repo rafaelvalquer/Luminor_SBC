@@ -71,6 +71,22 @@ O pacote Alpha `luminor-alpha-4433cd39f0b3b3d9ba3fd50f1759390faa2f6e61.tar.gz` p
 
 A API retornou `not_provisioned` e o Console exibiu a indisponibilidade do cadastro. Em Debian isolado, `registrant.py check` recusou `{"registrations":[]}` com o código 1. O instalador atual exige uma inscrição inicial. A ativação sobre o nó existente também exige uma transição do artefato OpenSIPS com histórico e retorno coordenados, pois o executor só publica e restaura revisões compatíveis com o modo local vigente. Nenhum registro ou configuração SIP foi gravado durante essa verificação.
 
+## Proxy obrigatório na entrada
+
+Em **Opções SIP**, **Forçar chamadas de entrada pelo proxy configurado** exige uma única origem em **Origens autorizadas**. Informe um IPv4, um prefixo /32 ou um FQDN associado a um IPv4 aprovado. O endereço precisa ser diferente do peer direto. Com a opção ativa, o OpenSIPS aceita a origem do proxy e recusa o acesso direto. A porta UDP, o protocolo, o listener, o domínio local, o Digest e as políticas da rota continuam valendo. O cadastro da saída segue a perna de saída.
+
+Em trunks somente de Entrada UDP ou TCP, o Keep Alive consulta o proxy na porta cadastrada. Em Bidirecional, a sonda continua usando o destino da perna de saída. Em Entrada TLS, o Keep Alive permanece indisponível.
+
+Os ensaios com OpenSIPS nap6 e relays Standard e W2 confirmaram oito chamadas via proxy com Digest, RTP e RTCP PCMA bilaterais, BYE e drenagem. Outros 28 casos verificaram, conforme a condição, SIP 403 ou 404 sem egresso. As sondas UDP e TCP passaram por SIP 200, SIP 503, silêncio e recuperação com SIP 200. O endereço direto ficou sem sondas. O perfil com a opção desativada conservou os bytes do artefato anterior.
+
+Os logs Standard ficam em `LuminorP7Recovery:/var/tmp/luminor-nap-force-proxy-calls.NhzxVyR9` (UDP principal) e `LuminorP7Recovery:/var/tmp/luminor-nap-force-proxy-calls.9qaxREQG` (TCP principal). Os logs W2 ficam em `LuminorP7Recovery:/var/tmp/luminor-nap-force-proxy-calls.omZGDMCM` e `LuminorP7Recovery:/var/tmp/luminor-nap-force-proxy-calls.Eq3NRwOS`. Os SHA-256 dos resultados de cada composição são `9815f927990f24b96d4db78e3c71b8c4daddc55f57e6ec4a7fb00a3fa12914b9` para UDP principal e `bf5b0b4f3bf471bc23222e1e47d133cd384f9216777e60bdb21a7e62d1328d22` para TCP principal.
+
+Os logs das sondas estão em `LuminorP7Recovery:/var/tmp/luminor-nap-force-proxy-probes.opErWdbm/result.log` (UDP, SHA-256 `23e0c90895c46e41fd3f7e217ae3c73d0f0a3a25c27229b3ff3f5b385d144f6e`) e `LuminorP7Recovery:/var/tmp/luminor-nap-force-proxy-probes.aBQUe29E/result.log` (TCP, SHA-256 `1f5e323a27174a6429826cb218e5f9c8f1b49464eed2abcbfc931020d1b46755`).
+
+Em TLS mútuo, o SBC aceitou duas chamadas do proxy com certificado válido e recusou com SIP 403 uma chamada do peer direto usando um certificado válido da mesma CA. O controle sem certificado também foi recusado. As chamadas aceitas completaram RTP PCMA nos dois sentidos e encerraram sem sessões. O log tem SHA-256 `1083c3a4cd4628896b3be299763397f29326818bdaae6b6e68e48089456b42f1` em `LuminorP7Recovery:/var/tmp/luminor-force-proxy-mtls.Rj7dD7/result.log`.
+
+O Console passou 13 testes Playwright com API simulada, incluindo configuração, revisão, validação de origens e desativação.
+
 ## Entrada SIP em UDP e TCP
 
 Em **Transporte**, marque **Aceitar entrada por outro transporte SIP** e selecione um listener existente do protocolo oposto. A opção vale em Entrada e Bidirecional. O listener principal permanece obrigatório, e a perna de saída usa seu listener e transporte configurados. Os dois listeners de entrada aplicam a mesma origem autorizada, os mesmos limites e o mesmo Digest, quando configurado. Cada um confere o próprio bind e o destino SIP local ou anunciado.
@@ -111,7 +127,7 @@ As provas incluem 25 INVITEs de admissão no OpenSIPS 3.6.11, com 403 por falta 
 
 A ativação numa instalação existente depende de provar diferença restrita ao bloco REGISTER, backup, prontidão de OpenSIPS e PostgreSQL, revisão auditada e retorno coordenado. A inspeção atual da Hostinger encontrou o Alpha `4433cd39`, a revisão 2 com seu hash aplicado, OpenSIPS 3.6.11 e seu driver PostgreSQL da mesma versão, PostgreSQL 17.12 e sinalização com usuário estático `opensips`. O banco dedicado, a seleção do runtime e o contrato de vínculos estavam ausentes. O firewall, o HTTPS, o agente e a sinalização responderam. A inspeção não alterou o servidor. A instalação limpa pode passar um JSON privado com `{"registrations":[]}` ao provisionador. Se houver registros armazenados, a proteção continua recusando uma entrada que os omita.
 
-Proxy de ingresso, Route para proxies, pool de proxies, controles de transferência, tempo de inatividade, STUN e RTP sobre TCP exigem contratos ou validações próprios. A capacidade de SDP, failover, HMR ou re-INVITE em outros fluxos não comprova essas políticas por trunk.
+Route para proxies, balanceamento de proxies, controles de transferência, tempo de inatividade, STUN e RTP sobre TCP exigem contratos ou validações próprios. A capacidade de SDP, failover, HMR ou re-INVITE em outros fluxos não comprova essas políticas por trunk.
 
 ## Editor completo do SIP Trunk
 
@@ -281,7 +297,7 @@ O HTTPS autenticado mostrou a opção de exibição em desktop e celular, os doi
 | --- | --- |
 | Encaminhar HOLD | O editor ajusta a política por perna. OpenSIPS 3.6.11 com o módulo Luminor recusa o HOLD localmente quando desmarcado. O laboratório W2 confirmou recusa, encaminhamento e retomada. A validação instalada permanece pendente. |
 | Usar o IP do pacote como origem | A autorização atual usa o IP observado, o listener, o transporte e Digest quando configurado. Uma alternativa exige uma associação autenticada equivalente. |
-| Forçar entrada por proxy | Depende de identificar proxies autorizados e preservar o controle de origem da NAP. |
+| Forçar entrada por proxy | Trunks de Entrada e Bidirecionais podem exigir um proxy cadastrado em Origens autorizadas. [Contrato e provas](#proxy-obrigatório-na-entrada) |
 | Ignorar porta de origem | Disponível em ingresso UDP. A origem, o listener e o transporte continuam obrigatórios. O laboratório confirmou a porta alternativa e recusou IP e socket incorretos. |
 | Usar IP de origem em vez de Contact | Disponível para requisições do diálogo na perna de entrada UDP, com precedência de Record-Route. [Provas e limites](#controle-de-destino-das-requisições-no-diálogo) |
 | Usar número chamado da URI | Em Entrada e Bidirecional, a Request-URI é o padrão. Ao desmarcar, o número B vem do usuário do To após autorização de origem. [Provas](#origem-do-número-chamado) |

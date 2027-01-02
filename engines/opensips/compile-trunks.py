@@ -679,7 +679,8 @@ def read_trunks(rows, listener, sip_listeners=None, endpoints=None, *, groups=No
                                                 "ignore_source_port", "hold_forwarding", "rtcp_mux", "egress_from",
                                                 "user_agent", "trust_asserted_identity", "fallback_timeout_ms",
                                                 "max_session_duration_seconds", "called_number_source",
-                                                "additional_ingress_listener", "route_requests_to_source") if field in row)
+                                                "additional_ingress_listener", "route_requests_to_source",
+                                                "force_ingress_proxy") if field in row)
         require_fields(row, fields)
         name = row["id"]
         if not isinstance(name, str) or not re.fullmatch(r"[a-z][a-z0-9_-]{0,31}", name) or name in trunks:
@@ -726,6 +727,14 @@ def read_trunks(rows, listener, sip_listeners=None, endpoints=None, *, groups=No
                 raise ValueError(f"{name}: source_group requires an inbound trunk and a configured network group")
             if transport == "tls" and name not in tls_flows:
                 raise ValueError(f"{name}: TLS source_group requires reuse_tls_flow")
+        if "force_ingress_proxy" in row:
+            enabled = row["force_ingress_proxy"]
+            if direction != "inbound" or type(enabled) is not bool:
+                raise ValueError(f"{name}: force_ingress_proxy requires an inbound trunk and a Boolean value")
+            if enabled:
+                proxy_group = groups.get(row.get("source_group"), ())
+                if len(proxy_group) != 1 or proxy_group[0].prefixlen != 32 or IPv4Address(ip) in proxy_group[0]:
+                    raise ValueError(f"{name}: force_ingress_proxy requires one proxy IPv4 distinct from the direct peer")
         for field, limits in (("max_caps", caps), ("max_sessions", session_limits)):
             if field in row:
                 limit = row[field]
@@ -3046,7 +3055,7 @@ def render_media_profiles(profiles):
     return "".join(f"{line}\n" for line in lines)
 
 
-def render_trunk_probes(config, settings, listener, trunks, trunk_listeners, trunk_pairs):
+def render_trunk_probes(config, settings, listener, trunks, trunk_listeners, trunk_pairs, ingress_proxies):
     fields = ("interval", "trunks")
     if isinstance(settings, dict):
         fields += tuple(field for field in ("intervals", "report_state") if field in settings)
@@ -3078,6 +3087,7 @@ def render_trunk_probes(config, settings, listener, trunks, trunk_listeners, tru
     timers, captures, replies, exported = {}, [], [], []
     for name in sorted(names):
         _, ip, port, transport = trunks[name]
+        ip = ingress_proxies.get(name, ip)
         scheme = "sips" if transport == "tls" else "sip"
         suffix = ";transport=tcp" if transport == "tcp" else ""
         target = f"{scheme}:{ip}:{port}{suffix}"
@@ -3917,14 +3927,16 @@ event_route[E_RTPENGINE_NOTIFICATION] {
             '        !b2b_init_request("luminor_hmr",', 1)
     additional_ingress_listeners = {row["id"]: sip_listeners[row["additional_ingress_listener"]]
                                     for row in profile["trunks"] if "additional_ingress_listener" in row}
+    ingress_proxies = {row["id"]: str(source_networks[row["id"]][0].network_address)
+                       for row in profile["trunks"] if row.get("force_ingress_proxy") is True}
     ingress = ['$var(ingress_trunk) = "";']
     if sip_listeners:
         ingress.append('$var(local_sip_destination) = 0;')
     for name, (direction, ip, port, transport) in sorted(trunks.items()):
         if direction != "inbound":
             continue
-        source_match = f'$si == "{ip}"'
-        if name in source_networks:
+        source_match = f'$si == "{ingress_proxies.get(name, ip)}"'
+        if name in source_networks and name not in ingress_proxies:
             ranges = [f'$si == {network}' for network in source_networks[name]]
             source_match = f'({" || ".join([source_match, *ranges])})'
         bindings = [(transport, trunk_listeners[name][1] if sip_listeners else None)]
@@ -4004,7 +4016,8 @@ event_route[E_RTPENGINE_NOTIFICATION] {
     config = replace_policy(config, "destination", destinations)
     if "trunk_probes" in profile:
         trunk_pairs = read_trunk_pairs(profile.get("trunk_pairs", {}))
-        config = render_trunk_probes(config, profile["trunk_probes"], listener, trunks, trunk_listeners, trunk_pairs)
+        config = render_trunk_probes(config, profile["trunk_probes"], listener, trunks, trunk_listeners, trunk_pairs,
+                                     ingress_proxies)
     if hold_blocked:
         anchor = 'modparam("b2b_logic", "db_mode", 0)\n'
         if config.count(anchor) != 1:

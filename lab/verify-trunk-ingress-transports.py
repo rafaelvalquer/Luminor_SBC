@@ -18,6 +18,7 @@ CALLER, CALLEE = SIP["ENDPOINTS"]
 SBC = SIP["SBC"][0]
 UNKNOWN = "192.168.56.11"
 OTHER_PEER = "192.168.56.31"
+PROXY = "192.168.56.12"
 
 
 def compile_config(args, out, *, enabled):
@@ -52,6 +53,10 @@ def compile_config(args, out, *, enabled):
         ],
         "routes": [{"inbound": "incoming", "number": "7000", "outbound": "provider"}],
     }
+    if args.force_ingress_proxy:
+        incoming.update(force_ingress_proxy=True, source_group="trusted_proxy")
+        data["network_groups"] = {"trusted_proxy": ["proxy.invalid"]}
+        data["resolved_endpoints"] = {"proxy.invalid": PROXY}
     profile.write_text(json.dumps(data), encoding="utf-8")
     subprocess.run(["python3", "-B", HOLD["COMPILER"], profile, "--out", config], check=True)
     content = config.read_text(encoding="utf-8")
@@ -109,6 +114,7 @@ def main():
     for component in ("opensips", "modules", "rtpengine"):
         parser.add_argument("--" + component, required=True)
     parser.add_argument("--tcp-primary", action="store_true")
+    parser.add_argument("--force-ingress-proxy", action="store_true")
     args = parser.parse_args()
     if os.stat("/proc/self/ns/net").st_ino == os.stat("/proc/1/ns/net").st_ino:
         raise SystemExit("run only in a disposable network namespace")
@@ -119,7 +125,7 @@ def main():
     os.environ["LUMINOR_SIP_FIXTURE_PASSWORD"] = SECRET
     SIP["expect"].__globals__["Message"] = PAI["FROM"]["RawMessage"]
     args.out.mkdir()
-    for address in (CALLER, CALLEE, UNKNOWN, SBC, OTHER_PEER):
+    for address in (CALLER, CALLEE, UNKNOWN, SBC, OTHER_PEER, PROXY):
         subprocess.run(["ip", "addr", "add", f"{address}/32", "dev", "lo"], check=True)
     subprocess.run(["ip", "link", "set", "lo", "up"], check=True)
     subprocess.run(["ip", "addr", "replace", "127.0.0.1/8", "dev", "lo"], check=True)
@@ -135,6 +141,11 @@ def main():
         "disabled": [("udp-not-enabled-for-trunk", "udp", 5060, {"status": 403})] if args.tcp_primary
                     else [("tcp-not-enabled-for-trunk", "tcp", 5062, {"status": 403})],
     }
+    if args.force_ingress_proxy:
+        cases["enabled"].extend([
+            ("proxy-required-direct-udp", "udp", 5060, {"origin": CALLER, "status": 403}),
+            ("proxy-required-direct-tcp", "tcp", 5062, {"origin": CALLER, "status": 403}),
+        ])
     with ExitStack() as runtime:
         media = SUPPORT["start"](runtime, [args.rtpengine, "--config-file=none", "--foreground",
             "--table=-1", f"--interface={SBC}", "--listen-ng=127.0.0.1:2223",
@@ -147,10 +158,12 @@ def main():
                 sip = SUPPORT["start"](engine, [args.opensips, "-F", "-f", config], folder / "sip.log")
                 HOLD["wait_for_sip"](sip)
                 for name, transport, port, options in tests:
+                    credentials = {"origin": PROXY} if args.force_ingress_proxy else {}
                     with ExitStack() as call:
-                        verify(call, transport, port, tcp_egress=args.tcp_primary, **options)
+                        verify(call, transport, port, tcp_egress=args.tcp_primary, **(credentials | options))
                     status = options.get("status", 200)
-                    print(json.dumps({"case": name, "tcp_primary": args.tcp_primary, "status": status,
+                    print(json.dumps({"case": name, "tcp_primary": args.tcp_primary,
+                                      "force_ingress_proxy": args.force_ingress_proxy, "status": status,
                                       "rtp_rtcp_bidirectional": status == 200,
                                       "drained": True}), flush=True)
 

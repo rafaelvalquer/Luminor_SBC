@@ -1038,3 +1038,5 @@ O reteste do Gerenciador de Rotas confirmou geração e transições de publica�
 A prova de ingresso em UDP e TCP foi funcional. Os baselines, a hipótese e o próximo passo da pesquisa continuam acima.
 
 A validação do próximo salto UDP foi funcional. Hipótese, baselines e próximo passo da pesquisa permanecem acima.
+
+A validação do proxy obrigatório de ingresso usou SIP e Keep Alive funcionais. Hipótese, baselines e próximo passo da pesquisa permanecem acima.

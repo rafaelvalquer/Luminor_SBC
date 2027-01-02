@@ -1153,3 +1153,106 @@ test("destino pelo IP de origem pode ser desativado sem perder outras opções d
   await editor.getByRole("button", { name: "Criar rascunho" }).press("Enter");
   await expect(editor.getByText(/Rascunho #13 criado/)).toBeVisible();
 });
+
+const ingressProxyGroup = "proxy";
+const ingressProxySIP = {
+  acesso: { bind: profile.listener, port: 5062, transport: "udp" },
+  operadora: { bind: "192.168.60.21", port: 5072, transport: "udp" },
+};
+const proxyProfile = {
+  ...profile,
+  sip_listeners: ingressProxySIP,
+  trunks: [
+    { ...profile.trunks[0], listener: "acesso", source_group: ingressProxyGroup },
+    { ...profile.trunks[1], listener: "operadora" },
+  ],
+};
+
+for (const proxy of ["192.168.60.12", "192.168.60.12/32", "proxy.invalid"]) {
+  test("proxy de entrada aceita origem única fixada " + proxy, async ({ page }) => {
+    await login(page);
+    const current = {
+      ...proxyProfile, network_groups: { [ingressProxyGroup]: [proxy] },
+      ...(proxy === "proxy.invalid" ? { resolved_endpoints: { "proxy.invalid": "192.168.60.12" } } : {}),
+      trunk_probes: { interval: 30, trunks: ["pbx"], intervals: { pbx: 7 }, report_state: true },
+    };
+    await page.route("**/api/v1/config/versions/12", (route) => route.fulfill({ json: { ...revision, profile: current } }));
+    let drafts = 0;
+    await page.route("**/api/v1/config/drafts", (route) => {
+      drafts++;
+      expect(route.request().postDataJSON().profile).toEqual({
+        ...current,
+        trunks: [{ ...current.trunks[0], force_ingress_proxy: true }, current.trunks[1]],
+      });
+      return route.fulfill({ status: 201, json: { ...revision, id: 13 } });
+    });
+    await page.getByRole("link", { name: "SIP Trunks", exact: true }).click();
+    await page.getByRole("button", { name: "Editar pbx", exact: true }).click();
+    const editor = page.getByRole("region", { name: "Editar pbx", exact: true });
+    const force = editor.getByLabel("Forçar chamadas de entrada pelo proxy configurado", { exact: true });
+    const review = editor.getByRole("button", { name: "Revisar alterações" });
+    await expect(force).not.toBeChecked();
+    await expect(force).toHaveAccessibleDescription(/ACL, Digest e os requisitos de TLS/);
+    await force.press("Space");
+    await expect(editor.getByText("Em trunks só de Entrada, a sonda mede o proxy configurado.")).toBeVisible();
+    if (proxy === "proxy.invalid") {
+      const entry = editor.getByLabel("Origens do grupo");
+      for (const invalid of [
+        "192.168.60.0/24",
+        "192.168.60.12\n192.168.60.13",
+        "192.168.60.10/32",
+        "alias.invalid=192.168.60.10",
+      ]) {
+        await entry.fill(invalid);
+        await review.press("Enter");
+        await expect(editor.getByText(/Configure exatamente um proxy no grupo/)).toBeVisible();
+        await expect(editor.getByRole("button", { name: "Criar rascunho" })).toHaveCount(0);
+      }
+      await entry.fill(proxy);
+    }
+    await review.press("Enter");
+    await expect(editor.locator("dd").getByText(proxy === "proxy.invalid" ? "proxy.invalid · 192.168.60.12" : proxy, { exact: true })).toBeVisible();
+    await expect(editor.locator("dd").getByText("Proxy configurado", { exact: true })).toBeVisible();
+    await expect(editor.getByText(/Somente o proxy poderá iniciar chamadas/)).toBeVisible();
+    await editor.getByRole("button", { name: "Criar rascunho" }).press("Enter");
+    await expect(editor.getByText(/Rascunho #13 criado/)).toBeVisible();
+    expect(drafts).toBe(1);
+  });
+}
+
+test("remover proxy obrigatório no bidirecional preserva grupo, Digest e sonda de saída", async ({ page }) => {
+  await login(page);
+  const ingress = { ...proxyProfile.trunks[0], force_ingress_proxy: true, transport: "udp" };
+  const egress = { id: "pbx-out", direction: "outbound", address: ingress.address, port: ingress.port, transport: "udp", listener: "acesso" };
+  const current = {
+    ...proxyProfile,
+    trunks: [ingress, egress, proxyProfile.trunks[1]],
+    trunk_pairs: { pbx: { ingress: ingress.id, egress: egress.id } },
+    network_groups: { [ingressProxyGroup]: ["192.168.60.12"] },
+    trunk_probes: { interval: 30, trunks: [egress.id], intervals: { [egress.id]: 7 }, report_state: true },
+  };
+  const { force_ingress_proxy: _force, ...nextIngress } = ingress;
+  await page.route("**/api/v1/config/versions/12", (route) => route.fulfill({ json: { ...revision, profile: current } }));
+  await page.route("**/api/v1/config/drafts", (route) => {
+    expect(route.request().postDataJSON().profile).toEqual({
+      ...current, trunks: [nextIngress, egress, proxyProfile.trunks[1]],
+    });
+    return route.fulfill({ status: 201, json: { ...revision, id: 13 } });
+  });
+  await page.getByRole("link", { name: "SIP Trunks", exact: true }).click();
+  await page.getByRole("button", { name: "Editar operadora", exact: true }).click();
+  const outbound = page.getByRole("region", { name: "Editar operadora", exact: true });
+  await expect(outbound.getByLabel("Forçar chamadas de entrada pelo proxy configurado")).toHaveCount(0);
+  await outbound.getByRole("button", { name: "Cancelar" }).press("Enter");
+  await page.getByRole("button", { name: "Editar pbx", exact: true }).click();
+  const editor = page.getByRole("region", { name: "Editar pbx", exact: true });
+  const force = editor.getByLabel("Forçar chamadas de entrada pelo proxy configurado", { exact: true });
+  await expect(force).toBeChecked();
+  await expect(editor.getByText("Em trunks bidirecionais, a sonda mede o destino da saída.")).toBeVisible();
+  await force.press("Space");
+  await editor.getByRole("button", { name: "Revisar alterações" }).press("Enter");
+  await expect(editor.locator("dd").getByText("Desativado", { exact: true })).toBeVisible();
+  await expect(editor.getByText(/O endereço direto volta a ser elegível/)).toBeVisible();
+  await editor.getByRole("button", { name: "Criar rascunho" }).press("Enter");
+  await expect(editor.getByText(/Rascunho #13 criado/)).toBeVisible();
+});

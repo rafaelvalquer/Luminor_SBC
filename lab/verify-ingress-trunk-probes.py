@@ -20,6 +20,7 @@ UDP = run_path(str(LAB / "verify-named-sip-listeners.py"))
 TCP = run_path(str(LAB / "verify-named-stream-sip-listeners.py"))
 FRONT, REAR = UDP["FRONT"], UDP["REAR"]
 PEER, OTHER, EGRESS = UDP["CALLER"], UDP["SECOND_CALLER"], UDP["PRIMARY"]
+DIRECT_WITH_PROXY = "192.168.56.12"
 ALIAS = UDP["FRONT_ALIAS"]
 READINESS = ("127.0.0.1", 15060)
 
@@ -70,7 +71,7 @@ class ProbePeer:
         print(f"{self.transport.upper()} OPTIONS Call-ID={call_id} received {status}", flush=True)
 
 
-def prepare_config(out, modules, transport):
+def prepare_config(out, modules, transport, force_ingress_proxy):
     profile = UDP["profile"]()
     profile["trunks"] = [row for row in profile["trunks"] if row["id"] != "alternate"]
     profile["routes"] = [profile["routes"][1]]
@@ -84,6 +85,9 @@ def prepare_config(out, modules, transport):
         profile["sip_listeners"]["egress"] = {"bind": REAR[0], "transport": "tcp", "port": REAR[1] + 1}
         trunks["primary"].update(listener="egress", transport=transport)
     profile["resolved_endpoints"] = {"ingress.invalid": PEER[0]}
+    if force_ingress_proxy:
+        trunks["pbx"].update(address=DIRECT_WITH_PROXY, source_group="trusted_proxy", force_ingress_proxy=True)
+        profile["network_groups"] = {"trusted_proxy": ["ingress.invalid"]}
     profile["trunk_probes"] = {
         "interval": 30, "trunks": ["pbx"], "intervals": {"pbx": 3}, "report_state": True,
     }
@@ -160,6 +164,7 @@ def main():
     parser.add_argument("--opensips", required=True)
     parser.add_argument("--modules", required=True)
     parser.add_argument("--rtpengine", required=True)
+    parser.add_argument("--force-ingress-proxy", action="store_true")
     args = parser.parse_args()
     if os.stat("/proc/self/ns/net").st_ino == os.stat("/proc/1/ns/net").st_ino:
         raise SystemExit("run with unshare --net in the dedicated lab")
@@ -167,10 +172,10 @@ def main():
     if len(links) != 1 or links[0]["ifname"] != "lo" or "UP" in links[0]["flags"]:
         raise SystemExit("an unused network namespace is required")
     subprocess.run(["ip", "link", "set", "lo", "up"], check=True)
-    for ip in {FRONT[0], REAR[0], PEER[0], OTHER[0], EGRESS[0]}:
+    for ip in {FRONT[0], REAR[0], PEER[0], OTHER[0], EGRESS[0], DIRECT_WITH_PROXY}:
         subprocess.run(["ip", "address", "add", f"{ip}/32", "dev", "lo"], check=True)
     args.out.mkdir()
-    config = prepare_config(args.out, args.modules, args.transport)
+    config = prepare_config(args.out, args.modules, args.transport, args.force_ingress_proxy)
     with (args.out / "opensips-check.log").open("xb") as output:
         subprocess.run([args.opensips, "-C", "-f", config], stdout=output, stderr=output, check=True)
     with ExitStack() as stack:
@@ -191,7 +196,12 @@ def main():
             time.sleep(0.05)
         else:
             raise AssertionError("listeners did not open")
+        if args.force_ingress_proxy:
+            direct = (UDP["endpoint"](stack, (DIRECT_WITH_PROXY, PEER[1])) if args.transport == "udp"
+                      else TCP["listener"](stack, DIRECT_WITH_PROXY, PEER[1]))
         verify(stack, peer, other)
+        if args.force_ingress_proxy:
+            assert not select.select([direct], [], [], 0)[0], "SIP OPTIONS targeted the direct peer"
 
 
 if __name__ == "__main__":

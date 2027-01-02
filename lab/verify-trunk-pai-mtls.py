@@ -23,9 +23,10 @@ FRONT_ALIAS = STREAM["FRONT_ALIAS"]
 PRIMARY_PORT = 5061
 SCHEME, TRANSPORT = "sips", "tls"
 ORIGINAL_USER, ASSERTED_USER = "6000", "6100"
+DIRECT_WITH_PROXY = "192.168.56.12"
 
 
-def make_profile(out):
+def make_profile(out, force_ingress_proxy=False):
     pki = out / "pki"
     STREAM["generate_pki"](pki)
     profile = SIP["profile"]()
@@ -39,6 +40,9 @@ def make_profile(out):
     profile["trunks"][0].update(
         reuse_tls_flow=True, trust_asserted_identity=True, caller_id={"allowed": [ORIGINAL_USER, ASSERTED_USER]},
     )
+    if force_ingress_proxy:
+        profile["trunks"][0].update(address=DIRECT_WITH_PROXY, source_group="proxy", force_ingress_proxy=True)
+        profile["network_groups"] = {"proxy": [CALLER]}
     profile["tls"] = {
         "certificate": str(pki / "sbc/sbc.pem"),
         "private_key": str(pki / "sbc/sbc-key.pem"),
@@ -102,18 +106,18 @@ def call(client_context, peer_context, out, name, asserted, expected):
     STREAM["wait_cleanup"](out, name)
 
 
-def reject_unlisted_pai(out, client_context):
-    name = "unlisted-pai"
+def reject_ingress(out, client_context, name, address, asserted):
+
     with ExitStack() as stack:
         receiver = STREAM["listener"](stack, PRIMARY, PRIMARY_PORT)
-        caller = STREAM["open_client"](stack, CALLER, FRONT, client_context)
-        origin = invite(caller, name, "<sip:6199@trusted.example>")
+        caller = STREAM["open_client"](stack, address, FRONT, client_context)
+        origin = invite(caller, name, asserted)
         rejected, _ = caller.read(status=403)
         assert rejected["call-id"] == name and rejected["from"] == origin, rejected
         STREAM["send_request"](caller, "ACK", f"sips:7000@{FRONT_ALIAS}", TRANSPORT,
                                 (origin, rejected["to"]), name, branch=f"z9hG4bK-{name}")
         readable, _, _ = select.select([receiver], [], [], 0.25)
-        assert not readable, "unexpected outbound TLS connection for an unlisted asserted identity"
+        assert not readable, "unexpected outbound TLS connection for a rejected ingress request"
     STREAM["wait_cleanup"](out, name)
 
 
@@ -123,6 +127,7 @@ def main():
     parser.add_argument("--opensips", required=True)
     parser.add_argument("--modules", required=True)
     parser.add_argument("--rtpengine", required=True)
+    parser.add_argument("--force-ingress-proxy", action="store_true")
     args = parser.parse_args()
     if os.stat("/proc/self/ns/net").st_ino == os.stat("/proc/1/ns/net").st_ino:
         raise SystemExit("run via unshare --net")
@@ -133,9 +138,9 @@ def main():
     out = args.out.resolve()
     out.mkdir()
     subprocess.run(["ip", "link", "set", "lo", "up"], check=True)
-    for address in (FRONT[0], REAR[0], CALLER, PRIMARY):
+    for address in (FRONT[0], REAR[0], CALLER, PRIMARY, DIRECT_WITH_PROXY):
         subprocess.run(["ip", "address", "add", f"{address}/32", "dev", "lo"], check=True)
-    pki, source = make_profile(out)
+    pki, source = make_profile(out, args.force_ingress_proxy)
     config = out / "opensips.cfg"
     subprocess.run([sys.executable, "-B", LAB.parent / "engines/opensips/compile-trunks.py",
                     source, "--out", config], check=True)
@@ -177,7 +182,10 @@ def main():
             readable, _, _ = select.select([receiver], [], [], 0.25)
             assert not readable, "unexpected outbound TLS connection after client rejection"
         STREAM["wait_cleanup"](out, "uncertified")
-        reject_unlisted_pai(out, client_context)
+        reject_ingress(out, client_context, "unlisted-pai", CALLER, "<sip:6199@trusted.example>")
+        if args.force_ingress_proxy:
+            reject_ingress(out, client_context, "proxy-required-direct-tls", DIRECT_WITH_PROXY, None)
+            print("PASS: direct TLS was rejected even with a valid client certificate", flush=True)
         call(client_context, peer_context, out, "trusted-pai", f"<sip:{ASSERTED_USER}@trusted.example>",
              ASSERTED_USER)
         call(client_context, peer_context, out, "no-pai", None, ORIGINAL_USER)

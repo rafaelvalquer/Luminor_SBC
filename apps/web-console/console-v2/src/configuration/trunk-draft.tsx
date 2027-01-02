@@ -120,6 +120,7 @@ export function TrunkDraft({ access, revision, trunk, logicalID, pair, registrat
   const hasUDPIngress = hasIngress && (transport === "udp" || (transport === "tcp" && !!selectedAdditionalListener));
   const [ignorePort, setIgnorePort] = useState(originalIngress.ignore_source_port === true);
   const [sendToSource, setSendToSource] = useState(originalIngress.route_requests_to_source === true);
+  const [forceIngressProxy, setForceIngressProxy] = useState(originalIngress.force_ingress_proxy === true);
   const originalHoldIn = originalIngress.hold_forwarding !== false;
   const originalTrustPAI = originalIngress.trust_asserted_identity === true;
   const originalUseRequestUri = originalIngress.called_number_source !== "to";
@@ -173,6 +174,7 @@ export function TrunkDraft({ access, revision, trunk, logicalID, pair, registrat
     calledNumberSource?: "request_uri" | "to";
     additionalIngressListener?: string | null;
     routeRequestsToSource?: boolean;
+    ingressProxy?: string | null;
   } | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -314,6 +316,22 @@ export function TrunkDraft({ access, revision, trunk, logicalID, pair, registrat
         return;
       }
     }
+    let ingressProxy: string | null | undefined;
+    if (hasIngress && forceIngressProxy) {
+      const members = sourceGroup === undefined ? groups[originalGroup] : sourceGroup?.members;
+      const proxy = Array.isArray(members) && members.length === 1 && typeof members[0] === "string" ? members[0] : "";
+      const isHostname = dnsHostname(proxy);
+      const proxyIP = isHostname
+        ? sourceGroup?.bindings[proxy] ?? record(revision.profile.resolved_endpoints)[proxy]
+        : proxy.replace(/\/32$/, "");
+      if (typeof proxyIP !== "string" || !allowedPeerIPv4(proxyIP, allowPublic) || proxyIP === (approvedIP ?? endpoint)) {
+        setError("Configure exatamente um proxy no grupo de origens. Use IPv4, /32 ou FQDN com IPv4 aprovado, diferente do endereço direto.");
+        return;
+      }
+      ingressProxy = isHostname ? proxy + " · " + proxyIP : proxy;
+    } else if (originalIngress.force_ingress_proxy !== undefined) {
+      ingressProxy = null;
+    }
     if (hasIngress) {
       for (const key of ["max_sessions", "max_caps"] as const) {
         const input = String(data.get(key) ?? "");
@@ -414,7 +432,7 @@ export function TrunkDraft({ access, revision, trunk, logicalID, pair, registrat
     }
     setError("");
     setProposed({ id, changes, approved: approvedIP, sourceGroup, probe, listenerChange, mediaChange, hold, registration,
-      assertedIdentity, fallbackTimeout, maxSessionDuration,
+      assertedIdentity, fallbackTimeout, maxSessionDuration, ingressProxy,
       additionalIngressListener: selectedAdditionalListener || (originalAdditionalListener ? null : undefined),
       routeRequestsToSource: hasUDPIngress && sendToSource ? true :
         originalIngress.route_requests_to_source !== undefined ? false : undefined,
@@ -434,7 +452,7 @@ export function TrunkDraft({ access, revision, trunk, logicalID, pair, registrat
     const { id, changes, approved: approvedIP, sourceGroup, probe, listenerChange, mediaChange, hold,
       rtcpMux: proposedRtcpMux, egressFrom: proposedEgressFrom, registration, userAgent: agentChanges,
       assertedIdentity, fallbackTimeout, maxSessionDuration, calledNumberSource, additionalIngressListener,
-      routeRequestsToSource } = proposed;
+      routeRequestsToSource, ingressProxy } = proposed;
     const apply = (item: Trunk): Trunk => {
       const holdForwarding = hold[item.direction];
       const updated = { ...record(item), ...item, ...changes,
@@ -461,10 +479,16 @@ export function TrunkDraft({ access, revision, trunk, logicalID, pair, registrat
         }
         for (const key of ["max_sessions", "max_caps", "source_group", "reuse_tls_flow", "digest", "caller_id",
           "source_user_match", "ignore_source_port", "trust_asserted_identity", "called_number_source",
-          "fallback_timeout_ms", "max_session_duration_seconds", "additional_ingress_listener", "route_requests_to_source"]) {
+          "fallback_timeout_ms", "max_session_duration_seconds", "additional_ingress_listener", "route_requests_to_source",
+          "force_ingress_proxy"]) {
           delete (updated as Record<string, unknown>)[key];
         }
       } else {
+        if (ingressProxy !== undefined) {
+          const trunkFields = updated as Record<string, unknown>;
+          if (ingressProxy) trunkFields.force_ingress_proxy = true;
+          else delete trunkFields.force_ingress_proxy;
+        }
         if (routeRequestsToSource !== undefined) {
           const trunkFields = updated as Record<string, unknown>;
           if (routeRequestsToSource) trunkFields.route_requests_to_source = true;
@@ -638,6 +662,12 @@ export function TrunkDraft({ access, revision, trunk, logicalID, pair, registrat
         </> : <p>A autorização da origem é configurada na perna de entrada.</p>}
       </TrunkSection>
       {hasIngress && <TrunkSection name="sip">
+        <Check label="Forçar chamadas de entrada pelo proxy configurado" checked={forceIngressProxy}
+          disabled={!canEditGroup && !originalGroup && !forceIngressProxy}
+          aria-describedby={form + "-ingress-proxy"} onChange={(event) => setForceIngressProxy(event.target.checked)} />
+        <p id={form + "-ingress-proxy"} className="muted">A opção restringe a origem ao proxy do grupo em Identificação de origem.
+          Informe um único IPv4, /32 ou FQDN com IPv4 aprovado, diferente do endereço direto. ACL, Digest e os requisitos de TLS continuam aplicáveis.
+          {!canEditGroup && !originalGroup && " A revisão precisa de um listener nomeado compatível com grupos de origem."}</p>
         <Check label="Usar P-Asserted-Identity como número de origem" checked={trustPAI}
           disabled={!canTrustPAI && !trustPAI} onChange={(event) => setTrustPAI(event.target.checked)} />
         {canTrustPAI
@@ -662,7 +692,7 @@ export function TrunkDraft({ access, revision, trunk, logicalID, pair, registrat
           onChange={(event) => setUseRequestUri(event.target.checked)} />
         <p className="muted" id={form + "-called-number"}>Ao desmarcar, o roteamento usa a parte de usuário do cabeçalho To.</p>
         {hasEgress && outboundOptions}
-        <p className="muted">Controles individuais de uso do endereço de origem do pacote, proxy de entrada, Route, balanceamento, transferência e Refer-To ainda indisponíveis.</p>
+        <p className="muted">Controles individuais de uso do endereço de origem do pacote, Route, balanceamento, transferência e Refer-To ainda indisponíveis.</p>
       </TrunkSection>}
       {hasIngress && <TrunkSection name="limits">
         <Field label="Timeout de fallback (ms)" name="fallback_timeout_ms" form={form} type="number"
@@ -692,8 +722,9 @@ export function TrunkDraft({ access, revision, trunk, logicalID, pair, registrat
         {probeEnabled && <Check label="Mostrar estado das sondas no Console"
           checked={reportProbes} onChange={(event) => setReportProbes(event.target.checked)} />}
         {probeEnabled && <p className="muted">A exibição vale para todos os trunks com SIP OPTIONS na mesma revisão.</p>}
-        {probeEnabled && <p className="muted">A sonda usa o endereço, a porta cadastrada e o listener do trunk.
-          Em trunks bidirecionais, os dois sentidos compartilham a mesma sonda do peer.</p>}
+        {probeEnabled && <p className="muted">{hasIngress && forceIngressProxy
+          ? hasEgress ? "Em trunks bidirecionais, a sonda mede o destino da saída." : "Em trunks só de Entrada, a sonda mede o proxy configurado."
+          : "A sonda usa o endereço, a porta cadastrada e o listener do trunk. Em trunks bidirecionais, os dois sentidos compartilham a mesma sonda do peer."}</p>}
       </> : <p>Para trunks de Entrada, SIP OPTIONS está disponível em UDP e TCP.</p>}
       </TrunkSection>
       <TrunkSection name="network">
@@ -766,6 +797,10 @@ export function TrunkDraft({ access, revision, trunk, logicalID, pair, registrat
           <dd>{proposed.mediaChange.name} · {proposed.mediaChange.route.inbound} → {proposed.mediaChange.route.outbound}</dd></div>}
         {proposed.changes.source_user_match && <div><dt>Identificação de origem</dt>
           <dd>{sources.find(({ value }) => value === proposed.changes.source_user_match)?.label}</dd></div>}
+        {proposed.ingressProxy !== undefined && <div><dt>Proxy obrigatório na entrada</dt>
+          <dd>{proposed.ingressProxy ?? "Desativado"}</dd></div>}
+        {proposed.ingressProxy && canProbe && probeEnabled && <div><dt>Destino da sonda SIP OPTIONS</dt>
+          <dd>{hasEgress ? "Destino da saída" : "Proxy configurado"}</dd></div>}
         {proposed.routeRequestsToSource !== undefined && <div><dt>Destino de requisições no ingresso UDP</dt>
           <dd>{proposed.routeRequestsToSource ? "IP e porta de origem" : "Desativado"}</dd></div>}
         {proposed.calledNumberSource && <div><dt>Número chamado na entrada</dt>
@@ -803,6 +838,10 @@ export function TrunkDraft({ access, revision, trunk, logicalID, pair, registrat
           <div><dt>Limite de CPS</dt><dd>{proposed.changes.max_caps ?? "Sem limite configurado"}</dd></div>
         </>}
       </dl>
+      {proposed.ingressProxy && <p className="muted">Somente o proxy poderá iniciar chamadas por este ingresso.
+        A ACL e a autenticação configuradas continuam obrigatórias.</p>}
+      {proposed.ingressProxy === null && <p className="muted">O endereço direto volta a ser elegível como origem.
+        A ACL, o grupo de origens e a autenticação configurados continuam aplicáveis.</p>}
       <div className="inline"><Button disabled={busy} onClick={() => setProposed(null)}>Voltar</Button>
         <Button tone="primary" busy={busy} onClick={() => void save()}>{busy ? "Salvando…" : "Criar rascunho"}</Button></div>
     </div>}

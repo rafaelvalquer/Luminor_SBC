@@ -480,3 +480,51 @@ class TrunkUDPSourceRoutingTests(unittest.TestCase):
         del case.ingress["additional_ingress_listener"]
         with self.assertRaisesRegex(ValueError, "route_requests_to_source"):
             compile_profile(case.profile)
+
+
+class TrunkMandatoryIngressProxyTests(unittest.TestCase):
+    def setUp(self):
+        self.profile = deepcopy(routing.EXAMPLE)
+        self.profile["sip_listeners"] = {"front": {"bind": self.profile["listener"], "port": 5060, "transport": "udp"}}
+        self.profile["network_groups"] = {"proxies": ["proxy.invalid"]}
+        self.profile["resolved_endpoints"] = {"proxy.invalid": "192.168.56.12"}
+        for row in self.profile["trunks"]:
+            row["listener"] = "front"
+        self.ingress = self.profile["trunks"][0]
+        self.ingress["source_group"] = "proxies"
+        self.profile["trunk_probes"] = {"interval": 10, "trunks": ["pbx", "operator_a"]}
+
+    def test_proxy_replaces_direct_origin_and_probe_destination(self):
+        baseline = compile_profile(self.profile)
+        self.ingress["force_ingress_proxy"] = False
+        self.assertEqual(compile_profile(self.profile), baseline)
+        self.assertIn('$si == "192.168.56.10" || $si == 192.168.56.12/32', baseline)
+        self.ingress["force_ingress_proxy"] = True
+        artifact = compile_profile(self.profile)
+        self.assertIn('if ($si == "192.168.56.12" && $socket_in(proto) == "UDP"', artifact)
+        self.assertNotIn('192.168.56.10', artifact)
+        self.assertIn('t_new_request("OPTIONS", "sip:192.168.56.12:5060",', artifact)
+        self.assertIn('t_new_request("OPTIONS", "sip:192.168.56.30:5060",', artifact)
+
+    def test_requires_one_distinct_approved_proxy(self):
+        self.ingress["force_ingress_proxy"] = True
+        del self.profile["resolved_endpoints"]
+        for members in (["192.168.56.10"], ["192.168.56.12/30"], ["192.168.56.12", "192.168.56.13"]):
+            self.profile["network_groups"]["proxies"] = members
+            with self.subTest(members=members), self.assertRaisesRegex(ValueError, "requires one proxy IPv4"):
+                compile_profile(self.profile)
+        self.profile["network_groups"]["proxies"] = ["192.168.56.30"]
+        with self.assertRaisesRegex(ValueError, "overlaps.*outbound SIP peer"):
+            compile_profile(self.profile)
+        del self.ingress["source_group"]
+        with self.assertRaisesRegex(ValueError, "requires one proxy IPv4"):
+            compile_profile(self.profile)
+
+    def test_refuses_egress_and_non_boolean(self):
+        self.ingress["force_ingress_proxy"] = "yes"
+        with self.assertRaisesRegex(ValueError, "force_ingress_proxy"):
+            compile_profile(self.profile)
+        self.ingress["force_ingress_proxy"] = True
+        self.profile["trunks"][1]["force_ingress_proxy"] = False
+        with self.assertRaisesRegex(ValueError, "requires an inbound trunk"):
+            compile_profile(self.profile)

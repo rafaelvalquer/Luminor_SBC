@@ -1,5 +1,7 @@
 # Estado do projeto
 
+Trunks podem exigir um proxy autorizado na entrada. Standard e W2 passaram chamadas com Digest e mídia bilateral, com recusa do acesso direto. O Keep Alive de Entrada UDP e TCP confirmou falha e recuperação do proxy. [Contrato e evidências](docs/development/console-v2/sip-trunks.md#proxy-obrigatório-na-entrada)
+
 O Alpha `1e4c284a` passou na conferência offline com o trio Debian nap6 e perfil integrado de sinalização. Os binários extraídos repetiram as provas do próximo salto UDP em Standard e W2. [Pacotes e hashes](docs/development/console-v2/sip-trunks.md#composição-debian-nap6)
 
 O próximo salto das requisições na perna UDP direta pode usar o IP e a porta observados no INVITE autorizado. Standard e W2 confirmaram re-INVITE, ACK, BYE, preservação de Contact e Record-Route, mídia e drenagem. [Contrato e evidências](docs/development/console-v2/sip-trunks.md#controle-de-destino-das-requisições-no-diálogo)
