@@ -1,4 +1,11 @@
 {
+  "rc1_debian_c1640_native_persistent_observation": {
+    "status": "PASS_PERSISTENT_WSL_OBSERVATION_ON_NATIVE_INSTALLED_CANARY",
+    "source_revision": "7b212118",
+    "package_revision": "f5400661",
+    "evidence": "results/ryzen-rc1-native-persistent-observation-canary.json",
+    "capacity_eligible": false
+  },
   "rc1_debian_c1640_native_live_observation": {
     "status": "PASS_GATE_ONLY_RETRIES_ABORTED",
     "source_revision": "6df8eb92",

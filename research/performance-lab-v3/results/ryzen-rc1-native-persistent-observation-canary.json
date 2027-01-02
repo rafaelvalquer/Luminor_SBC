@@ -1,0 +1,44 @@
+{
+  "status": "PASS_PERSISTENT_WSL_OBSERVATION_ON_NATIVE_INSTALLED_CANARY",
+  "machine": "Ryzen 9 5950X / WSL2",
+  "source_revision": "7b212118",
+  "package_revision": "f5400661",
+  "calls": 4,
+  "window_seconds": 11.217488,
+  "internal_samples_at_verdict": 30,
+  "internal_max_gap_seconds": 2.0483970642089844,
+  "external_samples_at_verdict": 21,
+  "external_max_gap_seconds": 3.0759589672088623,
+  "launch_planned_offsets_ms": [
+    0,
+    100,
+    200,
+    300
+  ],
+  "launch_observed_scheduler_offsets_ms": [
+    0.074841,
+    100.10361,
+    200.100692,
+    300.095271
+  ],
+  "auxiliary_capture_drops": 0,
+  "monotonic_records": 857,
+  "continuous_records": 8326,
+  "rtp_pairs": 4000,
+  "payload_sample_datagrams": [
+    960,
+    960,
+    960
+  ],
+  "rollback_and_purge": "PASS",
+  "linux_tests_passed": 8,
+  "persistent_observer_negative_checks": "PASS",
+  "previous_persistent_initialization": "UNKNOWN_DOCKER_WSL_STARTUP_TIMEOUT",
+  "hashes": {
+    "native-host-observations.tsv": "a2a2448e6f61a1d8a48f4603564eb6602e1136191563904672ca31d66293e19a",
+    "native-external-host-observations.tsv": "0f9d45f20e983806185024089e3c39ed7d1cbaeec198bfb3af7ddd83ac9a3d17",
+    "signaling.json": "b5b6d8dcf2ede89615e3f41511752cb15dbd5fd0d14fca80b8a595fe846d8bd9",
+    "wire-canary.json": "a329467c4891ce943be2d1381abe56ea61a64c339c466f0d7e989bb20aaa2dc6"
+  },
+  "capacity_eligible": false
+}
