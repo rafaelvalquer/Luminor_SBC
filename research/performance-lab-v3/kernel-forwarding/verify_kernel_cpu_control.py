@@ -22,14 +22,77 @@ CPU_FIELDS = ("user", "nice", "system", "idle", "iowait", "irq", "softirq", "ste
 NG_FIELDS = ("relayedpackets_user", "relayedpackets_kernel", "relayedpacketerrors")
 
 
+def parse_cpu_ticks(lines):
+    aggregate, cpus = None, {}
+    for line in lines:
+        label, *fields = line.split()
+        if not label.startswith("cpu"):
+            break
+        if len(fields) < len(CPU_FIELDS):
+            raise ValueError("Contadores de CPU incompletos")
+        ticks = dict(zip(CPU_FIELDS, map(int, fields[:len(CPU_FIELDS)]), strict=True))
+        if label == "cpu" and aggregate is None:
+            aggregate = ticks
+        elif label[3:].isdecimal() and label not in cpus:
+            cpus[label] = ticks
+        else:
+            raise ValueError("Identidade da CPU ausente ou duplicada")
+    if aggregate is None or not cpus:
+        raise ValueError("Contadores de CPU agregados e por CPU são obrigatórios")
+    return aggregate, cpus
+
+
+def parse_network_softirqs(lines):
+    names = [name.lower() for name in next(lines).split()]
+    if not names or len(set(names)) != len(names):
+        raise ValueError("Colunas de softirq ausentes ou duplicadas")
+    rows = {}
+    for line in lines:
+        key, separator, contents = line.partition(":")
+        key = key.strip()
+        if separator and key in ("NET_RX", "NET_TX"):
+            if key in rows:
+                raise ValueError("Linha softirq duplicada")
+            rows[key] = dict(zip(names, map(int, contents.split()), strict=True))
+    if rows.keys() != {"NET_RX", "NET_TX"}:
+        raise ValueError("Contadores NET_RX e NET_TX ausentes")
+    return rows
+
+
 def cpu_snapshot(pid):
     process = Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()
     with Path("/proc/stat").open(encoding="ascii") as stream:
-        fields = stream.readline().split()
-    if fields[0] != "cpu" or len(fields) < 1 + len(CPU_FIELDS):
-        raise ValueError("Contadores de CPU do guest incompletos")
+        aggregate, cpus = parse_cpu_ticks(stream)
+    with Path("/proc/softirqs").open(encoding="ascii") as stream:
+        softirqs = parse_network_softirqs(iter(stream))
     return {"process_start_ticks": int(process[19]), "process_ticks": int(process[11]) + int(process[12]),
-            "guest_ticks": dict(zip(CPU_FIELDS, map(int, fields[1:9]), strict=True))}
+            "guest_ticks": aggregate, "guest_ticks_per_cpu": cpus, "network_softirqs": softirqs,
+            "process_affinity": sorted(os.sched_getaffinity(pid)),
+            "generator_affinity": sorted(os.sched_getaffinity(0))}
+
+
+def distribution(before, after):
+    cpus = before["guest_ticks_per_cpu"]
+    affinities = ("process_affinity", "generator_affinity")
+    if any(before[key] != after[key] for key in affinities) or cpus.keys() != after["guest_ticks_per_cpu"].keys():
+        raise ValueError("Afinidade ou CPUs efetivas mudaram durante a coleta")
+    delta = {}
+    for key in ("guest_ticks_per_cpu", "network_softirqs"):
+        if before[key].keys() != after[key].keys():
+            raise ValueError("Categorias de CPU ou softirq mudaram durante a coleta")
+        delta[key] = {}
+        for label, counters in before[key].items():
+            current = after[key][label]
+            if counters.keys() != current.keys():
+                raise ValueError("Colunas de CPU ou softirq mudaram durante a coleta")
+            diff = {name: current[name] - counters[name] for name in counters}
+            if min(diff.values()) < 0:
+                raise ValueError("Contador por CPU ou softirq regrediu")
+            delta[key][label] = diff
+    return {"process_affinity": before["process_affinity"], "generator_affinity": before["generator_affinity"],
+            "affinity_overlap": sorted(set(before["process_affinity"]) & set(before["generator_affinity"])),
+            "guest_ticks_delta_per_cpu": delta["guest_ticks_per_cpu"],
+            "network_softirq_events_delta": delta["network_softirqs"]}
 
 
 def cost(before, after, hz, packets):
@@ -106,7 +169,8 @@ def run_arm(instance, pid, evidence, kernel):
         result = {"mode": "kernel" if kernel else "userspace", "calls": CALLS, "verified_packets": packets,
                   "elapsed_s": elapsed, "clock_ticks_per_second": hz, "ng_delta": delta,
                   "cpu_before": before, "cpu_after": after, "kernel_before": flows_before,
-                  "kernel_after": flows_after, "cost": cost(before, after, hz, packets)}
+                  "kernel_after": flows_after, "cost": cost(before, after, hz, packets),
+                  "cpu_distribution": distribution(before, after)}
     if calls_on(instance) or (kernel and instance.kernel_list.read_text().strip()):
         raise RuntimeError("Sessões ou fluxos residuais após o teste de CPU")
     emit(evidence / f"{result['mode']}.json", result)

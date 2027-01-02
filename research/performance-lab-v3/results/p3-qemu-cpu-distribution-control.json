@@ -1,0 +1,160 @@
+{
+  "scope": "guest_TCG_CPU_collector_qualification",
+  "capacity_eligible": false,
+  "generator_shares_guest_cpus": true,
+  "offline_tests_passed": 4,
+  "cpu_result_sha256": "2b36d707374e231198e6df9ca09bca61c887e27a116cb06deb404a51d6bf1688",
+  "evidence_manifest_sha256": "9245b66300f062354ee0ab9aa594f82a8f8916c758fbd63cb866ab4cde03804a",
+  "sources_sha256": "d8f21f4955b5fc0a0598418b4a4560bc8ffbaba5ed4f06de69e04502b9d5e974",
+  "verified_files": 195,
+  "arms": [
+    {
+      "mode": "userspace",
+      "calls": 8,
+      "verified_packets": 1920,
+      "elapsed_s": 3.0989843409999978,
+      "clock_ticks_per_second": 100,
+      "ng_delta": {
+        "relayedpackets_user": 1920,
+        "relayedpackets_kernel": 0,
+        "relayedpacketerrors": 0
+      },
+      "cpu_distribution": {
+        "process_affinity": [
+          0,
+          1
+        ],
+        "generator_affinity": [
+          0,
+          1
+        ],
+        "affinity_overlap": [
+          0,
+          1
+        ],
+        "guest_ticks_delta_per_cpu": {
+          "cpu0": {
+            "user": 28,
+            "nice": 0,
+            "system": 14,
+            "idle": 262,
+            "iowait": 0,
+            "irq": 0,
+            "softirq": 4,
+            "steal": 0
+          },
+          "cpu1": {
+            "user": 22,
+            "nice": 0,
+            "system": 12,
+            "idle": 271,
+            "iowait": 0,
+            "irq": 0,
+            "softirq": 3,
+            "steal": 0
+          }
+        },
+        "network_softirq_events_delta": {
+          "NET_TX": {
+            "cpu0": 0,
+            "cpu1": 0
+          },
+          "NET_RX": {
+            "cpu0": 1938,
+            "cpu1": 1902
+          }
+        }
+      },
+      "cost": {
+        "process_ticks": 23,
+        "guest_ticks": {
+          "user": 49,
+          "nice": 0,
+          "system": 26,
+          "idle": 533,
+          "iowait": 0,
+          "irq": 0,
+          "softirq": 6,
+          "steal": 0
+        },
+        "guest_busy_ticks": 81,
+        "process_us_per_packet": 119.79166666666667,
+        "guest_busy_us_per_packet": 421.875
+      }
+    },
+    {
+      "mode": "kernel",
+      "calls": 8,
+      "verified_packets": 1920,
+      "elapsed_s": 2.964636499000008,
+      "clock_ticks_per_second": 100,
+      "ng_delta": {
+        "relayedpackets_user": 0,
+        "relayedpackets_kernel": 1920,
+        "relayedpacketerrors": 0
+      },
+      "cpu_distribution": {
+        "process_affinity": [
+          0,
+          1
+        ],
+        "generator_affinity": [
+          0,
+          1
+        ],
+        "affinity_overlap": [
+          0,
+          1
+        ],
+        "guest_ticks_delta_per_cpu": {
+          "cpu0": {
+            "user": 0,
+            "nice": 0,
+            "system": 0,
+            "idle": 296,
+            "iowait": 0,
+            "irq": 0,
+            "softirq": 0,
+            "steal": 0
+          },
+          "cpu1": {
+            "user": 39,
+            "nice": 0,
+            "system": 7,
+            "idle": 239,
+            "iowait": 0,
+            "irq": 0,
+            "softirq": 6,
+            "steal": 0
+          }
+        },
+        "network_softirq_events_delta": {
+          "NET_TX": {
+            "cpu0": 0,
+            "cpu1": 0
+          },
+          "NET_RX": {
+            "cpu0": 0,
+            "cpu1": 1920
+          }
+        }
+      },
+      "cost": {
+        "process_ticks": 0,
+        "guest_ticks": {
+          "user": 40,
+          "nice": 0,
+          "system": 6,
+          "idle": 536,
+          "iowait": 0,
+          "irq": 0,
+          "softirq": 6,
+          "steal": 0
+        },
+        "guest_busy_ticks": 52,
+        "process_us_per_packet": 0.0,
+        "guest_busy_us_per_packet": 270.8333333333333
+      }
+    }
+  ]
+}

@@ -157,3 +157,10 @@ para cada tabela 43 e 44 e zero regiões de controle no daemon com
 na mesma rodada que verificou mídia mista e BYE seletivo pelo OpenSIPS.
 O resultado é funcional e permanece separado da comparação de CPU em Linux
 nativo. [Evidência](../results/p3-qemu-stats-mappings.json)
+
+O coletor de CPU também retém ticks por vCPU, afinidade do daemon e do
+gerador e ocorrências `NET_RX`/`NET_TX` de `/proc/softirqs`. Os eventos
+de softirq são contados separadamente do tempo de CPU. No controle TCG
+de oito diálogos e 1.920 pacotes por braço, as afinidades se sobrepuseram
+nas duas vCPUs. A medição documenta a bancada funcional e não atribui
+todo o custo do guest ao SBC. [Evidência](../results/p3-qemu-cpu-distribution-control.json)

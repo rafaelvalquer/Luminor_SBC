@@ -1,7 +1,7 @@
 import unittest
 from unittest.mock import patch
 
-from verify_kernel_cpu_control import CPU_FIELDS, cost, wait_for_packets
+from verify_kernel_cpu_control import CPU_FIELDS, cost, distribution, parse_cpu_ticks, parse_network_softirqs, wait_for_packets
 
 
 class KernelCpuControlTest(unittest.TestCase):
@@ -16,6 +16,29 @@ class KernelCpuControlTest(unittest.TestCase):
         after["process_start_ticks"] = 2
         with self.assertRaisesRegex(ValueError, "reiniciou"):
             cost(before, after, 100, 1000)
+
+    def test_per_cpu_fields_exclude_guest_duplicate_and_count_network_softirqs(self):
+        total, cpus = parse_cpu_ticks(["cpu 100 0 20 80 0 1 2 3 8 0", "cpu0 100 0 20 80 0 1 2 3 8 0", "intr 12"])
+        self.assertEqual(total, cpus["cpu0"])
+        self.assertEqual(set(total), set(CPU_FIELDS))
+        irqs = parse_network_softirqs(iter(["CPU0 CPU1", "NET_TX: 4 5", "NET_RX: 7 8", "RCU: 20 21"]))
+        self.assertEqual(irqs, {"NET_TX": {"cpu0": 4, "cpu1": 5}, "NET_RX": {"cpu0": 7, "cpu1": 8}})
+        with self.assertRaises(ValueError):
+            parse_network_softirqs(iter(["CPU0 CPU1", "NET_TX: 4", "NET_RX: 7 8"]))
+
+    def test_detects_changed_affinity_and_regressing_softirq_counter(self):
+        before = {"process_affinity": [1], "generator_affinity": [0, 1],
+                  "guest_ticks_per_cpu": {"cpu1": {"softirq": 9}},
+                  "network_softirqs": {"NET_RX": {"cpu1": 20}}}
+        after = {**before, "guest_ticks_per_cpu": {"cpu1": {"softirq": 10}},
+                 "network_softirqs": {"NET_RX": {"cpu1": 24}}}
+        result = distribution(before, after)
+        self.assertEqual(result["affinity_overlap"], [1])
+        self.assertEqual(result["network_softirq_events_delta"]["NET_RX"]["cpu1"], 4)
+        with self.assertRaisesRegex(ValueError, "mudaram"):
+            distribution(before, {**after, "process_affinity": [0]})
+        with self.assertRaisesRegex(ValueError, "regrediu"):
+            distribution(after, before)
 
     def test_wait_for_kernel_counters_to_converge(self):
         early = {"relayedpackets_user": 12, "relayedpackets_kernel": 80, "relayedpacketerrors": 0}
