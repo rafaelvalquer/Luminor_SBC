@@ -134,6 +134,9 @@ func run() error {
 	if len(os.Args) == 4 && os.Args[1] == "--bridge-cadence" {
 		return runBridgeCadence(os.Args[2], os.Args[3])
 	}
+	if len(os.Args) == 4 && os.Args[1] == "--bridge-extract" {
+		return extractBridgeWindow(os.Args[2], os.Args[3])
+	}
 	if len(os.Args) != 3 {
 		return fmt.Errorf("uso: scanner INSUMOS.JSON RTP.PCAP.GZ")
 	}
@@ -180,7 +183,7 @@ func run() error {
 		}
 		index[item.Key] = append(index[item.Key], &watches[i])
 	}
-	err = scanCapture(os.Args[2], control.Records, control.SHA256, func(at int64, frame []byte) error {
+	err = scanCapture(os.Args[2], control.Records, control.SHA256, func(at int64, frame []byte, _ uint32) error {
 		if control.StartUS-1_000_000 <= at && at <= control.EndUS+1_000_000 {
 			key, sequence, ssrc, valid := packet(frame)
 			if valid {
@@ -222,7 +225,7 @@ func run() error {
 }
 
 // The visitor must consume the frame before returning. The reader reuses its buffer.
-func scanCapture(path string, expectedRecords int, expectedSHA256 string, visit func(int64, []byte) error) error {
+func scanCapture(path string, expectedRecords int, expectedSHA256 string, visit func(int64, []byte, uint32) error) error {
 	file, err := os.Open(path)
 	if err != nil {
 		return err
@@ -263,7 +266,7 @@ func scanCapture(path string, expectedRecords int, expectedSHA256 string, visit 
 		if err != nil {
 			return err
 		}
-		if err := visit(at, frame[16:]); err != nil {
+		if err := visit(at, frame[16:], le.Uint32(frame[12:16])); err != nil {
 			return err
 		}
 		if _, err := stream.Discard(16 + length); err != nil {
@@ -392,7 +395,7 @@ func runBridgeCadence(inputPath, capturePath string) error {
 			}
 		}
 	}
-	err = scanCapture(capturePath, control.Records, control.SHA256, func(at int64, frame []byte) error {
+	err = scanCapture(capturePath, control.Records, control.SHA256, func(at int64, frame []byte, _ uint32) error {
 		if at < control.StartUS || at >= control.EndUS {
 			return nil
 		}
@@ -430,4 +433,60 @@ func runBridgeCadence(inputPath, capturePath string) error {
 		leg.collectGaps()
 	}
 	return json.NewEncoder(os.Stdout).Encode(ordered)
+}
+
+// Keep original Ethernet frames, wire lengths and microsecond timestamps.
+func extractBridgeWindow(inputPath, capturePath string) error {
+	raw, err := os.ReadFile(inputPath)
+	if err != nil {
+		return err
+	}
+	var control bridgeCadenceInput
+	if err := json.Unmarshal(raw, &control); err != nil {
+		return err
+	}
+	if len(control.SHA256) != 64 || control.Records <= 0 || control.StartUS <= 0 ||
+		control.EndUS <= control.StartUS || control.EndUS-control.StartUS > 2_000_000 {
+		return fmt.Errorf("o recorte de cabeçalhos exige uma janela válida de até dois segundos")
+	}
+	output := bufio.NewWriterSize(os.Stdout, 1<<20)
+	le := binary.LittleEndian
+	var global [24]byte
+	le.PutUint32(global[0:4], 0xa1b2c3d4)
+	le.PutUint16(global[4:6], 2)
+	le.PutUint16(global[6:8], 4)
+	le.PutUint32(global[16:20], 96)
+	le.PutUint32(global[20:24], 1)
+	if _, err := output.Write(global[:]); err != nil {
+		return err
+	}
+	var records int
+	err = scanCapture(capturePath, control.Records, control.SHA256, func(at int64, frame []byte, length uint32) error {
+		if at < control.StartUS || at >= control.EndUS {
+			return nil
+		}
+		if _, _, _, valid := packetFor(frame, 8, 200); !valid {
+			return nil
+		}
+		var header [16]byte
+		le.PutUint32(header[:4], uint32(at/1_000_000))
+		le.PutUint32(header[4:8], uint32(at%1_000_000))
+		le.PutUint32(header[8:12], uint32(len(frame)))
+		le.PutUint32(header[12:], length)
+		if _, err := output.Write(header[:]); err != nil {
+			return err
+		}
+		if _, err := output.Write(frame); err != nil {
+			return err
+		}
+		records++
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+	if records == 0 {
+		return fmt.Errorf("a janela não contém RTP PCMA")
+	}
+	return output.Flush()
 }

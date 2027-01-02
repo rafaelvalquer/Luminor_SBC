@@ -1,5 +1,7 @@
 # Estado da pesquisa 3.0
 
+O pareamento do Bridge c1000 separou o hiato tardio de 12 ms do acúmulo central. No tardio, as duas NGs tinham zero pares de ida acima de 5 ms no ponto médio. Os 18 ingressos tardios da NG 22251 saíram em até 0,638 ms. No central havia 357 pares de ida envelhecidos no ponto médio. O trace central segue como prioridade no Bridge 2×2 c1000/120 s a 10 CAPS, na janela autorizada. [Evidência](results/ryzen-bridge-c1000-late-prefix-pairs.json)
+
 O scanner conferiu 90.080.001 registros das duas capturas contínuas Bridge 2×2 c1000. Na rodada com trace central, localizou 12 ms de pausa simultânea no egresso de ida a +89,619 s, fora dos recortes de payload e trace. A próxima carga mantém os dois recortes previstos a 10 CAPS por 120 s. O ponto tardio fica registrado como alvo adicional. [Evidência](results/ryzen-bridge-c1000-wire-cadence.json)
 
 No recorte central degradado Bridge 2×2 c1000, o replay encontrou 209,816 ms contínuos com pares RTP acima de 5 ms e pico de 2.734 pares nessa condição. As duas instâncias tiveram pausas de egresso sobrepostas com ingresso pareado ainda observado. O recorte de comparação com trace íntegro registrou 2,189 ms. A causa exige uma nova coleta no mesmo episódio. A próxima carga permanece Bridge 2×2 c1000/120 s a 10 CAPS na janela autorizada. [Evidência](results/ryzen-bridge-c1000-aged-backlog.json)

@@ -1,0 +1,260 @@
+{
+  "status": "OFFLINE_PREFIX_DIAGNOSTIC",
+  "capacity_eligible": false,
+  "cases": [
+    {
+      "status": "OFFLINE_PREFIX_DIAGNOSTIC",
+      "capacity_eligible": false,
+      "full_capture_sha256": "e4c8d0f5ae570b8a6ed7bfa70301d40db819490ce3da244e2025a77f1b69d2d6",
+      "full_capture_records_verified_by_extractor": 45040002,
+      "extract_sha256": "4f3df5da6d5ad610d4788a39b6eb7698990144ca1ca7d540086928a35838455f",
+      "result_sha256": "6a524c0945dba3cff9d8d109ef9b3c95ab74567be00daef89525f813a421ea7e",
+      "sampler_sha256": "562266964e2e9d1ee6aefc8d6b4aeedffbdb286726ef7f8d8ed8e0e25b59eeeb",
+      "offset_us": 89619000,
+      "duration_us": 12000,
+      "padding_each_edge_us": 150000,
+      "focus_intersects_detected_clock_change": false,
+      "pcma_records_in_extract": 63159,
+      "pairs": 31578,
+      "records_outside_unique_pairs": 3,
+      "ambiguous_keys_excluded": 0,
+      "inversions_excluded": 0,
+      "matched_p99_us": 4390,
+      "matched_over_5ms": 25,
+      "longest_aged_episode": {
+        "start_after_sustained_us": 89637559,
+        "end_after_sustained_us": 89637934,
+        "duration_us": 375,
+        "peak_aged_pairs": 8,
+        "intersects_detected_clock_change": false,
+        "by_ng_direction": {
+          "22250/forward": {
+            "ingress": 0,
+            "egress": 35,
+            "delayed_pairs_crossing_episode": 10,
+            "maximum_delay_us": 5131,
+            "longest_gap_with_own_aged_pairs": {
+              "start_after_sustained_us": 89637716,
+              "duration_us": 19,
+              "matched_ingress_during_gap": 0
+            }
+          },
+          "22250/reverse": {
+            "ingress": 0,
+            "egress": 14,
+            "delayed_pairs_crossing_episode": 7,
+            "maximum_delay_us": 5162,
+            "longest_gap_with_own_aged_pairs": {
+              "start_after_sustained_us": 89637593,
+              "duration_us": 41,
+              "matched_ingress_during_gap": 0
+            }
+          },
+          "22251/forward": {
+            "ingress": 28,
+            "egress": 44,
+            "delayed_pairs_crossing_episode": 0,
+            "maximum_delay_us": 0,
+            "longest_gap_with_own_aged_pairs": null
+          },
+          "22251/reverse": {
+            "ingress": 20,
+            "egress": 21,
+            "delayed_pairs_crossing_episode": 0,
+            "maximum_delay_us": 0,
+            "longest_gap_with_own_aged_pairs": null
+          }
+        }
+      },
+      "focus_by_ng_direction": {
+        "22250/forward": {
+          "raw_ingress_in_focus": 0,
+          "raw_egress_in_focus": 0,
+          "first_ingress_after_focus_start_us": null,
+          "last_ingress_after_focus_start_us": null,
+          "paired_packets_entering_during_focus": 0,
+          "maximum_delay_of_focus_ingress_us": null,
+          "paired_packets_leaving_during_focus": 0,
+          "pending_at_focus_midpoint": 0,
+          "pending_over_5ms_at_focus_midpoint": 0,
+          "pending_before_focus_with_egress_after_focus": 0,
+          "maximum_age_at_focus_midpoint_us": 0
+        },
+        "22250/reverse": {
+          "raw_ingress_in_focus": 427,
+          "raw_egress_in_focus": 118,
+          "first_ingress_after_focus_start_us": 6089,
+          "last_ingress_after_focus_start_us": 11993,
+          "paired_packets_entering_during_focus": 427,
+          "maximum_delay_of_focus_ingress_us": 4751,
+          "paired_packets_leaving_during_focus": 118,
+          "pending_at_focus_midpoint": 0,
+          "pending_over_5ms_at_focus_midpoint": 0,
+          "pending_before_focus_with_egress_after_focus": 0,
+          "maximum_age_at_focus_midpoint_us": 0
+        },
+        "22251/forward": {
+          "raw_ingress_in_focus": 18,
+          "raw_egress_in_focus": 0,
+          "first_ingress_after_focus_start_us": 11667,
+          "last_ingress_after_focus_start_us": 11990,
+          "paired_packets_entering_during_focus": 18,
+          "maximum_delay_of_focus_ingress_us": 638,
+          "paired_packets_leaving_during_focus": 0,
+          "pending_at_focus_midpoint": 0,
+          "pending_over_5ms_at_focus_midpoint": 0,
+          "pending_before_focus_with_egress_after_focus": 0,
+          "maximum_age_at_focus_midpoint_us": 0
+        },
+        "22251/reverse": {
+          "raw_ingress_in_focus": 282,
+          "raw_egress_in_focus": 255,
+          "first_ingress_after_focus_start_us": 6125,
+          "last_ingress_after_focus_start_us": 11997,
+          "paired_packets_entering_during_focus": 282,
+          "maximum_delay_of_focus_ingress_us": 2210,
+          "paired_packets_leaving_during_focus": 255,
+          "pending_at_focus_midpoint": 0,
+          "pending_over_5ms_at_focus_midpoint": 0,
+          "pending_before_focus_with_egress_after_focus": 0,
+          "maximum_age_at_focus_midpoint_us": 0
+        }
+      },
+      "run_suffix": "2d20dd9366"
+    },
+    {
+      "status": "OFFLINE_PREFIX_DIAGNOSTIC",
+      "capacity_eligible": false,
+      "full_capture_sha256": "4fcebac9652e6a6221bded5f108313901a35ef1e16a83a4987a3a94aafc49665",
+      "full_capture_records_verified_by_extractor": 45039999,
+      "extract_sha256": "6e678131ead499269546d7db8961df00156fc54479ac7e67e19a9e99b9894b49",
+      "result_sha256": "860b602a49e8775c29184c4d10b2590d1d5c3461b560cf9c39bd80caba9034f2",
+      "sampler_sha256": "840b420f69560d2b42c13a3f058180f5c35de74a3b42d9e854116d6274a3a8a7",
+      "offset_us": 59643000,
+      "duration_us": 11000,
+      "padding_each_edge_us": 150000,
+      "focus_intersects_detected_clock_change": false,
+      "pcma_records_in_extract": 58767,
+      "pairs": 28116,
+      "records_outside_unique_pairs": 2535,
+      "ambiguous_keys_excluded": 0,
+      "inversions_excluded": 0,
+      "matched_p99_us": 72727,
+      "matched_over_5ms": 16090,
+      "longest_aged_episode": {
+        "start_after_sustained_us": 59622091,
+        "end_after_sustained_us": 59803989,
+        "duration_us": 181898,
+        "peak_aged_pairs": 2734,
+        "intersects_detected_clock_change": false,
+        "by_ng_direction": {
+          "22250/forward": {
+            "ingress": 4316,
+            "egress": 4315,
+            "delayed_pairs_crossing_episode": 2864,
+            "maximum_delay_us": 64141,
+            "longest_gap_with_own_aged_pairs": {
+              "start_after_sustained_us": 59642980,
+              "duration_us": 31639,
+              "matched_ingress_during_gap": 202
+            }
+          },
+          "22250/reverse": {
+            "ingress": 4519,
+            "egress": 4832,
+            "delayed_pairs_crossing_episode": 3134,
+            "maximum_delay_us": 50934,
+            "longest_gap_with_own_aged_pairs": {
+              "start_after_sustained_us": 59674611,
+              "duration_us": 9342,
+              "matched_ingress_during_gap": 1
+            }
+          },
+          "22251/forward": {
+            "ingress": 3989,
+            "egress": 4061,
+            "delayed_pairs_crossing_episode": 3606,
+            "maximum_delay_us": 74912,
+            "longest_gap_with_own_aged_pairs": {
+              "start_after_sustained_us": 59636334,
+              "duration_us": 18055,
+              "matched_ingress_during_gap": 119
+            }
+          },
+          "22251/reverse": {
+            "ingress": 4174,
+            "egress": 4309,
+            "delayed_pairs_crossing_episode": 3995,
+            "maximum_delay_us": 80502,
+            "longest_gap_with_own_aged_pairs": {
+              "start_after_sustained_us": 59663720,
+              "duration_us": 23427,
+              "matched_ingress_during_gap": 96
+            }
+          }
+        }
+      },
+      "focus_by_ng_direction": {
+        "22250/forward": {
+          "raw_ingress_in_focus": 0,
+          "raw_egress_in_focus": 0,
+          "first_ingress_after_focus_start_us": null,
+          "last_ingress_after_focus_start_us": null,
+          "paired_packets_entering_during_focus": 0,
+          "maximum_delay_of_focus_ingress_us": null,
+          "paired_packets_leaving_during_focus": 0,
+          "pending_at_focus_midpoint": 6,
+          "pending_over_5ms_at_focus_midpoint": 6,
+          "pending_before_focus_with_egress_after_focus": 6,
+          "maximum_age_at_focus_midpoint_us": 23914
+        },
+        "22250/reverse": {
+          "raw_ingress_in_focus": 402,
+          "raw_egress_in_focus": 372,
+          "first_ingress_after_focus_start_us": 6468,
+          "last_ingress_after_focus_start_us": 10986,
+          "paired_packets_entering_during_focus": 402,
+          "maximum_delay_of_focus_ingress_us": 39546,
+          "paired_packets_leaving_during_focus": 372,
+          "pending_at_focus_midpoint": 73,
+          "pending_over_5ms_at_focus_midpoint": 73,
+          "pending_before_focus_with_egress_after_focus": 59,
+          "maximum_age_at_focus_midpoint_us": 26050
+        },
+        "22251/forward": {
+          "raw_ingress_in_focus": 44,
+          "raw_egress_in_focus": 0,
+          "first_ingress_after_focus_start_us": 1,
+          "last_ingress_after_focus_start_us": 10995,
+          "paired_packets_entering_during_focus": 44,
+          "maximum_delay_of_focus_ingress_us": 66139,
+          "paired_packets_leaving_during_focus": 0,
+          "pending_at_focus_midpoint": 364,
+          "pending_over_5ms_at_focus_midpoint": 351,
+          "pending_before_focus_with_egress_after_focus": 348,
+          "maximum_age_at_focus_midpoint_us": 24132
+        },
+        "22251/reverse": {
+          "raw_ingress_in_focus": 141,
+          "raw_egress_in_focus": 0,
+          "first_ingress_after_focus_start_us": 97,
+          "last_ingress_after_focus_start_us": 10987,
+          "paired_packets_entering_during_focus": 141,
+          "maximum_delay_of_focus_ingress_us": 74307,
+          "paired_packets_leaving_during_focus": 0,
+          "pending_at_focus_midpoint": 251,
+          "pending_over_5ms_at_focus_midpoint": 250,
+          "pending_before_focus_with_egress_after_focus": 249,
+          "maximum_age_at_focus_midpoint_us": 24713
+        }
+      },
+      "run_suffix": "5bdae0d1da"
+    }
+  ],
+  "full_payload_control": {
+    "full_payload_recut_sha256": "a902c94ab3602fd81c8140b6340baba5cdfe56474d13f488cbc95de02e6f5cbf",
+    "prefix_pairs": 28116,
+    "full_payload_pairs": 28116,
+    "matched_timestamp_pairs_with_same_shard_and_direction": 28116
+  }
+}

@@ -1530,3 +1530,20 @@ O filtro diagnóstico exige pelo menos 5 ms de sobreposição de bins sem egress
 A captura de cabeçalhos localizou um episódio tardio na rodada com trace central íntegro. A coleta central não alcançou esse episódio. O scanner não pareia pacotes e a contagem de ingressos vale para cada hiato completo. A conclusão se limita à coincidência temporal observada no loopback. O recorte perto de +90 s é um alvo adicional para coleta de payload e trace. A rodada de confirmação com os dois recortes já definidos permanece na fila.
 
 Use `audit_bridge_wire_cadence.py RODADA` para gerar os insumos privados, `gap-scan --bridge-cadence INSUMOS CAPTURA.PCAP.GZ` para obter as observações e `audit_bridge_wire_cadence.py RODADA --summarize OBSERVAÇÕES` para gerar o agregado. [Evidência](ryzen-bridge-c1000-wire-cadence.json)
+
+### Pareamento RTP na pausa tardia do Bridge c1000
+
+O scanner extraiu janelas de cabeçalhos das duas capturas contínuas, preservando timestamps, comprimentos originais e os bytes registrados no snaplen de 96. O pareamento exige uma chave única por shard, sentido, SSRC, sequência, timestamp RTP e prefixo de payload. Os artefatos contínuos foram conferidos por SHA-256 e contagem. No trecho central em que também existe captura integral do payload, os dois métodos produziram exatamente os mesmos 28.116 pares de timestamps por shard e direção.
+
+| Episódio e direção | Ingressos na pausa | Egressos na pausa | Pares pendentes há mais de 5 ms no ponto médio |
+| --- | ---: | ---: | ---: |
+| +89,619 s, NG 22250, ida | 0 | 0 | 0 |
+| +89,619 s, NG 22251, ida | 18 | 0 | 0 |
+| +59,643 s, NG 22250, ida | 0 | 0 | 6 |
+| +59,643 s, NG 22251, ida | 44 | 0 | 351 |
+
+No hiato tardio de 12 ms, os 18 ingressos da NG 22251 chegaram de 11,667 a 11,990 ms após o início e saíram em até 0,638 ms. Os sentidos de volta tiveram ingressos e egressos durante o hiato de ida. No hiato central de 11 ms, a NG 22251 recebeu ingressos desde o primeiro microssegundo, e o maior trânsito entre os ingressos nesse intervalo foi 66,139 ms. Seis pares de ida da NG 22250 e 348 da NG 22251 entraram antes do hiato central e saíram após o fim.
+
+A janela tardia serve de controle de escassez de ingresso observado no loopback. O episódio central continua prioritário para localizar o acúmulo entre os pontos de captura. O pareamento por prefixo limita a verificação de conteúdo aos bytes retidos. A interpretação dos timestamps e do encaminhamento continua restrita à captura local. A capacidade aprovada permanece a já registrada. [Agregados e controle](ryzen-bridge-c1000-late-prefix-pairs.json)
+
+Para reproduzir, gere os insumos com `audit_bridge_wire_backlog.py RODADA INÍCIO_US DURAÇÃO_US`. Execute `gap-scan --bridge-extract INSUMOS CAPTURA.PCAP.GZ > RECORTE.PCAP` e repita o comando Python com `--extract RECORTE.PCAP`. Início e duração são relativos à janela sustentada, em microssegundos. Preserve os recortes no arquivo privado.
