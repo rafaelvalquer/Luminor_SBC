@@ -18,6 +18,10 @@ out=$(realpath -m -- "$5")
 [[ $input =~ ^/var/tmp/luminor-rc1-systemd-input\.[A-Za-z0-9_-]+$ && -d $input ]]
 [[ -f $input/exercise.sh && ! -L $input/exercise.sh ]]
 [[ $out =~ ^/var/tmp/luminor-rc1-systemd-transition\.[A-Za-z0-9_-]+$ && ! -e $out && ! -L $out ]]
+memory_mib=2048
+if [[ -f $input/rc1-c1640 && ! -L $input/rc1-c1640 ]]; then
+    memory_mib=4096
+fi
 
 exec 9<>/dev/shm/luminor-native-profile-f.lock
 flock -n 9 || { echo "Bancada ocupada" >&2; exit 2; }
@@ -33,6 +37,7 @@ mounts=$(findmnt -rn -o TARGET | awk -v root="$root" -v input="$input" \
 
 mkdir -m 0700 -- "$out"
 printf 'Evidência %s\n' "$out"
+printf 'vcpus=4\nram_mib=%s\n' "$memory_mib" > "$out/guest-resources.txt"
 cat > "$out/guest.sh" <<'GUEST'
 #!/bin/bash
 set -euo pipefail
@@ -75,6 +80,7 @@ mount -t ext4 -o ro,noload,nodev,nosuid /dev/vdb /opt/luminor-rc1
 [[ $(blockdev --getro /dev/vdb) == 1 ]]
 {
     printf 'kernel %s\n' "$(uname -r)"
+    awk '/^MemTotal:/ { print }' /proc/meminfo
     printf 'systemd '
     systemctl --version | sed -n '1p'
     findmnt -n -o SOURCE,FSTYPE,OPTIONS /opt/luminor-rc1
@@ -125,7 +131,7 @@ sha256sum -- "$out/input.raw" > "$out/input-disk.sha256"
 qemu_status=0
 timeout --kill-after=15s 390s qemu-system-x86_64 \
     -L /usr/share/qemu -bios /usr/share/seabios/bios.bin \
-    -machine q35,accel=tcg -cpu max -smp 4 -m 2048 -nodefaults -nic none \
+    -machine q35,accel=tcg -cpu max -smp 4 -m "$memory_mib" -nodefaults -nic none \
     -display none -monitor none -no-reboot -serial "file:$out/serial.log" \
     -kernel "$kernel" -initrd "$initrd" \
     -append 'root=/dev/vda rw noresume console=ttyS0,115200n8 systemd.unit=luminor-rc1-transition.service luminor.rc1_fixture=1' \

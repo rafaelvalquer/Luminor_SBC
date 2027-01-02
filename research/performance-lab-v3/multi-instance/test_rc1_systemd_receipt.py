@@ -15,9 +15,55 @@ if sys.platform == "win32":
 
 from capacity_config import capacity_layout
 from rc1_systemd import SystemdLab, ephemeral_ports, evi_listener_inode, media_port_overlap, startup_spool, validate_media_rows
+from rc1_systemd import launch, media_argv, sip_argv
 
 
 class SystemdReceiptTest(unittest.TestCase):
+    def test_launch_uses_native_args_on_all_expanded_instances_and_preserves_rollback(self):
+        base = Path("/fixture")
+        expanded = capacity_layout([0, 1, 2, 3], 4, 1640, shards=4, rc1_ports=True)
+        rows = [asdict(row) for row in expanded.daemons]
+        legacy = [{**rows[0], "port_max": 31503, "cpus": [0, 1, 2, 3]}]
+        sip = ["/opt/luminor-rc1/runtime/bin/opensips", "-m", "128", "-F",
+               "-P", "/run/luminor-rc1-lab-sip/opensips.pid", "-f", "/fixture/opensips.cfg"]
+        self.assertEqual(sip_argv(base, legacy), sip)
+        sip[2] = "2048"
+        self.assertEqual(sip_argv(base, rows), sip)
+        timeouts = ["--offer-timeout=60", "--silent-timeout=1113", "--timeout=1173"]
+        self.assertEqual(media_argv(legacy[0], legacy), [
+            "/opt/luminor-rc1/runtime/bin/rtpengine", "--config-file=none", "--foreground",
+            "--log-stderr", "--delete-delay=0", "--table=-1", "--interface=192.168.56.20",
+            "--listen-ng=127.0.0.1:22250", "--num-threads=4", "--port-min=24000",
+            "--port-max=31503",
+        ])
+        backend = Mock()
+        backend.validate.return_value = base, rows
+        with (patch("rc1_systemd.assert_start_ports"),
+              patch("rc1_systemd.os.sched_setaffinity") as affinity,
+              patch("rc1_systemd.os.execv") as execv):
+            launch(backend, "sip", None)
+            execv.assert_called_once_with(sip[0], sip)
+            for row in rows:
+                with self.subTest(set_id=row["set_id"]):
+                    args = media_argv(row, rows)
+                    self.assertEqual(args[-3:], timeouts)
+                    launch(backend, "media", row["set_id"])
+                    affinity.assert_called_with(0, row["cpus"])
+                    execv.assert_called_with(args[0], args)
+        runtime = SystemdLab()
+        with (patch.object(runtime, "assert_unit_stopped"),
+              patch("rc1_systemd.unit_status", return_value=("active", 1, "same", None)),
+              patch("rc1_systemd.ng.ping", return_value=True),
+              patch("rc1_systemd.ng.statistics", return_value={"currentstatistics": {"sessionstotal": 0}}),
+              patch("rc1_systemd.ng.list_calls", return_value={"count": 0}),
+              patch("rc1_systemd.process_identity") as identity):
+            runtime.ready(base, rows)
+            ready_calls = identity.call_args_list
+            self.assertEqual(ready_calls[0].args, ("luminor-rc1-lab-sip.service", sip))
+            identity.reset_mock()
+            runtime.stopped_sip_proof(rows)
+            self.assertEqual(identity.call_args_list, ready_calls[1:])
+
     def test_terminal_receipt_requires_same_revision_and_live_invocations(self):
         old, new = "a" * 64, "b" * 64
         identity = {"sip": {"pid": 7, "invocation": "original"}, "media": {}}

@@ -112,16 +112,21 @@ def process_identity(unit, argv, *, port=None, cpus=None):
     return proof
 
 
-def sip_argv(base):
-    return [str(RUNTIME / "bin/opensips"), "-m", "128", "-F", "-P", str(MI.with_name("opensips.pid")),
+def sip_argv(base, rows):
+    shm_mib = "2048" if expanded_profile(rows) else "128"
+    return [str(RUNTIME / "bin/opensips"), "-m", shm_mib, "-F", "-P", str(MI.with_name("opensips.pid")),
             "-f", str(base / "opensips.cfg")]
 
 
-def media_argv(row):
-    return [str(RUNTIME / "bin/rtpengine"), "--config-file=none", "--foreground", "--log-stderr",
+def media_argv(row, rows):
+    args = [str(RUNTIME / "bin/rtpengine"), "--config-file=none", "--foreground", "--log-stderr",
             "--delete-delay=0", "--table=-1", "--interface=192.168.56.20",
             f'--listen-ng=127.0.0.1:{row["ng_port"]}', f'--num-threads={len(row["cpus"])}',
             f'--port-min={row["port_min"]}', f'--port-max={row["port_max"]}']
+    if expanded_profile(rows):
+        # Match the native c1640/600 s call lifetime and drain window.
+        args.extend(["--offer-timeout=60", "--silent-timeout=1113", "--timeout=1173"])
+    return args
 
 
 def ephemeral_ports():
@@ -209,8 +214,13 @@ def validate_media_rows(media):
     return rows
 
 
+def expanded_profile(rows):
+    # Only the exact, opt-in c1640 layout can pass validate() above the legacy ceiling.
+    return any(row["port_max"] > LEGACY_POOL_END for row in rows)
+
+
 def startup_spool(base, rows):
-    if not any(row["port_max"] > LEGACY_POOL_END for row in rows):
+    if not expanded_profile(rows):
         return None
     receipt = json.loads((base / "generation.json").read_bytes())
     identity = cdr_spool_priority()["identity"]
@@ -314,14 +324,14 @@ class SystemdLab:
         identity = {}
         for row in rows:
             port = row["ng_port"]
-            identity[str(port)] = process_identity(MEDIA_UNITS[row["set_id"]], media_argv(row),
+            identity[str(port)] = process_identity(MEDIA_UNITS[row["set_id"]], media_argv(row, rows),
                                                    port=port, cpus=row["cpus"])
             if not ng.ping(port=port, timeout=0.4):
                 raise RuntimeError(f"NG {port} não respondeu")
         return identity
 
     def ready(self, base, rows):
-        return {"sip": process_identity(SIP_UNIT, sip_argv(base)), "media": self.media_ready(rows)}
+        return {"sip": process_identity(SIP_UNIT, sip_argv(base, rows)), "media": self.media_ready(rows)}
 
     def startup_ready(self, base, rows):
         identity = self.ready(base, rows)
@@ -393,7 +403,7 @@ class SystemdLab:
             unit = MEDIA_UNITS[row["set_id"]]
             state, _, _, job = unit_status(unit)
             if state == "active" and not job:
-                identity[str(port)] = process_identity(unit, media_argv(row), port=port, cpus=row["cpus"])
+                identity[str(port)] = process_identity(unit, media_argv(row, rows), port=port, cpus=row["cpus"])
                 counters = ng.statistics(port=port).get("currentstatistics", {})
                 if counters.get("sessionstotal") != 0 or ng.list_calls(port=port, limit=1)["count"]:
                     raise RuntimeError(f"NG {port} contém sessão sem sinalização")
@@ -502,12 +512,12 @@ class SystemdLab:
 def launch(backend, role, set_id):
     base, rows = backend.validate(backend.selected())
     if role == "sip":
-        args = sip_argv(base)
+        args = sip_argv(base, rows)
     else:
         row, = (r for r in rows if r["set_id"] == set_id)
         assert_start_ports(rows)
         os.sched_setaffinity(0, row["cpus"])
-        args = media_argv(row)
+        args = media_argv(row, rows)
     os.execv(args[0], args)
 
 
