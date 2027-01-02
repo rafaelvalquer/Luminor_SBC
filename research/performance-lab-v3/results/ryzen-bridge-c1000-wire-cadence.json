@@ -1,0 +1,136 @@
+{
+  "status": "OFFLINE_DIAGNOSTIC",
+  "capture_runs": [
+    {
+      "scope": "offline_wire_headers_unpaired_cadence",
+      "capacity_eligible": false,
+      "run_suffix": "5bdae0d1da",
+      "capture_sha256": "4fcebac9652e6a6221bded5f108313901a35ef1e16a83a4987a3a94aafc49665",
+      "verified_capture_records": 45039999,
+      "result_sha256": "860b602a49e8775c29184c4d10b2590d1d5c3461b560cf9c39bd80caba9034f2",
+      "sampler_sha256": "840b420f69560d2b42c13a3f058180f5c35de74a3b42d9e854116d6274a3a8a7",
+      "selection": {
+        "bin_us": 1000,
+        "minimum_overlap_us": 5000,
+        "minimum_ingress_per_full_leg_gap": 10
+      },
+      "legs": {
+        "22250/forward": {
+          "ingress_headers": 3000169,
+          "egress_headers": 3000168,
+          "backward_timestamps": 13136,
+          "egress_gaps_at_least_5ms": 5658,
+          "diagnostic_gaps_with_ingress_outside_clock_intervals": 9
+        },
+        "22250/reverse": {
+          "ingress_headers": 3000234,
+          "egress_headers": 3000234,
+          "backward_timestamps": 16271,
+          "egress_gaps_at_least_5ms": 5962,
+          "diagnostic_gaps_with_ingress_outside_clock_intervals": 4
+        },
+        "22251/forward": {
+          "ingress_headers": 3000073,
+          "egress_headers": 3000073,
+          "backward_timestamps": 15236,
+          "egress_gaps_at_least_5ms": 5951,
+          "diagnostic_gaps_with_ingress_outside_clock_intervals": 7
+        },
+        "22251/reverse": {
+          "ingress_headers": 3000314,
+          "egress_headers": 3000314,
+          "backward_timestamps": 14062,
+          "egress_gaps_at_least_5ms": 5898,
+          "diagnostic_gaps_with_ingress_outside_clock_intervals": 6
+        }
+      },
+      "same_direction_overlap": {
+        "forward": {
+          "episodes": 2,
+          "outside_rtp_payload_recuts": 0,
+          "longest": [
+            {
+              "start_after_sustained_us": 59643000,
+              "duration_us": 11000,
+              "intersects_rtp_payload_recut": true
+            },
+            {
+              "start_after_sustained_us": 59664000,
+              "duration_us": 10000,
+              "intersects_rtp_payload_recut": true
+            }
+          ]
+        },
+        "reverse": {
+          "episodes": 0,
+          "outside_rtp_payload_recuts": 0,
+          "longest": []
+        }
+      },
+      "observations_sha256": "4f8a5546f0137ccf32106337b06570adbaaefe766e46d477121bc774ced322fe"
+    },
+    {
+      "scope": "offline_wire_headers_unpaired_cadence",
+      "capacity_eligible": false,
+      "run_suffix": "2d20dd9366",
+      "capture_sha256": "e4c8d0f5ae570b8a6ed7bfa70301d40db819490ce3da244e2025a77f1b69d2d6",
+      "verified_capture_records": 45040002,
+      "result_sha256": "6a524c0945dba3cff9d8d109ef9b3c95ab74567be00daef89525f813a421ea7e",
+      "sampler_sha256": "562266964e2e9d1ee6aefc8d6b4aeedffbdb286726ef7f8d8ed8e0e25b59eeeb",
+      "selection": {
+        "bin_us": 1000,
+        "minimum_overlap_us": 5000,
+        "minimum_ingress_per_full_leg_gap": 10
+      },
+      "legs": {
+        "22250/forward": {
+          "ingress_headers": 3000034,
+          "egress_headers": 3000034,
+          "backward_timestamps": 16735,
+          "egress_gaps_at_least_5ms": 5995,
+          "diagnostic_gaps_with_ingress_outside_clock_intervals": 44
+        },
+        "22250/reverse": {
+          "ingress_headers": 3000101,
+          "egress_headers": 3000101,
+          "backward_timestamps": 17893,
+          "egress_gaps_at_least_5ms": 5979,
+          "diagnostic_gaps_with_ingress_outside_clock_intervals": 2
+        },
+        "22251/forward": {
+          "ingress_headers": 3000067,
+          "egress_headers": 3000078,
+          "backward_timestamps": 16370,
+          "egress_gaps_at_least_5ms": 5989,
+          "diagnostic_gaps_with_ingress_outside_clock_intervals": 12
+        },
+        "22251/reverse": {
+          "ingress_headers": 3000053,
+          "egress_headers": 3000061,
+          "backward_timestamps": 11676,
+          "egress_gaps_at_least_5ms": 5842,
+          "diagnostic_gaps_with_ingress_outside_clock_intervals": 1
+        }
+      },
+      "same_direction_overlap": {
+        "forward": {
+          "episodes": 1,
+          "outside_rtp_payload_recuts": 1,
+          "longest": [
+            {
+              "start_after_sustained_us": 89619000,
+              "duration_us": 12000,
+              "intersects_rtp_payload_recut": false
+            }
+          ]
+        },
+        "reverse": {
+          "episodes": 0,
+          "outside_rtp_payload_recuts": 0,
+          "longest": []
+        }
+      },
+      "observations_sha256": "bb826b88ad6a7ddb1448d4738e0607b3279177c489194b461d04136c49b38051"
+    }
+  ]
+}

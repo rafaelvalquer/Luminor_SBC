@@ -59,18 +59,22 @@ type inputs struct {
 }
 
 func packet(frame []byte) (flowKey, uint16, uint32, bool) {
+	return packetFor(frame, 18, 60)
+}
+
+func packetFor(frame []byte, payload byte, ipLength uint16) (flowKey, uint16, uint32, bool) {
 	if len(frame) < 54 || binary.BigEndian.Uint16(frame[12:14]) != 0x0800 {
 		return flowKey{}, 0, 0, false
 	}
 	ip := frame[14:]
 	header := int(ip[0]&15) * 4
 	if ip[0]>>4 != 4 || header < 20 || len(ip) < header+20 || ip[9] != 17 ||
-		binary.BigEndian.Uint16(ip[2:4]) != 60 || binary.BigEndian.Uint16(ip[6:8])&0x3fff != 0 {
+		binary.BigEndian.Uint16(ip[2:4]) != ipLength || binary.BigEndian.Uint16(ip[6:8])&0x3fff != 0 {
 		return flowKey{}, 0, 0, false
 	}
 	udp := ip[header:]
 	rtp := udp[8:]
-	if rtp[0] != 0x80 || rtp[1]&0x7f != 18 {
+	if rtp[0] != 0x80 || rtp[1]&0x7f != payload {
 		return flowKey{}, 0, 0, false
 	}
 	key := flowKey{
@@ -127,6 +131,9 @@ func (w *watch) observe(at int64, sequence uint16, ssrc uint32, control inputs) 
 }
 
 func run() error {
+	if len(os.Args) == 4 && os.Args[1] == "--bridge-cadence" {
+		return runBridgeCadence(os.Args[2], os.Args[3])
+	}
 	if len(os.Args) != 3 {
 		return fmt.Errorf("uso: scanner INSUMOS.JSON RTP.PCAP.GZ")
 	}
@@ -173,7 +180,50 @@ func run() error {
 		}
 		index[item.Key] = append(index[item.Key], &watches[i])
 	}
-	file, err := os.Open(os.Args[2])
+	err = scanCapture(os.Args[2], control.Records, control.SHA256, func(at int64, frame []byte) error {
+		if control.StartUS-1_000_000 <= at && at <= control.EndUS+1_000_000 {
+			key, sequence, ssrc, valid := packet(frame)
+			if valid {
+				for _, target := range index[key] {
+					if target.FromUS <= at && at <= target.ToUS {
+						return target.observe(at, sequence, ssrc, control)
+					}
+				}
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+	if control.Timeline {
+		observations := make([][]packetStamp, len(watches))
+		for i, item := range watches {
+			observations[i] = item.timeline
+		}
+		return json.NewEncoder(os.Stdout).Encode(observations)
+	}
+	if len(control.Windows) != 0 {
+		observations := make([]cohortObservation, len(watches))
+		for i, item := range watches {
+			observations[i] = item.cohort
+		}
+		return json.NewEncoder(os.Stdout).Encode(observations)
+	}
+	intervals := make([][2]int64, len(watches))
+	for i, item := range watches {
+		if item.packets != item.Count || item.gap != item.GapUS {
+			return fmt.Errorf("fluxo %d com métricas divergentes: pacotes %d/%d, hiato %d/%d",
+				i, item.packets, item.Count, item.gap, item.GapUS)
+		}
+		intervals[i] = [2]int64{item.edge, item.edge + item.gap}
+	}
+	return json.NewEncoder(os.Stdout).Encode(intervals)
+}
+
+// The visitor must consume the frame before returning. The reader reuses its buffer.
+func scanCapture(path string, expectedRecords int, expectedSHA256 string, visit func(int64, []byte) error) error {
+	file, err := os.Open(path)
 	if err != nil {
 		return err
 	}
@@ -213,49 +263,17 @@ func run() error {
 		if err != nil {
 			return err
 		}
-		if control.StartUS-1_000_000 <= at && at <= control.EndUS+1_000_000 {
-			key, sequence, ssrc, valid := packet(frame[16:])
-			if valid {
-				for _, target := range index[key] {
-					if target.FromUS <= at && at <= target.ToUS {
-						if err := target.observe(at, sequence, ssrc, control); err != nil {
-							return err
-						}
-						break
-					}
-				}
-			}
+		if err := visit(at, frame[16:]); err != nil {
+			return err
 		}
 		if _, err := stream.Discard(16 + length); err != nil {
 			return err
 		}
 	}
-	if records != control.Records || fmt.Sprintf("%x", hash.Sum(nil)) != control.SHA256 {
+	if records != expectedRecords || fmt.Sprintf("%x", hash.Sum(nil)) != expectedSHA256 {
 		return fmt.Errorf("hash da captura ou número de registros diverge do laudo")
 	}
-	if control.Timeline {
-		observations := make([][]packetStamp, len(watches))
-		for i, item := range watches {
-			observations[i] = item.timeline
-		}
-		return json.NewEncoder(os.Stdout).Encode(observations)
-	}
-	if len(control.Windows) != 0 {
-		observations := make([]cohortObservation, len(watches))
-		for i, item := range watches {
-			observations[i] = item.cohort
-		}
-		return json.NewEncoder(os.Stdout).Encode(observations)
-	}
-	intervals := make([][2]int64, len(watches))
-	for i, item := range watches {
-		if item.packets != item.Count || item.gap != item.GapUS {
-			return fmt.Errorf("fluxo %d com métricas divergentes: pacotes %d/%d, hiato %d/%d",
-				i, item.packets, item.Count, item.gap, item.GapUS)
-		}
-		intervals[i] = [2]int64{item.edge, item.edge + item.gap}
-	}
-	return json.NewEncoder(os.Stdout).Encode(intervals)
+	return nil
 }
 
 func main() {
@@ -263,4 +281,153 @@ func main() {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
+}
+
+type bridgePeer struct {
+	Address          uint32
+	NG               uint16
+	PortMin, PortMax uint16
+	Caller           bool
+}
+
+type bridgeCadenceInput struct {
+	SHA256         string
+	Records        int
+	StartUS, EndUS int64
+	SBC            uint32
+	Peers          []bridgePeer
+}
+
+type egressGap struct {
+	StartUS, EndUS int64
+	IngressRecords int
+}
+
+const cadenceBinUS = 1000
+
+type cadenceBin struct {
+	ingress, egress uint32
+}
+
+type cadenceLeg struct {
+	NG                                             uint16
+	Direction                                      string
+	IngressRecords, EgressRecords, BackwardRecords int
+	Gaps                                           []egressGap
+	startUS, lastUS                                int64
+	bins                                           []cadenceBin
+}
+
+func (leg *cadenceLeg) observe(at int64, ingress bool) {
+	if at < leg.lastUS {
+		leg.BackwardRecords++
+	}
+	leg.lastUS = at
+	index := (at - leg.startUS) / cadenceBinUS
+	if ingress {
+		leg.IngressRecords++
+		leg.bins[index].ingress++
+	} else {
+		leg.EgressRecords++
+		leg.bins[index].egress++
+	}
+}
+
+func (leg *cadenceLeg) collectGaps() {
+	lastEgress := -1
+	ingress := 0
+	for index, bin := range leg.bins {
+		if bin.egress == 0 {
+			ingress += int(bin.ingress)
+			continue
+		}
+		if lastEgress >= 0 && (index-lastEgress-1)*cadenceBinUS >= 5000 {
+			start := leg.startUS + int64(lastEgress+1)*cadenceBinUS
+			end := leg.startUS + int64(index)*cadenceBinUS
+			leg.Gaps = append(leg.Gaps, egressGap{start, end, ingress})
+		}
+		lastEgress, ingress = index, 0
+	}
+}
+
+func runBridgeCadence(inputPath, capturePath string) error {
+	raw, err := os.ReadFile(inputPath)
+	if err != nil {
+		return err
+	}
+	var control bridgeCadenceInput
+	if err := json.Unmarshal(raw, &control); err != nil {
+		return err
+	}
+	if len(control.SHA256) != 64 || control.Records <= 0 || control.SBC == 0 ||
+		control.StartUS <= 0 || control.StartUS >= control.EndUS || control.EndUS-control.StartUS > 1800_000_000 || len(control.Peers) == 0 {
+		return fmt.Errorf("perfil Bridge incompleto")
+	}
+
+	peers := make(map[uint32]bridgePeer)
+	type key struct {
+		ng      uint16
+		forward bool
+	}
+	legs := make(map[key]*cadenceLeg)
+	var ordered []*cadenceLeg
+	for _, peer := range control.Peers {
+		if peer.Address == 0 || peer.Address == control.SBC || peer.NG == 0 ||
+			peer.PortMin < 1024 || peer.PortMin > peer.PortMax || peers[peer.Address].Address != 0 {
+			return fmt.Errorf("peer Bridge ou faixa de relay inválida")
+		}
+		peers[peer.Address] = peer
+		for _, forward := range []bool{true, false} {
+			id := key{peer.NG, forward}
+			if legs[id] == nil {
+				direction := "reverse"
+				if forward {
+					direction = "forward"
+				}
+				bins := (control.EndUS - control.StartUS + cadenceBinUS - 1) / cadenceBinUS
+				leg := &cadenceLeg{NG: peer.NG, Direction: direction, startUS: control.StartUS,
+					bins: make([]cadenceBin, bins)}
+				legs[id] = leg
+				ordered = append(ordered, leg)
+			}
+		}
+	}
+	err = scanCapture(capturePath, control.Records, control.SHA256, func(at int64, frame []byte) error {
+		if at < control.StartUS || at >= control.EndUS {
+			return nil
+		}
+		flow, _, _, valid := packetFor(frame, 8, 200)
+		if !valid {
+			return nil
+		}
+		var peer bridgePeer
+		var port uint16
+		ingress := flow.To == control.SBC
+		switch {
+		case ingress:
+			peer, port = peers[flow.From], flow.Dport
+		case flow.From == control.SBC:
+			peer, port = peers[flow.To], flow.Sport
+		default:
+			return nil
+		}
+		if peer.Address == 0 {
+			return nil
+		}
+		if port < peer.PortMin || port > peer.PortMax {
+			return fmt.Errorf("RTP PCMA observado fora da faixa do relay")
+		}
+		legs[key{peer.NG, ingress == peer.Caller}].observe(at, ingress)
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+	for _, leg := range ordered {
+		if leg.IngressRecords == 0 || leg.EgressRecords == 0 {
+			return fmt.Errorf("perna Bridge sem ingressos ou egressos: %d/%s", leg.NG, leg.Direction)
+		}
+		leg.collectGaps()
+	}
+	return json.NewEncoder(os.Stdout).Encode(ordered)
 }

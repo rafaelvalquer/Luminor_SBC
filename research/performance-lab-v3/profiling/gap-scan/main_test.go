@@ -36,3 +36,15 @@ func TestCohortDoesNotChangeLegacyGapAccounting(t *testing.T) {
 		t.Fatalf("observação histórica inesperada: %+v", w)
 	}
 }
+func TestCadenceBinsDoNotDependOnRecordOrder(t *testing.T) {
+	leg := cadenceLeg{startUS: 1000, bins: make([]cadenceBin, 16)}
+	leg.observe(1000, false)
+	leg.observe(8000, false)
+	leg.observe(2000, true)
+	leg.observe(16000, false)
+	leg.collectGaps()
+	want := []egressGap{{2000, 8000, 1}, {9000, 16000, 0}}
+	if leg.BackwardRecords != 1 || !reflect.DeepEqual(leg.Gaps, want) {
+		t.Fatalf("cadência divergente: %+v", leg)
+	}
+}

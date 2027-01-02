@@ -1514,3 +1514,19 @@ No episódio degradado, iniciado aos 59,622 s da sustentação, houve períodos 
 Na ida, os intervalos das duas instâncias se sobrepuseram por 11,409 ms. O intervalo de ida da NG 22250 também se sobrepôs ao de volta da NG 22251 por 10,899 ms. Isso demonstra que o ingresso observado continuou para ambos os relays durante as pausas de egresso pareado. No recorte central com trace íntegro, o maior intervalo equivalente foi 0,710 ms.
 
 O episódio severo ficou fora das mudanças de relógio detectadas pelo sampler e fora dos seis segundos de trace. A resolução do sampler limita a conclusão sobre excursões entre âncoras. O replay cobre pares validados e não identifica a thread ou a fila responsável. A hipótese operacional é de degradação de serviço sobreposta entre relays. O próximo diagnóstico deve verificar os dois relays e os dois sentidos com a mesma base temporal, preservando os critérios de captura e a janela de 120 s. Os recortes são diagnósticos e não mudam o ranking de capacidade. [Agregados e hashes](ryzen-bridge-c1000-aged-backlog.json) · [Auditor](../profiling/audit_bridge_aged_backlog.py)
+
+### Cadência de cabeçalhos fora dos recortes Bridge c1000
+
+O scanner releu os 45.039.999 e 45.040.002 registros das duas capturas contínuas, conferiu SHA-256, contagem de registros, conclusão do gravador e zero descartes. A análise se restringiu aos 120 s sustentados, ao PCMA PT 8 e às faixas RTP das instâncias da rodada. A contagem usa bins de 1 ms pelo timestamp para tolerar registros gravados fora da ordem temporal.
+
+O filtro diagnóstico exige pelo menos 5 ms de sobreposição de bins sem egresso entre as duas instâncias no mesmo sentido, pelo menos dez ingressos observados no hiato completo de cada instância e ausência de interseção com uma mudança de relógio detectada pelo sampler. Esses limiares selecionam candidatos para inspeção, sem alterar os gates de capacidade.
+
+| Rodada | Início após a rampa | Sobreposição na ida | Recorte com payload |
+| --- | ---: | ---: | --- |
+| 5bdae0d1da | 59,643 s | 11 ms | Central |
+| 5bdae0d1da | 59,664 s | 10 ms | Central |
+| 2d20dd9366 | 89,619 s | 12 ms | Fora dos três recortes |
+
+A captura de cabeçalhos localizou um episódio tardio na rodada com trace central íntegro. A coleta central não alcançou esse episódio. O scanner não pareia pacotes e a contagem de ingressos vale para cada hiato completo. A conclusão se limita à coincidência temporal observada no loopback. O recorte perto de +90 s é um alvo adicional para coleta de payload e trace. A rodada de confirmação com os dois recortes já definidos permanece na fila.
+
+Use `audit_bridge_wire_cadence.py RODADA` para gerar os insumos privados, `gap-scan --bridge-cadence INSUMOS CAPTURA.PCAP.GZ` para obter as observações e `audit_bridge_wire_cadence.py RODADA --summarize OBSERVAÇÕES` para gerar o agregado. [Evidência](ryzen-bridge-c1000-wire-cadence.json)
