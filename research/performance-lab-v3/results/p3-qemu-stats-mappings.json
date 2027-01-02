@@ -1,0 +1,47 @@
+{
+  "status": "PASS",
+  "scope": "disposable_guest_rtpengine_statistics_mappings",
+  "capacity_eligible": false,
+  "profiles": [
+    {
+      "table": 43,
+      "shared_control_mappings": 1,
+      "mapped_bytes": 65536
+    },
+    {
+      "table": 44,
+      "shared_control_mappings": 1,
+      "mapped_bytes": 65536
+    },
+    {
+      "table": -1,
+      "shared_control_mappings": 0,
+      "mapped_bytes": 0
+    }
+  ],
+  "kernel": "Linux (none) 6.12.122+deb13-amd64 #1 SMP PREEMPT_DYNAMIC Debian 6.12.122-1 (2026-12-15) x86_64 GNU/Linux",
+  "rtpengine_debian_version": "12.5.1.31-1+deb13u1",
+  "component_sha256": {
+    "rtpengine": "beb8d816da52d073b282ce047581b9c9d0704be5bf878cf0ff412b0dc7367bf6",
+    "kernel_module": "9f21b7721c376e0155018bbca75d7036374baf428427be3596ac609b2049a80a"
+  },
+  "stats_mappings_sha256": "8d4183ec5c0a6892deb28d388e6ac4ce09ac1f2536bf10b6a62a9c6a0083e586",
+  "sip_proof_sha256": "c616e4a1a05f256dbea3b63591dcba05cfa373fc856d30a522131d9341e822ff",
+  "source_manifest_sha256": "ea6d2ddb72fac60a9e33bedb609f1d5b513f5fac39c5f6c50771fbc4ea5117bf",
+  "evidence_manifest_sha256": "d8c2678d4f59b36bb7b4d25da33e204cf5acab966e0fbaa2628f71ef6ef3578d",
+  "verified_files": 195,
+  "guest_no_nic": true,
+  "mapped_while_daemons_running": true,
+  "qemu_status": 0,
+  "mixed_sip": {
+    "rtp_packets_verified": 1640,
+    "rtcp_packets_verified": 20,
+    "dialogs": 3,
+    "codecs": [
+      "PCMA",
+      "PCMU",
+      "G729"
+    ]
+  },
+  "nftables_rule_snapshots_equal": true
+}

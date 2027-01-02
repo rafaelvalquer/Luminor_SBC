@@ -141,5 +141,33 @@ if [[ -d /opt/luminor-sip ]]; then
             --mixed --g729-fixture "$proof/uac.g729" \
             --g729-sha256 7b8bfbf94c4730cdf8a526119a7b044f521ebbe37d98a520fa19b42a4bf277b4
 fi
+python3 -B - "${pids[0]}" "${pids[1]}" "$user_pid" > "$out/stats-mappings.json" <<'PYTHON'
+import json
+from pathlib import Path
+import sys
+
+prefix = "/proc/rtpengine/"
+results = []
+for pid, table in zip(sys.argv[1:], (43, 44, -1), strict=True):
+    proc = Path("/proc") / pid
+    if (proc / "exe").resolve(strict=True) != Path("/usr/bin/rtpengine"):
+        raise ValueError("processo de coleta não é o daemon da fixture")
+    regions = []
+    for line in (proc / "maps").read_text().splitlines():
+        fields = line.split(maxsplit=5)
+        if len(fields) != 6 or not fields[5].startswith(prefix):
+            continue
+        addresses, access, _, _, _, name = fields
+        low, high = (int(part, 16) for part in addresses.split("-", maxsplit=1))
+        if table < 0 or name != f"{prefix}{table}/control" or access != "rw-s" or high <= low:
+            raise ValueError(f"mapeamento inesperado de controle para tabela {table}")
+        regions.append(high - low)
+    if table >= 0 and not regions:
+        raise ValueError(f"tabela {table} sem memória compartilhada")
+    results.append({"table": table, "shared_control_mappings": len(regions), "mapped_bytes": sum(regions)})
+print(json.dumps({"status": "PASS", "scope": "disposable_guest_rtpengine_statistics_mappings",
+                  "capacity_eligible": False, "profiles": results}, indent=2))
+PYTHON
+
 nft -s list ruleset > "$out/rules-after.txt"
 cmp -- "$out/rules-before.txt" "$out/rules-after.txt"

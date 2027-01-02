@@ -150,3 +150,10 @@ requer gerador qualificado e medição de CPU do daemon e do sistema, incluindo
 IRQ e softirq.
 
 [Evidência e referências do código](../results/p3-native-shared-memory-interface.json)
+
+O guest Debian 13 confirmou em execução uma região compartilhada de 64 KiB
+para cada tabela 43 e 44 e zero regiões de controle no daemon com
+`table=-1`. A leitura de `/proc/<pid>/maps` foi feita com os daemons ativos
+na mesma rodada que verificou mídia mista e BYE seletivo pelo OpenSIPS.
+O resultado é funcional e permanece separado da comparação de CPU em Linux
+nativo. [Evidência](../results/p3-qemu-stats-mappings.json)
