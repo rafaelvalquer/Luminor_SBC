@@ -1,0 +1,50 @@
+{
+  "scope": "G.729 c1720/600 s, duas amostras que delimitam o hiato tardio",
+  "original_result": "FAIL",
+  "capacity_eligible": false,
+  "sampler_sha256": "87a575ac55b832135bf2dd9b041cbe7071ab428e33147c0bb7a8eb6e63e15bae",
+  "event_after_sustained_ms": [
+    589273.041,
+    589553.228
+  ],
+  "sampler_bounds_after_sustained_ms": [
+    588658.441,
+    589659.091
+  ],
+  "process_cpu_ticks": {
+    "NG 22250": 76,
+    "NG 22251": 81,
+    "NG 22252": 82,
+    "NG 22253": 75,
+    "SIPp CPUs 24,26,28,30": 263
+  },
+  "processes_replaced": 0,
+  "cgroup": {
+    "nr_throttled": 0,
+    "throttled_usec": 0,
+    "usage_usec": 6494337
+  },
+  "loopback": {
+    "rx_packets": 343364,
+    "tx_packets": 343364,
+    "rx_drop": 0,
+    "tx_drop": 0,
+    "rx_errs": 0,
+    "tx_errs": 0
+  },
+  "udp_errors": {
+    "InErrors": 0,
+    "NoPorts": 0,
+    "RcvbufErrors": 0,
+    "SndbufErrors": 0
+  },
+  "memory_events": {
+    "high": 0,
+    "low": 0,
+    "max": 0,
+    "oom": 0,
+    "oom_kill": 0,
+    "oom_group_kill": 0
+  },
+  "limit": "Os deltas envolvem aproximadamente um segundo e não oferecem resolução para atribuir uma pausa subsegundo a uma thread."
+}

@@ -82,3 +82,34 @@ gravados no resultado. O intervalo do Console inclui a espera do supervisor.
 A sobreposição no PCAP identifica simultaneidade na interface observada.
 Explicar a causa no guest ou no daemon requer evidência de escalonamento
 ou de filas.
+
+## Coortes de diagnóstico ao redor do hiato
+
+A janela central usa somente o interior do intervalo comum de silêncio de
+entrada. O pacote na borda inicial fica fora. Os flancos têm a mesma
+duração, e a seleção exige reserva ativa até depois do último flanco.
+A saída separa os sentidos inversos das mesmas chamadas que reprovaram e
+conta, por tupla, as que tiveram RTP nos dois flancos. Os fluxos com
+hiato conhecido servem de controle da leitura. A distribuição nos demais
+fluxos delimita o alcance do evento na captura.
+
+O scanner continua exigindo o SHA-256 da captura e o total de registros.
+Os arquivos com as tuplas e contagens individuais ficam na área privada.
+Os contadores de host delimitam o evento com cerca de um segundo de
+resolução. Os deltas do loopback, do UDP, do limite do cgroup e de memória
+ficaram a zero para erros, descartes, throttling e OOM. O caso segue
+reprovado para capacidade. [Amostras](../results/ryzen-g729-c1720-w600-sampler-around-gap.json)
+
+```sh
+lab=research/performance-lab-v3
+p="$lab/profiling"
+python3 -B "$p/g729_gap_cohort.py" prepare "$run" \
+  "$lab/results/ryzen-g729-c1720-w600-integral-summary.json" \
+  "$lab/results/ryzen-g729-c1720-w600-gap-intervals.json" \
+  "$scratch/cohort.json" > "$scratch/targets.json"
+go build -o "$scratch/cohort-scan" "$p/gap-scan/main.go"
+"$scratch/cohort-scan" "$scratch/targets.json" \
+  "$run/wire/rtp-headers.pcap.gz" > "$scratch/observations.json"
+python3 -B "$p/g729_gap_cohort.py" summarize "$scratch/cohort.json" \
+  "$scratch/observations.json" > "$scratch/report.json"
+```

@@ -1,5 +1,7 @@
 # Próxima ação
 
+Acompanhar o replay de coortes da pausa G.729 de 589 s. O pré-teste no Ryzen encontrou QEMU ativo e enfileirou só o replay offline após exclusividade. A Hostinger voltou a recusar SSH em BatchMode e a Lightsail respondeu com dois vCPUs e trava funcional livre. A próxima carga Bridge continua condicionada à janela autorizada e ao preflight. [Amostras](results/ryzen-g729-c1720-w600-sampler-around-gap.json)
+
 O CDR genérico v1 está comprovado para o retorno direto da RC.1 4×1, incluindo replay em disco. Bridge 2×2 c1000/120 s a 10 CAPS com dois recortes permanece como próxima carga na janela autorizada, após revalidar disco e exclusividade. Persistência por reboot, CDR v2, Routing r2 e RTCP W2 têm gates próprios. [Evidência](results/rc1-cdr-v1-4x1-replay.json)
 
 Concluir a repetição do retorno Essential v1 com o journal e cursor preservados no disco de evidências, e executar o replay privado. A prova temporária em tmpfs aprovou os gates funcionais. O Bridge segue como próxima carga quando houver janela autorizada. [Evidência](results/rc1-generic-return-ordinary-cdr-v1.json)

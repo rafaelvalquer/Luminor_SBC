@@ -23,12 +23,23 @@ type target struct {
 	GapUS        int64
 }
 
+type timeSlice struct {
+	StartUS int64
+	EndUS   int64
+}
+
+type cohortObservation struct {
+	Packets  []int
+	MaxGapUS int64
+}
+
 type watch struct {
 	target
 	packets         int
 	firstSSRC       uint32
 	seen            [8192]byte
 	last, edge, gap int64
+	cohort          cohortObservation
 }
 
 type inputs struct {
@@ -36,6 +47,7 @@ type inputs struct {
 	Records        int
 	StartUS, EndUS int64
 	Targets        []target
+	Windows        []timeSlice
 }
 
 func packet(frame []byte) (flowKey, uint16, uint32, bool) {
@@ -61,6 +73,22 @@ func packet(frame []byte) (flowKey, uint16, uint32, bool) {
 }
 
 func (w *watch) observe(at int64, sequence uint16, ssrc uint32, control inputs) error {
+	if len(control.Windows) != 0 {
+		for i, interval := range control.Windows {
+			if at >= interval.StartUS && at < interval.EndUS {
+				w.cohort.Packets[i]++
+				break
+			}
+		}
+		// The preselected reservations span the whole diagnostic window.
+		if at >= control.StartUS && at < control.EndUS && at > w.last {
+			if w.last != 0 && at-w.last > w.cohort.MaxGapUS {
+				w.cohort.MaxGapUS = at - w.last
+			}
+			w.last = at
+		}
+		return nil
+	}
 	if w.last == 0 {
 		w.firstSSRC = ssrc
 	}
@@ -96,10 +124,21 @@ func run() error {
 	if control.Records <= 0 || len(control.Targets) == 0 || control.EndUS <= control.StartUS {
 		return fmt.Errorf("janela, registros ou fluxos ausentes")
 	}
+	if len(control.Windows) > 16 {
+		return fmt.Errorf("máximo de 16 janelas de coorte")
+	}
+	previousEnd := control.StartUS
+	for _, interval := range control.Windows {
+		if interval.StartUS < previousEnd || interval.StartUS >= interval.EndUS || interval.EndUS > control.EndUS {
+			return fmt.Errorf("janela de coorte inválida ou sobreposta")
+		}
+		previousEnd = interval.EndUS
+	}
 	index := make(map[flowKey][]*watch)
 	watches := make([]watch, len(control.Targets))
 	for i, item := range control.Targets {
-		if item.FromUS >= item.ToUS || item.Count <= 0 || item.GapUS < 0 {
+		if item.FromUS >= item.ToUS || (len(control.Windows) == 0 && (item.Count <= 0 || item.GapUS < 0)) ||
+			(len(control.Windows) != 0 && (item.FromUS > control.StartUS || item.ToUS < control.EndUS)) {
 			return fmt.Errorf("reserva inválida no fluxo %d", i)
 		}
 		for _, previous := range index[item.Key] {
@@ -108,6 +147,9 @@ func run() error {
 			}
 		}
 		watches[i].target = item
+		if len(control.Windows) != 0 {
+			watches[i].cohort.Packets = make([]int, len(control.Windows))
+		}
 		index[item.Key] = append(index[item.Key], &watches[i])
 	}
 	file, err := os.Open(os.Args[2])
@@ -169,6 +211,13 @@ func run() error {
 	}
 	if records != control.Records || fmt.Sprintf("%x", hash.Sum(nil)) != control.SHA256 {
 		return fmt.Errorf("hash da captura ou número de registros diverge do laudo")
+	}
+	if len(control.Windows) != 0 {
+		observations := make([]cohortObservation, len(watches))
+		for i, item := range watches {
+			observations[i] = item.cohort
+		}
+		return json.NewEncoder(os.Stdout).Encode(observations)
 	}
 	intervals := make([][2]int64, len(watches))
 	for i, item := range watches {
