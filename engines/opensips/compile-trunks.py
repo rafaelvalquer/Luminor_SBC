@@ -679,7 +679,7 @@ def read_trunks(rows, listener, sip_listeners=None, endpoints=None, *, groups=No
             fields += tuple(field for field in ("max_caps", "max_sessions", "caller_id", "source_group", "source_user_match",
                                                 "ignore_source_port", "hold_forwarding", "rtcp_mux", "egress_from",
                                                 "user_agent", "trust_asserted_identity", "fallback_timeout_ms",
-                                                "max_session_duration_seconds", "called_number_source",
+                                                "max_session_duration_seconds", "sip_idle_timeout_seconds", "called_number_source",
                                                 "additional_ingress_listener", "route_requests_to_source",
                                                 "force_ingress_proxy", "include_proxy_route", "voip_profile") if field in row)
         require_fields(row, fields)
@@ -789,10 +789,11 @@ def read_trunks(rows, listener, sip_listeners=None, endpoints=None, *, groups=No
             if (direction != "inbound" or type(timeout_ms) is not int or
                     not 1000 <= timeout_ms <= 120000 or timeout_ms % 1000 != 0):
                 raise ValueError(f"{name}: fallback_timeout_ms requires ingress and whole seconds from 1000 to 120000 ms")
-        if "max_session_duration_seconds" in row:
-            duration = row["max_session_duration_seconds"]
-            if direction != "inbound" or type(duration) is not int or not 1 <= duration <= 43200:
-                raise ValueError(f"{name}: max_session_duration_seconds requires ingress and an integer from 1 to 43200")
+        for field in ("max_session_duration_seconds", "sip_idle_timeout_seconds"):
+            if field in row:
+                seconds = row[field]
+                if direction != "inbound" or type(seconds) is not int or not 1 <= seconds <= 43200:
+                    raise ValueError(f"{name}: {field} requires ingress and an integer from 1 to 43200")
         if "called_number_source" in row:
             if direction != "inbound" or row["called_number_source"] not in ("request_uri", "to"):
                 raise ValueError(f"{name}: called_number_source requires ingress and request_uri or to")
@@ -2041,7 +2042,7 @@ def render_routes(routes, listener, digest, caller_id, b2b_profiles, domain_prox
                   trace_provenance=False, trace_evaluation=False, advertised_ip=None, setup_timeout=None,
                   trunk_listeners=None, hold_blocked=None, rtcp_mux=None, nap_from=None, nap_ua=None, nap_proxy_route=None,
                   asserted_identity=None, fallback_timeouts=None, max_session_durations=None, called_number_from_to=(),
-                  route_requests_to_source=()):
+                  route_requests_to_source=(), sip_idle_timeouts=None):
     destination_check = f'$rd != "{listener}"'
     if advertised_ip is not None:
         destination_check += f' && $rd != "{advertised_ip}"'
@@ -2085,16 +2086,17 @@ def render_routes(routes, listener, digest, caller_id, b2b_profiles, domain_prox
         if capture_hmr:
             lines.append('    $var(hmr_number) = $rU;')
         lines.append("}")
-    for name, duration in sorted((max_session_durations or {}).items()):
-        lines.extend([
-            f'if ($var(ingress_trunk) == "{name}") {{',
-            f'    $b2b_logic.ctx(nap_max_duration) = "{duration}";',
-            f'    if ($b2b_logic.ctx(nap_max_duration) != "{duration}") {{',
-            '        send_reply(503, "Call Setup Unavailable");',
-            '        exit;',
-            '    }',
-            '}',
-        ])
+    for key, values in (("nap_max_duration", max_session_durations), ("nap_idle_timeout", sip_idle_timeouts)):
+        for name, seconds in sorted((values or {}).items()):
+            lines.extend([
+                f'if ($var(ingress_trunk) == "{name}") {{',
+                f'    $b2b_logic.ctx({key}) = "{seconds}";',
+                f'    if ($b2b_logic.ctx({key}) != "{seconds}") {{',
+                '        send_reply(503, "Call Setup Unavailable");',
+                '        exit;',
+                '    }',
+                '}',
+            ])
     lines.extend(render_number_normalization(
         {name: policy for name, policy in number_normalization.items() if name not in v2_ingresses}, capture_hmr))
     lines.extend(render_v2_ingress(v2_ingresses, number_normalization, capture_hmr))
@@ -4004,7 +4006,9 @@ def compile_profile(profile, config, *, ng_context_identity=False, rc2_affinity=
     setup_timeout = profile.get("setup_timeout_seconds")
     max_session_durations = {row["id"]: row["max_session_duration_seconds"]
                              for row in profile["trunks"] if "max_session_duration_seconds" in row}
-    if setup_timeout is not None or max_session_durations:
+    sip_idle_timeouts = {row["id"]: row["sip_idle_timeout_seconds"]
+                         for row in profile["trunks"] if "sip_idle_timeout_seconds" in row}
+    if setup_timeout is not None or max_session_durations or sip_idle_timeouts:
         anchor = 'modparam("b2b_logic", "db_mode", 0)\n'
         if config.count(anchor) != 1:
             raise ValueError("missing B2BUA logic parameters in the template")
@@ -4014,6 +4018,8 @@ def compile_profile(profile, config, *, ng_context_identity=False, rc2_affinity=
             config = '# luminor-requires: b2b-setup-retention-v1\n' + config
         if max_session_durations:
             parameters += 'modparam("b2b_logic", "luminor_nap_duration_policy", 1)\n'
+        if sip_idle_timeouts:
+            parameters += 'modparam("b2b_logic", "luminor_nap_idle_policy", 1)\n'
         config = config.replace(anchor, anchor + parameters, 1)
     if routing_plan is not None:
         routed_ingresses = {route.inbound for route in routes}
@@ -4063,7 +4069,7 @@ def compile_profile(profile, config, *, ng_context_identity=False, rc2_affinity=
                                  setup_timeout=setup_timeout, trunk_listeners=trunk_listeners,
                                  hold_blocked=hold_blocked, rtcp_mux=rtcp_mux, nap_from=nap_from, nap_ua=nap_ua, nap_proxy_route=nap_proxy_route,
                                  asserted_identity=asserted_identity, fallback_timeouts=fallback_timeouts,
-                                 max_session_durations=max_session_durations,
+                                 max_session_durations=max_session_durations, sip_idle_timeouts=sip_idle_timeouts,
                                  called_number_from_to={row["id"] for row in profile["trunks"]
                                                         if row.get("called_number_source") == "to"},
                                  route_requests_to_source={row["id"] for row in profile["trunks"]

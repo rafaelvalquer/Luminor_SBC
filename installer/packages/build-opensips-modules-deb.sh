@@ -56,6 +56,7 @@ if ((standard_affinity)) && [[ $fixed_v5 != 1 ]]; then
 fi
 ordered_shutdown=${LUMINOR_OPENSIPS_ORDERED_MEDIA_SHUTDOWN_CANDIDATE:-$deferred_w2}
 sip_inventory=${LUMINOR_OPENSIPS_SIP_INVENTORY:-0}
+nap_sip_idle=${LUMINOR_OPENSIPS_NAP_SIP_IDLE:-0}
 [[ $sip_inventory == 0 || $sip_inventory == 1 ]] || {
     echo 'LUMINOR_OPENSIPS_SIP_INVENTORY must be 0 or 1.' >&2
     exit 2
@@ -70,6 +71,11 @@ if [[ $deferred_w2 == 1 && $ordered_shutdown != 1 ]]; then
 fi
 [[ $(dpkg --print-architecture) == amd64 ]] || { echo 'Build on Debian amd64' >&2; exit 1; }
 version=$1
+if [[ ( $nap_sip_idle == 1 && $version != *+napidle1 ) ||
+      ( $nap_sip_idle != 1 && $version == *+napidle1 ) ]]; then
+    echo 'Select the +napidle1 base version and the SIP idle timeout build option together.' >&2
+    exit 2
+fi
 if [[ $version == *+w2deferred* || $version == *+w2pcma* ]]; then
     echo 'Pass a base Debian version outside the reserved W2 package suffixes.' >&2
     exit 2
@@ -149,6 +155,9 @@ if ((sip_inventory)); then
             "$root/engines/opensips/patches/3.6.11-nap-session-duration.patch" \
             "$root/engines/opensips/patches/3.6.11-nap-pin-udp-source.patch" \
             "$root/engines/opensips/patches/3.6.11-nap-proxy-route-ack.patch" "$doc/"
+        if ((nap_sip_idle)); then
+            install -m 0644 "$root/engines/opensips/patches/3.6.11-nap-sip-idle.patch" "$doc/"
+        fi
     fi
 fi
 install -m 0644 "$root/engines/opensips/patches/3.6.10-reject-unanchored-invite.patch" "$doc/"

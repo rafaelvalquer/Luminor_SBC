@@ -1046,6 +1046,61 @@ test("duração máxima rejeita valores inválidos e permite restaurar o padrão
   await expect(editor.getByText(/Rascunho #13 criado/)).toBeVisible();
 });
 
+test("inatividade SIP da NAP é revisada sem alterar a duração máxima", async ({ page }) => {
+  await login(page);
+  const ingress = { ...profile.trunks[0], max_session_duration_seconds: 120 };
+  await page.route("**/api/v1/config/versions/12", (route) => route.fulfill({
+    json: { ...revision, profile: { ...profile, trunks: [ingress, profile.trunks[1]] } },
+  }));
+  await page.route("**/api/v1/config/drafts", (route) => {
+    expect(route.request().postDataJSON().profile).toEqual({
+      ...profile, trunks: [{ ...ingress, sip_idle_timeout_seconds: 45 }, profile.trunks[1]],
+    });
+    return route.fulfill({ status: 201, json: { ...revision, id: 13 } });
+  });
+  await page.goto("/#/configuration");
+  await page.getByRole("button", { name: "Editar pbx", exact: true }).click();
+  const editor = page.getByRole("region", { name: "Editar pbx", exact: true });
+  const idle = editor.getByLabel("Inatividade SIP após atendimento (s)");
+  const review = editor.getByRole("button", { name: "Revisar alterações" });
+  for (const invalid of ["0", "1.5", "43201"]) {
+    await idle.fill(invalid);
+    await review.press("Enter");
+    await expect(idle).toBeFocused();
+    await expect(editor.getByRole("button", { name: "Criar rascunho" })).toHaveCount(0);
+  }
+  await idle.fill("45");
+  await review.press("Enter");
+  const change = editor.locator("dl div").filter({ hasText: "Inatividade SIP após atendimento" });
+  await expect(change.getByText("45 s", { exact: true })).toBeVisible();
+  await editor.getByRole("button", { name: "Criar rascunho" }).press("Enter");
+  await expect(editor.getByText(/Rascunho #13 criado/)).toBeVisible();
+});
+
+test("esvaziar inatividade SIP mantém a duração máxima e remove o prazo ocioso", async ({ page }) => {
+  await login(page);
+  const ingress = { ...profile.trunks[0], max_session_duration_seconds: 120 };
+  await page.route("**/api/v1/config/versions/12", (route) => route.fulfill({
+    json: { ...revision, profile: {
+      ...profile, trunks: [{ ...ingress, sip_idle_timeout_seconds: 45 }, profile.trunks[1]],
+    } },
+  }));
+  await page.route("**/api/v1/config/drafts", (route) => {
+    expect(route.request().postDataJSON().profile).toEqual({ ...profile, trunks: [ingress, profile.trunks[1]] });
+    return route.fulfill({ status: 201, json: { ...revision, id: 13 } });
+  });
+  await page.goto("/#/configuration");
+  await page.getByRole("button", { name: "Editar pbx", exact: true }).click();
+  const editor = page.getByRole("region", { name: "Editar pbx", exact: true });
+  await expect(editor.getByLabel("Inatividade SIP após atendimento (s)")).toHaveValue("45");
+  await editor.getByLabel("Inatividade SIP após atendimento (s)").fill("");
+  await editor.getByRole("button", { name: "Revisar alterações" }).press("Enter");
+  const change = editor.locator("dl div").filter({ hasText: "Inatividade SIP após atendimento" });
+  await expect(change.getByText("Desativada", { exact: true })).toBeVisible();
+  await editor.getByRole("button", { name: "Criar rascunho" }).press("Enter");
+  await expect(editor.getByText(/Rascunho #13 criado/)).toBeVisible();
+});
+
 for (const source of ["request_uri", "to"] as const) {
   test(`número chamado preserva o perfil ao trocar a origem configurada de ${source}`, async ({ page }) => {
     await login(page);

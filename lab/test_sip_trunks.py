@@ -489,6 +489,41 @@ class TrunkSessionDurationTests(unittest.TestCase):
             compile_profile(profile)
 
 
+class TrunkSIPIdleTimeoutTests(unittest.TestCase):
+    def test_idle_policy_preserves_legacy_and_coexists_with_duration(self):
+        profile = TrunkFallbackTimeoutTests().profile()
+        profile["setup_timeout_seconds"] = 15
+        profile["trunks"][0]["max_session_duration_seconds"] = 3600
+        baseline = compile_profile(profile)
+        self.assertNotIn("luminor_nap_idle_policy", baseline)
+        self.assertNotIn("nap_idle_timeout", baseline)
+
+        profile["trunks"][0]["sip_idle_timeout_seconds"] = 45
+        artifact = compile_profile(profile)
+        self.assertEqual(artifact.count('modparam("b2b_logic", "cleanup_period", 1)'), 1)
+        self.assertIn('modparam("b2b_logic", "luminor_nap_idle_policy", 1)', artifact)
+        self.assertIn('$b2b_logic.ctx(nap_max_duration) = "3600";', artifact)
+        setting = '$b2b_logic.ctx(nap_idle_timeout) = "45";'
+        self.assertIn('if ($var(ingress_trunk) == "pbx") {\n        ' + setting, artifact)
+        self.assertLess(artifact.index(setting), artifact.index('b2b_init_request("luminor_failover"'))
+
+        del profile["trunks"][0]["sip_idle_timeout_seconds"]
+        self.assertEqual(compile_profile(profile), baseline)
+
+    def test_idle_rejects_invalid_values_and_egress(self):
+        profile = deepcopy(routing.EXAMPLE)
+        for invalid in (0, -1, 43201, 1.5, "300", True, None):
+            with self.subTest(value=invalid), self.assertRaisesRegex(ValueError, "sip_idle_timeout_seconds"):
+                profile["trunks"][0]["sip_idle_timeout_seconds"] = invalid
+                compile_profile(profile)
+        for allowed in (1, 43200):
+            profile["trunks"][0]["sip_idle_timeout_seconds"] = allowed
+            self.assertIn(f'nap_idle_timeout) = "{allowed}";', compile_profile(profile))
+        profile["trunks"][1]["sip_idle_timeout_seconds"] = 45
+        with self.assertRaisesRegex(ValueError, "sip_idle_timeout_seconds requires ingress"):
+            compile_profile(profile)
+
+
 class TrunkCalledNumberTests(unittest.TestCase):
     def setUp(self):
         self.profile = deepcopy(routing.EXAMPLE)

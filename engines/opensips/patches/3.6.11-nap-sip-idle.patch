@@ -1,0 +1,275 @@
+--- a/modules/b2b_logic/records.h
++++ b/modules/b2b_logic/records.h
+@@ -28,6 +28,8 @@
+ #define _B2BL_RECORDS_H
+ 
+ #include <stdlib.h>
++#include <stdint.h>
++#include <time.h>
+ #include "../../str.h"
+ #include "../../lock_ops.h"
+ #include "b2b_logic.h"
+@@ -62,6 +64,7 @@
+ 	int init_maxfwd;
+ 	unsigned int flags;
+ 	unsigned int last_rcv_code;
++	unsigned int nap_idle_next_cseq; /* zero until the remote uses its own sequence space */
+ 	unsigned int incoming_reinvite_cseq;
+ 	unsigned int outgoing_reinvite_cseq;
+ 	unsigned int terminating_bye_cseq;
+@@ -141,6 +144,9 @@
+ 	struct b2bl_tuple* prev;
+ 	unsigned int lifetime;
+ 	unsigned int nap_duration_started;
++	unsigned short nap_idle_seconds; /* immutable ingress NAP policy */
++	unsigned char nap_idle_armed;
++	uint64_t nap_idle_deadline; /* monotonic nanoseconds */
+ 	str local_contact;
+ 	int db_flag;
+ 	int repl_flag;  /* sent/received through entities replication */
+@@ -149,6 +155,33 @@
+ 	struct b2b_tracer tracer;
+ 	struct b2bl_cback cb;
+ }b2bl_tuple_t;
++
++/* Reading the Linux monotonic clock avoids expiring a one-second timeout
++ * early when the call is admitted late in an OpenSIPS one-second tick. */
++static inline uint64_t nap_idle_now(void)
++{
++	struct timespec ts;
++
++	if (clock_gettime(CLOCK_MONOTONIC, &ts) != 0)
++		return 0;
++	return (uint64_t)ts.tv_sec * 1000000000ULL + ts.tv_nsec;
++}
++
++static inline uint64_t nap_idle_expires(uint64_t now, unsigned int seconds)
++{
++	return now + (uint64_t)seconds * 1000000000ULL;
++}
++
++/* Caller holds the tuple bucket lock. Both current legs must still own the call. */
++static inline int nap_idle_live_pair(const b2bl_tuple_t *tuple)
++{
++	const b2bl_entity_id_t *a = tuple->bridge_entities[0], *b = tuple->bridge_entities[1];
++
++	return !tuple->to_del && tuple->state == B2B_BRIDGED_STATE &&
++		a && b && a->peer == b && b->peer == a &&
++		a->state == B2BL_ENT_CONFIRMED && b->state == B2BL_ENT_CONFIRMED &&
++		!a->disconnected && !b->disconnected;
++}
+ 
+ typedef struct b2bl_entry
+ {
+--- a/modules/b2b_logic/b2b_logic.c
++++ b/modules/b2b_logic/b2b_logic.c
+@@ -397,6 +397,7 @@
+ struct b2be_nap_ua_api b2b_nap_ua_api;
+ unsigned int max_duration = 12*3600;
+ int luminor_nap_duration_policy = 0;
++int luminor_nap_idle_policy = 0;
+ 
+ static str requestTimeout = str_init("Request Timeout");
+ 
+@@ -635,6 +636,7 @@
+ 	{"db_table",        STR_PARAM,                &b2bl_dbtable.s            },
+ 	{"max_duration",    INT_PARAM,                &max_duration              },
+ 	{"luminor_nap_duration_policy", INT_PARAM, &luminor_nap_duration_policy },
++	{"luminor_nap_idle_policy", INT_PARAM, &luminor_nap_idle_policy },
+ 	/*
+ 	{"b2bl_key_avp",    STR_PARAM,                &b2bl_key_avp_param.s      },
+ 	*/
+@@ -770,6 +772,17 @@
+ 		return -1;
+ 	}
+ 
++	/* Idle deadlines use local monotonic ticks and cannot be restored or replicated. */
++	if (luminor_nap_idle_policy) {
++		int *entities_db = find_param_export("b2b_entities", "db_mode", INT_PARAM);
++		int *cluster = find_param_export("b2b_entities", "cluster_id", INT_PARAM);
++
++		if (luminor_nap_idle_policy != 1 || !nap_idle_now() || b2bl_db_mode != NO_DB ||
++				!entities_db || *entities_db != NO_DB || !cluster || *cluster != 0) {
++			LM_ERR("NAP SIP idle requires a monotonic clock and local B2B entities and logic with db_mode=0\n");
++			return -1;
++		}
++	}
+ 	if (luminor_nap_ua_policy) {
+ 		load_b2be_nap_ua_f bind_ua =
+ 			(load_b2be_nap_ua_f)find_export("luminor_b2be_nap_ua_v1", 0);
+@@ -1193,6 +1206,7 @@
+ 	int i;
+ 	b2bl_tuple_t* tuple, *tuple_next;
+ 	unsigned int now;
++	uint64_t idle_now = luminor_nap_idle_policy ? nap_idle_now() : 0;
+ 
+ 	now = get_ticks();
+ 
+@@ -1203,7 +1217,9 @@
+ 		while(tuple)
+ 		{
+ 			tuple_next = tuple->next;
+-			if(tuple->lifetime > 0 && tuple->lifetime < now)
++			if ((tuple->lifetime > 0 && tuple->lifetime < now) ||
++					(tuple->nap_idle_armed && nap_idle_live_pair(tuple) &&
++					 idle_now && idle_now >= tuple->nap_idle_deadline))
+ 			{
+ 				LM_INFO("Found expired tuple [%.*s]: delete and send BYEs\n",
+ 					tuple->key->len, tuple->key->s);
+--- a/modules/b2b_logic/logic.c
++++ b/modules/b2b_logic/logic.c
+@@ -146,6 +146,95 @@
+ }
+ 
+ extern int luminor_nap_duration_policy;
++extern int luminor_nap_idle_policy;
++
++/* RFC 3261 CSeq is below 2^31. Avoid arithmetic wrap on oversized input. */
++static int nap_idle_sequence(struct sip_msg *msg, unsigned int *sequence)
++{
++	const struct cseq_body *cseq = msg->cseq ? get_cseq(msg) : NULL;
++	unsigned int n = 0, digit;
++	int i;
++
++	if (!cseq || !cseq->number.s || !cseq->number.len ||
++			!str_match(&msg->first_line.u.request.method, &cseq->method))
++		return -1;
++	for (i = 0; i < cseq->number.len; i++) {
++		digit = (unsigned int)(cseq->number.s[i] - '0');
++		if (digit > 9U || n > (2147483647U - digit) / 10U)
++			return -1;
++		n = n * 10U + digit;
++	}
++	*sequence = n;
++	return 0;
++}
++
++static void nap_idle_init(b2bl_tuple_t *tuple)
++{
++	static const str key = str_init("nap_idle_timeout");
++	const struct b2b_ctx_val *val;
++	unsigned int seconds;
++
++	if (!luminor_nap_idle_policy)
++		return;
++	for (val = tuple->vals; val; val = val->next) {
++		if (!str_match(&val->name, &key))
++			continue;
++		if (val->val.len <= 5 && str2int(&val->val, &seconds) == 0 &&
++				seconds >= 1 && seconds <= 43200) {
++			tuple->nap_idle_seconds = seconds;
++		}
++		return;
++	}
++}
++
++static void nap_idle_arm(b2bl_tuple_t *tuple)
++{
++	uint64_t now;
++
++	if (!tuple->nap_idle_seconds || tuple->nap_idle_armed || !nap_idle_live_pair(tuple))
++		return;
++	/* A clock failure leaves the deadline at zero for the next healthy sweep. */
++	now = nap_idle_now();
++	tuple->nap_idle_deadline = now ? nap_idle_expires(now, tuple->nap_idle_seconds) : 0;
++	tuple->nap_idle_armed = 1;
++}
++
++static void nap_idle_seed(const b2bl_tuple_t *tuple, b2bl_entity_id_t *server, struct sip_msg *msg)
++{
++	unsigned int sequence;
++
++	if (tuple->nap_idle_seconds && nap_idle_sequence(msg, &sequence) == 0)
++		server->nap_idle_next_cseq = sequence + 1U;
++}
++
++static void nap_idle_request(b2bl_tuple_t *tuple, b2bl_entity_id_t *entity,
++		struct sip_msg *msg)
++{
++	unsigned int sequence;
++	uint64_t now;
++	unsigned int method = msg->first_line.u.request.method_value;
++	const b2b_dlginfo_t *dialog = entity->dlginfo;
++
++	if (!tuple->nap_idle_seconds || tuple->to_del ||
++			!(method & (METHOD_INVITE | METHOD_UPDATE | METHOD_INFO | METHOD_OPTIONS |
++				METHOD_MESSAGE | METHOD_REFER | METHOD_NOTIFY | METHOD_SUBSCRIBE | METHOD_PRACK)) ||
++			(entity != tuple->bridge_entities[0] && entity != tuple->bridge_entities[1]) ||
++			!dialog || !msg->callid || !str_match(&dialog->callid, &msg->callid->body) ||
++			!msg->from || !msg->to || !get_from(msg) || !get_to(msg) ||
++			!dialog->fromtag.len || !dialog->totag.len ||
++			!str_match(&dialog->fromtag, &get_from(msg)->tag_value) ||
++			!str_match(&dialog->totag, &get_to(msg)->tag_value) ||
++			nap_idle_sequence(msg, &sequence) < 0 || sequence < entity->nap_idle_next_cseq)
++		return;
++
++	entity->nap_idle_next_cseq = sequence + 1U;
++	if (!tuple->nap_idle_armed || !nap_idle_live_pair(tuple))
++		return;
++	now = nap_idle_now();
++	if (now && now < tuple->nap_idle_deadline)
++		tuple->nap_idle_deadline = nap_idle_expires(now, tuple->nap_idle_seconds);
++}
++
+ 
+ static unsigned int nap_connected_duration(const b2bl_tuple_t *tuple)
+ {
+@@ -1771,6 +1860,7 @@
+ 				entity->stats.setup_time = get_ticks() - entity->stats.start_time;
+ 				entity->stats.start_time = get_ticks();
+ 				SEND_REPLY_TO_PEER_OR_GOTO_DONE;
++				nap_idle_arm(tuple);
+ 				b2bl_print_tuple(tuple, L_DBG);
+ 				cbf = tuple->cb.f;
+ 				if(cbf && (tuple->cb.mask&B2B_CONFIRMED_CB))
+@@ -2233,6 +2323,8 @@
+ 					LM_ERR("failed to reject unsent re-INVITE\n");
+ 				goto done;
+ 			}
++		} else if (peer == entity->peer) {
++			nap_idle_request(tuple, entity, msg);
+ 		}
+ 		if (request_id != B2B_ACK)
+ 			peer->flags &= ~ENTITY_FL_REPLY_RECEIVED;
+@@ -2921,7 +3013,8 @@
+ 	rpl_data.extra_headers = headers;
+ 	rpl_data.body = body;
+ 
+-	b2b_api.send_reply(&rpl_data);
++	if (b2b_api.send_reply(&rpl_data) == 0 && *code >= 200 && *code < 300)
++		nap_idle_request(tuple, entity, msg);
+ 	LM_DBG("Send reply with code [%d] and text [%.*s]\n", *code,
+ 		reason->len, reason->s);
+ 
+@@ -3469,6 +3562,7 @@
+ 	/* set the context values already written in the request route */
+ 	tuple->vals = local_ctx_vals;
+ 	local_ctx_vals = NULL;
++	nap_idle_init(tuple);
+ 
+ 	if (take_nap_egress_from(tuple, &from_override, nap_from) < 0 ||
+ 			nap_ua_init(tuple, msg) < 0)
+@@ -3504,6 +3598,7 @@
+ 		goto error;
+ 	}
+ 	tuple->servers[0]->type = B2B_SERVER;
++	nap_idle_seed(tuple, tuple->servers[0], msg);
+ 	if (tuple->nap_ua)
+ 		tuple->servers[0]->nap_ua_leg = NAP_UA_INGRESS;
+ 	tuple->servers[0]->no = 0;
+@@ -3911,6 +4006,7 @@
+ 	/* set the context values already written in the request route */
+ 	tuple->vals = local_ctx_vals;
+ 	local_ctx_vals = NULL;
++	nap_idle_init(tuple);
+ 
+ 	if (take_nap_egress_from(tuple, &from_override, nap_from) < 0 ||
+ 			nap_ua_init(tuple, msg) < 0)
+@@ -3970,6 +4066,7 @@
+ 	}
+ 	pkg_free(server_id);
+ 	tuple->servers[0]->type = B2B_SERVER;
++	nap_idle_seed(tuple, tuple->servers[0], msg);
+ 	if (tuple->nap_ua)
+ 		tuple->servers[0]->nap_ua_leg = NAP_UA_INGRESS;
+ 

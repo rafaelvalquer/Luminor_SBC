@@ -1,5 +1,7 @@
 # Estado do projeto
 
+A inatividade SIP por NAP foi implementada no B2BUA e validada em chamadas com os módulos Debian nap9. Requisições válidas das duas pernas renovaram o prazo. A duração máxima continuou independente, e as chamadas expiradas terminaram com BYE e drenagem nos ensaios Standard e W2. [Contrato e evidências](docs/development/console-v2/sip-trunks.md#tempo-de-inatividade-sip-por-nap)
+
 A VM nap8 confirmou o teto individual de canais da NAP e a opção **Ilimitado**. O OpenSIPS preservou mídia da primeira chamada ao recusar a segunda e liberou a vaga após BYE. Sem teto individual, duas tentativas coexistiram e o grupo recusou a terceira. [Prova e contrato](docs/development/console-v2/sip-trunks.md#limite-individual-de-canais-e-opção-ilimitado)
 
 O editor de SIP Trunks permite criar um listener de substituição com anúncio SIP fixo, inclusive quando o listener anterior é exclusivo. A revisão mantém os listeners anteriores e migra a associação da NAP. A prova instalada confirmou Contact anunciado, saída e mídia. [Procedimento e evidências](docs/development/console-v2/sip-trunks.md#novo-listener-com-anúncio-sip-fixo-na-nap)

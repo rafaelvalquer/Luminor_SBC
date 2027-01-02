@@ -17,7 +17,7 @@ A página usa a revisão aplicada como referência. A edição cria um rascunho 
 
 - O transporte de mídia é definido pelos perfis de mídia das rotas. RTCP mux pode ser negociado no egresso com o conjunto descrito nesta página. RTP sobre TCP permanece indisponível. Os transportes e perfis TLS/SRTP existentes continuam sujeitos às políticas configuradas.
 - Interfaces de mídia, STUN, endereços externos, seleção de proxies e balanceamento precisam de contrato e prova próprios para configuração por trunk. O roteamento por grupos, a escolha de perfis de mídia e o NAT já existente mantêm seus fluxos próprios.
-- Transferência por REFER e inatividade ainda precisam de implementação e ensaios por trunk. From no destino e User-Agent por perna dependem dos módulos B2BUA compatíveis.
+- A transferência por REFER ainda precisa de implementação e ensaios por trunk. A inatividade SIP por NAP requer o runtime nap9 ou equivalente. From no destino e User-Agent por perna dependem dos módulos B2BUA compatíveis.
 
 ### Limite individual de canais e opção Ilimitado
 
@@ -29,7 +29,17 @@ Em QEMU Debian 13 sem NIC, o Node Agent da composição `894bb39d` compilou e ap
 
 O log `nap-alpha-integrado-894bb39d/channel-retry-nap8-894bb39d.2yDeCpox/channel.log` tem SHA-256 `74381a7124e50314e4a3122c32bd5f6fe55034e3e2909d0f71d1049c6ea2d410`. A primeira rodada recebeu HTTP 503 durante a validação do OpenSIPS. Na repetição, o agente retornou HTTP 200 para os dois perfis. O limite de CPS permaneceu configurado durante a prova. A saturação de CPS tem ensaios próprios.
 
-A duração máxima já suportada conta a partir do atendimento. O temporizador de inatividade SIP por NAP ainda depende de um prazo separado no B2BUA, renovado por atividade SIP válida nas pernas do diálogo. O coletor periódico do OpenSIPS não oferece esse prazo por si só. [OpenSIPS 3.6 B2B_LOGIC](https://docs.opensips.org/manual/3-6/modules/b2b_logic/#cleanup_period-int)
+### Tempo de inatividade SIP por NAP
+
+O campo **Inatividade SIP após atendimento (s)** aceita de 1 a 43.200 segundos na perna de entrada, inclusive em uma NAP bidirecional. Deixe em branco para desativar. A duração máxima e o timeout de estabelecimento continuam independentes. O compilador grava `sip_idle_timeout_seconds` como uma política do ingresso e compartilha a cadência de coleta de um segundo com os temporizadores existentes.
+
+O relógio monotônico começa depois da publicação do 2xx inicial. Uma requisição SIP nova e processada no diálogo renova o prazo quando pertence a uma das duas pernas atuais e tem Call-ID, tags e CSeq válidos. São elegíveis INVITE, UPDATE, INFO, OPTIONS, MESSAGE, REFER, NOTIFY, SUBSCRIBE e PRACK quando encaminhados ou respondidos localmente com 2xx. RTP, RTCP, respostas, ACK, CANCEL, sondas fora do diálogo e retransmissões ficam fora da renovação. Um prazo vencido permanece vencido. O coletor usa o encerramento B2B existente para enviar BYE e liberar as sessões.
+
+A política admite o runtime local em memória, com `db_mode=0` nos dois módulos e replicação desativada. A revisão de configuração e seus backups preservam a opção. A capacidade requer o pacote OpenSIPS 3.6.11 construído com `LUMINOR_OPENSIPS_NAP_SIP_IDLE=1` e versão base com `+napidle1`. Versões sem esse parâmetro recusam o artefato ativo. A atualização deve preservar o par de pacotes, e uma volta para o pacote anterior exige antes restaurar um perfil compatível. Retire o patch quando o OpenSIPS oferecer prazo ocioso independente por diálogo com renovação por perna. [OpenSIPS 3.6 B2B_LOGIC](https://docs.opensips.org/manual/3-6/modules/b2b_logic/#cleanup_period-int)
+
+O laboratório executou quatro chamadas em cada relay com os módulos extraídos do Debian nap9. Confirmou o controle desativado, toque maior que a janela ociosa, expiração mesmo com RTP, renovação nas duas pernas com re-INVITE, retransmissão sem renovação, vida máxima apesar de atividade, BYE bilateral e zero sessões residuais. O parser nap8 recusou a configuração com o campo. A suíte do compilador passou 103 casos, e o navegador passou 55 casos desktop e dois cenários específicos em celular.
+
+O módulo Debian tem SHA-256 `14d19ce8eca22e1d5e7cfff797fb19aaea13199e88345f89ec6dccb43776b8aa`. Os logs ficam no LuminorP7Recovery, em `/var/tmp/luminor-nap-idle-deb-proof.pG3TDjkJ/result.log` (Standard, SHA-256 `4ab9ecc81b273302e7f5f1aec473a0c06815950f9600636b0a74b0349aeaf11c`) e `/var/tmp/luminor-nap-idle-deb-proof.YZTQSyud/result.log` (W2, SHA-256 `dcde880954f3c43a6df2135af608366ba953cf85bc1e2cb07881d6914ed90115`).
 
 ## Validação em laboratório
 

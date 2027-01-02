@@ -180,7 +180,7 @@ export function TrunkDraft({ access, revision, trunk, logicalID, pair, registrat
     hold: HoldChange; rtcpMux?: boolean; egressFrom?: string; registration?: NewRegistration;
     userAgent: Partial<Record<Trunk["direction"], UserAgentPolicy>>;
     assertedIdentity?: { enabled: boolean; allowed?: string[] }; fallbackTimeout?: number | null;
-    maxSessionDuration?: number | null;
+    maxSessionDuration?: number | null; sipIdleTimeout?: number | null;
     calledNumberSource?: "request_uri" | "to";
     additionalIngressListener?: string | null;
     routeRequestsToSource?: boolean;
@@ -410,6 +410,7 @@ export function TrunkDraft({ access, revision, trunk, logicalID, pair, registrat
     }
     let fallbackTimeout: number | null | undefined;
     let maxSessionDuration: number | null | undefined;
+    let sipIdleTimeout: number | null | undefined;
     if (hasIngress) {
       const rawTimeout = String(data.get("fallback_timeout_ms") ?? "");
       if (rawTimeout) {
@@ -433,6 +434,17 @@ export function TrunkDraft({ access, revision, trunk, logicalID, pair, registrat
       } else if (originalIngress.max_session_duration_seconds !== undefined) {
         maxSessionDuration = null;
       }
+      const rawIdle = String(data.get("sip_idle_timeout_seconds") ?? "");
+      if (rawIdle) {
+        const seconds = Number(rawIdle);
+        if (!Number.isInteger(seconds) || seconds < 1 || seconds > 43200) {
+          setError("Informe a inatividade SIP entre 1 e 43.200 segundos inteiros.");
+          return;
+        }
+        if (seconds !== originalIngress.sip_idle_timeout_seconds) sipIdleTimeout = seconds;
+      } else if (originalIngress.sip_idle_timeout_seconds !== undefined) {
+        sipIdleTimeout = null;
+      }
     }
     const nextProxyRoute = canIncludeProxyRoute && includeProxyRoute;
     setError("");
@@ -440,7 +452,7 @@ export function TrunkDraft({ access, revision, trunk, logicalID, pair, registrat
       includeProxyRoute: hasEgress && nextProxyRoute !== originalProxyRoute ? nextProxyRoute : undefined,
       voipProfiles: { ...(hasIngress && voipIn !== originalVoipIn ? { inbound: voipIn } : {}),
         ...(hasEgress && voipOut !== originalVoipOut ? { outbound: voipOut } : {}) },
-      assertedIdentity, fallbackTimeout, maxSessionDuration, ingressProxy,
+      assertedIdentity, fallbackTimeout, maxSessionDuration, sipIdleTimeout, ingressProxy,
       additionalIngressListener: selectedAdditionalListener || (originalAdditionalListener ? null : undefined),
       routeRequestsToSource: hasUDPIngress && sendToSource ? true :
         originalIngress.route_requests_to_source !== undefined ? false : undefined,
@@ -459,7 +471,7 @@ export function TrunkDraft({ access, revision, trunk, logicalID, pair, registrat
     setError("");
     const { id, changes, approved: approvedIP, sourceGroup, probe, listenerChange, mediaChange, hold,
       rtcpMux: proposedRtcpMux, egressFrom: proposedEgressFrom, registration, userAgent: agentChanges,
-      assertedIdentity, fallbackTimeout, maxSessionDuration, calledNumberSource, additionalIngressListener,
+      assertedIdentity, fallbackTimeout, maxSessionDuration, sipIdleTimeout, calledNumberSource, additionalIngressListener,
       routeRequestsToSource, ingressProxy, includeProxyRoute: proposedProxyRoute, voipProfiles: proposedVoip } = proposed;
     const apply = (item: Trunk): Trunk => {
       const holdForwarding = hold[item.direction];
@@ -495,7 +507,7 @@ export function TrunkDraft({ access, revision, trunk, logicalID, pair, registrat
         }
         for (const key of ["max_sessions", "max_caps", "source_group", "reuse_tls_flow", "digest", "caller_id",
           "source_user_match", "ignore_source_port", "trust_asserted_identity", "called_number_source",
-          "fallback_timeout_ms", "max_session_duration_seconds", "additional_ingress_listener", "route_requests_to_source",
+          "fallback_timeout_ms", "max_session_duration_seconds", "sip_idle_timeout_seconds", "additional_ingress_listener", "route_requests_to_source",
           "force_ingress_proxy"]) {
           delete (updated as Record<string, unknown>)[key];
         }
@@ -518,6 +530,8 @@ export function TrunkDraft({ access, revision, trunk, logicalID, pair, registrat
         else if (fallbackTimeout !== undefined) (updated as Record<string, unknown>).fallback_timeout_ms = fallbackTimeout;
         if (maxSessionDuration === null) delete (updated as Record<string, unknown>).max_session_duration_seconds;
         else if (maxSessionDuration !== undefined) (updated as Record<string, unknown>).max_session_duration_seconds = maxSessionDuration;
+        if (sipIdleTimeout === null) delete (updated as Record<string, unknown>).sip_idle_timeout_seconds;
+        else if (sipIdleTimeout !== undefined) (updated as Record<string, unknown>).sip_idle_timeout_seconds = sipIdleTimeout;
         if (assertedIdentity) {
           const trunkFields = updated as Record<string, unknown>;
           if (assertedIdentity.enabled) {
@@ -719,6 +733,9 @@ export function TrunkDraft({ access, revision, trunk, logicalID, pair, registrat
         <Field label="Duração máxima após atendimento (s)" name="max_session_duration_seconds" form={form} type="number"
           min={1} max={43200} step={1} defaultValue={String(originalIngress.max_session_duration_seconds ?? "")}
           hint="Limita a chamada a partir do atendimento. Em branco, vale a duração padrão da engine." />
+        <Field label="Inatividade SIP após atendimento (s)" name="sip_idle_timeout_seconds" form={form} type="number"
+          min={1} max={43200} step={1} defaultValue={String(originalIngress.sip_idle_timeout_seconds ?? "")}
+          hint="Renovada por uma nova requisição válida no diálogo. Em branco, desativa este prazo. Requer runtime OpenSIPS com suporte à inatividade por NAP." />
         <Check label="Ilimitado" checked={channelUnlimited} aria-describedby={form + "-channel-limit"}
           onChange={(event) => setChannelUnlimited(event.target.checked)} />
         <p className="muted" id={form + "-channel-limit"}>Ilimitado remove o teto individual de chamadas simultâneas do trunk. Os limites de grupo e de CPS continuam aplicáveis.</p>
@@ -727,7 +744,7 @@ export function TrunkDraft({ access, revision, trunk, logicalID, pair, registrat
           defaultValue={String(original.max_sessions ?? "")} disabled={channelUnlimited} required={!channelUnlimited} />
         <Field label="Limite de CPS" name="max_caps" form={form} type="number" min={1} max={2147483647}
           defaultValue={String(original.max_caps ?? "")} />
-        <p className="muted">Os temporizadores de transferência e inatividade não estão disponíveis por trunk.</p>
+        <p className="muted">O temporizador de transferência ainda está indisponível por trunk.</p>
       </TrunkSection>}
       <TrunkSection name="keepalive">
       {canProbe ? <>
@@ -846,6 +863,8 @@ export function TrunkDraft({ access, revision, trunk, logicalID, pair, registrat
           <dd>{proposed.fallbackTimeout === null ? "Tempo padrão" : `${proposed.fallbackTimeout} ms`}</dd></div>}
         {proposed.maxSessionDuration !== undefined && <div><dt>Duração máxima após atendimento</dt>
           <dd>{proposed.maxSessionDuration === null ? "Duração padrão" : `${proposed.maxSessionDuration} s`}</dd></div>}
+        {proposed.sipIdleTimeout !== undefined && <div><dt>Inatividade SIP após atendimento</dt>
+          <dd>{proposed.sipIdleTimeout === null ? "Desativada" : `${proposed.sipIdleTimeout} s`}</dd></div>}
         {admission !== previousAdmission && <div><dt>Grupo de admissão IP</dt><dd>{admission || "Sem grupo de admissão"}</dd></div>}
         {(proposed.changes.ignore_source_port !== undefined || (!hasUDPIngress && originalIngress.ignore_source_port === true)) &&
           <div><dt>Ignorar porta de origem</dt>

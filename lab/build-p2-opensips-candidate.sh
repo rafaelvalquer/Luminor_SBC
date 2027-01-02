@@ -16,6 +16,7 @@ w2_standard_affinity=${LUMINOR_OPENSIPS_W2_STANDARD_AFFINITY:-0}
 pcma_bridge=${LUMINOR_OPENSIPS_W2_PCMA_BRIDGE:-0}
 pcma_remote_ports=${LUMINOR_OPENSIPS_W2_PCMA_REMOTE_PORTS:-0}
 sip_inventory=${LUMINOR_OPENSIPS_SIP_INVENTORY:-0}
+nap_sip_idle=${LUMINOR_OPENSIPS_NAP_SIP_IDLE:-0}
 fixed_g722_lab=${LUMINOR_LAB_FIXED_G722:-0}
 abandoned_ticket=${LUMINOR_OPENSIPS_TEST_ABANDONED_MEDIA_TICKET:-0}
 tm_destroy_observer=${LUMINOR_OPENSIPS_TEST_TM_DESTROY_OBSERVER:-0}
@@ -55,6 +56,10 @@ case $version in
     *) echo "Unsupported OpenSIPS binary package: $version" >&2; exit 1 ;;
 esac
 upstream=${version%-1}
+[[ $nap_sip_idle == 0 || ( $nap_sip_idle == 1 && $upstream == 3.6.11 && $sip_inventory == 1 && $negotiated_v5 == 1 ) ]] || {
+    echo 'SIP idle timeout requires OpenSIPS 3.6.11 with SIP inventory and negotiated-v5.' >&2
+    exit 2
+}
 revision=$(/usr/sbin/opensips -V | sed -n 's/^git revision: //p')
 [[ $revision == "$expected_revision" ]] || { echo "Unexpected OpenSIPS source revision" >&2; exit 1; }
 stock=/usr/lib/x86_64-linux-gnu/opensips/modules
@@ -257,6 +262,9 @@ if ((sip_inventory)); then
         patch --batch -F0 -p1 < "$repo/engines/opensips/patches/3.6.11-nap-session-duration.patch"
         patch --batch -F0 -p1 < "$repo/engines/opensips/patches/3.6.11-nap-pin-udp-source.patch"
         patch --batch -F0 -p1 < "$repo/engines/opensips/patches/3.6.11-nap-proxy-route-ack.patch"
+        if ((nap_sip_idle)); then
+            patch --batch -F0 -p1 < "$repo/engines/opensips/patches/3.6.11-nap-sip-idle.patch"
+        fi
     fi
     build_modules+=(modules/mi_datagram)
 fi
