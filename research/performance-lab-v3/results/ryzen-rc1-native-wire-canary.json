@@ -1,0 +1,35 @@
+{
+  "status": "PASS_NATIVE_WIRE_CANARY",
+  "machine": "Ryzen 9 5950X / WSL2",
+  "package_revision": "f5400661",
+  "source_revision": "489ef37473a84a32aba318ed5e27a7e4773f6df7",
+  "calls_replayed": 4,
+  "rtp_pairs_reconciled": 400,
+  "records": 1126,
+  "g729_records": 1088,
+  "markers": 2,
+  "capture_drops": 0,
+  "capture_cpu": 12,
+  "compression_cpu": 10,
+  "capture_snaplen_bytes": 96,
+  "capture_buffer_kib": 131072,
+  "compressed_capture_bytes": 22153,
+  "reference": "g729-c1640-w600-4x1-rc1-sipp-v381-observer-retry-20261229-175408",
+  "reference_recorder_matching": [
+    "argv",
+    "filter",
+    "cpu",
+    "compression_cpu",
+    "snaplen",
+    "format"
+  ],
+  "replay_full_pcap": "PASS",
+  "rollback_and_purge": "PASS",
+  "capacity_eligible": false,
+  "hashes": {
+    "recorder.json": "9efaa1e53239eec261749b4fdfa453d979f42d0c3c410fc04788fabbb2ee85b9",
+    "rtp-headers.log": "9c9ae8e00e2def19e0d73867821ef4d2c7438f54f5351af504cdf8f59d955bed",
+    "rtp-headers.pcap.gz": "ba6c8b9678b8c546dbce180153c6dd10bcc7d59f23a55d761fbe4f96f8a7d1ce",
+    "wire-canary.json": "465fd0088e9bfdc4b446335df735f90b1a9fdf42c1daa01758835e2a7e6d0812"
+  }
+}

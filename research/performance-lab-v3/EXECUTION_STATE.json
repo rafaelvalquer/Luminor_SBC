@@ -1,4 +1,11 @@
 {
+  "rc1_debian_c1640_native_wire": {
+    "status": "PASS_NATIVE_WIRE_CANARY",
+    "source_revision": "489ef374",
+    "package_revision": "f5400661",
+    "evidence": "results/ryzen-rc1-native-wire-canary.json",
+    "capacity_eligible": false
+  },
   "rc1_debian_c1640_native_receivers": {
     "status": "PASS_INSTALLED_C1640_UAS_STARTUP_ONLY",
     "source_revision": "3cfbbe35",
