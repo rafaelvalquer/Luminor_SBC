@@ -1,0 +1,114 @@
+{
+  "classification": "DIAGNOSTIC_ONLY_ORIGINAL_FAIL",
+  "capacity_eligible": false,
+  "ordinal_base": 0,
+  "block_size": 50,
+  "observed_legs": 6852,
+  "windows_after_sustained_us": [
+    [
+      588883989,
+      589050001
+    ],
+    [
+      589290001,
+      589456013
+    ],
+    [
+      589576013,
+      589742025
+    ]
+  ],
+  "long_gap_offer_ordinals": [
+    {
+      "ng_port": 22253,
+      "long_gap_directions": 49,
+      "first_offer_ordinal": 1500,
+      "last_offer_ordinal": 1549,
+      "blocks_covered": [
+        30
+      ],
+      "other_ordinals_inside_span": [
+        {
+          "ordinal": 1522,
+          "ingress_capture": {
+            "Packets": [
+              8,
+              1,
+              8
+            ],
+            "MaxGapUS": 151854
+          }
+        }
+      ]
+    }
+  ],
+  "zero_rtp_during_middle_window_among_leg_flows_active_before_and_after": [
+    {
+      "ng_port": 22250,
+      "direction": "reverse",
+      "leg": "egress",
+      "by_offer_ordinal_block": {
+        "30": 49,
+        "36": 9
+      }
+    },
+    {
+      "ng_port": 22251,
+      "direction": "forward",
+      "leg": "egress",
+      "by_offer_ordinal_block": {
+        "35": 23
+      }
+    },
+    {
+      "ng_port": 22251,
+      "direction": "forward",
+      "leg": "ingress",
+      "by_offer_ordinal_block": {
+        "35": 48
+      }
+    },
+    {
+      "ng_port": 22252,
+      "direction": "forward",
+      "leg": "egress",
+      "by_offer_ordinal_block": {
+        "30": 28
+      }
+    },
+    {
+      "ng_port": 22253,
+      "direction": "forward",
+      "leg": "egress",
+      "by_offer_ordinal_block": {
+        "30": 47
+      }
+    },
+    {
+      "ng_port": 22253,
+      "direction": "forward",
+      "leg": "ingress",
+      "by_offer_ordinal_block": {
+        "30": 49
+      }
+    },
+    {
+      "ng_port": 22253,
+      "direction": "reverse",
+      "leg": "egress",
+      "by_offer_ordinal_block": {
+        "34": 50
+      }
+    }
+  ],
+  "sipp_sha256": "ef2e158727f8b197a24c2bde93a9bfd333bddab8876a9d11538ef28f0a8ef4a5",
+  "input_manifest": {
+    "result_sha256": "4caefbb9ce984faa460d42fb180debb6221ac86acda9211c018827b1c8bf39d3",
+    "replay_sha256": "adf199e154ef06a7fb88505f228edcf984433427915d6918ba792764c118524c",
+    "cohort_inputs_sha256": {
+      "cohort.json": "f0cadbc0e87f781a20d8d9d3265c36ae5bd76b1ac412a1968459e473980b73d4",
+      "targets.json": "f89936cc66d737c938443a481d4e4d741a166bd9bffbb7357cc296e580b4cc14",
+      "observations.json": "3c8c13eb069bbbd5a3e0d5eb92b96261daca962444ebcc5d8519cc9e03cd1c9b"
+    }
+  }
+}

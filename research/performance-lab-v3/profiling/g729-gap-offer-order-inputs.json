@@ -1,0 +1,9 @@
+{
+  "result_sha256": "4caefbb9ce984faa460d42fb180debb6221ac86acda9211c018827b1c8bf39d3",
+  "replay_sha256": "adf199e154ef06a7fb88505f228edcf984433427915d6918ba792764c118524c",
+  "cohort_inputs_sha256": {
+    "cohort.json": "f0cadbc0e87f781a20d8d9d3265c36ae5bd76b1ac412a1968459e473980b73d4",
+    "targets.json": "f89936cc66d737c938443a481d4e4d741a166bd9bffbb7357cc296e580b4cc14",
+    "observations.json": "3c8c13eb069bbbd5a3e0d5eb92b96261daca962444ebcc5d8519cc9e03cd1c9b"
+  }
+}

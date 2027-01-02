@@ -1,5 +1,9 @@
 # Próxima ação
 
+Manter o Bridge 2×2 c1000/120 s a 10 CAPS como primeira carga após recuperar C: e revalidar a janela autorizada. Para o G.729, preparar o vínculo do TID de envio do SIPp às tuplas RTP no recorte de 589 s.
+
+A pausa G.729 c1720/600 s alinhou-se à ordem de abertura das chamadas. Os 49 fluxos com hiato de egresso na NG 22253 ocuparam 49 das posições 1500–1549, com contagem iniciada em zero. A chamada restante registrou um único pacote de ingresso durante a janela de 166,012 ms e hiato de 151,854 ms. Na NG 22251, 48 fluxos sem ingresso se concentraram em outro bloco de 50. Os blocos coincidem com o limite padrão de tarefas RTP por worker no SIPp. A atribuição a um worker exige observar o TID de envio. A rodada continua FAIL e c1640/600 s a 10 CAPS permanece a referência sustentada. [Evidência](results/ryzen-g729-c1720-w600-gap-offer-order.json)
+
 A réplica da fixture fdc89c37 passou pelo rollback interno 4×1 → 1×4, pelo retorno genérico e pela revisão seguinte. O canário RTP passou. O CDR genérico em ext4 conciliou 15 eventos e 15 marcos de três chamadas, com cursor igual ao tamanho do journal, zero pendências e replay offline aprovado. O CDR da RC.1 conciliou 45 eventos de nove chamadas. A falha RTP da rodada histórica permanece registrada e não se repetiu nesta execução. Bridge 2×2 c1000/120 s a 10 CAPS aguarda espaço em C: e janela autorizada. [Evidência](results/rc1-rollback-1x4-canary-diagnostics.json)
 
 Cinco amostras mostraram C: novamente abaixo da reserva do Bridge. O VHDX do Docker Desktop fica em C:, teve escritas durante a observação e manteve o tamanho de 637 GiB. A variação do espaço livre em C: segue sem atribuição. E: recebe a captura e dispõe de cerca de 265 GiB livres, insuficientes para uma cópia direta desse VHDX. O Khomp seguiu ativo. Revalidar C: e exclusividade antes da janela de carga. [Evidência](results/ryzen-bridge-docker-disk-pressure.json)

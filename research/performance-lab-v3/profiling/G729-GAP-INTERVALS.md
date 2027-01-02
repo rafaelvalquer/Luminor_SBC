@@ -117,3 +117,19 @@ python3 -B "$p/g729_gap_cohort.py" summarize "$scratch/cohort.json" \
 ## Replay de coortes
 
 O replay G.729 c1720/600 s verificou 267.356.802 registros. Durante 166,012 ms, os 49 fluxos de ida afetados ficaram sem RTP no ingresso da NG 22253. Os 379 controles de ida da mesma instância e os sentidos reversos das 49 chamadas receberam RTP nessa janela. A mesma instância apresentou 47 egressos de ida dos fluxos afetados e 50 egressos reversos de controle sem RTP na janela. Houve pausas em outras instâncias. A rodada permanece FAIL. O padrão descarta um silêncio de toda a instância nessa janela. O PCAP registra o tráfego observado no ponto de captura e não resolve a causa no emissor nem nas filas de recepção. [Evidência](../results/ryzen-g729-c1720-w600-gap-cohort.json)
+
+## Ordem das chamadas e próxima instrumentação
+
+A pausa G.729 c1720/600 s alinhou-se à ordem de abertura das chamadas. Os 49 fluxos com hiato de egresso na NG 22253 ocuparam 49 das posições 1500–1549, com contagem iniciada em zero. A chamada restante registrou um único pacote de ingresso durante a janela de 166,012 ms e hiato de 151,854 ms. Na NG 22251, 48 fluxos sem ingresso se concentraram em outro bloco de 50. Os blocos coincidem com o limite padrão de tarefas RTP por worker no SIPp. A atribuição a um worker exige observar o TID de envio. A rodada continua FAIL e c1640/600 s a 10 CAPS permanece a referência sustentada. [Evidência](../results/ryzen-g729-c1720-w600-gap-offer-order.json)
+
+O tamanho 50 vem de `DEFAULT_RTP_THREADTASKS` em `include/sipp.hpp` na fonte local do SIPp v3.8.1 (`edf1cc7b1d66d16ea0d680e86ecd94acc97be82f`). O código atribui novas tarefas a threads disponíveis e recicla vagas. A ordem de oferta permite detectar um bloco, mas não prova essa atribuição. Na NG 22253, outro bloco perdeu egresso reverso com ingresso observado, de modo que o diagnóstico continua incluindo a recuperação do relay.
+
+Na próxima campanha do G.729, instrumente o envio do SIPp e o ingresso e egresso do RTPengine no mesmo relógio, na janela de 589 s. Vincule cada tupla ao TID emissor e verifique se um recorte sem envio coincide com a lacuna observada na rede. Preserve o limite de 50 tarefas e compare com uma rodada equivalente sem instrumentação antes de atribuir o efeito ao gerador. [Controle 50/25](../results/ryzen-g729-direct-c2000-worker-pacing-pair.json)
+
+Reproduza a associação a partir da captura já auditada, com `cohort.json`, `targets.json` e `observations.json` preservados no diretório privado:
+
+```sh
+lab=research/performance-lab-v3
+python3 -B "$lab/profiling/g729_gap_offer_order.py" "$run" "$scratch" \
+  "$lab/profiling/g729-gap-offer-order-inputs.json"
+```

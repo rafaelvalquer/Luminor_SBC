@@ -1,5 +1,7 @@
 # Matriz de verificação 3.0
 
+A pausa G.729 c1720/600 s alinhou-se à ordem de abertura das chamadas. Os 49 fluxos com hiato de egresso na NG 22253 ocuparam 49 das posições 1500–1549, com contagem iniciada em zero. A chamada restante registrou um único pacote de ingresso durante a janela de 166,012 ms e hiato de 151,854 ms. Na NG 22251, 48 fluxos sem ingresso se concentraram em outro bloco de 50. Os blocos coincidem com o limite padrão de tarefas RTP por worker no SIPp. A atribuição a um worker exige observar o TID de envio. A rodada continua FAIL e c1640/600 s a 10 CAPS permanece a referência sustentada. [Evidência](results/ryzen-g729-c1720-w600-gap-offer-order.json)
+
 A réplica da fixture fdc89c37 passou pelo rollback interno 4×1 → 1×4, pelo retorno genérico e pela revisão seguinte. O canário RTP passou. O CDR genérico em ext4 conciliou 15 eventos e 15 marcos de três chamadas, com cursor igual ao tamanho do journal, zero pendências e replay offline aprovado. O CDR da RC.1 conciliou 45 eventos de nove chamadas. A falha RTP da rodada histórica permanece registrada e não se repetiu nesta execução. Bridge 2×2 c1000/120 s a 10 CAPS aguarda espaço em C: e janela autorizada. [Evidência](results/rc1-rollback-1x4-canary-diagnostics.json)
 
 Bridge 2×2 c1000/120 s | Admissão voltou a bloquear por espaço em C:. O disco de dados do Docker fica em C: e a captura em E:. [Evidência](results/ryzen-bridge-docker-disk-pressure.json)
