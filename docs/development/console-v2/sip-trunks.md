@@ -201,6 +201,12 @@ Com 4 s configurados, Standard e W2 terminaram chamadas PCMA diretas e após fal
 
 Os logs de rota direta têm SHA-256 `b18c11df05e9044481e81c08131e3c535b8bdf4e6756005c7b0922887d4ca9bd` em `LuminorP7Recovery:/var/tmp/luminor-nap-duration-proof.EDyhV9mx/result.log` (Standard) e `LuminorP7Recovery:/var/tmp/luminor-nap-duration-proof.NjNTjW0L/result.log` (W2). Os logs de fallback estão em `LuminorP7Recovery:/var/tmp/luminor-nap-duration-proof.YSOWv4R4/result.log` (Standard, SHA-256 `733cf383e2c545be4a91641c34435b3b5a4530eb1fdf64a0920c25ef58ca4397`) e `LuminorP7Recovery:/var/tmp/luminor-nap-duration-proof.Iy9s6gWo/result.log` (W2, SHA-256 `adb921a9df7feb6df60078f8b836987f0bbb0a3bdce65465e58ca48a260713af`). O módulo de bancada tem SHA-256 `2787ab0219a3a39b9fa5acd375eba2cdb7377d492be7923ec3b6e718cdfd20d8`.
 
+#### Composição Debian nap5
+
+As quatro provas passaram novamente com os binários extraídos dos pacotes Debian `0.1.0~sipinventory2.rtporder1.sec2.nap5+w2pcma2+w2deferred5`. Os logs e o inventário do trio ficam em `LuminorP7Recovery:/var/tmp/luminor-w2-duration-package.6serl7YQ/qualification.jcPWbuAI`. O manifesto `PAIR.sha256` tem SHA-256 `b61e691dfe0017d785e33feb6a858151eedfdc970993a00d38f7cdcdc120b02f`.
+
+O Alpha `5d65fe6a` tem SHA-256 `91bf276dd07514ab22073b5620d3e4f0481b7eb93fc97f16bbe34bfbc78262e3`. O instalador verificou offline o perfil de Keep Alive, identidade afirmada, fallback e duração máxima, junto com o par Standard/W2 e os hashes do bundle. O SHA-256 do manifesto é `c1244f55935889e30652090f7ad183c837a6724f9af730be5f9ba9b5e6820849`. Os registros ficam em `LuminorP7Recovery:/var/tmp/luminor-w2-duration-package.6serl7YQ/installer-preflight.XdWOCwNO`. O teste preservou o inventário Debian. A instalação e o teste na Hostinger seguem pendentes.
+
 #### Controle anterior do temporizador global
 
 O OpenSIPS 3.6.11 oferece `max_duration` global. A inicialização por chamada aceita `setup-timeout` para o estabelecimento. O limite após o atendimento precisa de suporte próprio no ponto em que o B2BUA confirma o diálogo. [Parâmetros e inicialização do OpenSIPS](https://docs.opensips.org/manual/3-6/modules/b2b_logic/#b2b_init_requestid-flags-req_route-reply_route)

@@ -1,5 +1,7 @@
 # Estado do projeto
 
+O trio Debian nap5 repetiu as quatro provas de duração máxima. O Alpha `5d65fe6a` passou na conferência offline do manifesto e do perfil integrado. [Trio e hashes](docs/development/console-v2/sip-trunks.md#composição-debian-nap5)
+
 O limite de vida por trunk de Entrada ou Bidirecional passou em Standard e W2 com chamada direta e fallback por SIP 503. O prazo começou após o atendimento, sobreviveu ao re-INVITE e encerrou as duas pernas com CDR final e drenagem. A composição instalada ainda exige validação. [Contrato e evidências](docs/development/console-v2/sip-trunks.md#limite-de-vida-da-sessão-sip)
 
 O instalador offline validou o Alpha `402b1c82` com o trio nap4 e perfil integrado de Keep Alive, PAI e fallback. A Hostinger segue pendente. [Bundle e hashes](docs/development/console-v2/sip-trunks.md#timeout-de-fallback-por-trunk)
