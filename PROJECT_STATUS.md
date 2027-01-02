@@ -1,5 +1,7 @@
 # Estado do projeto
 
+A bancada do IP RTP externo por perna confirmou o SDP, a tradução e o RTP/RTCP bilateral em Standard e W2. A reoferta da chamada com interfaces distintas recebeu SIP 503 no OpenSIPS, enquanto ambas as reofertas passaram no controle. A edição por NAP depende da correção da associação da perna e da validação do instalador. [Resultados](docs/development/console-v2/sip-trunks.md#gate-de-ip-rtp-externo-por-perna)
+
 A seção Mídia da NAP consulta as interfaces, endereços e faixas RTP observados nas instâncias. A lista de perfis identifica referências em pernas de NAP e destinos de rota. [Evidências e limites](docs/development/console-v2/sip-trunks.md#faixas-rtp-observadas)
 
 O editor de NAP de entrada já permite criar o primeiro grupo de admissão IP ou mover uma NAP para um grupo novo. O rascunho preserva as demais NAPs e quotas. A API confirmou persistência e o OpenSIPS nap9 confirmou recusa e readmissão com a quota ocupada. [Contrato e evidências](docs/development/console-v2/sip-trunks.md#criar-grupo-de-admissão-ip-na-nap)

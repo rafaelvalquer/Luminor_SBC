@@ -159,6 +159,16 @@ A recomposição offline do perfil anterior em Pass-through produziu o mesmo art
 
 O Alpha `f1c0ad3bb437dc67aa2210c5ec23f063bddada7c` passou no instalador offline do trio nap7 com modo automático, perfis por NAP e rotas V2. O arquivo Alpha tem SHA-256 `26ee2c2a7bc266bafd9349ab976d0181ea0723a17d1fb9ffd97c812c2ba6cedd`. O manifesto unificado em `LuminorP7Recovery:/var/tmp/luminor-w2-proxy-route-package.D1R1qi1q/installer-preflight.Cn4LeXYy/bundle` tem SHA-256 `3ec9a690616bb85372e900ec196bfb63dbd411176e3c674ac558dbe8fe53cbfc`. O inventário Debian permaneceu idêntico.
 
+### Gate de IP RTP externo por perna
+
+A bancada `lab/verify-nap-named-media.py` executa o OpenSIPS 3.6.11 nap9 com os pacotes Standard e W2. O namespace descartável configura as interfaces lógicas interna e externa. A perna interna recebe `192.168.56.20` no SDP. A outra recebe `198.51.100.20`, com tradução local pelo nftables para o bind `192.168.57.20`. O endereço SIP continua no listener `192.168.56.20:5060`. [Interfaces do RTPengine](https://rtpengine.readthedocs.io/en/mr12.5/rtpengine.html#interfaces) · [Variáveis do rtp_relay](https://docs.opensips.org/manual/3-6/modules/rtp_relay/#pv_rtp_relay)
+
+Sem seleção explícita, as duas pernas usaram a interface padrão e as reofertas de ambos os sentidos passaram. A seleção experimental no primeiro ramo confirmou INVITE, 200, ACK, RTP PCMA e RTCP nos dois sentidos. O re-INVITE iniciado na entrada recebeu SIP 503 antes do egresso. O log do OpenSIPS registrou `no established RTP leg for local re-INVITE`. O RTP/RTCP original continuou bilateral e o BYE deixou zero sessões nas duas engines.
+
+O laboratório usa `--reinvite default --expect-named-reoffer-refusal` para reproduzir essa limitação. O gate para a correção usa `--reinvite named` e exige reofertas iniciadas pelas duas pernas e preservação dos endereços e da mídia. A configuração da aplicação continua limitada ao anúncio por instância. A associação por NAP depende ainda do tratamento da tag da perna, da validação de interfaces no instalador e da cobertura de failover.
+
+Os PCAPs ficam em `LuminorP7Recovery:/var/tmp/luminor-nap-named-media-proof.u0Ft9utW/proof/sip-rtp.pcap` (Standard, SHA-256 `6a7272aa3063688246a305cabbe413e7f8d3570be7a1b30bf0847ed6d4d0e7c6`) e `LuminorP7Recovery:/var/tmp/luminor-nap-named-media-proof.HBZ6xCei/proof/sip-rtp.pcap` (W2, SHA-256 `7ca25f3a662240ecef031c90214730bd4b3e021be999186aa8a542adca496983`). Ambos registraram o IP anunciado no INVITE, o SIP 503 da reoferta, 18 datagramas de mídia no bind externo e zero descartes na captura. SHA-256 do resultado estruturado em ambos os casos `ef1f9d69bcd055a30239ebbc824fbda2d51d70946ea5f27dd0932e333eaa8bc7`.
+
 ### Faixas RTP observadas
 
 Em **Mídia** no cadastro e nos detalhes da NAP, o inventário identifica interface lógica, endereço e faixa RTP por instância. Esses dados descrevem os relays disponíveis no nó. A escolha para uma chamada depende da rota, do perfil e da negociação. A lista de perfis conta separadamente referências de destinos de rota e de pernas de NAP, incluindo vínculos compartilhados.
