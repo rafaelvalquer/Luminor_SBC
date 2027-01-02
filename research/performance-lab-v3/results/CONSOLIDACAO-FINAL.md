@@ -1568,3 +1568,11 @@ No canário WSL2 com três namespaces privados, um OpenSIPS B2BUA roteou duas ch
 As quatro pontas aprovaram o tom esperado em 20/20 janelas, sem duplicação ou perda. As máscaras permaneceram iguais na partida, durante as duas chamadas ativas e após a drenagem. O replay verificou os dois diálogos SIP por chamada, endereço privado na oferta, portas RTP traduzidas, zero comunicação direta entre as pontas e zero descartes de captura.
 
 Uma tentativa com tradução da porta de origem SIP 5064 → 5060 deixou as respostas ao segundo INVITE na porta anunciada pelo Via e o segundo diálogo ficou sem ACK observado. A prova aprovada usa NAT de endereço no SIP e NAT de endereço e porta no RTP. A reprodução usa `run-bridge-poller-pin-nat.sh CHECKOUT RUNTIME SIPP NFT_ROOT DIRETÓRIO_EVIDÊNCIA --dual`. TLS, mudança de porta SIP com rport e capacidade sustentada permanecem em seus gates próprios. [Evidências e hashes](ryzen-bridge-pinned-nat-dual-functional.json)
+
+### NAT simultâneo com tradução da porta SIP e rport
+
+A variante `--dual-rport` do canário Bridge 2×2 traduziu a porta SIP do segundo chamador de 5064 para 5060. O SIPp anunciou `rport` no Via. A captura externa confirmou o 200 OK do INVITE destinado à porta 5060, com `rport=5060`. A captura interna registrou a resposta retornando à porta 5064 do cliente.
+
+Os dois diálogos estiveram ativos ao mesmo tempo, um por NG. Cada ponta recebeu 200 pacotes PCMA, com quatro tons distintos, sem perdas, duplicações ou tráfego direto. As quatro máscaras de poller foram preservadas até a drenagem. O laudo inicial de captura parou por um filtro que tratava `sip.Via.rport` como inteiro. A execução SIP/RTP já havia encerrado e a auditoria corrigida aprovou os mesmos PCAPs, com zero descartes.
+
+A prova é funcional em UDP e PCMA, em três namespaces privados. A capacidade sustentada e o comportamento em TLS ou após troca de mapeamento durante um diálogo têm provas próprias. [Agregados e hashes](ryzen-bridge-pinned-nat-rport-functional.json)

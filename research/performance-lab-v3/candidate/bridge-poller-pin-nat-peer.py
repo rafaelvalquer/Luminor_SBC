@@ -25,7 +25,7 @@ def prepare_dual(repo, directory):
         ("192.168.56.11", "192.168.56.31", "7001"),
     ))
     second_ingress, = (trunk for trunk in profile["trunks"] if trunk["id"] == "pbx_1")
-    second_ingress["port"] = 5064
+    second_ingress["port"] = 5060 if os.environ.get("LUMINOR_NAT_RPORT") == "1" else 5064
     source = directory / "nat-trunks.json"
     source.write_text(json.dumps(profile, indent=2) + "\n")
     cfg = directory / "nat-compiled.cfg"

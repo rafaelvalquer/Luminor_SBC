@@ -22,7 +22,11 @@ for lane in 0 1; do
     ffmpeg -v error -f lavfi -i "sine=frequency=${ua_tones[lane]}:sample_rate=8000:duration=4"         -ac 1 -f alaw "lane-$lane/uac.alaw"
     ffmpeg -v error -f lavfi -i "sine=frequency=${trunk_tones[lane]}:sample_rate=8000:duration=4"         -ac 1 -f alaw "lane-$lane/uas.alaw"
     sed '/<nop><action><exec rtp_stream=/i  <pause milliseconds="650"/>' "$scenarios/p0-uas.xml" > "lane-$lane/uas.xml"
-    sed "s/sip:7000@/sip:$((7000 + lane))@/g" "$scenarios/p0-uac.xml" > "lane-$lane/uac.xml"
+    uac_edits=(-e "s/sip:7000@/sip:$((7000 + lane))@/g")
+    if [[ $lane == 1 && $LUMINOR_NAT_RPORT == 1 ]]; then
+        uac_edits+=(-e '/^Via:/s/;branch=\[branch\]/;branch=[branch];rport/')
+    fi
+    sed "${uac_edits[@]}" "$scenarios/p0-uac.xml" > "lane-$lane/uac.xml"
 done
 tcpdump --immediate-mode -B 4096 -ni any -U -s0 -w sbc.pcap udp > sbc-capture.log 2>&1 &
 sbc_capture=$!; pids+=("$sbc_capture")
@@ -61,6 +65,14 @@ python3 -B "$LUMINOR_NAT_HELPER" --inventory "$repo" drained sessions-after.json
 kill -TERM "$sbc_capture" "$client_capture"
 wait "$sbc_capture" "$client_capture"
 sha256sum sbc.pcap client.pcap > SHA256SUMS
+if [[ $LUMINOR_NAT_RPORT == 1 ]]; then
+    ok='sip.Status-Code == 200 && sip.CSeq.method == "INVITE" && sip.Via.rport == "5060"'
+    tshark -nr sbc.pcap -Y "$ok && ip.dst == $gateway_b && udp.dstport == 5060" \
+        -T fields -e frame.number > rport-wan-response.txt
+    tshark -nr client.pcap -Y "$ok && ip.dst == $uac && udp.dstport == 5064" \
+        -T fields -e frame.number > rport-client-response.txt
+    [[ -s rport-wan-response.txt && -s rport-client-response.txt ]]
+fi
 
 for lane in 0 1; do
     dir=lane-$lane

@@ -1,5 +1,7 @@
 # Próxima ação
 
+O canário Bridge 2×2 aprovou NAT simultâneo com tradução da porta SIP 5064 → 5060 no segundo chamador e rport explícito. A resposta voltou à porta 5064 interna, os quatro sentidos entregaram 200 pacotes PCMA e as duas NGs drenaram. O diagnóstico de capacidade continua Bridge 2×2 c1000/120 s a 10 CAPS na janela autorizada. [Evidência](results/ryzen-bridge-pinned-nat-rport-functional.json)
+
 O Bridge 2×2 com afinidade por poller aprovou duas chamadas NAT simultâneas em um OpenSIPS, com um diálogo por NG 22250/22251, 200 pacotes PCMA por ponta, quatro tons distintos e zero sessões residuais. O canário manteve as portas SIP e traduziu endereços e portas RTP. A próxima carga permanece Bridge 2×2 c1000/120 s a 10 CAPS na janela autorizada. [Evidência](results/ryzen-bridge-pinned-nat-dual-functional.json)
 
 A fixture P2 aprovou NAT IPv4 real com as máscaras 16/18 e 20/22 da candidata Bridge, em chamadas separadas. Houve 200 pacotes PCMA por sentido, tons esperados, zero descartes, zero tráfego direto e drenagem NG. O próximo diagnóstico de capacidade continua Bridge 2×2 c1000/120 s a 10 CAPS na janela autorizada. [Evidência](results/ryzen-bridge-pinned-nat-functional.json)

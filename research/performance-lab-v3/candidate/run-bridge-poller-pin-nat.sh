@@ -4,9 +4,10 @@ set -euo pipefail
 umask 077
 [[ ( $# == 5 || $# == 6 ) && $EUID == 0 ]]
 mode=${6:-}
-[[ -z $mode || $mode == --dual ]]
-export LUMINOR_NAT_DUAL=0
-if [[ $mode == --dual ]]; then LUMINOR_NAT_DUAL=1; fi
+[[ -z $mode || $mode == --dual || $mode == --dual-rport ]]
+export LUMINOR_NAT_DUAL=0 LUMINOR_NAT_RPORT=0
+if [[ -n $mode ]]; then LUMINOR_NAT_DUAL=1; fi
+if [[ $mode == --dual-rport ]]; then LUMINOR_NAT_RPORT=1; fi
 here=$(cd -- "$(dirname -- "$0")" && pwd)
 export LUMINOR_NAT_REPO
 LUMINOR_NAT_REPO=$(realpath -e -- "$1")
@@ -73,6 +74,7 @@ if os.environ["LUMINOR_NAT_DUAL"] == "1":
     prefix, separator, _ = lines.partition("render_options=()")
     if not separator:
         raise ValueError("A fixture P2 mudou o limite do provisionamento NAT")
+    sip_port = 5060 if os.environ["LUMINOR_NAT_RPORT"] == "1" else 5064
     changes = {
         "gateway=192.168.56.10": "gateway=192.168.56.10\ngateway_b=192.168.56.11",
         '"${router_net[@]}" ip addr add "$gateway/24" dev nat-wan': (
@@ -83,7 +85,7 @@ if os.environ["LUMINOR_NAT_DUAL"] == "1":
         "udp sport 21010 snat to $gateway:41010": "udp sport 21010 snat to $gateway_b:41010",
         "        type nat hook postrouting priority srcnat; policy accept;": (
             "        type nat hook postrouting priority srcnat; policy accept;\n"
-            '        oifname "nat-wan" ip saddr $uac ip daddr $sbc udp sport 5064 snat to $gateway_b:5064'
+            f'        oifname "nat-wan" ip saddr $uac ip daddr $sbc udp sport 5064 snat to $gateway_b:{sip_port}'
         ),
     }
     for previous, updated in changes.items():

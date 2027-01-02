@@ -1,0 +1,78 @@
+{
+  "status": "PASS_FUNCTIONAL_ONLY",
+  "capacity_eligible": false,
+  "scope": "Bridge NAT 2x2 with explicit rport on the second caller, UDP",
+  "simultaneously_active_ng_sessions": 2,
+  "translated_signaling_port": {
+    "client": 5064,
+    "wan": 5060
+  },
+  "response_rport": 5060,
+  "response_frames": {
+    "wan": [
+      18
+    ],
+    "client": [
+      6
+    ]
+  },
+  "pcap_sha256": {
+    "sbc": "d3d3b67289741e8b93a2b90f451324a8898db766f9b260ba278bfefa41e046ea",
+    "client": "aed9eb079a993ebb271f04e51ae8cf259f56181228d66e93cd76801fbb796632"
+  },
+  "capture_drops": 0,
+  "direct_packets": 0,
+  "inputs_sha256": {
+    "run-p2-nat-isolated.sh": "a9fb73e0a8db85e74c27385eb044b11ee086f4663e3ca108869abb67faa7463e",
+    "nat-fixture.sh": "be2138e45817c04c721b437a0b49233411adc603fb977e2dc0d9ba926e8d1f6f",
+    "bridge-poller-pin-nat-peer.py": "2eac92c0dfd93452f7d3471c596dd6a4300432aaf27f7c838ffa38bd4758956b",
+    "experiment.py": "866e0ca050c5e262da7429e12117bf583d475ecc051c578eced5248aa0ce4ddf",
+    "sipp": "d903da291250c18eaad8ae3f06bc2783797c00af65c5a7f8024aa70264ff58a8",
+    "opensips": "29f2d909bf0d4443dd74f71d53913f2881d7866cae97d4376575114327534087",
+    "rtpengine": "702e6f7fd98f1827bcea8fa7256316cd95bd05b7c9be1dbebc9282506a0356f8",
+    "nft": "57bdb96c8a48844ddd6dd469c267cda951b9a466be93d254c928891ed8c3b7f0",
+    "bridge-poller-pin-nat-dual-body.sh": "d356a972011bc8577e6566721aff1f46b9878e30add106c6b11ea0cf276cf2ff"
+  },
+  "published_dual_body_sha256": "05032d28d1763faf303460ede3c6ff0ab1b2108f914bd057f34af7dcafc6f716",
+  "post_capture_audit_completed_without_traffic_restart": true,
+  "instances": [
+    {
+      "ng": 22250,
+      "poller_masks": [
+        [
+          16
+        ],
+        [
+          18
+        ]
+      ],
+      "poller_snapshot_sha256": "a1a6f700f8500097a5e585c8ae97cc981193cea7688e93fe9d9484f6c64aa12c",
+      "same_masks_at_start_active_and_drained": true,
+      "rtp_packets_at_each_receiver": 200,
+      "tones_received_hz": {
+        "uac": 880,
+        "uas": 440
+      },
+      "remaining_ng_sessions": 0
+    },
+    {
+      "ng": 22251,
+      "poller_masks": [
+        [
+          20
+        ],
+        [
+          22
+        ]
+      ],
+      "poller_snapshot_sha256": "f869c5c18d1a4d56fde9bf407259065b06dfce2795c0535bc845983c2fffc5d3",
+      "same_masks_at_start_active_and_drained": true,
+      "rtp_packets_at_each_receiver": 200,
+      "tones_received_hz": {
+        "uac": 1040,
+        "uas": 520
+      },
+      "remaining_ng_sessions": 0
+    }
+  ]
+}
