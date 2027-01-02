@@ -5,7 +5,7 @@ import { isNapVoipProfile, type Profile } from "../../../src/routing-v2-model";
 import { Button, Check, Field, Select } from "../design/controls";
 import { CodeEditor, Notice } from "../design/operations";
 import { allowedPeerIPv4, record, type ProfileRevision } from "./profile";
-import { activeProxyRouteGroup, EgressProxyFields, proxyPoolValue, validateProxyPool, type EgressProxyPool } from "./trunk-egress-proxy";
+import { incompatibleProxyRouteGroup, EgressProxyFields, proxyPoolValue, validateProxyPool, type EgressProxyPool } from "./trunk-egress-proxy";
 import { NewRegistrationFields, readNewRegistration, TrunkRegistration, type NewRegistration } from "./trunk-registration";
 import { ListenerDraftControl, newListenerValue, readListenerChange, type ListenerChange } from "./trunk-listener-draft";
 import { mediaAssignments, TrunkMediaContext, TrunkSourceContext } from "./trunk-resources";
@@ -170,7 +170,7 @@ export function TrunkDraft({ access, revision, trunk, logicalID, pair, registrat
   const allProxyPools = record(revision.profile.egress_proxy_pools);
   const originalPool = oldEgress && Object.hasOwn(allProxyPools, oldEgress) ? allProxyPools[oldEgress] : undefined;
   const [proxyPool, setProxyPool] = useState(() => proxyPoolValue(originalPool));
-  const proxyRouteGroup = activeProxyRouteGroup(revision.profile, oldEgress);
+  const proxyRouteGroup = incompatibleProxyRouteGroup(revision.profile, oldEgress);
   const originalEgressFrom = typeof originalEgress.egress_from === "string" ? originalEgress.egress_from : "";
   const [holdIn, setHoldIn] = useState(originalHoldIn);
   const [holdOut, setHoldOut] = useState(originalHoldOut);

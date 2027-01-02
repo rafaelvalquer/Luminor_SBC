@@ -57,14 +57,19 @@ export function validateProxyPool(
   return { interval, endpoints };
 }
 
-export function activeProxyRouteGroup(profile: Profile, trunk?: string): string | undefined {
+export function incompatibleProxyRouteGroup(profile: Profile, trunk?: string): string | undefined {
   if (!trunk) return;
   const active = new Set(profile.routes?.map((route) => route.route_group).filter(Boolean));
   for (const route of profile.routing_v2?.routes ?? []) {
     if (route.enabled && "group" in route.target) active.add(route.target.group);
   }
-  return Object.entries(profile.route_groups ?? {}).find(([name, group]) =>
-    active.has(name) && group.members.some((member) => member.trunk === trunk && member.enabled !== false))?.[0];
+  return Object.entries(profile.route_groups ?? {}).find(([name, group]) => {
+    if (!active.has(name)) return false;
+    const members = group.members.filter((member) => member.enabled !== false);
+    const supported = group.strategy === "priority" && group.availability === "probe" &&
+      !members.some((member) => member.tariffs?.length);
+    return !supported && members.some((member) => member.trunk === trunk);
+  })?.[0];
 }
 
 export function EgressProxyFields({ access, revisionID, trunk, value, onChange, supported, observed, activeGroup }: {
@@ -88,7 +93,7 @@ export function EgressProxyFields({ access, revisionID, trunk, value, onChange, 
   return <div className="stack">
     <Check label="Balancear chamadas entre proxies disponíveis" checked={value.enabled}
       disabled={(!supported || activeGroup !== undefined) && !value.enabled} onChange={(event) => onChange({ ...value, enabled: event.target.checked })} />
-    {activeGroup && <p className="muted" role="status">A perna de saída pertence ao grupo de rotas ativo {activeGroup}. O pool exige uma rota direta.</p>}
+    {activeGroup && <p className="muted" role="status">A perna de saída pertence ao grupo de rotas ativo {activeGroup}. Use uma rota direta ou um grupo prioritário com sondas SIP e sem tarifas por prefixo.</p>}
     {value.enabled && <>
       <p className="muted">O pool usa rotas diretas UDP ou TCP. Grupos de rotas ainda exigem trunks sem pool.
         Autorize os endereços dos proxies no firewall SIP para receber as respostas das sondas.</p>

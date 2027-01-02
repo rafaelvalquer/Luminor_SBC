@@ -136,6 +136,25 @@ class EgressProxyPoolTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "requires? a direct route"):
             compile_profile(self.profile)
 
+    def test_priority_probe_group_uses_selected_hop_for_each_attempt(self):
+        self.profile["routes"] = [{"inbound": "pbx", "number": "7000", "route_group": "commercial"}]
+        self.profile["route_groups"] = {"commercial": {
+            "strategy": "priority", "availability": "probe", "currency": "BRL",
+            "members": [{"trunk": f"operator_{name}", "priority": rank, "cost_micros_per_minute": 1}
+                        for rank, name in enumerate(("b", "a"), 1)],
+            "failover": {"retries": 1, "responses": [503]},
+        }}
+        self.profile["trunk_probes"] = {"interval": 5, "trunks": ["operator_a", "operator_b"]}
+        self.profile["trunks"][1]["include_proxy_route"] = True
+        config = compile_profile(self.profile)
+        self.assertIn('if ($shv(probe_state_operator_a) == 1 && $var(nap_proxy_hop_operator_a) != "")', config)
+        self.assertIn('$du = $var(nap_proxy_hop_operator_a);', config)
+        self.assertIn('$var(nap_proxy_hop_operator_a) + ";lr" + "&" + "sip:7000"', config)
+        self.assertIn('"@192.168.56.30:5060^" + $var(nap_proxy_hop_operator_a) + "|"', config)
+        self.assertIn('b2b_client_new("alternate", $var(retry_uri), $var(retry_proxy))', config)
+        self.assertIn('b2b_client_new("alternate", $var(retry_uri))', config)
+        self.assertIn('$b2b_logic.ctx(nap_proxy_route) = NULL;', config)
+
     def test_pool_disabled_preserves_legacy_bytes(self):
         self.profile["egress_proxy_pools"] = {}
         self.assertEqual(compile_profile(self.profile), compile_profile(routing.EXAMPLE))

@@ -71,6 +71,7 @@ export type Profile = Record<string, unknown> & {
   routes?: { inbound: string; number?: string; prefix?: string; outbound?: string; route_group?: string }[];
   route_groups?: Record<string, {
     strategy: "priority" | "least_cost" | "weighted";
+    availability?: "static" | "probe";
     members: { trunk: string; enabled?: boolean; tariffs?: unknown[]; media_profile?: string }[];
   }>;
   trunk_pairs?: Record<string, { ingress: string; egress: string }>;

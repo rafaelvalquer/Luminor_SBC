@@ -1607,23 +1607,32 @@ test("edita pool de saída com sondas da revisão aplicada e desativa só a NAP 
   await expect(editor.getByText(/Rascunho #13 criado/)).toBeVisible();
 });
 
-test("pool de saída fica indisponível em uma NAP usada por grupo de rotas ativo", async ({ page, isMobile }) => {
-  const current = {
-    ...profile,
-    routes: [{ inbound: "pbx", number: "6000", route_group: "terminacao" }],
-    route_groups: { terminacao: { strategy: "priority", currency: "BRL", members: [
-      { trunk: "operadora", priority: 1, cost_micros_per_minute: 0 },
-    ] } },
-  };
-  await login(page);
-  await page.route("**/api/v1/config/versions/12", (route) => route.fulfill({ json: { ...revision, profile: current } }));
-  if (isMobile) await page.getByRole("button", { name: "Menu", exact: true }).click();
-  await page.getByRole("link", { name: "SIP Trunks", exact: true }).click();
-  await page.getByRole("button", { name: "Editar operadora", exact: true }).click();
-  const editor = page.getByRole("region", { name: "Editar operadora", exact: true });
-  await expect(editor.getByLabel("Balancear chamadas entre proxies disponíveis")).toBeDisabled();
-  await expect(editor.getByText(/grupo de rotas ativo terminacao/)).toBeVisible();
-});
+for (const availability of ["static", "probe"]) {
+  test("pool de saída respeita a disponibilidade do grupo prioritário " + availability, async ({ page, isMobile }) => {
+    const current = {
+      ...profile,
+      routes: [{ inbound: "pbx", number: "6000", route_group: "terminacao" }],
+      route_groups: { terminacao: { strategy: "priority", availability, currency: "BRL", members: [
+        { trunk: "operadora", priority: 1, cost_micros_per_minute: 0 },
+      ] } },
+    };
+    await login(page);
+    await page.route("**/api/v1/config/versions/12", (route) => route.fulfill({ json: { ...revision, profile: current } }));
+    if (isMobile) await page.getByRole("button", { name: "Menu", exact: true }).click();
+    await page.getByRole("link", { name: "SIP Trunks", exact: true }).click();
+    await page.getByRole("button", { name: "Editar operadora", exact: true }).click();
+    const editor = page.getByRole("region", { name: "Editar operadora", exact: true });
+    const checkbox = editor.getByLabel("Balancear chamadas entre proxies disponíveis");
+    const notice = editor.getByText(/grupo de rotas ativo terminacao/);
+    if (availability === "probe") {
+      await expect(checkbox).toBeEnabled();
+      await expect(notice).toHaveCount(0);
+    } else {
+      await expect(checkbox).toBeDisabled();
+      await expect(notice).toBeVisible();
+    }
+  });
+}
 
 test("permite desativar o pool de saída ao mudar a direção do novo trunk para entrada", async ({ page, isMobile }) => {
   await login(page);

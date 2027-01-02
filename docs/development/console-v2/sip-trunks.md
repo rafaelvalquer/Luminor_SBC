@@ -17,7 +17,7 @@ A página usa a revisão aplicada como referência. A edição cria um rascunho 
 
 - O transporte de mídia é definido pelos perfis de mídia das rotas. RTCP mux pode ser negociado no egresso com o conjunto descrito nesta página. RTP sobre TCP permanece indisponível. Os transportes e perfis TLS/SRTP existentes continuam sujeitos às políticas configuradas.
 - A NAP pode selecionar uma interface RTP lógica por perna quando o mesmo nome e bind estão provisionados nos dois relays. O anúncio SIP fixo fica no listener. O IPv4 externo de mídia é provisionado na interface lógica do relay. Consulte [seleção da interface RTP](#seleção-de-interface-rtp-no-cadastro-da-nap) e [anúncio SIP fixo](#novo-listener-com-anúncio-sip-fixo-na-nap).
-- O proxy de ingresso admite uma origem autorizada e a opção de egresso pode incluir o proxy no cabeçalho Route. O compilador aceita pools de próximos saltos em [rotas diretas](#pools-de-egresso-para-rotas-diretas). O editor permite cadastrar o pool e consultar a saúde de cada proxy na revisão aplicada. Os grupos de rotas continuam selecionando trunks distintos.
+- O proxy de ingresso admite uma origem autorizada e a opção de egresso pode incluir o proxy no cabeçalho Route. O compilador aceita pools de próximos saltos em [rotas diretas](#pools-de-egresso-para-rotas-diretas) e [grupos prioritários com sondas](#pools-em-grupos-prioritários-com-sondas). O editor permite cadastrar o pool e consultar a saúde de cada proxy na revisão aplicada. Os grupos de rotas continuam selecionando trunks distintos.
 - STUN permanece indisponível. Habilitar esse modo exige descobrir e atualizar o anúncio a partir do socket SIP que será usado e verificar a alcançabilidade do RTP/RTCP do relay. Uma descoberta isolada em outra porta não comprova o mapeamento da chamada.
 - As políticas de transferência por REFER, o repasse de parâmetros do Refer-To e seu temporizador permanecem indisponíveis por NAP. A inatividade SIP por NAP requer o runtime nap9 ou equivalente. From no destino e User-Agent por perna dependem dos módulos B2BUA compatíveis.
 
@@ -147,7 +147,7 @@ A prova usa Record-Route do próprio proxy inicial. O cadastro no Console, o con
 
 ### Pools de egresso para rotas diretas
 
-O perfil pode declarar `egress_proxy_pools`, um objeto indexado pelo ID da perna de saída. Cada entrada aceita `interval` de 1 a 60 segundos e `endpoints` com dois a oito objetos `address` e `port`. Os endereços são IPv4, distintos do peer terminal e dos endereços locais. O transporte UDP ou TCP é herdado da NAP. O compilador limita a configuração a 32 endpoints e recusa pools em NAPs que integram grupos de rotas. Para desativar o pool, remova a entrada da NAP.
+O perfil pode declarar `egress_proxy_pools`, um objeto indexado pelo ID da perna de saída. Cada entrada aceita `interval` de 1 a 60 segundos e `endpoints` com dois a oito objetos `address` e `port`. Os endereços são IPv4, distintos do peer terminal e dos endereços locais. O transporte UDP ou TCP é herdado da NAP. O compilador limita a configuração a 32 endpoints. Para desativar o pool, remova a entrada da NAP.
 
 O OpenSIPS mantém uma sonda em andamento por proxy e correlaciona as respostas por Call-ID, endereço, porta, transporte e listener quando nomeado. A sonda sem resposta expira após duas cadências. A escolha usa um retrato dos proxies UP e o Call-ID de ingresso. Sem proxy disponível, o OpenSIPS devolve SIP 503 antes de criar a perna de saída. O simulador preserva o trunk, a URI e os números e identifica a política `active_egress_proxy_pool`. A consulta real dos estados usa OPTIONS no listener de prontidão em loopback.
 
@@ -155,7 +155,7 @@ Quando o firewall gerenciado do projeto está ativo, os IPv4 dos proxies precisa
 
 Passaram seis recortes com quatro chamadas cada, em rotas diretas legadas e V2. O ensaio cobriu SIP UDP e TCP, Route inicial opcional, retirada e recuperação de proxy, sondas de 1,2 segundo com cadência de um segundo, RTP/RTCP bilateral e drenagem. As capturas confirmaram o mesmo próximo salto para INVITE, ACK e BYE. O simulador V2 concordou com o trunk e os números observados no INVITE. Evidências em `LuminorP7Recovery:/var/tmp/luminor-nap-proxy-native.CVSCYB2d`, `LuminorP7Recovery:/var/tmp/luminor-nap-proxy-native.peP9A0gT` e `LuminorP7Recovery:/var/tmp/luminor-nap-proxy-native.dBbdVVaq`. Use `--transport tcp`, `--slow-probes`, `--nftables` e `--v2` conforme o recorte.
 
-Em **SIP Trunks**, abra a seção **Avançado** da perna de saída e marque **Balancear chamadas entre proxies disponíveis**. Cadastre os IPv4, as portas e a cadência. O rascunho preserva os demais pools e a revisão apresenta a lista de endereços propostos. O controle permanece disponível para desativação ao mudar a direção. Se uma rota ativa usar a NAP em um grupo, a ativação do pool fica indisponível.
+Em **SIP Trunks**, abra a seção **Avançado** da perna de saída e marque **Balancear chamadas entre proxies disponíveis**. Cadastre os IPv4, as portas e a cadência. O rascunho preserva os demais pools e a revisão apresenta a lista de endereços propostos. O controle permanece disponível para desativação ao mudar a direção. Em grupos com modalidade incompatível, o editor continua permitindo desativar o pool existente.
 
 O endpoint `GET /api/v1/config/egress-proxy-health` exige `config:read` e associa os estados do loopback à revisão aplicada no PostgreSQL. Durante aplicação e recuperação a API omite a revisão observada. Se a troca de publicação cruzar a consulta SIP, a resposta descarta as observações. O editor mostra o horário da leitura, repete a consulta a cada 30 segundos enquanto o campo está aberto e deixa de mostrar as sondas anteriores se o rascunho mudar de transporte.
 
@@ -163,7 +163,15 @@ A prova com PostgreSQL e OpenSIPS reais confirmou 401 sem sessão, 403 sem permi
 
 Tipagem, build e a suíte de 49 cenários de configuração passaram com API simulada. As seis regressões específicas da versão final passaram em desktop e celular, com cadastro, edição, permissão, transporte, estado observado e restrição para grupos. As capturas do editor representam dados simulados.
 
-A seleção nos grupos com failover, o Digest de egresso, o Record-Route com endereço diferente do proxy inicial e o bundle da composição com o novo editor seguem pendentes.
+### Pools em grupos prioritários com sondas
+
+O compilador aceita pools em grupos com estratégia `priority` e disponibilidade `probe`, sem tarifas por prefixo. Para cada candidato, exige a sonda SIP do trunk UP e pelo menos uma sonda UP no pool, quando a NAP possui pool. A primeira NAP elegível recebe a chamada. O grupo usa o mesmo retrato de saúde para montar a fila respeitando a ordem, o limite de tentativas e os códigos SIP configurados. Uma NAP com pool indisponível fica fora da fila. A resposta 503 de uma tentativa já enviada segue as regras de fallback da rota.
+
+Cada entrada da fila carrega o URI lógico. Nas NAPs com pool, carrega também o próximo salto escolhido e o Route inicial, se habilitado. A mudança de próxima tentativa conserva as políticas do trunk, o listener de saída e a manipulação de A/B. O próximo salto de proxy é fixado para a tentativa, inclusive se a sonda mudar enquanto o INVITE estiver pendente. O simulador lista os candidatos sem aplicar os estados das sondas em tempo real.
+
+O ensaio [verify-nap-proxy-group.py](../../../lab/verify-nap-proxy-group.py) executou três chamadas V2 com OpenSIPS 3.6.11 e W2 em namespace Debian sem rede externa. O destino de teste respondeu diretamente no endereço do próximo salto selecionado. O fallback de proxy para destino direto retornou 503 e depois 486, sem carregar o Route do primeiro trunk. O caminho inverso retornou 503 e depois 200, com Route no INVITE alternativo, RTP/RTCP bilateral, BYE e drenagem. A tentativa alternativa saiu do listener 5062 com A 6001 e B 87100, conforme o simulador. Com ambos os proxies indisponíveis, o destino direto elegível foi selecionado e manteve os números esperados. Evidências em `LuminorP7Recovery:/var/tmp/luminor-proxy-group.iCkxdKel`. SHA-256 de `calls.log` · `176f722b1ad8b7182b188d57958a1e163dbac283a37c05cbfa827800c2fdc8ad`.
+
+A tipagem e o build do Console passaram. Cinco cenários em desktop e cinco no celular, com API simulada, confirmaram a disponibilidade do controle, a restrição em grupos estáticos e a preservação de outros pools. Seguem pendentes os ensaios de grupo em TCP, demais estratégias, Digest de egresso e Record-Route com endereço diferente do primeiro salto.
 
 ## Configurações VoIP, Listeners e Perfis VoIP
 
