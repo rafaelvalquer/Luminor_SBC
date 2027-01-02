@@ -4,8 +4,8 @@ set -euo pipefail
 umask 022
 export LC_ALL=C
 
-if (( $# != 2 )) || [[ ${1:-} != *+rc1lab* ]]; then
-    echo "Uso: bash $0 VERSAO_COM_SUFIXO_+rc1lab NOVO_DIRETORIO" >&2
+if (( $# < 2 || $# > 3 )) || [[ ${1:-} != *+rc1lab* ]]; then
+    echo "Uso: bash $0 VERSAO_COM_SUFIXO_+rc1lab NOVO_DIRETORIO [native]" >&2
     exit 2
 fi
 version=$1
@@ -20,6 +20,13 @@ trap 'rm -rf -- "$stage"' EXIT
 chmod 0755 "$stage"
 name=luminor-sbc-rc1-lab
 prefix=/usr/lib/luminor-rc1-lab
+conflict=luminor-sbc-rc1-native-lab
+target=${3:-vm}
+[[ $target == vm || $target == native ]]
+if [[ $target == native ]]; then
+    name=luminor-sbc-rc1-native-lab
+    conflict=luminor-sbc-rc1-lab
+fi
 candidate=research/performance-lab-v3/candidate/systemd
 multi=research/performance-lab-v3/multi-instance
 generator=benchmarks/capacity-cps10/generator
@@ -29,10 +36,30 @@ for path in "$multi"/{rc1_systemd,rc1_admission,rc1_revision,rc1_transition,rc1_
     install -D -m 0644 "$path" "$stage/$prefix/repo/$path"
 done
 controller="$prefix/repo/$multi/rc1_systemd.py"
-CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags "-X main.rc1Controller=$controller" \
+admission="$prefix/repo/$multi/rc1_native_admission.py"
+ldflags="-X main.rc1Controller=$controller"
+if [[ $target == native ]]; then
+    install -m 0644 "$multi/rc1_native_admission.py" "$stage/$admission"
+    sed -i 's/^NATIVE_LAB = False$/NATIVE_LAB = True/' "$stage/$controller"
+    grep -qx 'NATIVE_LAB = True' "$stage/$controller"
+    ldflags+=" -X main.rc1NativeAdmission=$admission"
+fi
+CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags "$ldflags" \
     -o "$stage/$prefix/config-deploy" ./apps/config-deploy
-for unit in luminor-rc1-lab-sip.service luminor-rc1-lab-media@.service; do
-    sed "s|/opt/luminor-rc1/repo/$multi/rc1_systemd.py|$controller|" "$candidate/$unit" > "$stage/usr/lib/systemd/system/$unit"
+units=(luminor-rc1-lab-sip.service luminor-rc1-lab-media@.service)
+if [[ $target == native ]]; then
+    units+=(luminor-rc1-lab-cdr.service)
+fi
+for unit in "${units[@]}"; do
+    unit_out="$stage/usr/lib/systemd/system/$unit"
+    sed "s|/opt/luminor-rc1/repo/$multi/rc1_systemd.py|$controller|" "$candidate/$unit" > "$unit_out"
+    if [[ $target == native ]]; then
+        sed -i \
+            -e 's|^ConditionKernelCommandLine=luminor.rc1_fixture=1|ConditionPathExists=/run/luminor-rc1-native/host-context.json|' \
+            -e "s|^ExecStart=|ExecStartPre=+/usr/bin/python3 -IB $admission\nExecStart=|" \
+            -e 's/disposable VM/disposable native laboratory/' "$unit_out"
+        grep -Fxq "ExecStartPre=+/usr/bin/python3 -IB $admission" "$unit_out"
+    fi
 done
 cat > "$stage/DEBIAN/control" <<EOF
 Package: $name
@@ -42,6 +69,7 @@ Section: admin
 Priority: optional
 Maintainer: Luminor SBC
 Depends: python3 (>= 3.13), systemd (>= 257), iproute2, util-linux
+Conflicts: $conflict
 Description: Luminor SBC RC.1 controller for the disposable Debian lab
  Uses the separately qualified G.729 fixture runtime and sealed revisions.
 EOF
@@ -56,7 +84,10 @@ fi
 if [ "$(cat /proc/1/comm 2>/dev/null)" = systemd ]; then
     for unit in luminor-rc1-lab-sip.service \
         luminor-rc1-lab-media@50.service luminor-rc1-lab-media@51.service \
-        luminor-rc1-lab-media@52.service luminor-rc1-lab-media@53.service; do
+        luminor-rc1-lab-media@52.service luminor-rc1-lab-media@53.service luminor-rc1-lab-cdr.service; do
+        if [ "$unit" = luminor-rc1-lab-cdr.service ] && [ ! -f "/usr/lib/systemd/system/$unit" ]; then
+            continue
+        fi
         state=$(systemctl show -p ActiveState --value "$unit")
         job=$(systemctl show -p Job --value "$unit")
         if [ "$state" != inactive ] || { [ -n "$job" ] && [ "$job" != 0 ]; }; then

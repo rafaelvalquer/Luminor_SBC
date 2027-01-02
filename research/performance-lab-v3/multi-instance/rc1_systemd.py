@@ -13,6 +13,7 @@ import time
 import uuid
 
 REPO = Path(__file__).resolve().parents[3]
+NATIVE_LAB = False
 sys.path.insert(0, str(REPO / "benchmarks/capacity-cps10/generator"))
 
 from capacity_config import capacity_layout, socket_inode
@@ -81,12 +82,26 @@ def require_worker_lock():
 
 
 def guest_guard():
+    if NATIVE_LAB:
+        from rc1_native_admission import validate_execution
+        validate_execution(inspect_init=os.geteuid() == 0)
+        return
     if ("luminor.rc1_fixture=1" not in Path("/proc/cmdline").read_text().split()
             or Path("/proc/1/comm").read_text().strip() != "systemd"):
         raise RuntimeError("operação permitida somente no Debian descartável da RC.1")
     interfaces = json.loads(command("ip", "-j", "link", "show"))
     if [link["ifname"] for link in interfaces] != ["lo"]:
         raise RuntimeError("a VM RC.1 deve usar somente loopback")
+
+
+def fixture_cpus():
+    if NATIVE_LAB:
+        from rc1_native_admission import read_context
+        _, cpus = read_context()
+        if len(cpus) != 4:
+            raise ValueError("o perfil nativo RC.1 exige quatro CPUs do SBC")
+        return sorted(cpus)
+    return [0, 1, 2, 3]
 
 
 def unit_status(unit):
@@ -103,7 +118,9 @@ def process_identity(unit, argv, *, port=None, cpus=None):
     start = process_start_ticks(pid)
     process = Path("/proc") / str(pid)
     actual = process.joinpath("cmdline").read_bytes().rstrip(b"\0").decode().split("\0")
-    if (start is None or process.joinpath("exe").resolve(strict=True) != Path(argv[0]).resolve(strict=True)
+    # O symlink do procfs pode exibir a raiz externa de outro mount namespace.
+    # Compare o arquivo aberto pelo kernel, não a grafia dos caminhos.
+    if (start is None or not process.joinpath("exe").samefile(argv[0])
             or actual != argv or cpus is not None and os.sched_getaffinity(pid) != set(cpus)):
         raise RuntimeError(f"executável, argumentos ou afinidade divergentes em {unit}")
     proof = {"pid": pid, "invocation": invocation, "start_ticks": start}
@@ -165,7 +182,8 @@ def evi_listener_inode(pid):
 
 
 def cdr_spool_priority():
-    identity = process_identity(CDR_UNIT, CDR_ARGS, cpus=[0, 1, 2, 3])
+    cpus = fixture_cpus()
+    identity = process_identity(CDR_UNIT, CDR_ARGS, cpus=cpus)
     proc = Path("/proc") / str(identity["pid"])
     evi = CDR_EVI.stat()
     if (not stat.S_ISSOCK(evi.st_mode) or (evi.st_uid, evi.st_gid) != (65530, SIP_UID)
@@ -179,7 +197,7 @@ def cdr_spool_priority():
         except ProcessLookupError:
             continue
     binary_sha = digest(proc / "exe")
-    if (set(priorities) != {5} or process_identity(CDR_UNIT, CDR_ARGS, cpus=[0, 1, 2, 3]) != identity
+    if (set(priorities) != {5} or process_identity(CDR_UNIT, CDR_ARGS, cpus=cpus) != identity
             or CDR_EVI.stat().st_ino != evi.st_ino or evi_listener_inode(identity["pid"]) != listener):
         raise RuntimeError("prioridade ou geração do spool CDR mudou")
     return {"identity": {**identity, "evi_inode": evi.st_ino, "listener_inode": listener, "sha256": binary_sha},
@@ -192,7 +210,7 @@ def validate_media_rows(media):
         if (type(media["capacity_calls"]) is not int or media["capacity_calls"] != 1640
                 or type(media["cdr_nice"]) is not int or media["cdr_nice"] != 5):
             raise ValueError("perfil RC.1 expandido exige c1640 e spool em nice 5")
-        plan = capacity_layout([0, 1, 2, 3], 4, 1640, shards=4, rc1_ports=True)
+        plan = capacity_layout(fixture_cpus(), 4, 1640, shards=4, rc1_ports=True)
         expected = [asdict(row) for row in plan.daemons]
         if (json.dumps(rows, sort_keys=True) != json.dumps(expected, sort_keys=True)
                 or json.dumps(media["trunk_sets"], sort_keys=True) != json.dumps(plan.trunk_sets, sort_keys=True)):
@@ -201,7 +219,7 @@ def validate_media_rows(media):
     if len(rows) not in (1, 4) or [row["set_id"] for row in rows] != list(range(50, 50 + len(rows))):
         raise ValueError("conjunto RTPengine inválido")
     cpus = [cpu for row in rows for cpu in row["cpus"]]
-    if sorted(cpus) != [0, 1, 2, 3] or any(len(row["cpus"]) != 4 // len(rows) for row in rows):
+    if sorted(cpus) != fixture_cpus() or any(len(row["cpus"]) != 4 // len(rows) for row in rows):
         raise ValueError("orçamento de CPU inválido para a VM RC.1")
     last = 23999
     for row in rows:

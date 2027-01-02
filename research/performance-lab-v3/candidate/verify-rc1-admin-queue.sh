@@ -9,8 +9,13 @@ export PGHOST=/tmp/rc1-queue-pg/socket PGUSER=postgres PGDATABASE=rc1_queue
 work=/tmp/rc1-queue-pg
 cdr_unit=luminor-rc1-lab-cdr.service
 cdr_fixture=0
+target=${LUMINOR_LAB_RC1_TARGET:-vm}
 if [[ ${LUMINOR_LAB_RC1_SYSTEMD:-0} == 1 && -x /opt/luminor-rc1/bin/cdr-spool ]]; then
-    [[ $(cat /proc/1/comm) == systemd && " $(cat /proc/cmdline) " == *' luminor.rc1_fixture=1 '* ]]
+    case "$target" in
+        vm) [[ $(cat /proc/1/comm) == systemd && " $(cat /proc/cmdline) " == *' luminor.rc1_fixture=1 '* ]] ;;
+        native) python3 -IB /usr/lib/luminor-rc1-lab/repo/research/performance-lab-v3/multi-instance/rc1_native_admission.py ;;
+        *) exit 2 ;;
+    esac
     mountpoint -q /proof
     (cd /opt/luminor-rc1 && sha256sum --check --strict cdr-spool.sha256)
     cdr_fixture=1
@@ -89,10 +94,19 @@ SQL
     [[ ! -e /proof/cdr/calls.log && ! -L /proof/cdr/calls.log ]]
     install -d -m 0750 -o 65532 -g 65532 /proof/cdr
     install -m 0640 -o 65532 -g 65532 /dev/null /proof/cdr/calls.log
-    install -m 0644 "/repo/research/performance-lab-v3/candidate/systemd/$cdr_unit" "/run/systemd/system/$cdr_unit"
+    if [[ $target == native ]]; then
+        cdr_path="/usr/lib/systemd/system/$cdr_unit"
+    else
+        cdr_path="/run/systemd/system/$cdr_unit"
+        install -m 0644 "/repo/research/performance-lab-v3/candidate/systemd/$cdr_unit" "$cdr_path"
+    fi
     systemctl daemon-reload
-    systemd-analyze verify "/run/systemd/system/$cdr_unit"
-    systemctl start "$cdr_unit"
+    systemd-analyze verify "$cdr_path"
+    if ! systemctl start "$cdr_unit"; then
+        systemctl show "$cdr_unit" -p Result -p ExecMainCode -p ExecMainStatus >&2
+        systemctl status --no-pager "$cdr_unit" >&2 || true
+        exit 1
+    fi
     cdr_ready() {
         local evi=/run/luminor-rc1-cdr-evi/events.sock
         [[ -S $evi && -S /run/luminor-rc1-cdr-admission/spool.sock &&

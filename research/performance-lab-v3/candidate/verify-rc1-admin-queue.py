@@ -20,6 +20,8 @@ CDR_SPOOL = Path("/opt/luminor-rc1/bin/cdr-spool")
 EXPAND_G729 = Path("/opt/luminor-rc1/rc1-c1640")
 CDR_JOURNAL = EVIDENCE / "cdr/calls.log"
 CDR_STATE = Path("/var/lib/luminor-rc1-lab-cdr")
+NATIVE = os.environ.get("LUMINOR_LAB_RC1_TARGET") == "native"
+PACKAGE = os.environ.get("LUMINOR_LAB_RC1_PACKAGE", "luminor-sbc-rc1-lab")
 
 
 def post(route, body, expected, token=None):
@@ -95,7 +97,8 @@ def register_generations(profile_bytes, artifact, revision, validation, baseline
     use_spool = SYSTEMD and CDR_SPOOL.is_file()
     builder["write_generations"](
         stage, compile_input, Path("/usr/lib/x86_64-linux-gnu/opensips/modules/cfgutils.so"),
-        cdr_spool=CDR_SPOOL if use_spool else None, expand_g729=SYSTEMD and EXPAND_G729.is_file()
+        cdr_spool=CDR_SPOOL if use_spool else None, expand_g729=SYSTEMD and EXPAND_G729.is_file(),
+        cpus=sorted(os.sched_getaffinity(0)) if NATIVE else (0, 1, 2, 3)
     )
     ids = json.loads((stage / "revisions.json").read_bytes())
     for instances, generation in ids.items():
@@ -279,7 +282,7 @@ def main():
         backend.open(ids["1"])
         suite["smoke"]("admin-baseline", backend.validate(ids["1"])[1], origins)
         if Path("/opt/luminor-rc1/rc1-lab.deb").is_file():
-            result = subprocess.run(["dpkg", "--purge", "luminor-sbc-rc1-lab"],
+            result = subprocess.run(["dpkg", "--purge", PACKAGE],
                                     stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=20)
             (EVIDENCE / "package-remove-active.log").write_bytes(result.stdout)
             assert result.returncode != 0 and "ainda está em uso".encode() in result.stdout

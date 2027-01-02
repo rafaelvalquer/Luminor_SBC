@@ -30,6 +30,7 @@ const (
 
 // The opt-in Debian lab package binds its controller path at build time.
 var rc1Controller = "/opt/luminor-rc1/repo/research/performance-lab-v3/multi-instance/rc1_systemd.py"
+var rc1NativeAdmission string
 
 type rc1Receipt struct {
 	DeploymentID int64  `json:"deployment_id"`
@@ -94,6 +95,18 @@ func runRC1Lab(args []string) error {
 }
 
 func requireRC1Guest() error {
+	if rc1NativeAdmission != "" {
+		if os.Geteuid() != 0 {
+			return errors.New("RC.1 native worker requires the isolated laboratory supervisor")
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		cmd := exec.CommandContext(ctx, "/usr/bin/python3", "-IB", rc1NativeAdmission)
+		if err := cmd.Run(); err != nil {
+			return errors.New("RC.1 native laboratory admission rejected")
+		}
+		return nil
+	}
 	init, initErr := os.ReadFile("/proc/1/comm")
 	cmdline, cmdlineErr := os.ReadFile("/proc/cmdline")
 	devices, deviceErr := net.Interfaces()

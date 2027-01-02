@@ -4,10 +4,20 @@ umask 022
 fixture=/opt/luminor-rc1
 package=luminor-sbc-rc1-lab
 installed=/usr/lib/luminor-rc1-lab
+native_admission="$installed/repo/research/performance-lab-v3/multi-instance/rc1_native_admission.py"
+target=${LUMINOR_LAB_RC1_TARGET:-vm}
 units=(luminor-rc1-lab-sip.service luminor-rc1-lab-media@.service)
 live_units=(luminor-rc1-lab-sip.service luminor-rc1-lab-media@{50,51,52,53}.service)
 deploy_executable="$fixture/bin/config-deploy"
-[[ $(cat /proc/1/comm) == systemd && " $(cat /proc/cmdline) " == *' luminor.rc1_fixture=1 '* ]]
+case "$target" in
+    vm) [[ $(cat /proc/1/comm) == systemd && " $(cat /proc/cmdline) " == *' luminor.rc1_fixture=1 '* ]] ;;
+    native)
+        package=luminor-sbc-rc1-native-lab
+        [[ -f $fixture/rc1-lab.deb && -f $fixture/admin-fixture ]]
+        python3 -IB "$fixture/native-admission.py"
+        ;;
+    *) exit 2 ;;
+esac
 [[ $(ip -o link show | awk -F ': ' '{print $2}') == lo ]]
 ip link set lo up
 for addr in 10 20 30 101 102 103 151 152 153; do ip addr add "192.168.56.$addr/32" dev lo; done
@@ -36,6 +46,10 @@ if [[ -f $fixture/rc1-lab.deb ]]; then
     [[ ! -e $fixture/repo/research/performance-lab-v3/multi-instance/rc1_systemd.py ]]
     dpkg -i "$fixture/rc1-lab.deb" > /proof/package-install.log 2>&1
     (cd /; sha256sum --check --strict "$installed/payload.sha256") > /proof/package-payload.log
+    if [[ $target == native ]]; then
+        cmp -- "$native_admission" "$fixture/native-admission.py"
+        python3 -IB "$native_admission" > /proof/installed-native-admission.log
+    fi
     dpkg-query -W -f='${Package} ${Version}\n' "$package" > /proof/package-version.txt
     unit_dir=/usr/lib/systemd/system
     deploy_executable="$installed/config-deploy"
@@ -80,7 +94,8 @@ if [[ -f $fixture/admin-fixture ]]; then
         ln -s "$deploy_executable" /evidence/config-deploy
         ln -s "$fixture/profile-input.json" /evidence/profile-input.json
         ln -s /runtime/mi_datagram.so /evidence/mi_datagram.so
-        LUMINOR_LAB_RC1_SYSTEMD=1 bash /repo/research/performance-lab-v3/candidate/verify-rc1-admin-queue.sh
+        LUMINOR_LAB_RC1_SYSTEMD=1 LUMINOR_LAB_RC1_TARGET="$target" \
+            LUMINOR_LAB_RC1_PACKAGE="$package" bash /repo/research/performance-lab-v3/candidate/verify-rc1-admin-queue.sh
     )
 else
     ln -s "$fixture/generations" /var/lib/luminor-rc1-lab/generations
@@ -103,6 +118,9 @@ if [[ $status == 0 && $unit_dir == /usr/lib/systemd/system ]]; then
     for unit in "${live_units[@]}"; do
         [[ $(systemctl show -p LoadState --value "$unit") == not-found ]]
     done
+    if [[ $target == native ]]; then
+        [[ $(systemctl show -p LoadState --value luminor-rc1-lab-cdr.service) == not-found ]]
+    fi
     printf '%s\n' 'PASS package installed, selected and removed' > /proof/package-result.txt
 fi
 sync

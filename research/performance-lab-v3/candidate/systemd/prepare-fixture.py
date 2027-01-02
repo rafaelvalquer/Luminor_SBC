@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 import runpy
 import shutil
+import subprocess
 import sys
 
 
@@ -33,7 +34,7 @@ def copy_bundle(stage, runtime, module, library):
         shutil.copyfile(HERE / name, stage / name)
 
 
-def write_generations(stage, bridge, cfgutils, *, cdr_spool=None, expand_g729=False):
+def write_generations(stage, bridge, cfgutils, *, cdr_spool=None, expand_g729=False, cpus=(0, 1, 2, 3)):
     original = json.loads((bridge / "result.json").read_bytes())
     inputs = original["hashes_inputs"]
     for name in ("opensips", "rtpengine"):
@@ -53,7 +54,7 @@ def write_generations(stage, bridge, cfgutils, *, cdr_spool=None, expand_g729=Fa
     for instances in (1, 4):
         capacity = 1640 if expand_g729 and instances == 4 else 1500
         artifact, manifest = seal_revision(
-            profile, base, [0, 1, 2, 3], inputs, cdr_nice=5 if cdr_spool else 0, media_instances=instances,
+            profile, base, list(cpus), inputs, cdr_nice=5 if cdr_spool else 0, media_instances=instances,
             admission_cfgutils_sha256=digest_bytes(cfgutils.read_bytes()), capacity_calls=capacity
         )
         rendered = enable_cdr(
@@ -101,6 +102,11 @@ def main():
         parser.error("--lab-deb e --cdr-spool exigem --admin-binaries")
     if args.expand_g729 and (args.lab_deb is None or args.cdr_spool is None):
         parser.error("--expand-g729 exige --lab-deb e --cdr-spool")
+    native = args.lab_deb is not None and subprocess.check_output(
+        ["dpkg-deb", "-f", str(args.lab_deb), "Package"], text=True
+    ).strip() == "luminor-sbc-rc1-native-lab"
+    if native and not args.expand_g729:
+        parser.error("o pacote nativo exige --expand-g729")
     os.umask(0o022)
     copy_bundle(args.stage, args.runtime, args.mi_module, args.g729_library)
     if args.admin_binaries is None:
@@ -135,6 +141,18 @@ def main():
     if args.expand_g729:
         (args.stage / "rc1-c1640").touch()
     (args.stage / "admin-fixture").touch()
+    if native:
+        shutil.copyfile(LAB / "rc1_native_admission.py", args.stage / "native-admission.py")
+        members = (
+            "rc1-lab.deb", "native-admission.py", "exercise.sh", "exercise.py", "rc1-c1640",
+            "bin/cdr-spool", "profile-input.json",
+            "repo/research/performance-lab-v3/candidate/verify-rc1-admin-queue.py",
+            "repo/research/performance-lab-v3/candidate/verify-rc1-admin-queue.sh",
+            "repo/research/performance-lab-v3/candidate/systemd/prepare-fixture.py",
+        )
+        (args.stage / "fixture-qualification.sha256").write_text("".join(
+            f"{digest_bytes((args.stage / name).read_bytes())}  {name}\n" for name in members
+        ))
 
 
 if __name__ == "__main__":
