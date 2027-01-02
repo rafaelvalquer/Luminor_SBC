@@ -66,6 +66,24 @@ def link_to_media(run, result, sample):
     return by_ng
 
 
+
+def classify_transit(pairs, windows, guard):
+    """Split pairs by measurable time intersection with the same relay's waits."""
+    groups = {"arrival_in_wait": [], "transit_overlaps_wait": [],
+              "clock_boundary_only": [], "outside_long_wait": []}
+    for entry, finish in pairs:
+        start, end = entry[0], finish[0]
+        if any(a + guard < start < b - guard for a, b in windows):
+            label = "arrival_in_wait"
+        elif any(start < b - guard and end > a + guard for a, b in windows):
+            label = "transit_overlaps_wait"
+        elif any(start < b + guard and end > a - guard for a, b in windows):
+            label = "clock_boundary_only"
+        else:
+            label = "outside_long_wait"
+        groups[label].append((entry, finish))
+    return {name: latency_stats(values) for name, values in groups.items()}
+
 def audit(run, expected):
     result_file = run / "result.json"
     meta_file = run / "bridge-sched-meta.json"
@@ -119,11 +137,13 @@ def audit(run, expected):
 
     by_ng = link_to_media(run, result, sample)
     waits = []
+    windows_by_ng = defaultdict(list)
     guard_s = guard / 1e9
     for tid, timeline in timelines.items():
         ng = meta["relay_ports"][str(tasks[tid]["process_pid"])]
         for low, high in timeline.long_ready:
             a, b = realtime(low), realtime(high)
+            windows_by_ng[ng].append((a, b))
             media = {}
             for direction, label in enumerate(("forward", "reverse")):
                 waiting = [(i, o) for i, o in by_ng[ng, direction] if a + guard_s < i[0] < b - guard_s]
@@ -142,6 +162,10 @@ def audit(run, expected):
         "affected_cpus": affected,
         "rtp_sample_sha256": sample["capture_file"]["sha256"],
         "rtp_pairs": sum(map(len, by_ng.values())),
+        "transit_relative_to_same_relay_waits": {
+            f"{ng}/{('forward', 'reverse')[direction]}": classify_transit(pairs, windows_by_ng[ng], guard_s)
+            for (ng, direction), pairs in sorted(by_ng.items())
+        },
         "waits": sorted(waits, key=lambda row: row["start_ms_from_sample"]),
     }
 

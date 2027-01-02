@@ -1,0 +1,335 @@
+{
+  "scope": "first_bridge_recut_retained_suffix_only",
+  "trace_full_classification": "INVALID_MEASUREMENT",
+  "capacity_eligible": false,
+  "overwrite_observed": 78828,
+  "boundary_guard_ns": 602557,
+  "affected_cpus": {
+    "cpu16": {
+      "overwrite": 32351,
+      "retained_lead_ns": 6707997,
+      "retained_tail_ns": 3058865039
+    },
+    "cpu18": {
+      "overwrite": 31031,
+      "retained_lead_ns": 53610997,
+      "retained_tail_ns": 3058775039
+    },
+    "cpu20": {
+      "overwrite": 7858,
+      "retained_lead_ns": 1194426997,
+      "retained_tail_ns": 3058397039
+    },
+    "cpu22": {
+      "overwrite": 7588,
+      "retained_lead_ns": 1251367997,
+      "retained_tail_ns": 3058373039
+    }
+  },
+  "rtp_sample_sha256": "8b4da8591602402548118c72bb365a3117247609c588a24809604276e317b56d",
+  "rtp_pairs": 120134,
+  "transit_relative_to_same_relay_waits": {
+    "22250/forward": {
+      "arrival_in_wait": {
+        "packets": 1402,
+        "p99_ms": 10.65,
+        "max_ms": 10.838,
+        "above_5ms": 195
+      },
+      "transit_overlaps_wait": {
+        "packets": 469,
+        "p99_ms": 9.865,
+        "max_ms": 9.944,
+        "above_5ms": 52
+      },
+      "clock_boundary_only": {
+        "packets": 163,
+        "p99_ms": 2.734,
+        "max_ms": 2.744,
+        "above_5ms": 0
+      },
+      "outside_long_wait": {
+        "packets": 28061,
+        "p99_ms": 2.569,
+        "max_ms": 7.065,
+        "above_5ms": 115
+      }
+    },
+    "22250/reverse": {
+      "arrival_in_wait": {
+        "packets": 1755,
+        "p99_ms": 6.946,
+        "max_ms": 10.299,
+        "above_5ms": 140
+      },
+      "transit_overlaps_wait": {
+        "packets": 411,
+        "p99_ms": 9.797,
+        "max_ms": 9.963,
+        "above_5ms": 57
+      },
+      "clock_boundary_only": {
+        "packets": 308,
+        "p99_ms": 2.587,
+        "max_ms": 2.6,
+        "above_5ms": 0
+      },
+      "outside_long_wait": {
+        "packets": 27529,
+        "p99_ms": 2.459,
+        "max_ms": 7.029,
+        "above_5ms": 33
+      }
+    },
+    "22251/forward": {
+      "arrival_in_wait": {
+        "packets": 0,
+        "p99_ms": null,
+        "max_ms": null,
+        "above_5ms": 0
+      },
+      "transit_overlaps_wait": {
+        "packets": 0,
+        "p99_ms": null,
+        "max_ms": null,
+        "above_5ms": 0
+      },
+      "clock_boundary_only": {
+        "packets": 0,
+        "p99_ms": null,
+        "max_ms": null,
+        "above_5ms": 0
+      },
+      "outside_long_wait": {
+        "packets": 30051,
+        "p99_ms": 3.045,
+        "max_ms": 9.278,
+        "above_5ms": 248
+      }
+    },
+    "22251/reverse": {
+      "arrival_in_wait": {
+        "packets": 0,
+        "p99_ms": null,
+        "max_ms": null,
+        "above_5ms": 0
+      },
+      "transit_overlaps_wait": {
+        "packets": 0,
+        "p99_ms": null,
+        "max_ms": null,
+        "above_5ms": 0
+      },
+      "clock_boundary_only": {
+        "packets": 0,
+        "p99_ms": null,
+        "max_ms": null,
+        "above_5ms": 0
+      },
+      "outside_long_wait": {
+        "packets": 29985,
+        "p99_ms": 1.817,
+        "max_ms": 7.018,
+        "above_5ms": 7
+      }
+    }
+  },
+  "waits": [
+    {
+      "ng_port": 22250,
+      "start_ms_from_sample": 318.185,
+      "ready_wait_ms": 5.129,
+      "arrivals_during_wait": {
+        "forward": {
+          "packets": 246,
+          "p99_ms": 3.85,
+          "max_ms": 3.865,
+          "above_5ms": 0,
+          "forwarded_before_dispatch_with_guard": 88
+        },
+        "reverse": {
+          "packets": 224,
+          "p99_ms": 3.857,
+          "max_ms": 3.871,
+          "above_5ms": 0,
+          "forwarded_before_dispatch_with_guard": 126
+        }
+      }
+    },
+    {
+      "ng_port": 22250,
+      "start_ms_from_sample": 338.279,
+      "ready_wait_ms": 5.04,
+      "arrivals_during_wait": {
+        "forward": {
+          "packets": 219,
+          "p99_ms": 10.285,
+          "max_ms": 10.316,
+          "above_5ms": 7,
+          "forwarded_before_dispatch_with_guard": 89
+        },
+        "reverse": {
+          "packets": 218,
+          "p99_ms": 2.723,
+          "max_ms": 10.299,
+          "above_5ms": 1,
+          "forwarded_before_dispatch_with_guard": 144
+        }
+      }
+    },
+    {
+      "ng_port": 22250,
+      "start_ms_from_sample": 343.319,
+      "ready_wait_ms": 7.995,
+      "arrivals_during_wait": {
+        "forward": {
+          "packets": 94,
+          "p99_ms": 4.199,
+          "max_ms": 4.199,
+          "above_5ms": 0,
+          "forwarded_before_dispatch_with_guard": 94
+        },
+        "reverse": {
+          "packets": 202,
+          "p99_ms": 4.217,
+          "max_ms": 4.237,
+          "above_5ms": 0,
+          "forwarded_before_dispatch_with_guard": 147
+        }
+      }
+    },
+    {
+      "ng_port": 22250,
+      "start_ms_from_sample": 358.321,
+      "ready_wait_ms": 5.003,
+      "arrivals_during_wait": {
+        "forward": {
+          "packets": 271,
+          "p99_ms": 6.517,
+          "max_ms": 6.542,
+          "above_5ms": 77,
+          "forwarded_before_dispatch_with_guard": 108
+        },
+        "reverse": {
+          "packets": 176,
+          "p99_ms": 2.111,
+          "max_ms": 2.114,
+          "above_5ms": 0,
+          "forwarded_before_dispatch_with_guard": 123
+        }
+      }
+    },
+    {
+      "ng_port": 22250,
+      "start_ms_from_sample": 383.31,
+      "ready_wait_ms": 7.161,
+      "arrivals_during_wait": {
+        "forward": {
+          "packets": 0,
+          "p99_ms": null,
+          "max_ms": null,
+          "above_5ms": 0,
+          "forwarded_before_dispatch_with_guard": 0
+        },
+        "reverse": {
+          "packets": 144,
+          "p99_ms": 4.222,
+          "max_ms": 4.228,
+          "above_5ms": 0,
+          "forwarded_before_dispatch_with_guard": 113
+        }
+      }
+    },
+    {
+      "ng_port": 22250,
+      "start_ms_from_sample": 398.215,
+      "ready_wait_ms": 5.098,
+      "arrivals_during_wait": {
+        "forward": {
+          "packets": 319,
+          "p99_ms": 10.219,
+          "max_ms": 10.268,
+          "above_5ms": 23,
+          "forwarded_before_dispatch_with_guard": 123
+        },
+        "reverse": {
+          "packets": 204,
+          "p99_ms": 10.205,
+          "max_ms": 10.275,
+          "above_5ms": 6,
+          "forwarded_before_dispatch_with_guard": 91
+        }
+      }
+    },
+    {
+      "ng_port": 22250,
+      "start_ms_from_sample": 403.313,
+      "ready_wait_ms": 8.013,
+      "arrivals_during_wait": {
+        "forward": {
+          "packets": 8,
+          "p99_ms": 5.358,
+          "max_ms": 5.358,
+          "above_5ms": 8,
+          "forwarded_before_dispatch_with_guard": 8
+        },
+        "reverse": {
+          "packets": 201,
+          "p99_ms": 6.96,
+          "max_ms": 6.966,
+          "above_5ms": 132,
+          "forwarded_before_dispatch_with_guard": 89
+        }
+      }
+    },
+    {
+      "ng_port": 22250,
+      "start_ms_from_sample": 418.263,
+      "ready_wait_ms": 5.047,
+      "arrivals_during_wait": {
+        "forward": {
+          "packets": 201,
+          "p99_ms": 10.779,
+          "max_ms": 10.838,
+          "above_5ms": 80,
+          "forwarded_before_dispatch_with_guard": 51
+        },
+        "reverse": {
+          "packets": 157,
+          "p99_ms": 1.997,
+          "max_ms": 1.999,
+          "above_5ms": 0,
+          "forwarded_before_dispatch_with_guard": 157
+        }
+      }
+    },
+    {
+      "ng_port": 22250,
+      "start_ms_from_sample": 423.31,
+      "ready_wait_ms": 8.06,
+      "arrivals_during_wait": {
+        "forward": {
+          "packets": 44,
+          "p99_ms": 3.653,
+          "max_ms": 3.653,
+          "above_5ms": 0,
+          "forwarded_before_dispatch_with_guard": 44
+        },
+        "reverse": {
+          "packets": 229,
+          "p99_ms": 3.751,
+          "max_ms": 6.042,
+          "above_5ms": 1,
+          "forwarded_before_dispatch_with_guard": 205
+        }
+      }
+    }
+  ],
+  "total_pairs_above_5ms": 847,
+  "overlap_same_relay_ready_wait_above_5ms": 444,
+  "original_recut_evidence_sha256": "e1a2d9c5d681dc3327bd93266cf5a0fff72dd9e0b06c49254a00fdd1054fb9cb",
+  "verification": {
+    "four_partition_cases": true,
+    "overlapping_waits_counted_once": true
+  }
+}
