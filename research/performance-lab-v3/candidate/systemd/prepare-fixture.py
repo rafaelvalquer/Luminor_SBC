@@ -101,6 +101,7 @@ def main():
     parser.add_argument("--sipp", type=Path, help="SIPp fixado da referência G.729 para o canário nativo")
     parser.add_argument("--c1640-reference", type=Path, help="resultado selado para preparar somente os UAS c1640")
     parser.add_argument("--wire-canary", action="store_true", help="qualifica o gravador no canário SIPp c4")
+    parser.add_argument("--clock-canary", action="store_true", help="acopla o coletor monotônico ao gravador")
     parser.add_argument("--expand-g729", action="store_true", help="habilita só o perfil G.729 4×1 selado c1640")
     args = parser.parse_args()
     if (args.lab_deb is not None or args.cdr_spool is not None) and args.admin_binaries is None:
@@ -118,6 +119,8 @@ def main():
         parser.error("--c1640-reference exige um resultado regular e --sipp")
     if args.wire_canary and (args.sipp is None or args.c1640_reference is not None):
         parser.error("--wire-canary exige o canário SIPp c4")
+    if args.clock_canary and not args.wire_canary:
+        parser.error("--clock-canary exige --wire-canary")
     os.umask(0o022)
     copy_bundle(args.stage, args.runtime, args.mi_module, args.g729_library)
     if args.admin_binaries is None:
@@ -193,6 +196,15 @@ def main():
                 shutil.copyfile(HERE.parent / name, candidate / name)
                 members.append(f"repo/research/performance-lab-v3/candidate/{name}")
             members.append("repo/research/performance-lab-v3/candidate/systemd/native_wire_canary.py")
+        if args.clock_canary:
+            (args.stage / "native-clock-canary").touch()
+            members.append("native-clock-canary")
+            clock = "research/performance-lab-v3/capacity/monotonic"
+            (args.stage / "repo" / clock).mkdir(parents=True)
+            for name in ("canary.py", "protocol_canary.py", "socket_probe.c"):
+                member = f"repo/{clock}/{name}"
+                shutil.copyfile(REPO / clock / name, args.stage / member)
+                members.append(member)
         (args.stage / "fixture-qualification.sha256").write_text("".join(
             f"{digest_bytes((args.stage / name).read_bytes())}  {name}\n" for name in members
         ))

@@ -50,13 +50,14 @@ def ready(process, path, marker):
 
 
 @contextmanager
-def record_control(instances, marker_port, *, immediate=False):
-    DESTINATION.mkdir(exist_ok=False)
+def record_control(instances, marker_port, *, immediate=False,
+                   destination=DESTINATION, binary=BINARY):
+    destination.mkdir(exist_ok=False)
     subprocess.run(["cc", "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror", "-DFULL_DATAGRAM",
-                    "-DCONTROL_ONLY", str(SOURCE / "socket_probe.c"), "-o", str(BINARY)], check=True)
+                    "-DCONTROL_ONLY", str(SOURCE / "socket_probe.c"), "-o", str(binary)], check=True)
     ports = [value for port in range(22250, 22250 + instances) for value in ("--ng-port", str(port))]
     ports += ["--marker-port", str(marker_port)]
-    expression = subprocess.check_output([str(BINARY), *ports, "--print-filter"], text=True).strip()
+    expression = subprocess.check_output([str(binary), *ports, "--print-filter"], text=True).strip()
     pin = ["taskset", "-c", str(CPU)]
     capture = pin + ["tcpdump"]
     if immediate:
@@ -65,9 +66,9 @@ def record_control(instances, marker_port, *, immediate=False):
     else:
         capture.append("-U")
     capture += ["-n", "-i", "lo", "-Q", "in", "-y", "EN10MB", "-s", "0",
-                "-Z", "root", "-w", str(DESTINATION / "wall.pcap"), expression]
-    sensor = pin + [str(BINARY), *ports]
-    pcap_log, ticks, sensor_log = (DESTINATION / name for name in ("tcpdump.log", "monotonic.bin", "probe.log"))
+                "-Z", "root", "-w", str(destination / "wall.pcap"), expression]
+    sensor = pin + [str(binary), *ports]
+    pcap_log, ticks, sensor_log = (destination / name for name in ("tcpdump.log", "monotonic.bin", "probe.log"))
     with (pcap_log.open("xb") as pcap_errors, ticks.open("xb") as clock,
           sensor_log.open("xb") as clock_errors, recording(capture, subprocess.DEVNULL, pcap_errors) as tcpdump,
           recording(sensor, clock, clock_errors) as probe):
@@ -78,13 +79,13 @@ def record_control(instances, marker_port, *, immediate=False):
                 raise RuntimeError("O tcpdump de controle não ficou pronto.")
             time.sleep(0.05)
         yield
-    audit = [sys.executable, "-B", str(SOURCE / "protocol_canary.py"), str(DESTINATION),
+    audit = [sys.executable, "-B", str(SOURCE / "protocol_canary.py"), str(destination),
              "--control-only", *ports]
     report = json.loads(subprocess.check_output(audit, text=True))
     report["collector"] = {"cpu": CPU, "filter": expression, "source_sha256": digest(SOURCE / "socket_probe.c"),
-                           "executable_sha256": digest(BINARY), "immediate": immediate,
+                           "executable_sha256": digest(binary), "immediate": immediate,
                            "pcap_buffer_kib": IMMEDIATE_BUFFER_KIB if immediate else None,
                            "pcap_packet_flush": not immediate}
-    with (DESTINATION / "protocol-report.json").open("x") as output:
+    with (destination / "protocol-report.json").open("x") as output:
         json.dump(report, output, indent=2)
         output.write("\n")

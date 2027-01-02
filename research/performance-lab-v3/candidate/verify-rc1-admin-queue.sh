@@ -219,12 +219,20 @@ if [[ -n $capture_cpu ]]; then
 fi
 if [[ $wire_canary == 1 ]]; then
     [[ $target == native && ${LUMINOR_LAB_RC1_SIPP_CANARY:-0} == 1 ]]
+    wire_cpus=10,12
+    wire_caps=CAP_NET_RAW
+    wire_args=()
+    if [[ ${LUMINOR_LAB_RC1_CLOCK_CANARY:-0} == 1 ]]; then
+        wire_cpus=8,10,12
+        wire_caps='CAP_NET_RAW CAP_BPF'
+        wire_args=(--clock)
+    fi
     systemd-run --quiet --unit="$wire_unit" --slice=luminoraux.slice --property=Type=exec \
-        --property=RemainAfterExit=yes --property=AllowedCPUs=10,12 --property=CPUAffinity=10,12 \
+        --property=RemainAfterExit=yes --property=AllowedCPUs="$wire_cpus" --property=CPUAffinity="$wire_cpus" \
         --property=RuntimeMaxSec=230s --property=TimeoutStopSec=8s \
-        --property=NoNewPrivileges=yes --property=CapabilityBoundingSet=CAP_NET_RAW \
+        --property=NoNewPrivileges=yes --property=CapabilityBoundingSet="$wire_caps" \
         --property=StandardError=append:/proof/wire-service.log -- \
-        /usr/bin/python3 -B /repo/research/performance-lab-v3/candidate/systemd/native_wire_canary.py
+        /usr/bin/python3 -B /repo/research/performance-lab-v3/candidate/systemd/native_wire_canary.py "${wire_args[@]}"
     for attempt in {1..120}; do
         [[ ! -f /proof/wire-ready ]] || break
         systemctl is-active --quiet "$wire_unit"
