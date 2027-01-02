@@ -46,6 +46,13 @@ while :; do
         fi
     fi
     printf '%s\t%s\t%s\n' "$stamp" "$status" "${competitors[*]}"
+    if [[ $status == busy ]]; then
+        for pid in "${competitors[@]}"; do
+            if command_name=$(cat "/proc/$pid/comm" 2>/dev/null); then
+                printf '%s\t%s\t%s\n' "$stamp" "$pid" "$command_name" >&2
+            fi
+        done
+    fi
     [[ $status == quiet ]] || exit 2
     sleep 2
 done
