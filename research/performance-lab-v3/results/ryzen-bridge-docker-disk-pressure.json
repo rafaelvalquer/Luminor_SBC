@@ -1,0 +1,47 @@
+{
+  "status": "BLOCKED_BRIDGE_HOST_HEADROOM",
+  "preceding_preflight": "results/ryzen-bridge-c1000-disk-preflight-r5.json",
+  "scope": "Five host samples during independent NAP regression, no Bridge load started",
+  "docker_data_volume": "C:",
+  "capture_volume": "E:",
+  "docker_data_vhdx_sparse_flag": false,
+  "docker_data_vhdx_length_bytes": 684354174976,
+  "minimum_free_c_bytes": 1304077403,
+  "deficit_at_last_sample_bytes": 118076507,
+  "free_e_deficit_for_plain_image_copy_at_last_sample_bytes": 399478927360,
+  "samples": [
+    {
+      "utc": "2027-01-02T00:34:33.8987391Z",
+      "free_c_bytes": 1187266560,
+      "free_e_bytes": 284908802048,
+      "docker_vhdx_last_write_utc": "2027-01-02T00:34:33.8867652Z"
+    },
+    {
+      "utc": "2027-01-02T00:34:44.0699942Z",
+      "free_c_bytes": 1186992128,
+      "free_e_bytes": 284908802048,
+      "docker_vhdx_last_write_utc": "2027-01-02T00:34:41.4014472Z"
+    },
+    {
+      "utc": "2027-01-02T00:34:54.0955564Z",
+      "free_c_bytes": 1186832384,
+      "free_e_bytes": 284875247616,
+      "docker_vhdx_last_write_utc": "2027-01-02T00:34:51.6625361Z"
+    },
+    {
+      "utc": "2027-01-02T00:35:04.1154269Z",
+      "free_c_bytes": 1186840576,
+      "free_e_bytes": 284875247616,
+      "docker_vhdx_last_write_utc": "2027-01-02T00:35:01.8791613Z"
+    },
+    {
+      "utc": "2027-01-02T00:35:14.1347651Z",
+      "free_c_bytes": 1186000896,
+      "free_e_bytes": 284875247616,
+      "docker_vhdx_last_write_utc": "2027-01-02T00:35:12.4060044Z"
+    }
+  ],
+  "khomp_paused": false,
+  "benchmark_started": false,
+  "interpretation": "The VHDX was written to, but its length remained unchanged in the five samples. Attribution of the free-space change requires broader host evidence. E: can hold the capture but cannot hold a plain copy of the existing non-sparse Docker image."
+}
