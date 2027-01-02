@@ -136,6 +136,11 @@ func handlerWithHealth(healthHistory http.HandlerFunc, mediaReader media.Reader)
 		}
 		writeJSON(w, http.StatusOK, sessions)
 	})
+	mux.HandleFunc("GET /v1/media/relays", func(w http.ResponseWriter, r *http.Request) {
+		ctx, cancel := context.WithTimeout(r.Context(), 500*time.Millisecond)
+		defer cancel()
+		writeJSON(w, http.StatusOK, mediaReader.ReadRelayInventory(ctx))
+	})
 	mux.HandleFunc("GET /v1/media/transcoding/instances", func(w http.ResponseWriter, r *http.Request) {
 		ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
 		defer cancel()

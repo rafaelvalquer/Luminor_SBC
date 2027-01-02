@@ -17,7 +17,7 @@ const profile = {
   },
 };
 
-async function open(page: Page, title: string, role = "admin") {
+async function open(page: Page, title: string, role = "admin", relayInventory?: unknown[]) {
   await page.route("**/api/v1/**", (route) => route.fulfill({ status: 503, json: {} }));
   await page.route("**/api/v1/auth/login", (route) => route.fulfill({ json: { access_token: "voip-fixture",
     expires_at: new Date(Date.now() + 120_000).toISOString(), user: { username: "noc", role } } }));
@@ -25,6 +25,9 @@ async function open(page: Page, title: string, role = "admin") {
   await page.route("**/api/v1/config/versions/12", (route) => route.fulfill({ json: { ...revision, profile } }));
   await page.route("**/api/v1/config/versions/13/compare?base=12", (route) =>
     route.fulfill({ json: { base: revision, target: candidate, removed: [], added: [], restart_required: true } }));
+  if (relayInventory) {
+    await page.route("**/api/v1/media/relays", (route) => route.fulfill({ json: relayInventory }));
+  }
   await page.goto("/");
   await page.getByLabel("Usuário").fill("noc");
   await page.getByLabel("Senha", { exact: true }).fill("dummy");
@@ -54,6 +57,17 @@ test("Configurações VoIP revisa modo global sem reescrever as rotas", async ({
   await page.getByRole("button", { name: "Criar rascunho" }).click();
   await expect(page.getByRole("heading", { name: "Validação da revisão #13" })).toBeVisible();
   expect(saves).toBe(1);
+});
+
+test("Configurações VoIP distingue faixa observada de relay indisponível", async ({ page }) => {
+  await open(page, "Configurações VoIP", "admin", [
+    { role: "primary", observed: true, interfaces: [{ name: "internal", address: "192.168.60.20",
+      port_pool: { min: 20000, max: 20999 } }] },
+    { role: "standard", observed: false, interfaces: null },
+  ]);
+  const inventory = page.getByRole("table", { name: "Faixas RTP observadas" });
+  await expect(inventory.getByRole("row", { name: /Relay primário/ })).toContainText("192.168.60.20 · 20000–20999");
+  await expect(inventory.getByRole("row", { name: /Standard/ })).toContainText("Indisponível");
 });
 
 test("Transcoding sob demanda cria revisão com modo explícito e preserva os perfis", async ({ page }, testInfo) => {

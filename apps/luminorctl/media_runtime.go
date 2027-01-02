@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"net/netip"
 	"time"
 
 	"github.com/rafaelvalquer/Luminor_SBC/internal/media"
@@ -18,22 +17,11 @@ type mediaStreams struct {
 	Mixed     *uint64 `json:"mixed"`
 }
 
-type mediaPortPool struct {
-	Min   uint16  `json:"min"`
-	Max   uint16  `json:"max"`
-	Used  *uint64 `json:"used"`
-	Free  *uint64 `json:"free"`
-	Total *uint64 `json:"total"`
-}
-
-type mediaInterface struct {
-	Name     string         `json:"name"`
-	Address  netip.Addr     `json:"address"`
-	PortPool *mediaPortPool `json:"port_pool"`
-}
+type mediaPortPool = media.PortPool
+type mediaInterface = media.RelayInterface
 
 type mediaRuntime struct {
-	Interfaces               []mediaInterface         `json:"interfaces"`
+	Interfaces               []mediaInterface   `json:"interfaces"`
 	TranscodingChains        []media.TranscodingChain `json:"transcoding_chains"`
 	Streams                  mediaStreams             `json:"streams"`
 	ProcessingMode           string                   `json:"processing_mode"`
@@ -66,7 +54,7 @@ func decodeMediaRuntime(data json.RawMessage) *mediaRuntime {
 		return nil
 	}
 	out := &mediaRuntime{
-		Interfaces:        decodeMediaInterfaces(sample.Interfaces),
+		Interfaces:        media.DecodeRelayInterfaces(sample.Interfaces),
 		TranscodingChains: media.DecodeTranscodingChains(sample.Transcoders),
 		ProcessingMode:    "unknown",
 	}
@@ -96,42 +84,6 @@ func decodeMediaRuntime(data json.RawMessage) *mediaRuntime {
 		out.ProcessingMode = "idle"
 	}
 	return out
-}
-
-func decodeMediaInterfaces(data json.RawMessage) []mediaInterface {
-	var entries []struct {
-		Name    string          `json:"name"`
-		Address netip.Addr      `json:"address"`
-		Ports   json.RawMessage `json:"ports"`
-	}
-	if json.Unmarshal(data, &entries) != nil || entries == nil || len(entries) > 128 {
-		return nil
-	}
-	out := make([]mediaInterface, 0, len(entries))
-	for _, entry := range entries {
-		if entry.Name == "" || len(entry.Name) > 128 || !entry.Address.IsValid() || len(entry.Address.Zone()) > 64 {
-			return nil
-		}
-		out = append(out, mediaInterface{entry.Name, entry.Address, decodeMediaPortPool(entry.Ports)})
-	}
-	return out
-}
-
-func decodeMediaPortPool(data json.RawMessage) *mediaPortPool {
-	var wire struct {
-		Min   uint16  `json:"min"`
-		Max   uint16  `json:"max"`
-		Used  *uint64 `json:"used"`
-		Free  *uint64 `json:"free"`
-		Total *uint64 `json:"totals"`
-	}
-	if json.Unmarshal(data, &wire) != nil || wire.Min == 0 || wire.Max < wire.Min ||
-		wire.Used == nil || wire.Free == nil || wire.Total == nil ||
-		*wire.Total != uint64(wire.Max)-uint64(wire.Min)+1 || *wire.Used > *wire.Total ||
-		*wire.Free != *wire.Total-*wire.Used {
-		return nil
-	}
-	return &mediaPortPool{wire.Min, wire.Max, wire.Used, wire.Free, wire.Total}
 }
 
 func renderMediaRuntime(out io.Writer, runtime *mediaRuntime) {

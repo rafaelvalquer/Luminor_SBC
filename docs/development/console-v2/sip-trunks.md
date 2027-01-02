@@ -105,7 +105,7 @@ As três áreas editam a revisão de configuração usada pelo Gerenciador de Ro
 
 **Bridge** mantém duas pernas SIP no B2BUA e mídia ancorada no RTPengine, sem converter codecs de áudio. **Pass-through** conserva a ancoragem e negocia os codecs autorizados em comum. Ao escolher um desses modos, o compilador recusa conversão fixa em rotas alcançáveis, inclusive em alternativas de grupo. Perfis fixos sem rota ativa podem continuar cadastrados. DTMF continua seguindo o perfil de rota. O modo legado permite voltar à política anterior por uma revisão explícita.
 
-O suporte atual cobre os modos sem conversão, o perfil RTP de codecs por NAP e a validação de ofertas/respostas INVITE com SDP. O modo de Transcoding sob demanda tem um recorte homologado em laboratório na composição Standard/W2. As faixas RTP e interfaces pertencem a cada instância do relay, e a tela aponta para o estado operacional de mídia. A edição desses recursos e a operação com respostas SIP sem SDP após negociação antecipada ainda exigem validação própria.
+O suporte atual cobre os modos sem conversão, o perfil RTP de codecs por NAP e a validação de ofertas/respostas INVITE com SDP. O modo de Transcoding sob demanda tem um recorte homologado em laboratório na composição Standard/W2. As faixas RTP e interfaces pertencem a cada instância do relay. A tela mostra as faixas observadas por NG e aponta para os indicadores operacionais de mídia. A edição desses recursos e a operação com respostas SIP sem SDP após negociação antecipada ainda exigem validação própria.
 
 ### Transcoding sob demanda
 
@@ -118,6 +118,16 @@ O simulador mostra os codecs comuns previstos e a conversão elegível sem presu
 O ensaio `lab/verify-voip-automatic-codecs.py` comprovou passagem PCMA, conversão bilateral PCMU/G.729 e PCMA/G.729, preservação do par nas reofertas das duas pernas e conversão após failover por 503. Os casos convertidos entregaram 200 pacotes por lado, com frequências de 440 Hz e 880 Hz confirmadas nos 20 intervalos analisados e RTCP nos dois sentidos. A instância Standard ficou sem sessões nesse recorte. Os casos de SDP incompatível foram recusados. O registro `LuminorP7Recovery:/var/tmp/luminor-voip-automatic.PvYfHQrj/result.log` tem SHA-256 `b3d9e98682d6fb95d6205817587bf3af29537be7c26fb64ba3b02f89cd969935`.
 
 A recomposição offline do perfil anterior em Pass-through produziu o mesmo artefato no compilador `94048a18` e no atualizado. O SHA-256 das duas configurações é `67889c1d8f4022bc179ac7a7a6a950343c750ff3ba6106e1d183dcb4e877bfcf`. Os arquivos estão em `LuminorP7Recovery:/var/tmp/luminor-voip-prior-compiled.9TatmHLc`. Tipagem, build e dez ensaios de Console no Chromium com API simulada passaram em desktop e celular. O relatório `nap-evidence/voip-automatic-frontend.json` tem SHA-256 `2f6c7959a135fec8b83e1e6a825436a29ef6e9f1dd5f0d6836ac25c504d86075`.
+
+O Alpha `f1c0ad3bb437dc67aa2210c5ec23f063bddada7c` passou no instalador offline do trio nap7 com modo automático, perfis por NAP e rotas V2. O arquivo Alpha tem SHA-256 `26ee2c2a7bc266bafd9349ab976d0181ea0723a17d1fb9ffd97c812c2ba6cedd`. O manifesto unificado em `LuminorP7Recovery:/var/tmp/luminor-w2-proxy-route-package.D1R1qi1q/installer-preflight.Cn4LeXYy/bundle` tem SHA-256 `3ec9a690616bb85372e900ec196bfb63dbd411176e3c674ac558dbe8fe53cbfc`. O inventário Debian permaneceu idêntico.
+
+### Faixas RTP observadas
+
+A página consulta o Node Agent pela rota `GET /api/v1/media/relays`, sob a autorização de leitura de mídia. Cada instância configurada é observada separadamente por NG em loopback. A resposta contém somente metadados das interfaces e dos pools de portas. A CLI usa o mesmo parser. Se um relay estiver indisponível, a tela mantém as medições do outro. Se faltarem informações do pool, a faixa aparece como não observada.
+
+O Node Agent em laboratório identificou W2 em `20000–20999` e Standard em `22000–22999` no mesmo IPv4. Após parar somente o Standard no namespace, manteve a faixa da W2 e devolveu a ausência de observação do Standard. Os SHA-256 de `both.json` e `primary.json` são `61d25955a09bfc0541e7916647a2139f69d052e901be9a2db4c2b79bca394606` e `de96fe0105e0746056dd59a9fe6f77933faa531da2c14bf13a1eb74fada90f35`, em `LuminorP7Recovery:/var/tmp/luminor-voip-relay-inventory.wnKbzCrS`. O relatório dos 12 testes Chromium em desktop e celular com API simulada é `nap-evidence/voip-relay-inventory-frontend.json`, SHA-256 `e3af721695a95e1c0aaaf3139666484fd171a043a90c8390a86e277178729c71`.
+
+A mudança de intervalo ainda depende de aplicação e retorno próprios. Os arquivos de configuração pertencem às unidades de mídia. A publicação SIP mantém esses arquivos. O reinício exige drenagem dos diálogos e sessões, com novas chamadas bloqueadas pela operação de manutenção, além de verificação da faixa restaurada em caso de retorno.
 
 ### Listeners SIP e Perfis VoIP
 

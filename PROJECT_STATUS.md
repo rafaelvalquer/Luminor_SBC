@@ -1,5 +1,7 @@
 # Estado do projeto
 
+O Console agora mostra as faixas RTP observadas no NG de cada relay. O laboratório conferiu W2 e Standard no mesmo IPv4 e confirmou que a perda do Standard preserva a leitura da W2. A alteração de faixa no sistema instalado continua pendente. [Evidências](docs/development/console-v2/sip-trunks.md#faixas-rtp-observadas)
+
 Transcoding sob demanda passou na composição Standard/W2 nap7. O SBC usou PCMA quando comum e converteu PCMA/PCMU com G.729 na W2 quando necessário. Reoferta bilateral, failover, áudio e rejeições foram exercitados. A configuração da revisão anterior manteve o mesmo hash. [Evidências](docs/development/console-v2/sip-trunks.md#transcoding-sob-demanda)
 
 Configurações VoIP, Listeners SIP e Perfis VoIP já usam o mesmo fluxo de revisão de SIP Trunks e do Gerenciador de Rotas. Bridge e Pass-through passaram na combinação NAP, perfil, modo global e rota V2 com RTP/RTCP, recusa de ofertas e respostas incompatíveis e re-INVITE. Continuam pendentes a edição das faixas RTP por instância e a homologação instalada do bundle completo. [Contrato e resultados](docs/development/console-v2/sip-trunks.md#configurações-voip-listeners-e-perfis-voip)

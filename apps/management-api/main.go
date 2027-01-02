@@ -256,6 +256,15 @@ func routes(client *http.Client, store auth.Store, shutdown context.Context, col
 	scrape := mediaMetrics(client)
 	router.Get("/api/v1/media/metrics", collectors.media.allowScrape(scrape, mediaPermission(scrape)))
 	router.Get("/api/v1/media/metrics/stream", mediaStream(client, store.Authorize, shutdown, mediaSampleInterval))
+	mediaRead.Get("/api/v1/media/relays", func(w http.ResponseWriter, r *http.Request) {
+		var inventory []media.RelayInventory
+		status, err := agentRequest(r.Context(), client, "/v1/media/relays", &inventory)
+		if err != nil || status != http.StatusOK || len(inventory) < 1 || len(inventory) > 2 {
+			jsonResponse(w, http.StatusServiceUnavailable, map[string]string{"error": "media relay inventory unavailable"})
+			return
+		}
+		jsonResponse(w, http.StatusOK, inventory)
+	})
 	mediaRead.Get("/api/v1/media/sessions", func(w http.ResponseWriter, r *http.Request) {
 		var sessions media.SessionList
 		status, err := agentRequest(r.Context(), client, "/v1/media/sessions", &sessions)
