@@ -1,5 +1,7 @@
 # Próxima ação
 
+A sonda passou com o SIPp G.729 da rodada c1720 em loopback isolado, sem SBC. Cada braço teve duas chamadas de 8 s e 400 quadros recebidos por direção por chamada. Com uma tarefa por worker, os dois fluxos usaram dois TIDs. Com 50, usaram um TID. Em cada braço, 60 envios corresponderam univocamente ao PCAP, com diferenças máximas de 94,147 µs e 25,662 µs. Uma tentativa com desvio de 2,456 ms no relógio foi preservada como inválida. O diagnóstico de carga do SBC ainda precisa medir o recorte de 589 s. O Bridge 2×2 c1000/120 s a 10 CAPS continua prioritário após recuperação de C: e janela autorizada. [Evidência](results/ryzen-g729-sipp-send-trace-real-canary.json)
+
 Qualificada em loopback no WSL a sonda para a janela tardia G.729. O trace vinculou dois TIDs a 12 envios UDP bem-sucedidos e a um retorno EMSGSIZE. O datagrama de controle foi recebido e ficou fora do trace. A janela monotônica abriu dentro de 5 ms, sem perdas e sem suspender as threads. Ainda falta integrar e executar o recorte sincronizado em carga no SBC completo. Bridge 2×2 c1000/120 s a 10 CAPS segue na frente da fila de carga após liberar disco e autorizar a janela. [Evidência](results/ryzen-g729-sipp-send-trace-canary.json)
 
 Manter o Bridge 2×2 c1000/120 s a 10 CAPS como primeira carga após recuperar C: e revalidar a janela autorizada. Para o G.729, preparar o vínculo do TID de envio do SIPp às tuplas RTP no recorte de 589 s.

@@ -1,0 +1,55 @@
+{
+  "status": "PASS_DIRECT_SIPP_DIAGNOSTIC_ONLY",
+  "capacity_eligible": false,
+  "sbc_in_call_path": false,
+  "isolation": "WSL Recovery, private mount and loopback-only network namespace, exclusive native lab lock",
+  "kernel": "6.6.87.2-microsoft-standard-WSL2",
+  "generator_fixture_commit": "1e18fe4382737d8090f297a9f75e99d33998794d",
+  "source": "network/check_sipp_send_trace_g729.py",
+  "source_sha256": "49b69888ec13bda477f026878578af33ddf83c199245ef26542c4eb489b11ee2",
+  "sipp_sha256": "ef2e158727f8b197a24c2bde93a9bfd333bddab8876a9d11538ef28f0a8ef4a5",
+  "calls_per_arm": 2,
+  "call_media_duration_s": 8,
+  "trace_window_s": 0.6,
+  "frames_per_direction_per_call": 400,
+  "settled_pcap_packets_per_arm": 1600,
+  "maximum_accepted_clock_offset_change_ns": 100000,
+  "maximum_accepted_send_to_capture_delta_ns": 2000000,
+  "arms": [
+    {
+      "worker_tasks": 1,
+      "emitter_tids": 2,
+      "flows": 2,
+      "sends_matched": 60,
+      "maximum_send_to_capture_delta_ns": 94147,
+      "clock_offset_change_ns": 45,
+      "pcap_sha256": "d71ae3940d2e850b7af0025fee0f462954ef47405d120d52afb90e874b6985b3",
+      "trace_sha256": "57be2d1e43c8f2b309c42df09cf1fa379b3be6b1b6473ebdbbec3f95a5fdcb78"
+    },
+    {
+      "worker_tasks": 50,
+      "emitter_tids": 1,
+      "flows": 2,
+      "sends_matched": 60,
+      "maximum_send_to_capture_delta_ns": 25662,
+      "clock_offset_change_ns": 207,
+      "pcap_sha256": "bd6568408e8a29198370d384b112726b5b5d304807b2a1473b18e2468f2062c0",
+      "trace_sha256": "ebfa85cac02a07d50edbfc7f40fe9eb928faecb7b900bdd761682b543f3502bc"
+    }
+  ],
+  "preserved_rejected_attempts": [
+    {
+      "reason": "PCAP_TAIL_INCOMPLETE",
+      "pcap_packets": 1588,
+      "expected_pcap_packets": 1600,
+      "recovery": "Enable immediate capture and wait briefly after both SIPp processes exit."
+    },
+    {
+      "reason": "CLOCK_OFFSET_STEP",
+      "offset_change_ns": -2456206,
+      "pcap_packets": 1600,
+      "recovery": "Repeat with the original 100 us clock gate."
+    }
+  ],
+  "khomp_paused": false
+}

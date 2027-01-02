@@ -1,4 +1,9 @@
-{  "g729_sipp_send_trace_canary": {
+{  "g729_sipp_send_trace_real_canary": {
+    "status": "PASS_DIRECT_SIPP_DIAGNOSTIC_ONLY",
+    "evidence": "results/ryzen-g729-sipp-send-trace-real-canary.json",
+    "sha256": "3adc791928dc6885a1dbf926d0e70ddf96a19d0f4294c91e2e4158580d4c196c"
+  },
+  "g729_sipp_send_trace_canary": {
     "status": "PASS_LOOPBACK_DIAGNOSTIC_ONLY",
     "evidence": "results/ryzen-g729-sipp-send-trace-canary.json",
     "sha256": "73dc706a4cb7717b3c274a64129f4675e253f1e2c22635d42c10eb1ade7a931e"
