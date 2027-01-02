@@ -1,0 +1,53 @@
+{
+  "rtpengine_sha256": "702e6f7fd98f1827bcea8fa7256316cd95bd05b7c9be1dbebc9282506a0356f8",
+  "scope": "rtpengine_startup_ng_only",
+  "arms": [
+    {
+      "arm": "1x1",
+      "cpus": [
+        16
+      ],
+      "pollers": 1,
+      "total_threads": 12,
+      "ng_ping": true,
+      "sessions": 0,
+      "rtp_ports": [
+        32000,
+        32019
+      ]
+    },
+    {
+      "arm": "1x2",
+      "cpus": [
+        16,
+        18
+      ],
+      "pollers": 2,
+      "total_threads": 16,
+      "ng_ping": true,
+      "sessions": 0,
+      "rtp_ports": [
+        32000,
+        32019
+      ]
+    },
+    {
+      "arm": "1x4",
+      "cpus": [
+        16,
+        18,
+        20,
+        22
+      ],
+      "pollers": 4,
+      "total_threads": 24,
+      "ng_ping": true,
+      "sessions": 0,
+      "rtp_ports": [
+        32000,
+        32019
+      ]
+    }
+  ],
+  "runtime_checkout": "b3e55b267b349e90013119b5a16dd6616acaa5cd"
+}

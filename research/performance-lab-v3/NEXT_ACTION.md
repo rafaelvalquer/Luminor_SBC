@@ -1,5 +1,7 @@
 # Próxima ação
 
+O RTPengine selado iniciou em 1×1, 1×2 e 1×4 no WSL2 com 1, 2 e 4 pollers e 12, 16 e 24 threads totais. A afinidade de todas as threads, o socket privativo, o ping NG e o inventário vazio passaram em duas execuções. A próxima carga continua sendo Bridge 2×2 c1000/120 s a 10 CAPS na janela autorizada. A validação SIP/RTP e a capacidade dos braços de escala seguem pendentes. [Evidência](results/ryzen-p4-scaling-startup.json)
+
 O Ryzen reportou 16 núcleos e 32 CPUs lógicas no Windows. O WSL2 expôs 16 pares SMT. Os perfis de 1, 2 e 4 vCPUs usam pares distintos, e as funções auxiliares fixas deixam cinco pares disponíveis para o SBC. O preflight Bridge c1000/120 s a 10 CAPS passou com 231.263.141 bytes acima da reserva mínima. O Khomp ficou em operação. Revalidar espaço e exclusividade na janela autorizada. [Evidência](results/ryzen-p4-scaling-topology.json)
 
 O Perfil F ganhou controles 1×1, 1×2 e 1×4 com uma instância, quatro shards SIPp e serviços auxiliares nas mesmas CPUs. Passaram 21 testes offline e a validação de sintaxe. A repetição no WSL passou os 21 testes e qualificou o PostgreSQL 17.12 isolado nos três braços, com banco único, leitura pela função de CDR, snapshot e encerramento do socket. A próxima carga continua sendo o diagnóstico Bridge 2×2 c1000/120 s a 10 CAPS na janela autorizada. Depois, validar a partida e o canário dos braços de escala antes de medir capacidade comparável. [Receita e validação](results/P4-NATIVE-CPU-SCALING-CONTROLS.md)

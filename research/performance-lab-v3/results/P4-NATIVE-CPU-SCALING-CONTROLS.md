@@ -41,3 +41,21 @@ A execução do SBC completo, a chamada funcional, a identidade física dos núc
 O Windows reportou Ryzen 9 5950X com 16 núcleos e 32 CPUs lógicas. O WSL2 apresentou 32 vCPUs em 16 pares SMT. As funções auxiliares usam 11 pares do guest. Permanecem livres os pares 0–1, 16–17, 18–19, 20–21 e 22–23. As quatro CPUs do braço 1×4 usam pares distintos e sem sobreposição com o gerador, os serviços e a instrumentação. A leitura do guest não prova a colocação de cada vCPU nos núcleos físicos do Windows.
 
 O [verificador](../candidate/check-p4-native-scaling-topology.py) reproduz a coleta. Execute a partir de um shell WSL com a afinidade normal da bancada, antes de aplicar o cpuset do SBC. O ensaio offline também confirmou que o verificador recusa sobreposição SMT e CPU ausente. Com a distribuição atual, oito núcleos distintos no guest exigem liberar pelo menos três pares auxiliares. Um gerador externo qualificado permitiria avaliar essa redistribuição. Para usar todos os 16 núcleos físicos ou 32 threads com isolamento equivalente, a bancada precisa de recursos adicionais para funções auxiliares, ou de uma campanha separada que contabilize o compartilhamento. [Inventário e preflight Bridge](ryzen-p4-scaling-topology.json)
+
+## Partida isolada do RTPengine
+
+A partida passou duas vezes para os três braços no WSL2, em namespace privado com loopback e com o mesmo binário usado no runtime de referência. O verificador chama as funções do executor de capacidade para gerar argv, ler a topologia e verificar o NG. Cada processo respondeu ao ping na porta privativa, tinha socket próprio, mantinha o inventário vazio e foi encerrado antes da partida seguinte.
+
+| Braço | Pollers aplicados | Threads totais | CPUs das threads | Sessões NG |
+| --- | --- | --- | --- | --- |
+| 1×1 | 1 | 12 | 16 | 0 |
+| 1×2 | 2 | 16 | 16, 18 | 0 |
+| 1×4 | 4 | 24 | 16, 18, 20, 22 | 0 |
+
+Os três usaram a mesma faixa 32000–32019, sem io_uring. A prova cobre a partida do RTPengine e a resposta NG em loopback. O canário do SBC completo continua sendo o próximo gate destes perfis depois da rodada Bridge na fila. [Evidência](ryzen-p4-scaling-startup.json)
+
+```sh
+unshare --mount --net --pid --fork bash "$CHECK" "$ROOTFS" "$CHECKOUT" "$RUNTIME"
+```
+
+Use como `CHECK` o [verificador de partida](../candidate/check-p4-native-scaling-startup.sh), com finais de linha LF. `CHECKOUT` é a árvore do executor com o patch aplicado, e `ROOTFS` e `RUNTIME` são os mesmos insumos selados da receita P4.
