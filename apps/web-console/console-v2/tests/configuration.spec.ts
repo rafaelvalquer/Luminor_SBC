@@ -217,7 +217,8 @@ test("Routing Manager reutilizado e catálogo com prioridades, fallback e rotas 
   };
   await page.route("**/api/v1/config/versions/12", (route) => route.fulfill({ json: { ...revision, profile: catalog } }));
   await page.getByRole("link", { name: "Gerenciador de rotas" }).click();
-  await expect(page.getByRole("heading", { name: "Revisão de origem" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Rotas cadastradas" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Revisão de origem" })).toHaveCount(0);
   await page.getByRole("tab", { name: "Editor e simulação V2" }).press("ArrowRight");
   await expect(page.getByRole("tab", { name: "Catálogo da revisão" })).toBeFocused();
   const diagram = page.getByRole("list", { name: "Estrutura configurada da rota" });
@@ -267,6 +268,170 @@ test("simulação legada usa decisão da API e separa recusa de autorização", 
   await expect(decision).toHaveCount(0);
 });
 
+test("gerenciador restaura Fácil e publica somente o rascunho visível", async ({ page }) => {
+  await login(page);
+  const original = { ...profile.routing_v2.routes[0], period: { starts_at: "2026-12-01T00:00:00Z" },
+    direction: "inbound", failover: { mode: "disabled" } };
+  const current = { ...profile, routing_v2: { routes: [original] }, egress_number_policies: { operadora: { a: { mode: "inherit" } } } };
+  let drafts = 0;
+  let published = false;
+  const expected = { ...current, routing_v2: { routes: [{
+    ...original, priority: 0, b: { ...original.b, filter: { kind: "prefix", value: "55", source: "original" } },
+  }] } };
+  const next = { ...revision, id: 13 };
+  const oldDeployment = { id: 7, revision_id: 12, status: "applied", operation: "publish" };
+  const nextDeployment = { id: 8, revision_id: 13, status: "applied", operation: "publish", previous_revision_id: 12 };
+  await page.route("**/api/v1/config/deployments", (route) => route.fulfill({ json: {
+    active: published ? nextDeployment : oldDeployment, latest: published ? nextDeployment : null,
+  } }));
+  await page.route("**/api/v1/config/versions/12", (route) => route.fulfill({ json: { ...revision, profile: current } }));
+  await page.route("**/api/v1/config/versions/13", (route) => route.fulfill({ json: { ...next, profile: expected } }));
+  await page.route("**/api/v1/config/versions/13/compare?base=12", (route) => route.fulfill({ json: {
+    base: revision, target: next, restart_required: true, removed: [], added: [],
+  } }));
+  await page.route("**/api/v1/config/drafts", (route) => {
+    drafts++;
+    const body = route.request().postDataJSON();
+    expect(body.routing_base_revision_id).toBe(12);
+    expect(body.profile).toEqual(expected);
+    return route.fulfill({ status: 201, json: next });
+  });
+  await page.route("**/api/v1/config/validate", (route) => route.fulfill({ json: { id: 21, revision_id: 13, result: "approved" } }));
+  await page.route("**/api/v1/config/publish", (route) => {
+    expect(route.request().postDataJSON()).toEqual({ revision_id: 13, restart_authorized: true, expected_active_deployment_id: 7 });
+    published = true;
+    return route.fulfill({ status: 202, json: { ...nextDeployment, status: "pending" } });
+  });
+  await page.getByRole("link", { name: "Gerenciador de rotas" }).click();
+  const edit = page.getByRole("button", { name: "Editar Rota principal" });
+  await expect(page.getByRole("heading", { name: "Gerenciador de rotas" })).toBeVisible();
+  const search = page.getByLabel("Buscar rotas");
+  await search.fill("inexistente");
+  await expect(page.getByText("Nenhuma rota corresponde à busca.")).toBeVisible();
+  await search.fill("operadora");
+  await expect(edit).toBeVisible();
+  if (process.env.ROUTING_SCREENSHOTS) await page.screenshot({ path: process.env.ROUTING_SCREENSHOTS + "/rotas.png" });
+  await edit.press("Enter");
+  const mode = page.getByLabel("Modo de numeração");
+  const b = page.getByRole("group", { name: "Número B", exact: true });
+  for (const label of ["Direção comercial", "Início do funcionamento", "Fim do funcionamento"]) {
+    await expect(page.getByLabel(label)).toHaveCount(0);
+  }
+  await expect(page.getByRole("heading", { name: "Política de egresso de local_lab" })).toHaveCount(0);
+  await page.getByLabel("Prioridade", { exact: true }).fill("100");
+  await page.getByLabel("Prioridade", { exact: true }).fill("101");
+  await page.getByRole("button", { name: "Salvar no rascunho" }).click();
+  await expect(mode).toBeVisible();
+  await page.getByLabel("Prioridade", { exact: true }).fill("0");
+  await b.getByLabel("Tipo de filtro").selectOption("prefix");
+  await b.getByLabel("Prefixo do filtro").fill("55");
+  if (process.env.ROUTING_SCREENSHOTS) await page.screenshot({ path: process.env.ROUTING_SCREENSHOTS + "/facil.png", fullPage: true });
+  await mode.selectOption("regex");
+  await expect(page.getByLabel("Tipo de filtro")).toHaveCount(0);
+  await expect(page.getByLabel("Tipo de manipulação")).toHaveCount(0);
+  await expect(b.getByLabel("Expressão de correspondência")).toHaveValue("^55.*$");
+  await mode.selectOption("easy");
+  await expect(b.getByLabel("Prefixo do filtro")).toHaveValue("55");
+  await mode.selectOption("regex");
+  await b.getByLabel("Expressão de correspondência").fill("^99[0-9]{2}$");
+  await page.getByRole("group", { name: "Alterar número de B" }).getByLabel("Expressão de substituição").fill("/^(99)([0-9]{2})$/55$2/");
+  if (process.env.ROUTING_SCREENSHOTS) await page.screenshot({ path: process.env.ROUTING_SCREENSHOTS + "/expressao-regular.png", fullPage: true });
+  await mode.selectOption("easy");
+  await expect(page.getByText(/Os valores anteriores do modo Fácil foram restaurados/)).toBeVisible();
+  await expect(b.getByLabel("Prefixo do filtro")).toHaveValue("55");
+  await mode.selectOption("regex");
+  await expect(b.getByLabel("Expressão de correspondência")).toHaveValue("^99[0-9]{2}$");
+  await mode.selectOption("easy");
+  await page.getByRole("button", { name: "Salvar no rascunho" }).click();
+  expect(drafts).toBe(0);
+  await page.getByRole("button", { name: "Compilar e criar rascunho" }).click();
+  await expect(page.getByText(/Rascunho #13 salvo e compilado/)).toBeVisible();
+  await page.getByRole("link", { name: "Simulação e cabeçalhos" }).click();
+  await page.getByRole("link", { name: "Gerenciador de rotas" }).click();
+  await page.getByRole("button", { name: "Retomar rascunho #13" }).click();
+  await page.getByRole("button", { name: "Validar com a engine" }).click();
+  await expect(page.getByText("Validação aprovada.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Publicar revisão #13" })).toBeDisabled();
+  await page.getByLabel("Autorizar reinício da sinalização para esta operação").check();
+  await page.getByRole("button", { name: "Publicar revisão #13" }).click();
+  await expect(page.getByText("Revisão aplicada.", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Carregar rotas atuais" }).click();
+  await expect(page.getByRole("row", { name: /Rota principal/ }).getByRole("cell", { name: "0", exact: true })).toBeVisible();
+  expect(drafts).toBe(1);
+});
+
+test("rota histórica com ERE restaura o original ao cancelar e permite salvar ERE", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await login(page);
+  const original = { ...profile.routing_v2.routes[0], b: {
+    filter: { kind: "regex", pattern: "^7[0-9]+$", source: "original" },
+    manipulation: { kind: "regex", expression: "/^(7)([0-9]+)$/9$2/", source: "original" },
+  } };
+  await page.route("**/api/v1/config/versions/12", (route) => route.fulfill({ json: {
+    ...revision, profile: { ...profile, routing_v2: { routes: [original] } },
+  } }));
+  let draft = 0;
+  await page.route("**/api/v1/config/drafts", (route) => {
+    draft++;
+    const b = route.request().postDataJSON().profile.routing_v2.routes[0].b;
+    expect(b).toEqual({ ...original.b, filter: { ...original.b.filter, pattern: "^8[0-9]+$" } });
+    return route.fulfill({ status: 201, json: { ...revision, id: 13 } });
+  });
+  await page.getByRole("button", { name: "Menu", exact: true }).click();
+  await page.getByRole("link", { name: "Gerenciador de rotas" }).click();
+  const edit = page.getByRole("button", { name: "Editar Rota principal" });
+  await edit.click();
+  const mode = page.getByLabel("Modo de numeração");
+  const b = page.getByRole("group", { name: "Número B", exact: true });
+  await expect(mode).toHaveValue("regex");
+  await mode.selectOption("easy");
+  await expect(b.getByLabel("Tipo de filtro")).toHaveValue("any");
+  await expect(page.getByText(/Os campos que usavam expressão regular/)).toBeVisible();
+  await page.getByRole("button", { name: "Cancelar edição" }).click();
+  await expect(edit).toBeFocused();
+  await edit.press("Enter");
+  await expect(mode).toHaveValue("regex");
+  await expect(b.getByLabel("Expressão de correspondência")).toHaveValue("^7[0-9]+$");
+  await b.getByLabel("Expressão de correspondência").fill("^8[0-9]+$");
+  await page.getByRole("button", { name: "Salvar no rascunho" }).click();
+  await page.getByRole("button", { name: "Compilar e criar rascunho" }).click();
+  await expect(page.getByText(/Rascunho #13 salvo e compilado/)).toBeVisible();
+  expect(draft).toBe(1);
+});
+
+test("adição parte da lista vazia e reabre a regra que o compilador recusa", async ({ page }) => {
+  await login(page);
+  const empty = { ...profile, routing_v2: { routes: [] } };
+  await page.route("**/api/v1/config/versions/12", (route) => route.fulfill({ json: { ...revision, profile: empty } }));
+  await page.route("**/api/v1/config/drafts", (route) => {
+    const added = route.request().postDataJSON().profile.routing_v2.routes[0];
+    expect(added).toEqual({
+      id: "saida-regional", name: "Saída regional", description: "", enabled: false, priority: 99,
+      direction: "outbound", period: {}, inbound: "pbx", target: { trunk: "operadora" }, media_profile: "pcma",
+      a: numberPolicy, b: { ...numberPolicy, filter: { source: "original", kind: "regex", pattern: "[0-9]+" } },
+    });
+    return route.fulfill({ status: 422, json: { error: "profile rejected by compiler", diagnostics: [{
+      field: "routing_v2.routes[0].b.filter.pattern", code: "invalid_number_policy", message: "Use uma expressão POSIX com âncoras.",
+    }] } });
+  });
+  await page.getByRole("link", { name: "Gerenciador de rotas" }).click();
+  await expect(page.getByText("Nenhuma rota cadastrada.")).toBeVisible();
+  await page.getByRole("button", { name: "Adicionar rota", exact: true }).press("Enter");
+  await page.getByLabel("Nome", { exact: true }).fill("Saída regional");
+  await page.getByLabel("Prioridade", { exact: true }).fill("99");
+  await page.getByLabel("SIP Trunk de origem").selectOption("pbx");
+  await page.getByLabel("SIP Trunk de destino").selectOption("operadora");
+  await page.getByLabel("Perfil de mídia", { exact: true }).selectOption("pcma");
+  await page.getByLabel("Modo de numeração").selectOption("regex");
+  const expression = page.getByRole("group", { name: "Número B", exact: true }).getByLabel("Expressão de correspondência");
+  await expression.fill("[0-9]+");
+  await page.getByRole("button", { name: "Salvar no rascunho" }).click();
+  await page.getByRole("button", { name: "Compilar e criar rascunho" }).click();
+  await expect(expression).toHaveAttribute("aria-invalid", "true");
+  await expect(expression).toHaveValue("[0-9]+");
+  await expect(page.getByRole("alert")).toContainText("Use uma expressão POSIX com âncoras.");
+});
+
 test("HMR usa a API de simulação e mantém valor sensível fora da prévia", async ({ page }) => {
   await login(page, "operator");
   const message = "INVITE sip:demo@example.invalid SIP/2.0\nAuthorization: Digest fixture-ref\n\n";
@@ -288,17 +453,17 @@ test("HMR usa a API de simulação e mantém valor sensível fora da prévia", a
 });
 
 test("editor compartilhado projeta o diff antes de mostrar o artefato", async ({ page }) => {
-  test.skip(process.env.VITE_ROUTING_V2_DEPLOY !== "1", "Revisão de publicação opt-in");
   await login(page);
-  await page.route("**/api/v1/config/deployments", (route) => route.fulfill({ json: {
-    active: { id: 1, revision_id: 11, operation: "publish", status: "applied" }, latest: null,
-  } }));
-  await page.route("**/api/v1/config/versions/12/compare?base=11", (route) => route.fulfill({ json: {
-    base: { ...revision, id: 11 }, target: revision, first_changed_line: 4, restart_required: true,
+  await page.route("**/api/v1/config/drafts", (route) => route.fulfill({ status: 201, json: { ...revision, id: 13 } }));
+  await page.route("**/api/v1/config/versions/13/compare?base=12", (route) => route.fulfill({ json: {
+    base: revision, target: { ...revision, id: 13 }, first_changed_line: 4, restart_required: true,
     removed: ["socket=udp:192.168.60.20:5060"], added: ['modparam("tls_mgm", "ca_list", "/fixture-private-ca.pem")'],
   } }));
   await page.getByRole("link", { name: "Gerenciador de rotas" }).click();
-  await page.getByRole("button", { name: "Revisar publicação da revisão #12" }).click();
+  await page.getByRole("button", { name: "Editar Rota principal" }).click();
+  await page.getByLabel("Nome", { exact: true }).fill("Rota atualizada");
+  await page.getByRole("button", { name: "Salvar no rascunho" }).click();
+  await page.getByRole("button", { name: "Compilar e criar rascunho" }).click();
   await page.getByText("Diferenças do artefato a partir da linha 4").click();
   await expect(page.getByText("[linha sensível oculta]", { exact: true })).toBeVisible();
   await expect(page.getByText("fixture-private-ca.pem", { exact: false })).toHaveCount(0);

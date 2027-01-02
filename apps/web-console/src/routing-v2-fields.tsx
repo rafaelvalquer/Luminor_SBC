@@ -46,13 +46,13 @@ function initManipulation(kind: NumberManipulation["kind"], source: NumberManipu
   }
 }
 
-function NumberFilterFields({ side, filter, onChange, advanced }: {
-  side: "a" | "b"; filter: NumberFilter; onChange: (value: NumberFilter) => void; advanced: boolean;
+export function NumberFilterFields({ side, filter, onChange, advanced, compact = false }: {
+  side: "a" | "b"; filter: NumberFilter; onChange: (value: NumberFilter) => void; advanced: boolean; compact?: boolean;
 }) {
   const name = `${side}.filter`;
   return (
     <fieldset className="route-number-fields">
-      <legend>Filtro do número {side.toUpperCase()}</legend>
+      <legend>{compact ? "Número" : "Filtro do número"} {side.toUpperCase()}</legend>
       <RouteField name={`${name}.source`} label="Representação do filtro">
         <select value={filter.source} onChange={(event) =>
           onChange({ ...filter, source: event.currentTarget.value as NumberFilter["source"] })}>
@@ -94,21 +94,21 @@ function NumberFilterFields({ side, filter, onChange, advanced }: {
             placeholder="^[0-9]{8}$" value={filter.pattern} onChange={(event) =>
               onChange({ ...filter, pattern: event.currentTarget.value })} />
         </RouteField> :
-        <p className="route-expression-preview">ERE do filtro <code>{equivalentFilter(filter)}</code></p>}
+        !compact && <p className="route-expression-preview">ERE do filtro <code>{equivalentFilter(filter)}</code></p>}
     </fieldset>
   );
 }
 
 export function NumberManipulationFields({
-  side, manipulation, onChange, advanced, name = `${side}.manipulation`, showSource = true,
+  side, manipulation, onChange, advanced, name = `${side}.manipulation`, showSource = true, compact = false,
 }: {
   side: "a" | "b"; manipulation: NumberManipulation;
-  onChange: (value: NumberManipulation) => void; advanced: boolean; name?: string; showSource?: boolean;
+  onChange: (value: NumberManipulation) => void; advanced: boolean; name?: string; showSource?: boolean; compact?: boolean;
 }) {
   const equivalent = equivalentManipulation(manipulation);
   return (
     <fieldset className="route-number-fields">
-      <legend>Manipulação do número {side.toUpperCase()}</legend>
+      <legend>{compact ? "Alterar número de" : "Manipulação do número"} {side.toUpperCase()}</legend>
       {showSource && <RouteField name={`${name}.source`} label="Representação da manipulação">
         <select value={manipulation.source} onChange={(event) =>
           onChange({ ...manipulation, source: event.currentTarget.value as NumberManipulation["source"] })}>
@@ -120,22 +120,22 @@ export function NumberManipulationFields({
         <select value={manipulation.kind} onChange={(event) =>
           onChange(initManipulation(event.currentTarget.value as NumberManipulation["kind"], manipulation.source))}>
           <option value="keep">Manter número</option>
-          <option value="affix">Strip, prepend e append</option>
+          <option value="affix">{compact ? "Remover ou acrescentar dígitos" : "Strip, prepend e append"}</option>
           <option value="replace_prefix">Substituir prefixo</option>
           <option value="replace">Substituir número completo</option>
           {advanced && <option value="regex">Expressão regular</option>}
         </select>
       </RouteField>
       {manipulation.kind === "affix" && <>
-        <RouteField name={`${name}.strip`} label="Strip · dígitos iniciais">
-          <input type="number" required min={0} max={20} value={manipulation.strip} onChange={(event) =>
+        <RouteField name={`${name}.strip`} label={compact ? "Remover dígitos do início" : "Strip · dígitos iniciais"}>
+          <input type="number" required min={0} max={20} value={Number.isNaN(manipulation.strip) ? "" : manipulation.strip} onChange={(event) =>
             onChange({ ...manipulation, strip: event.currentTarget.valueAsNumber })} />
         </RouteField>
-        <RouteField name={`${name}.prepend`} label="Prepend · prefixo">
+        <RouteField name={`${name}.prepend`} label={compact ? "Adicionar no início" : "Prepend · prefixo"}>
           <input maxLength={21} pattern={"\\+?[0-9]{1,20}"} value={manipulation.prepend} onChange={(event) =>
             onChange({ ...manipulation, prepend: event.currentTarget.value })} />
         </RouteField>
-        <RouteField name={`${name}.append`} label="Append · sufixo">
+        <RouteField name={`${name}.append`} label={compact ? "Adicionar no fim" : "Append · sufixo"}>
           <input maxLength={20} inputMode="numeric" pattern="[0-9]*" value={manipulation.append} onChange={(event) =>
             onChange({ ...manipulation, append: event.currentTarget.value })} />
         </RouteField>
@@ -157,7 +157,7 @@ export function NumberManipulationFields({
             placeholder="/^([0-9]{8})$/11$1/" value={manipulation.expression} onChange={(event) =>
               onChange({ ...manipulation, expression: event.currentTarget.value })} />
         </RouteField>}
-      {equivalent && <p className="route-expression-preview">ERE da manipulação <code>{equivalent}</code></p>}
+      {!compact && equivalent && <p className="route-expression-preview">ERE da manipulação <code>{equivalent}</code></p>}
       {manipulation.kind === "affix" && manipulation.strip > 0 &&
         <p className="muted">O strip exige a quantidade indicada de dígitos ASCII no início do número.</p>}
     </fieldset>
@@ -177,11 +177,12 @@ export function NumberPolicyFields({ side, policy, onChange, advanced }: {
   );
 }
 
-export function RegexExamples() {
+export function RegexExamples({ compact = false }: { compact?: boolean }) {
   return (
     <details className="route-examples">
       <summary>Exemplos de expressões POSIX ERE</summary>
       <p>Use <code>/expressão/substituição/</code> e referências <code>$1</code> a <code>$9</code>. O compilador valida as expressões ao criar o rascunho.</p>
+      {compact && <p>Use âncoras ^ e $, dígitos ASCII, classes como [0-9] e grupos de captura. Limite de 128 caracteres em cada parte. A substituição aceita dígitos, + inicial e referências de captura, sem flags.</p>}
       <dl>
         <div><dt>Adicionar DDD</dt><dd><code>^[0-9]&#123;8&#125;$</code><br /><code>/^([0-9]&#123;8&#125;)$/11$1/</code></dd></div>
         <div><dt>Remover DDI</dt><dd><code>^\+55[0-9]&#123;10&#125;$</code><br /><code>/^\+55([0-9]&#123;10&#125;)$/$1/</code></dd></div>

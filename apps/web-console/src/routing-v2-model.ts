@@ -56,7 +56,7 @@ export type MediaProfile = {
 
 export type Profile = Record<string, unknown> & {
   trunks: { id: string; direction: "inbound" | "outbound"; transport?: SIPTransport }[];
-  routes?: { inbound: string }[];
+  routes?: { inbound: string; number?: string; prefix?: string; outbound?: string; route_group?: string }[];
   route_groups?: Record<string, {
     strategy: "priority" | "least_cost" | "weighted";
     members: { trunk: string; enabled?: boolean; tariffs?: unknown[] }[];

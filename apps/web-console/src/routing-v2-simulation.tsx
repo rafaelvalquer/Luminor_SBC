@@ -82,6 +82,7 @@ function DecisionResult({ decision, route }: { decision: Decision; route: Profil
         <NumberResult side="B" numbers={decision.b} />
       </div>
       {selected && <dl>
+        <div><dt>Prioridade</dt><dd>{selected.priority}</dd></div>
         <div><dt>Perfil de mídia</dt><dd>{decision.media_profile ?? selected.media_profile}</dd></div>
         {decision.requested_transcoding_engine && <div><dt>Engine solicitada</dt>
           <dd>{transcodingEngineLabels[decision.requested_transcoding_engine]}</dd></div>}

@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useState, type FormEvent, type ReactNode } from "react";
 import type { CompilerDiagnostic } from "./api";
 import { DiagnosticContext, NumberPolicyFields, RegexExamples, RouteField } from "./routing-v2-fields";
 import {
@@ -6,8 +6,9 @@ import {
   type Profile, type RoutingRoute,
 } from "./routing-v2-model";
 
-function RouteDestinations({ profile, route, update }: {
+export function RouteDestinations({ profile, route, update, compact = false, originFields, destinationFields }: {
   profile: Profile; route: RoutingRoute; update: (fields: Partial<RoutingRoute>) => void;
+  compact?: boolean; originFields?: ReactNode; destinationFields?: ReactNode;
 }) {
   const { egresses, groups, media } = getRouteOptions(profile, route.inbound);
   const kind = targetKind(route.target);
@@ -21,8 +22,8 @@ function RouteDestinations({ profile, route, update }: {
   return (
     <div className="route-columns">
       <fieldset className="route-number-fields">
-        <legend>Origem</legend>
-        <RouteField name="inbound" label="NAP Origem">
+        <legend>{compact ? "Chamada de origem" : "Origem"}</legend>
+        <RouteField name="inbound" label={compact ? "SIP Trunk de origem" : "NAP Origem"}>
           <select required value={route.inbound} onChange={(event) => {
             const inbound = event.currentTarget.value;
             const compatible = getRouteOptions(profile, inbound);
@@ -30,8 +31,10 @@ function RouteDestinations({ profile, route, update }: {
             const nextTarget = ids.includes(target) ? target : "";
             update({
               inbound, target: kind === "trunk" ? { trunk: nextTarget } : { group: nextTarget },
-              media_profile: compatible.media.some(([id]) => id === route.media_profile) ? route.media_profile : "",
-              failover: nextTarget || route.failover?.mode !== "override" ? route.failover : { mode: "inherit" },
+              media_profile: compatible.media.some(([id]) => id === route.media_profile) ? route.media_profile :
+                (compact && !route.media_profile && compatible.media.length === 1 ? compatible.media[0][0] : ""),
+              ...(!compact && !nextTarget && route.failover?.mode === "override" ? { failover: { mode: "inherit" as const } } : {}),
+
             });
           }}>
             <option value="">Selecione um ingresso</option>
@@ -39,24 +42,25 @@ function RouteDestinations({ profile, route, update }: {
               <option key={id}>{id}</option>)}
           </select>
         </RouteField>
+        {originFields}
       </fieldset>
       <fieldset className="route-number-fields">
-        <legend>Destino</legend>
+        <legend>{compact ? "Chamada de destino" : "Destino"}</legend>
         <RouteField name="target" label="Tipo de destino">
           <select value={kind} onChange={(event) => update({
             target: event.currentTarget.value === "trunk" ? { trunk: "" } : { group: "" },
-            failover: route.failover?.mode === "override" ? { mode: "inherit" } : route.failover,
+            ...(!compact && route.failover?.mode === "override" ? { failover: { mode: "inherit" as const } } : {}),
           })}>
-            <option value="trunk">NAP Destino</option>
-            <option value="group">Route Group</option>
+            <option value="trunk">{compact ? "SIP Trunk" : "NAP Destino"}</option>
+            <option value="group">{compact ? "Grupo de rotas" : "Route Group"}</option>
           </select>
         </RouteField>
-        <RouteField name={`target.${kind}`} label={kind === "trunk" ? "NAP Destino" : "Route Group"}>
+        <RouteField name={`target.${kind}`} label={kind === "trunk" ? (compact ? "SIP Trunk de destino" : "NAP Destino") : (compact ? "Grupo de rotas" : "Route Group")}>
           <select required value={target} disabled={!route.inbound} onChange={(event) => {
             const value = event.currentTarget.value;
             update({
               target: kind === "trunk" ? { trunk: value } : { group: value },
-              failover: route.failover?.mode === "override" ? { mode: "inherit" } : route.failover,
+              ...(!compact && route.failover?.mode === "override" ? { failover: { mode: "inherit" as const } } : {}),
             });
           }}>
             <option value="">Selecione um destino</option>
@@ -77,9 +81,11 @@ function RouteDestinations({ profile, route, update }: {
           }}>
             <option value="inherit">Herdar do destino</option>
             <option value="disabled">Desativar</option>
-            {canOverride && <option value="override">Substituir política do grupo</option>}
+            {(canOverride || route.failover?.mode === "override") && <option value="override">Substituir política do grupo</option>}
           </select>
         </RouteField>
+        {compact && route.failover?.mode === "override" && !canOverride &&
+          <p role="status">O destino selecionado exige outra política de failover.</p>}
         {route.failover?.mode === "override" && <>
           <RouteField name="failover.retries" label="Tentativas adicionais">
             <input type="number" required min={1} max={Math.max(1, enabledMembers.length - 1)}
@@ -100,6 +106,7 @@ function RouteDestinations({ profile, route, update }: {
             </select>
           </RouteField>
         </>}
+        {destinationFields}
       </fieldset>
     </div>
   );
