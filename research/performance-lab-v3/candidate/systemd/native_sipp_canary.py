@@ -114,7 +114,7 @@ def start_console(stack, out):
         "--setenv=NODE_PATH=/modules", "--setenv=HOME=/tmp",
         "--setenv=TMPDIR=/tmp", "--setenv=XDG_CONFIG_HOME=/tmp",
         "--", "/usr/local/bin/p4-console-browser", "--wait-for-baseline",
-        "--expect-sessions", "4", "--phase-timing",
+        "--expect-sessions", "4",
     )
     deadline = time.monotonic() + 25
     while time.monotonic() < deadline:
