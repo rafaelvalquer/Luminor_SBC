@@ -1,0 +1,40 @@
+{
+  "classification": "VERIFIED_OVERLAY_RUNTIME_PENDING",
+  "capacity_eligible": false,
+  "benchmark_started": false,
+  "base_executor_commit": "20f258e134af41146debfe5f9f2414cec8f9d287",
+  "patch": "candidate/g729-c1720-late-sipp-send-trace.patch",
+  "patch_sha256": "3a3dac76d0134c562e514600c2d960fc6f2f72f761e0f8e249c886dd4939c5f1",
+  "profile": {
+    "mode": "passthrough_g729",
+    "instances": 4,
+    "calls": 1720,
+    "caps": 10,
+    "sustained_seconds": 600,
+    "management_api_cpu": 6
+  },
+  "observer": {
+    "generator_shard": 3,
+    "recorder_cpu": 14,
+    "window_offset_ms": 588900,
+    "window_duration_ms": 950,
+    "setup_lead_seconds": 5,
+    "source_port_rank_start": 7,
+    "source_port_rank_end_exclusive": 71
+  },
+  "historical_cohort_verified": {
+    "witness": "results/ryzen-g729-c1720-w600-gap-offer-order.json",
+    "selected_ports": 64,
+    "affected_flows_in_selected_ports": 49,
+    "affected_flows_total": 49,
+    "coverage_must_be_reverified_with_fresh_sip_ng_and_rtp_evidence": true
+  },
+  "checks": [
+    "git apply --check against sealed execution checkout",
+    "applied files parsed with Python AST and bash -n after normalization",
+    "known profile accepted and four incompatible profiles rejected",
+    "synthetic complete port roster accepted and truncated roster rejected",
+    "archived ordinal cohort covers every known long-gap flow"
+  ],
+  "khomp_paused": false
+}

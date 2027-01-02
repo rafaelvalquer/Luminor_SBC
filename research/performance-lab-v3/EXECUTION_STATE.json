@@ -1,4 +1,9 @@
-{  "g729_sipp_send_trace_real_canary": {
+{  "g729_c1720_late_send_trace_prepare": {
+    "status": "VERIFIED_OVERLAY_RUNTIME_PENDING",
+    "evidence": "results/ryzen-g729-c1720-late-send-trace-preparation.json",
+    "sha256": "7641d9cd63f133fe510031ff6a9e5970aa861442ddff96485c37c6808f22291c"
+  },
+  "g729_sipp_send_trace_real_canary": {
     "status": "PASS_DIRECT_SIPP_DIAGNOSTIC_ONLY",
     "evidence": "results/ryzen-g729-sipp-send-trace-real-canary.json",
     "sha256": "3adc791928dc6885a1dbf926d0e70ddf96a19d0f4294c91e2e4158580d4c196c"
