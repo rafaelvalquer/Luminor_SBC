@@ -4,6 +4,8 @@ Estado corrente da pesquisa de performance do SBC. Este arquivo é a memória de
 deve ser lido antes de cada iteração (inclusive após troca automática de modelo) e atualizado
 ao final dela.
 
+A prova de próximo salto por dois proxies foi funcional, isolada e sem carga. A hipótese, os baselines e o próximo passo da pesquisa de performance seguem registrados abaixo.
+
 A seleção RTP do perfil SIP passou chamadas diretas e failover PCMA com os dois relays no laboratório. Hipótese, baselines e próximo passo de performance seguem abaixo.
 
 O bundle `90bd4fd7` confirmou a paridade do simulador com a sinalização em seis chamadas funcionais de NAP, perfil, modo global e rota V2. A verificação de publicação em VM permanece funcional. A hipótese, os baselines e o próximo passo de pesquisa continuam registrados abaixo.

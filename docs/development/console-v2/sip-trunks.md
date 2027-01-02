@@ -135,6 +135,16 @@ As faixas RTP e interfaces pertencem às instâncias Standard e W2. A revisão S
 
 O compilador passou a aceitar listeners sem NAP associada. O OpenSIPS abre o socket, mas a ACL de ingresso só associa mensagens que chegam no listener configurado no trunk. A bancada abriu UDP 5050 e 5060 no mesmo IP e recebeu SIP 403 em OPTIONS e INVITE nas duas portas sem associação. Nos listeners ativos, as chamadas de controle preservaram roteamento, failover, áudio bilateral e drenagem. A tentativa de duplicar o mesmo bind foi recusada pelo compilador. A evidência está em `LuminorP7Recovery:/var/tmp/luminor-nap-proxy-route.FtYbRKXQ/result.log`, SHA-256 `798047c44e54392851d5ebc2a5b68c581d1a67d08477b7de3b7562d1673d29cf`.
 
+### Prova nativa de encaminhamento por dois proxies
+
+A bancada usa OpenSIPS 3.6.11 nap10 e dois proxies OpenSIPS em rede descartável. As sondas OPTIONS mantêm estado separado por proxy. A seleção usa o Call-ID de ingresso e considera somente proxies com estado UP. O SBC define o próximo salto antes de criar a perna B2B e mantém a Request-URI da NAP. Quando o cabeçalho Route inicial é habilitado, o contexto da tentativa fornece o mesmo endereço selecionado. [Contrato do cliente B2B no OpenSIPS 3.6](https://docs.opensips.org/manual/3-6/modules/b2b_logic/)
+
+Passaram oito chamadas UDP. A captura confirmou quatro diálogos por modo com o mesmo salto físico para INVITE, ACK de 2xx e BYE. Houve RTP 8/8, RTCP bilateral e drenagem. A perda de um proxy preservou a chamada que usava o outro. O SBC encaminhou chamadas novas ao proxy restante, devolveu 503 sem egresso direto na ausência dos dois e voltou a usar o proxy que recuperou as sondas.
+
+Execute `lab/verify-nap-proxy-b2b.py` em um namespace Linux novo com `--opensips`, `--modules`, `--rtpengine` e `--pcap`. Para o segundo recorte, acrescente `--route-header` e use outro namespace. As evidências estão em `LuminorP7Recovery:/var/tmp/luminor-nap-proxy-native.hYZihNuz`. SHA-256 do PCAP com Route · `5db01d691ae8a8182a22be20538d6049a28b4150954924a416bac157989dd5de`. SHA-256 do PCAP sem Route · `ebaf5ce25ecb68aed5e77c98116b410cff642e991c173923da28a10b1f5e9ba0`.
+
+A prova usa Record-Route do próprio proxy inicial. O cadastro no Console, o contrato compilado de pools por NAP e os ensaios com TCP, Digest, Record-Route em endereço distinto, failover entre NAPs e CDR seguem pendentes.
+
 ## Configurações VoIP, Listeners e Perfis VoIP
 
 As três áreas editam a revisão de configuração usada pelo Gerenciador de Rotas e por SIP Trunks. O rascunho preserva os demais campos, o Node Agent compila a configuração, e a aplicação e o retorno usam o histórico existente. A ausência de `voip_mode` mantém a política legada por rota, inclusive conversões já instaladas. A ausência de `voip_profile` mantém os codecs definidos pela rota naquele trunk. A atualização dispensa uma migração de banco.
