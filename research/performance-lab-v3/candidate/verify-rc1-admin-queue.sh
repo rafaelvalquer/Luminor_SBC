@@ -75,6 +75,13 @@ cleanup() {
     local status=$?
     trap - EXIT
     if [[ $wire_canary == 1 && $(systemctl show -p LoadState --value "$wire_unit") != not-found ]]; then
+        if [[ $load_c1640 == 1 && $status != 0 ]]; then
+            touch /proof/wire-stop
+            for attempt in {1..120}; do
+                [[ $(systemctl show -p SubState --value "$wire_unit") == running ]] || break
+                sleep .25
+            done
+        fi
         systemctl stop "$wire_unit" || status=1
     fi
     for pid in "$api" "$agent"; do

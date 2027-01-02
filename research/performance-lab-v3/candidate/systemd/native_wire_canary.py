@@ -70,7 +70,9 @@ def record_sample(directory, index, *, drain=0):
 def record_load_samples(root, stop, deadline):
     window_file = root / "load-window.json"
     while not window_file.is_file():
-        if stop.is_file() or time.monotonic() >= deadline:
+        if stop.is_file():
+            return []
+        if time.monotonic() >= deadline:
             raise RuntimeError("janela sustentada ausente")
         time.sleep(0.05)
     plan = json.loads(window_file.read_bytes())
@@ -81,10 +83,19 @@ def record_load_samples(root, stop, deadline):
     directory = root / "rtp-samples"
     directory.mkdir()
     reports = []
+
+    def preserve():
+        status = "CAPTURED_PENDING_REPLAY" if len(reports) == 3 else "INTERRUPTED"
+        (directory / "report.json").write_text(json.dumps({
+            "status": status, "samples": reports}, indent=2) + "\n")
+        return reports
+
     for index, offset in enumerate(plan["offsets"], 1):
         scheduled = plan["start_epoch"] + offset
         while time.time() < scheduled:
-            if stop.is_file() or time.monotonic() >= deadline:
+            if stop.is_file():
+                return preserve()
+            if time.monotonic() >= deadline:
                 raise RuntimeError("campanha interrompida antes do recorte")
             time.sleep(min(0.05, max(0, scheduled - time.time())))
         pcap, log, start, end = record_sample(directory, index)
@@ -94,8 +105,8 @@ def record_load_samples(root, stop, deadline):
                         "payload_window_epoch": [start, end], "capture_log_dropped": 0,
                         "capture_log_sha256": digest(log), "packet_cap": SAMPLE_PACKET_CAP,
                         "scheduled_epoch": scheduled})
-    (directory / "report.json").write_text(json.dumps({
-        "status": "CAPTURED_PENDING_REPLAY", "samples": reports}, indent=2) + "\n")
+        preserve()
+    return reports
 
 
 def sample_rtp(path, start, end):
@@ -195,7 +206,7 @@ def main():
         deadline = time.monotonic() + (1400 if load else 180)
         captures = []
         if load:
-            record_load_samples(root, stop, deadline)
+            captures = record_load_samples(root, stop, deadline)
         elif clock is not None:
             captures = record_samples(root, stop, deadline)
         while not stop.is_file():
@@ -205,7 +216,8 @@ def main():
     if not result["complete"]:
         raise RuntimeError("gravador contínuo encerrou com erro ou descarte")
     if load:
-        proof = {"status": "CAPTURED_PENDING_REPLAY", "capacity_eligible": False}
+        status = "CAPTURED_PENDING_REPLAY" if len(captures) == 3 else "INTERRUPTED"
+        proof = {"status": status, "capacity_eligible": False}
         (root / "wire-canary.json").write_text(json.dumps(proof) + "\n")
         return
     if captures:

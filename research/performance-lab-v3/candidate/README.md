@@ -377,6 +377,20 @@ Para uma comparação no WSL, inicie `sample-native-other-wsl.ps1` no Windows co
 
 Use `-PersistentWsl` para manter uma sonda de processos por distribuição WSL em execução. A cada amostra, o observador ainda verifica os processos do Windows e a lista de distribuições ativas. Mudança na lista, falha de comunicação ou amostra vencida invalidam a cobertura. Se usar `-StopPath`, crie esse arquivo após o término do lançador para o observador emitir a última amostra e encerrar suas sondas.
 
+### G.729 c1640 no pacote RC.1 instalado
+
+Prepare a fixture nativa com o pacote, o runtime e os binários administrativos selados da bancada. Além de `--expand-g729 --sipp`, passe `--wire-canary --clock-canary --load-c1640 --c1640-reference` com o `bridge/result.json` íntegro da referência. O lançador `systemd/run-rc1-transition-native.sh` exige o caminho da observação externa, o rootfs, a fixture nova, um diretório novo de evidência, o Console compilado e sua sonda Chromium.
+
+O executor mantém 1.640 chamadas como alvo, 10 CAPS e 600 s de janela sustentada em 4×1. A execução gera amostras por processo, a série dos quatro sockets NG, estatísticas SIPp, capturas SIP/NG, RTP contínuo comprimido, três recortes integrais, telemetria do Console e conciliação CDR. O marcador `CAPTURED_C1640_PENDING_INDEPENDENT_REPLAY` indica coleta e rollback concluídos.
+
+Execute o auditor com a pasta `proof` da rodada, a referência íntegra e um arquivo novo para o resultado. Use CPUs fora do orçamento do SBC ou aguarde o encerramento da bancada antes do replay.
+
+```text
+python3 -B research/performance-lab-v3/candidate/audit-installed-c1640.py PROOF REFERENCIA RESULTADO
+```
+
+O replay usa as capturas do ensaio para vincular SIP, NG, mídia e CDR. Os resultados de CPU por processo desta versão cobrem sinalização, mídia e geração de chamadas. A comparação de capacidade exige um controle equivalente e a evidência de qualidade das duas rodadas.
+
 Para investigar as pausas RTP no executor nativo, repita o canário Bridge com `LUMINOR_NATIVE_UDP_STAGE_DIAGNOSTIC=1`, a observação externa ativa e um diretório de evidência novo. O executor usa 131.072 registros da sonda UDP, os TIDs e a ocupação por CPU do tracefs e as guardas do primeiro recorte. Audite `bridge/` com `native-rtp/audit_p4_udp_stage.py` e `capacity/audit_bridge_engine_sched.py --rtp-sample 1`, ambos em `research/performance-lab-v3/`. Passe os dois relatórios JSON ao `native-rtp/audit_p4_udp_wait.py` para correlacionar a espera do poller com o caminho UDP. O comparador rejeita esse braço instrumentado. Se a interrupção impedir a limpeza do tracefs, use o nome exato de `sched-diagnostic.json` para reconciliar a instância antes de repetir.
 
 Para investigar G.729 4×1, use o mesmo executor nativo com os argumentos finais `passthrough_g729 32 30 4 10` para o canário e `passthrough_g729 640 90 4 10` para o diagnóstico sob carga. A sonda fica na NG 22253 durante o primeiro recorte. Os mesmos auditores validam PT 18, o payload entre ingresso e egresso, o manifesto da instância e o vínculo dos TIDs com tracefs. Registre `longest_unique_forwarding` e a cobertura em `unique_payload_pipeline` ao cruzar os atrasos do encaminhamento com o tempo antes de `recvmsg` e entre recepção e envio. O cruzamento G.729 soma as esperas prontas observadas que coincidem com cada um dos pacotes mais lentos de identidade única. Informe separadamente a espera da thread de recepção antes de `recvmsg` retornar e a espera observada de cada thread entre recepção e envio. As duas últimas medidas podem se sobrepor. As somas cobrem esperas fechadas por um despacho observado. Para ingressos perto da borda, a estimativa usa a parte capturada do trace e a margem de relógio do relatório. Uma coincidência temporal orienta o diagnóstico. Um recorte sem reaparecimento da cauda serve para qualificar a coleta. Volte ao perfil sem sonda para medir capacidade.
