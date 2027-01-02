@@ -1,4 +1,9 @@
-{  "p3_kernel_sip_mixed_codecs": {
+{  "p3_lightsail_native_module_build": {
+    "status": "PASS_NATIVE_KERNEL_MODULE_BUILD_ONLY",
+    "evidence": "results/p3-lightsail-native-module-build.json",
+    "sha256": "6f8ba7c887c52e6af66397a62a285ecda1ac4c3593cab9da05877ca5beb8cc49"
+  },
+  "p3_kernel_sip_mixed_codecs": {
     "status": "PASS_FUNCTIONAL_MIXED_SIP_B2BUA_KERNEL",
     "evidence": "results/p3-kernel-sip-mixed-codecs.json",
     "sha256": "d83907308946a3023c50a3662b75718b941e6b35fb4726b20845986692303985"

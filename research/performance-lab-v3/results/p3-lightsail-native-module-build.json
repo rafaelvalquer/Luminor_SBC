@@ -1,0 +1,31 @@
+{
+  "status": "PASS_NATIVE_KERNEL_MODULE_BUILD_ONLY",
+  "capacity_eligible": false,
+  "environment": {
+    "provider": "AWS Lightsail",
+    "ssh_alias": "luminor-sbc-lab",
+    "vcpus": 2,
+    "cpu": "Intel Xeon Platinum 8259CL",
+    "kernel": "6.12.116+deb13-cloud-amd64",
+    "compiler": "Debian GCC 14.2.0-19"
+  },
+  "exclusive_aws_lab_lock_acquired": true,
+  "rtpengine_dkms_version": "12.5.1.31-1+deb13u1",
+  "debian_package_sha256": "15ff2ec88ed9472aa4cbc2020fbf12c596fa2c49484980807572dadc332758fd",
+  "module_sha256": "5af115aab6a53d2b4f93b0772fb2d9c30fdab5d13df261cbbb501d2e9a2ca8f8",
+  "module_bytes": 1438328,
+  "module_vermagic": "6.12.116+deb13-cloud-amd64 SMP preempt mod_unload modversions",
+  "module_loaded": false,
+  "package_installed": false,
+  "native_media_test_started": false,
+  "remote_evidence": "/var/tmp/luminor-p3-dkms-build.r8luYYoA",
+  "reproduction": "kernel-forwarding/build-native-module-lab.sh",
+  "requires_explicit_module_load_permission": true,
+  "external_generator_qualified": false,
+  "cpu_credits_observed": false,
+  "hostinger_batchmode": {
+    "status": "BLOCKED",
+    "exit_code": 255,
+    "authentication": "keyboard-interactive"
+  }
+}

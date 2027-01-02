@@ -122,3 +122,7 @@ O veredito exige Call-IDs distintos e correlacionados nas duas pernas, SDP ancor
 ### Três codecs simultâneos
 
 O mesmo guest abre diálogos PCMA, PCMU e G.729 em três pares de trunks. Envia todos os fluxos de cada quadro antes de aguardar as recepções e confere a tabela exclusiva, a origem, o payload, o SSRC e a sequência. Encerra seletivamente PCMA via SIP BYE e verifica mais um lote nas sessões PCMU e G.729. Qualifica a convivência funcional e a limpeza, com capacidade nativa fora da prova QEMU.
+
+## Preparação do módulo no Linux nativo
+
+O script `build-native-module-lab.sh` compila o pacote Debian fixado contra os headers do kernel ativo em um diretório temporário. Na bancada Lightsail usa a trava exclusiva de laboratório e verifica o `vermagic` e o SHA-256. A passagem dessa etapa confirma a build. A carga do módulo no host requer autorização específica. [Evidência da compilação](../results/p3-lightsail-native-module-build.json)
