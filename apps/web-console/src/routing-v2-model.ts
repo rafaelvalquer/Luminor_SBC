@@ -67,7 +67,7 @@ export type MediaProfile = {
 
 export type Profile = Record<string, unknown> & {
   voip_mode?: VoipMode;
-  trunks: { id: string; direction: "inbound" | "outbound"; transport?: SIPTransport; voip_profile?: string }[];
+  trunks: { id: string; direction: "inbound" | "outbound"; transport?: SIPTransport; voip_profile?: string; media_interface?: string }[];
   routes?: { inbound: string; number?: string; prefix?: string; outbound?: string; route_group?: string }[];
   route_groups?: Record<string, {
     strategy: "priority" | "least_cost" | "weighted";

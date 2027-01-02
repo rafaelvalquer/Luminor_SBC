@@ -1,0 +1,49 @@
+--- a/modules/rtp_relay/rtp_relay.c
++++ b/modules/rtp_relay/rtp_relay.c
+@@ -137,6 +137,7 @@
+ int rtp_relay_codec_transition_reoffers;
+ int rtp_relay_codec_deferred_reoffers;
+ int rtp_relay_codec_reliable_reoffers;
++int rtp_relay_nap_deferred_ifaces;
+ int rtp_relay_codec_recovery_reoffers;
+ 
+ static int media_observations;
+@@ -158,6 +159,7 @@
+ 	{"codec_transition_reoffers", INT_PARAM, &rtp_relay_codec_transition_reoffers},
+ 	{"codec_deferred_reoffers", INT_PARAM, &rtp_relay_codec_deferred_reoffers},
+ 	{"codec_reliable_reoffers", INT_PARAM, &rtp_relay_codec_reliable_reoffers},
++	{"nap_deferred_ifaces", INT_PARAM, &rtp_relay_nap_deferred_ifaces},
+ 	{"codec_recovery_reoffers", INT_PARAM, &rtp_relay_codec_recovery_reoffers},
+ 	{"route_offer",       STR_PARAM, &rtp_relay_route_offer_name},
+ 	{"route_answer",      STR_PARAM, &rtp_relay_route_answer_name},
+--- a/modules/rtp_relay/rtp_relay_ctx.h
++++ b/modules/rtp_relay/rtp_relay_ctx.h
+@@ -277,6 +277,7 @@
+ int rtp_relay_select_codec_transition(struct sip_msg *, str *);
+ extern int rtp_relay_codec_deferred_reoffers;
+ extern int rtp_relay_codec_reliable_reoffers;
++extern int rtp_relay_nap_deferred_ifaces;
+ extern int rtp_relay_codec_recovery_reoffers;
+ extern char *rtp_relay_route_offer_name;
+ extern char *rtp_relay_route_answer_name;
+--- a/modules/rtp_relay/rtp_relay_ctx.c
++++ b/modules/rtp_relay/rtp_relay_ctx.c
+@@ -680,6 +680,9 @@
+ 				|| !str_match(&sess->legs[leg]->flags[RTP_RELAY_FLAGS_TYPE], &types))
+ 			return -1;
+ 		for (int field = RTP_RELAY_FLAGS_FIRST; field < RTP_RELAY_FLAGS_DELETE; field++) {
++			/* Deferred requests reuse the established RTP sockets. */
++			if (field == RTP_RELAY_FLAGS_IFACE && rtp_relay_nap_deferred_ifaces)
++				continue;
+ 			if (field != RTP_RELAY_FLAGS_SELF && field != RTP_RELAY_FLAGS_TYPE
+ 					&& sess->legs[leg]->flags[field].len)
+ 				return -1;
+@@ -739,7 +742,7 @@
+ 			return -1;
+ 		for (field = RTP_RELAY_FLAGS_FIRST; field < RTP_RELAY_FLAGS_DELETE; field++) {
+ 			str *flag = &sess->legs[leg]->flags[field];
+-			if (!flag->len)
++			if (!flag->len || (field == RTP_RELAY_FLAGS_IFACE && rtp_relay_nap_deferred_ifaces))
+ 				continue;
+ 			if (field == RTP_RELAY_FLAGS_SELF || field == RTP_RELAY_FLAGS_PEER) {
+ 				int emitter = field == RTP_RELAY_FLAGS_SELF ? leg : RTP_RELAY_PEER(leg);

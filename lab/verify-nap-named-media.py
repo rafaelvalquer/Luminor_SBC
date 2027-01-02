@@ -90,7 +90,33 @@ def compile_config(args, name, selected):
         _, compiled = MUX["compile_profile"](work, args.modules, False, False, False)
     else:
         compiled = HOLD["compile_config"](work, None).decode()
-    if selected:
+    if args.production:
+        profile_path = work / "profile.json"
+        profile = json.loads(profile_path.read_text())
+        profile["voip_mode"] = "bridge"
+        profile["media_profiles"] = {"pcma": {"caller": "rtp", "callee": "rtp", "allowed_codecs": ["PCMA"],
+                                               "telephone_event": False}}
+        profile["routes"][0]["media_profile"] = "pcma"
+        for trunk in profile["trunks"]:
+            if selected and trunk["address"] == SIP["ENDPOINTS"][1]:
+                trunk["media_interface"] = "external"
+        profile_path.write_text(json.dumps(profile))
+        generated = work / "compiled.cfg"
+        subprocess.run([
+            "python3", "-B", HOLD["COMPILER"], profile_path, "--out", generated,
+            "--w2-standard-affinity", "--ng-context-identity", "--negotiated-v5",
+            "--rtp-interface", "internal", "--rtp-interface", "external",
+        ], check=True)
+        compiled = generated.read_text(encoding="utf-8")
+        anchor = 'loadmodule "rtp_relay.so"'
+        modes = ("codec_transactions", "codec_deferred_reoffers", "codec_reliable_reoffers")
+        compiled = compiled.replace(anchor, anchor + "".join(
+            f'\nmodparam("rtp_relay", "{mode}", 1)' for mode in modes
+        ), 1)
+        entities = 'loadmodule "b2b_entities.so"'
+        compiled = compiled.replace(entities, entities + '\nmodparam("b2b_entities", "passthru_prack", 1)', 1)
+        assert ("# luminor-requires: nap-rtp-interface-v1 internal,external" in compiled.splitlines()) == selected
+    elif selected:
         anchor = '    if (!rtp_relay_engage("rtpengine")) {'
         assert compiled.count(anchor) == 1
         interfaces = '    $rtp_relay(iface) = "internal";\n'
@@ -177,10 +203,16 @@ def main():
     for component in ("opensips", "modules", "rtpengine"):
         parser.add_argument("--" + component, required=True)
     parser.add_argument("--reinvite", choices=("default", "named"), help="require re-offers on both legs of this case")
+    parser.add_argument("--companion-rtpengine", help="Standard relay on NG port 2224 for the paired test")
+    parser.add_argument("--production", action="store_true", help="use the compiler policy instead of the lab hook")
     parser.add_argument("--indexed", action="store_true", help="provision the outbound interface by numeric index")
     parser.add_argument("--expect-named-reoffer-refusal", action="store_true")
     parser.add_argument("--failover", action="store_true", help="verify a retry to the external interface")
     args = parser.parse_args()
+    if args.production and not args.companion_rtpengine:
+        parser.error("production requires a paired Standard relay")
+    if args.production and args.indexed:
+        parser.error("production uses native interface selection")
     if args.failover and args.indexed:
         parser.error("failover requires native interface selection")
     if args.expect_named_reoffer_refusal and args.reinvite == "named":
@@ -202,9 +234,18 @@ def main():
             args.rtpengine, "--config-file=none", "--foreground", "--table=-1",
             f"--interface=internal/{INTERNAL}", f"--interface=external/{EXTERNAL_BIND}!{EXTERNAL_ANNOUNCED}",
             "--listen-ng=127.0.0.1:2223", "--port-min=20000", "--port-max=20199",
+            *(["--codec-direction-limits=2,2,2,2"] if args.production else ()),
             "--delete-delay=0", "--log-stderr",
         ], args.out / "rtp.log")
         SUPPORT["wait_for_ng"](relay)
+        if args.companion_rtpengine:
+            standard = SUPPORT["start"](stack, [
+                args.companion_rtpengine, "--config-file=none", "--foreground", "--table=-1",
+                f"--interface=internal/{INTERNAL}", f"--interface=external/{EXTERNAL_BIND}!{EXTERNAL_ANNOUNCED}",
+                "--listen-ng=127.0.0.1:2224", "--port-min=20200", "--port-max=20399",
+                "--delete-delay=0", "--log-stderr",
+            ], args.out / "rtp-standard.log")
+            SUPPORT["wait_for_ng"](standard, port=2224)
         results = {name: call(args, name, selected, peer_netns) for name, selected in (("default", False), ("named", True))}
         if args.failover:
             results["failover"] = call(args, "failover", True, peer_netns)

@@ -207,6 +207,15 @@ def media_pair(primary, standard, signaling_path=None):
     if interfaces[0]["name"] is not None:
         resources["media_interfaces"] = interfaces
     if signaling_path is not None:
+        prefix = "# luminor-requires: nap-rtp-interface"
+        markers = [line.strip() for line in signaling_path.read_text(encoding="utf-8").splitlines()
+                   if line.strip().startswith(prefix)]
+        if markers:
+            if interfaces[0]["name"] is None:
+                raise ValueError("NAP RTP interface selection requires named relay interfaces")
+            expected = prefix + "-v1 " + ",".join(item["name"] for item in interfaces)
+            if markers != [expected]:
+                raise ValueError("NAP RTP interface inventory differs from the provisioned relay pair")
         ranges = ((w2_low, w2_high), (standard_low, standard_high))
         resources["sip_listeners"] = sip_sockets(signaling_path, binds, ranges)
     return resources

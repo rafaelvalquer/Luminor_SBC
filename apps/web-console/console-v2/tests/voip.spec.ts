@@ -178,6 +178,78 @@ test("NAP consulta interfaces observadas e referências aos perfis", async ({ pa
   await expect(profiles.getByRole("row", { name: /plain/ })).toContainText("1 destino de rota · 0 pernas de NAP");
 });
 
+const mediaIngress = { ...profile.trunks[0], id: "par", address: "192.168.60.40", media_interface: "internal" };
+const mediaEgress = { ...mediaIngress, id: "par-out", direction: "outbound", media_interface: "external" };
+const mediaPair = {
+  ...profile,
+  trunks: [...profile.trunks, mediaIngress, mediaEgress],
+  trunk_pairs: { par: { ingress: mediaIngress.id, egress: mediaEgress.id } },
+};
+const logicalMedia = (name: string, address: string) => ({ name, address, port_pool: { min: 20000, max: 20999 } });
+
+test("NAP seleciona interfaces RTP comuns por perna e revisa a volta para Automática", async ({ page }) => {
+  const common = [
+    logicalMedia("default", "192.168.60.21"),
+    logicalMedia("internal", "192.168.60.20"),
+    logicalMedia("external", "192.168.60.22"),
+    logicalMedia("Invalid", "192.168.60.23"),
+  ];
+  await open(page, "SIP Trunks", "admin", [
+    { role: "primary", observed: true, interfaces: [...common, logicalMedia("w2-only", "192.168.60.24"), logicalMedia("mismatch", "192.168.60.25")] },
+    { role: "standard", observed: true, interfaces: [...common, logicalMedia("mismatch", "192.168.60.26")] },
+  ], mediaPair);
+  let saves = 0;
+  await page.route("**/api/v1/config/drafts", (route) => {
+    saves++;
+    const { media_interface: _removed, ...automatic } = mediaIngress;
+    expect(route.request().postDataJSON().profile).toEqual({
+      ...mediaPair, trunks: [...profile.trunks, automatic, { ...mediaEgress, media_interface: "internal" }],
+    });
+    return route.fulfill({ status: 201, json: candidate });
+  });
+  await page.getByRole("button", { name: "Editar par", exact: true }).click();
+  const ingress = page.getByLabel("Interface RTP de entrada", { exact: true });
+  const egress = page.getByLabel("Interface RTP de saída", { exact: true });
+  await expect(ingress).toBeEnabled();
+  await expect(ingress).toHaveValue("internal");
+  await expect(egress).toHaveValue("external");
+  await expect(ingress.locator("option")).toHaveText(["Automática", "external", "internal"]);
+  await ingress.selectOption("");
+  await egress.selectOption("internal");
+  await page.getByRole("button", { name: "Revisar alterações" }).click();
+  await expect(page.locator("dd").getByText("Automática", { exact: true })).toBeVisible();
+  await expect(page.locator("dd").getByText("internal", { exact: true })).toBeVisible();
+  expect(saves).toBe(0);
+  await page.getByRole("button", { name: "Criar rascunho" }).click();
+  await expect(page.getByRole("heading", { name: "Validação da revisão #13" })).toBeVisible();
+  expect(saves).toBe(1);
+});
+
+test("NAP preserva as interfaces RTP das duas pernas com inventário parcial", async ({ page }) => {
+  await open(page, "SIP Trunks", "admin", [
+    { role: "primary", observed: true, interfaces: [logicalMedia("internal", "192.168.60.20")] },
+    { role: "standard", observed: false, interfaces: null },
+  ], mediaPair);
+  await page.route("**/api/v1/config/drafts", (route) => {
+    expect(route.request().postDataJSON().profile).toEqual({
+      ...mediaPair, trunks: [...profile.trunks, { ...mediaIngress, port: 5070 }, { ...mediaEgress, port: 5070 }],
+    });
+    return route.fulfill({ status: 201, json: candidate });
+  });
+  await page.getByRole("button", { name: "Editar par", exact: true }).click();
+  const ingress = page.getByLabel("Interface RTP de entrada", { exact: true });
+  const egress = page.getByLabel("Interface RTP de saída", { exact: true });
+  await expect(ingress).toBeDisabled();
+  await expect(ingress).toHaveValue("internal");
+  await expect(egress).toBeDisabled();
+  await expect(egress).toHaveValue("external");
+  await page.getByLabel("Porta do domínio").fill("5070");
+  await page.getByRole("button", { name: "Revisar alterações" }).click();
+  await expect(page.locator("dt").getByText("Interface RTP de saída", { exact: true })).toHaveCount(0);
+  await page.getByRole("button", { name: "Criar rascunho" }).click();
+  await expect(page.getByRole("heading", { name: "Validação da revisão #13" })).toBeVisible();
+});
+
 test("operador consulta perfis e modo VoIP sem editar", async ({ page }) => {
   await open(page, "Configurações VoIP", "operator");
   await expect(page.getByText("Política por rota (legado)", { exact: true })).toBeVisible();

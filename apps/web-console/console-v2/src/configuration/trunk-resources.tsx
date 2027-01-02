@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import type { NetworkInventory } from "../../../src/api";
 import { useResource, type Access } from "../../../src/resources";
 import { targetName, transcodingEngineLabels, type MediaProfile, type Profile } from "../../../src/routing-v2-model";
@@ -125,13 +126,15 @@ export function mediaAssignments(profile: Profile): MediaAssignment[] {
   return items;
 }
 
-export function TrunkMediaContext({ access, profile, editedIDs }: { access: Access; profile: Profile; editedIDs: ReadonlySet<string> }) {
+export function TrunkMediaContext({ access, profile, editedIDs, selector }: {
+  access: Access; profile: Profile; editedIDs: ReadonlySet<string>; selector?: (names: string[]) => ReactNode;
+}) {
   const all = mediaAssignments(profile);
   const related = all.filter(({ inbound, outbound }) => editedIDs.has(inbound) || editedIDs.has(outbound));
   const media = Object.entries(profile.media_profiles ?? {});
   return <div className="stack">
     <section className="stack" aria-label="Interfaces do relay de mídia">
-      <RelayInventory access={access} refresh={0} />
+      <RelayInventory access={access} refresh={0} selector={selector} />
       <p className="muted">As interfaces e faixas observadas pertencem às instâncias do SBC. A interface usada pela chamada depende do relay selecionado.</p>
     </section>
     <p className="muted">A rota seleciona o perfil de mídia. Em um grupo de saída, o perfil do membro pode prevalecer.

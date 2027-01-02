@@ -179,6 +179,14 @@ Os resultados estruturados têm SHA-256 `7ae06aa014ff35e3e7611d6779c83e10459d1a5
 
 A configuração está restrita ao laboratório. A habilitação por NAP ainda requer integração no compilador, confirmação das interfaces em Standard e W2 no instalador e validação da revisão real no Console e no Node Agent.
 
+### Seleção de interface RTP no cadastro da NAP
+
+Em **Mídia**, a opção **Automática** usa a primeira interface dos relays. As demais opções apresentam os nomes válidos observados nos dois relays no mesmo bind. Um inventário parcial conserva a seleção existente. Cada perna de um trunk bidirecional tem um vínculo próprio em `media_interface`. A revisão precede a publicação. O anúncio externo é definido na interface lógica provisionada. [Instalação do par](../../installation/config-deb.md#interfaces-rtp-nomeadas-no-par-standardw2)
+
+O Node Agent usa a ordem dos nomes dos dois arquivos de mídia provisionados. O compilador recusa nomes fora dessa lista, gera a decisão para cada tentativa e grava a ordem no artefato. O launcher compara a decisão com a configuração instalada. Sem associações explícitas, o compilador preserva os bytes do artefato legado. Na reoferta deferida W2, o módulo OpenSIPS aceita o metadado de interface sob opt-in e mantém a geração, o diálogo e os sockets já estabelecidos. Esse ajuste é específico do OpenSIPS. A condição de retirada é uma versão compatível que aceite a interface vinculada na reoferta deferida com a mesma regressão.
+
+O pacote de OpenSIPS com o ajuste tem SHA-256 `dca48360335942b34c9743f5f0d8561fde640951ecbd929c997f6df1178f8569`. Na bancada PCMA, o compilador montou o par e escolheu um IP RTP externo para o destino alternativo após SIP 503 do primário interno. Reofertas nas duas direções preservaram endereço, portas, RTP 8/8 e RTCP bilateral antes e depois do failover. Todos os diálogos foram drenados. PCAP em `LuminorP7Recovery:/var/tmp/luminor-nap-named-media-proof.C6cTWY4t/proof/sip-rtp.pcap`, SHA-256 `4ad0aa708f86d6718f7cf71a41fa7ad8c0c524681fb452f0a054b06f8483cb22`. O escopo desta evidência é PCMA com a W2 conduzindo a mídia e a Standard ativa como parte do par.
+
 ### Faixas RTP observadas
 
 Em **Mídia** no cadastro e nos detalhes da NAP, o inventário identifica interface lógica, endereço e faixa RTP por instância. Esses dados descrevem os relays disponíveis no nó. A escolha para uma chamada depende da rota, do perfil e da negociação. A lista de perfis conta separadamente referências de destinos de rota e de pernas de NAP, incluindo vínculos compartilhados.

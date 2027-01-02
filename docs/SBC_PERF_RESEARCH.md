@@ -4,6 +4,8 @@ Estado corrente da pesquisa de performance do SBC. Este arquivo é a memória de
 deve ser lido antes de cada iteração (inclusive após troca automática de modelo) e atualizado
 ao final dela.
 
+A seleção RTP do perfil SIP passou chamadas diretas e failover PCMA com os dois relays no laboratório. Hipótese, baselines e próximo passo de performance seguem abaixo.
+
 A validação de instalação e firewall para interfaces nomeadas foi funcional e isolada. Hipótese, baselines e próximo passo de performance seguem abaixo.
 
 A seleção de interface no `local_route` passou reofertas e failover funcional com NAT em Standard e W2. Hipótese, baselines e próximo passo de performance seguem abaixo.

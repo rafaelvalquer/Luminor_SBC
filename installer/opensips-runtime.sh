@@ -1131,6 +1131,15 @@ while IFS= read -r requirement; do
         '# luminor-requires: w2-standard-affinity-v1')
             [[ $standard_affinity == 1 ]] || exit 69
             ;;
+        '# luminor-requires: nap-rtp-interface-v1 '*)
+            [[ $standard_affinity == 1 ]] || exit 69
+            if ! /usr/bin/python3 -B "$(dirname -- "$0")/rtpengine-runtime.py" \
+                --check-standard-pair /etc/luminor/sbc/rtpengine-standard.conf \
+                --signaling-config "$config" /etc/luminor/sbc/rtpengine.conf >/dev/null; then
+                echo 'NAP RTP interface policy rejected by the installed relay contract' >&2
+                exit 69
+            fi
+            ;;
         '# luminor-requires: registrant-unix-v1')
             [[ $registrant_artifact == 1 ]] || exit 69
             ;;

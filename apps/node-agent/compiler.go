@@ -135,6 +135,27 @@ func compile(w http.ResponseWriter, r *http.Request, operation string) {
 		mediaMode = "--w2-standard-affinity"
 	}
 	flags := []string{mediaMode}
+	var installedRTPInterfaces []string
+	if usesRTPInterface(profile) {
+		if !standardAffinity {
+			writeJSON(w, http.StatusUnprocessableEntity, map[string]string{"error": "named RTP interfaces require Standard/W2"})
+			return
+		}
+		started := time.Now()
+		installedRTPInterfaces, err = readProvisionedRTPInterfaces(ctx)
+		if err != nil {
+			logValidationCommandUnavailable(ctx, "read_rtp_interface_pair", started)
+			writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "RTP interface pair unavailable"})
+			return
+		}
+		if len(installedRTPInterfaces) == 0 {
+			writeJSON(w, http.StatusUnprocessableEntity, map[string]string{"error": "no named RTP interface is provisioned"})
+			return
+		}
+		for _, name := range installedRTPInterfaces {
+			flags = append(flags, "--rtp-interface", name)
+		}
+	}
 	switch os.Getenv("LUMINOR_SIP_INVENTORY") {
 	case "", "0":
 	case "1":
@@ -248,6 +269,10 @@ func compile(w http.ResponseWriter, r *http.Request, operation string) {
 		return
 	}
 	if !simulation {
+		if !checkRTPInterfacesArtifact(artifact, installedRTPInterfaces) {
+			writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "generated RTP interface contract differs"})
+			return
+		}
 		if err := configuration.CheckNGIdentityArtifact(string(artifact), ngIdentity); err != nil {
 			writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "generated B2B NG identity contract differs"})
 			return

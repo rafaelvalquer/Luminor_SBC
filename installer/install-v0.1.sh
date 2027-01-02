@@ -627,6 +627,21 @@ if [[ $registrant_source ]]; then
     compile+=(--register-unix --registrant-bindings "$work/registrant-bindings.json")
 fi
 if ((ng_context_identity)); then compile+=(--ng-context-identity); fi
+if ((standard_affinity)); then
+    python3 -B "$config_runtime/rtpengine-runtime.py" --check-standard-pair "$work/config/rtpengine-standard.conf" \
+        "$work/config/rtpengine.conf" >"$work/dual-media-input.json"
+    python3 - "$work/dual-media-input.json" >"$work/rtp-interface-names" <<'PY'
+import json
+import sys
+from pathlib import Path
+
+for interface in json.loads(Path(sys.argv[1]).read_text()).get("media_interfaces", ()):
+    print(interface["name"])
+PY
+    while IFS= read -r interface; do
+        compile+=(--rtp-interface "$interface")
+    done <"$work/rtp-interface-names"
+fi
 if ((w2_deferred)); then
     case "$fixed_codec_capability" in
         negotiated-v[34]) compile+=(--negotiated-v3) ;;
@@ -653,6 +668,11 @@ else
     [[ ! $observability_storage ]] || die '--observability-storage requires a declared observability profile'
     "${compile[@]}" --cdr-node "$node" --cdr-generation "$seed" \
         --cdr-socket /run/luminor-sbc-evi/events.sock "${trunks[@]}"
+fi
+
+if grep -Fq '# luminor-requires: nap-rtp-interface-v1 ' "$work/config/opensips.cfg"; then
+    ((standard_affinity)) && [[ $pair_version == *+naprtp1+* ]] ||
+        die 'NAP RTP interface selection requires the named-interface deferred OpenSIPS package'
 fi
 
 if grep -Fxq '# luminor-cdr-search-numbers-v1' "$work/config/opensips.cfg"; then

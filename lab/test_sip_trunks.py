@@ -62,6 +62,42 @@ class TrunkProbeTests(unittest.TestCase):
                 compile_profile(self.profile)
 
 
+class RTPInterfaceTests(unittest.TestCase):
+    def test_bound_interface_is_checked_and_follows_retry(self):
+        profile = {
+            "listener": "192.168.56.20",
+            "trunks": [
+                {"id": "pbx", "direction": "inbound", "address": "192.168.56.10", "port": 5060},
+                {"id": "first", "direction": "outbound", "address": "192.168.56.30", "port": 5060},
+                {"id": "last", "direction": "outbound", "address": "192.168.56.40", "port": 5060},
+            ],
+            "routes": [{"inbound": "pbx", "number": "7000", "route_group": "providers"}],
+            "route_groups": {"providers": {
+                "strategy": "priority", "currency": "BRL",
+                "members": [{"trunk": name, "priority": priority, "cost_micros_per_minute": priority}
+                            for priority, name in enumerate(("first", "last"), start=1)],
+                "failover": {"retries": 1, "responses": [503]},
+            }},
+        }
+        paired = {"ng_context_identity": True, "negotiated_v5": True, "w2_standard_draft": True}
+        inventory = {"rtp_interfaces": ("inside", "outside")}
+        self.assertEqual(compile_profile(profile, **paired), compile_profile(profile, **paired, **inventory))
+        profile["trunks"][2]["media_interface"] = "outside"
+        config = compile_profile(profile, **paired, **inventory)
+        self.assertIn("# luminor-requires: nap-rtp-interface-v1 inside,outside", config)
+        self.assertIn('$rtp_relay(iface) = "inside";', config)
+        self.assertIn('$b2b_logic.ctx(nap_rtp_egress) = "inside";', config)
+        self.assertIn('"outside&" + "sip:', config)
+        self.assertIn('$b2b_logic.ctx(nap_rtp_egress) = $var(retry_nap_identity);', config)
+        self.assertIn('$rtp_relay(iface) = $b2b_logic.ctx(nap_rtp_egress);', config)
+        with self.assertRaisesRegex(ValueError, "requires a provisioned named"):
+            compile_profile(profile, **paired)
+        for invalid, error in (("unknown", "is not provisioned"), ("foo;other", "logical interface"), (None, "logical interface")):
+            with self.subTest(invalid=invalid), self.assertRaisesRegex(ValueError, error):
+                profile["trunks"][2]["media_interface"] = invalid
+                compile_profile(profile, **paired, **inventory)
+
+
 class VoipMediaTests(unittest.TestCase):
     def setUp(self):
         self.profile = deepcopy(routing.EXAMPLE)

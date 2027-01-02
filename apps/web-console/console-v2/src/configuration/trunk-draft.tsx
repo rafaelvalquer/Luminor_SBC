@@ -40,6 +40,23 @@ type Probe = { enabled: boolean; interval?: number; reportState?: boolean };
 type SourceGroup = { name: string; members: string[]; bindings: Record<string, string> };
 type AdmissionChange = { name: string; newLimit?: number };
 const newAdmissionValue = "__new";
+const mediaLegs = [["inbound", "entrada"], ["outbound", "saída"]] as const;
+
+function MediaInterfaceFields({ names, value, onChange, hasIngress, hasEgress }: {
+  names: string[]; value: Record<Trunk["direction"], string>; onChange: (leg: Trunk["direction"], name: string) => void;
+  hasIngress: boolean; hasEgress: boolean;
+}) {
+  return <div className="stack">
+    {mediaLegs.filter(([leg]) => leg === "inbound" ? hasIngress : hasEgress).map(([leg, label]) => {
+      const current = value[leg];
+      const options = [{ value: "", label: "Automática" }, ...names.map((name) => ({ value: name, label: name }))];
+      if (current && !names.includes(current)) options.push({ value: current, label: current + " · não observada nos dois relays" });
+      return <Select key={leg} label={`Interface RTP de ${label}`} value={current} options={options}
+        disabled={!names.length} onChange={(name) => onChange(leg, name)} />;
+    })}
+    {!names.length && <p className="muted">Para editar, é necessária uma interface nomeada observada nos dois relays.</p>}
+  </div>;
+}
 
 function userAgentPolicy(trunk?: Trunk): UserAgentPolicy {
   const policy = record(record(trunk).user_agent);
@@ -133,6 +150,11 @@ export function TrunkDraft({ access, revision, trunk, logicalID, pair, registrat
   const [trustPAI, setTrustPAI] = useState(originalTrustPAI);
   const [callerNumbers, setCallerNumbers] = useState(originalCallerNumbers);
   const originalEgress = record(revision.profile.trunks.find(({ id }) => id === oldEgress));
+  const originalMediaInterface = {
+    inbound: typeof originalIngress.media_interface === "string" ? originalIngress.media_interface : "",
+    outbound: typeof originalEgress.media_interface === "string" ? originalEgress.media_interface : "",
+  };
+  const [mediaInterface, setMediaInterface] = useState(originalMediaInterface);
   const originalVoipIn = typeof originalIngress.voip_profile === "string" ? originalIngress.voip_profile : "";
   const originalVoipOut = typeof originalEgress.voip_profile === "string" ? originalEgress.voip_profile : "";
   const [voipIn, setVoipIn] = useState(originalVoipIn || (!oldIngress ? originalVoipOut : ""));
@@ -190,6 +212,7 @@ export function TrunkDraft({ access, revision, trunk, logicalID, pair, registrat
     ingressProxy?: string | null;
     includeProxyRoute?: boolean;
     voipProfiles: Partial<Record<Trunk["direction"], string>>;
+    mediaInterfaces: Partial<Record<Trunk["direction"], string>>;
   } | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -468,12 +491,18 @@ export function TrunkDraft({ access, revision, trunk, logicalID, pair, registrat
       }
     }
     const nextProxyRoute = canIncludeProxyRoute && includeProxyRoute;
+    const mediaInterfaces: Partial<Record<Trunk["direction"], string>> = {};
+    for (const [leg] of mediaLegs) {
+      if (leg === "inbound" ? !hasIngress : !hasEgress) continue;
+      const previous = pair || direction === "bidirectional" ? originalMediaInterface[leg] : trunk?.media_interface ?? "";
+      if (mediaInterface[leg] !== previous) mediaInterfaces[leg] = mediaInterface[leg];
+    }
     setError("");
     setProposed({ id, changes, approved: approvedIP, sourceGroup, probe, listenerChange, mediaChange, hold, registration,
       includeProxyRoute: hasEgress && nextProxyRoute !== originalProxyRoute ? nextProxyRoute : undefined,
       voipProfiles: { ...(hasIngress && voipIn !== originalVoipIn ? { inbound: voipIn } : {}),
         ...(hasEgress && voipOut !== originalVoipOut ? { outbound: voipOut } : {}) },
-      assertedIdentity, fallbackTimeout, maxSessionDuration, sipIdleTimeout, ingressProxy, admissionChange,
+      assertedIdentity, fallbackTimeout, maxSessionDuration, sipIdleTimeout, ingressProxy, admissionChange, mediaInterfaces,
       additionalIngressListener: selectedAdditionalListener || (originalAdditionalListener ? null : undefined),
       routeRequestsToSource: hasUDPIngress && sendToSource ? true :
         originalIngress.route_requests_to_source !== undefined ? false : undefined,
@@ -493,7 +522,7 @@ export function TrunkDraft({ access, revision, trunk, logicalID, pair, registrat
     const { id, changes, approved: approvedIP, sourceGroup, probe, listenerChange, mediaChange, hold,
       rtcpMux: proposedRtcpMux, egressFrom: proposedEgressFrom, registration, userAgent: agentChanges,
       assertedIdentity, fallbackTimeout, maxSessionDuration, sipIdleTimeout, calledNumberSource, additionalIngressListener,
-      routeRequestsToSource, ingressProxy, includeProxyRoute: proposedProxyRoute, voipProfiles: proposedVoip, admissionChange } = proposed;
+      routeRequestsToSource, ingressProxy, includeProxyRoute: proposedProxyRoute, voipProfiles: proposedVoip, admissionChange, mediaInterfaces } = proposed;
     const apply = (item: Trunk): Trunk => {
       const holdForwarding = hold[item.direction];
       const updated = { ...record(item), ...item, ...changes,
@@ -515,6 +544,9 @@ export function TrunkDraft({ access, revision, trunk, logicalID, pair, registrat
       const voipProfile = proposedVoip[item.direction];
       if (voipProfile) updated.voip_profile = voipProfile;
       else if (voipProfile === "") delete updated.voip_profile;
+      const mediaName = mediaInterfaces[item.direction];
+      if (mediaName) updated.media_interface = mediaName;
+      else if (mediaName === "") delete updated.media_interface;
       if (pair || direction === "bidirectional") updated.transport = transport;
       if (item.direction === "outbound") {
         if (proposedProxyRoute !== undefined) {
@@ -800,7 +832,7 @@ export function TrunkDraft({ access, revision, trunk, logicalID, pair, registrat
           announce={listenerAnnounce} changeAnnounce={setListenerAnnounce} />
         {namedListeners.length > 0 && <p><a href="#/sip-listeners" target="_blank" rel="noopener noreferrer">
           Gerenciar listeners SIP em outra aba</a></p>}
-        <p className="muted">STUN e IP externo RTP por trunk estão indisponíveis. O anúncio SIP é configurado no listener.</p>
+        <p className="muted">O anúncio SIP é configurado no listener. STUN está indisponível. A interface RTP de cada perna pode ser selecionada em Mídia.</p>
       </TrunkSection>
       <TrunkSection name="media">
         {hasIngress && <Select label="Perfil VoIP de entrada" value={voipIn} options={voipOptions} onChange={setVoipIn} />}
@@ -809,7 +841,10 @@ export function TrunkDraft({ access, revision, trunk, logicalID, pair, registrat
           Transporte, DTMF e demais parâmetros do relay continuam na política da rota.</p>
         {voipOptions.length === 1 && <p className="muted">A associação requer um perfil RTP com codecs permitidos explícitos.</p>}
         <p><a href="#/voip-profiles" target="_blank" rel="noopener noreferrer">Gerenciar perfis VoIP em outra aba</a></p>
-        <TrunkMediaContext access={access} profile={revision.profile} editedIDs={editedIDs} />
+        <TrunkMediaContext access={access} profile={revision.profile} editedIDs={editedIDs}
+          selector={(names) => <MediaInterfaceFields names={names} value={mediaInterface}
+            hasIngress={hasIngress} hasEgress={hasEgress}
+            onChange={(leg, name) => setMediaInterface((current) => ({ ...current, [leg]: name }))} />} />
         <MediaDraftControl profile={revision.profile} form={form} assignments={relatedMedia}
           change={(read) => { mediaReader.current = read; }} />
       </TrunkSection>
@@ -919,6 +954,10 @@ export function TrunkDraft({ access, revision, trunk, logicalID, pair, registrat
         {Object.entries(proposed.voipProfiles).map(([leg, name]) => <div key={leg}>
           <dt>Perfil VoIP de {leg === "inbound" ? "entrada" : "saída"}</dt>
           <dd>{name || "Usar a política da rota"}</dd>
+        </div>)}
+        {Object.entries(proposed.mediaInterfaces).map(([leg, name]) => <div key={leg}>
+          <dt>Interface RTP de {leg === "inbound" ? "entrada" : "saída"}</dt>
+          <dd>{name || "Automática"}</dd>
         </div>)}
         {proposed.rtcpMux !== undefined && <div><dt>RTCP mux na saída</dt>
           <dd>{proposed.rtcpMux ? "Solicitar ao destino" : "Desativado"}</dd></div>}

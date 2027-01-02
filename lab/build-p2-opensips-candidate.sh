@@ -268,6 +268,9 @@ if ((sip_inventory)); then
     fi
     build_modules+=(modules/mi_datagram)
 fi
+if [[ $upstream == 3.6.11 && $negotiated_v5 == 1 ]]; then
+    patch --batch -F0 -p1 < "$repo/engines/opensips/patches/3.6.11-nap-rtp-deferred-ifaces.patch"
+fi
 if ! make -j2 modules "modules=${build_modules[*]}" > "$out/build.log" 2>&1; then
     tail -n 40 "$out/build.log" >&2
     exit 1

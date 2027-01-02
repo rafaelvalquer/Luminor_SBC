@@ -155,12 +155,13 @@ def verify_media(caller, alternate, caller_relay, alternate_relay):
         print(f"RTP {origin} -> {peer.getsockname()}", flush=True)
 
 
-def wait_for_ng(process):
+def wait_for_ng(process, port=2223):
     end = time.monotonic() + 5
     while process.poll() is None and time.monotonic() < end:
         try:
-            rtpengine_ng.request("ping")
-            return
+            if rtpengine_ng.exchange({"command": "ping"}, port=port).get("result") == "pong":
+                return
+            time.sleep(0.1)
         except OSError:
             time.sleep(0.1)
     raise RuntimeError("RTPengine did not start")
