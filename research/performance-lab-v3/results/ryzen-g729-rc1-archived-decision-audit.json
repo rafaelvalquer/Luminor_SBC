@@ -1,0 +1,49 @@
+{
+  "scope": "g729_rc1_ryzen_archived_decision_audit",
+  "date": "2027-01-01",
+  "new_load_started": false,
+  "c1720": {
+    "pair_tag": "20270101-080503",
+    "sbc_cpus": 4,
+    "caps": 10,
+    "window_s": 300,
+    "comparator_revision": "e630484ae4544aafd78cb52aad484c864fdc4ef4",
+    "comparator_json_equal_to_archived": true,
+    "shared": {
+      "status": "FAIL",
+      "capacity_eligible": false,
+      "completed_calls": 4772,
+      "caps_observed": 10.0033,
+      "sbc_rss_peak_mib": 527.66,
+      "result_sha256": "6a902b2db36b6e63098c86412001cde7ff91929ed110a416f30210aae44fed0d",
+      "replay_sha256": "2a8069cb649f257405a77394392d21836c48ef72ec3f964859746b05ba27e1ba",
+      "recorder_manifest_sha256": "970c1e2c1f2a60f020c1e04e4a75c5ac4ca45ac673c534a38b0e351f8eba4186",
+      "sbc_cpu_s": 773.21,
+      "max_rtp_p99_ms": 38.713,
+      "application_frames_per_leg": 8600,
+      "udp_receive_buffer_errors": 0
+    },
+    "cpu6": {
+      "status": "PASS",
+      "capacity_eligible": true,
+      "completed_calls": 4772,
+      "caps_observed": 10.0033,
+      "sbc_rss_peak_mib": 527.21,
+      "result_sha256": "174d000869412ef796313a732c080b110bd277361568c4ee47194f3f93cb078e",
+      "replay_sha256": "b11934d1d2c69a139bb4fb4b1becf78fe49b4c64f78fb055860c9b209b2c9cd3",
+      "recorder_manifest_sha256": "33bef3cd61efa28fdddf6548cf4e3dc67f37df012255f7b489a7ca3685ec0627",
+      "sbc_cpu_s": 763.64,
+      "max_rtp_p99_ms": 4.234,
+      "application_frames_per_leg": 8600,
+      "udp_receive_buffer_errors": 0
+    }
+  },
+  "c1860_status": "INVALID_MEASUREMENT",
+  "c2000_status": "FAIL",
+  "sha256": {
+    "verdict_c1720": "6b28a949dfe9f658d8e0ddfc1a7b28dd7edfb4dd328cd3ddb94ff0cd5ae57a5f",
+    "result_c1860": "b2d6b20fb08c9121d114214737c9a310ac6578548b0265c5c4c64947e35ce23a",
+    "adjudication_c2000": "7f070292e719b92f5e4bc5b8214ceefc8d689a532d41dc89c2251a6a55b66a04",
+    "replay_c2000": "2b5e356a8f59a8e2b24f9ae34f7d61ce2337de336f11864f045a0fb0ffa500e4"
+  }
+}
