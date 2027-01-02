@@ -1,4 +1,12 @@
 {
+  "rc1_debian_c1640_installed_load_attempt": {
+    "status": "INVALID_HOST_CONTENTION",
+    "source_revision": "6cfc9735",
+    "audit_revision": "cdccc2a3",
+    "package_revision": "f5400661",
+    "evidence": "results/ryzen-rc1-installed-c1640-aborted.json",
+    "capacity_eligible": false
+  },
   "rc1_debian_c1640_native_persistent_observation": {
     "status": "PASS_PERSISTENT_WSL_OBSERVATION_ON_NATIVE_INSTALLED_CANARY",
     "source_revision": "7b212118",

@@ -1,0 +1,28 @@
+{
+  "status": "INVALID_HOST_CONTENTION",
+  "machine": "Ryzen 9 5950X / WSL2",
+  "source_revision": "6cfc9735b447d1ab5faf162e13a684c5c4faf17e",
+  "audit_revision": "cdccc2a3",
+  "package_revision": "f5400661",
+  "target_calls": 1640,
+  "target_caps": 10,
+  "target_window_seconds": 600,
+  "last_sustained_sample_seconds": 201.701643,
+  "sustained_samples": 202,
+  "active_min": 1641,
+  "active_max": 1644,
+  "active_average": 1641.980198,
+  "console_sessions": 1641,
+  "first_rtp_sample_records": 560906,
+  "first_rtp_sample_drops": 0,
+  "reason": "observador interno detectou processo concorrente; janela interrompida",
+  "private_evidence": "LuminorP7Recovery:/var/tmp/luminor-rc1-native-transition.load-20270102-033443-260138",
+  "capacity_eligible": false,
+  "hashes": {
+    "plan.json": "0df3834028d5f2932f6dea408cf37ab76abb0c1d4ee9d745210cdb3fd98e8f42",
+    "sampler.jsonl": "4a121dfe6b751be0fce292869f606e62667e736aa840f1e31134a79d5acb5093",
+    "native-host-observations.tsv": "04f66bb0ff04af3e000a361434d7b7615525ed792f58e855bd3b39ad571cb19e",
+    "native-external-host-observations.tsv": "f7ab11a2a6d26b9e01e41cdf75948ff4d647ac92e1f40e0882804db252d373b1",
+    "rtp-1.pcap": "96a1bb8ce966c623df5f6eee6ffb784d92fd89fcb54382ed3f8627d8cfa0b643"
+  }
+}
