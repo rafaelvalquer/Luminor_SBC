@@ -1,5 +1,7 @@
 # Estado da pesquisa 3.0
 
+O preflight Bridge 2×2 c1000/120 s a 10 CAPS passou com 1.372 MiB livres em C:. A compactação NTFS reversível de 13 cópias históricas conferiu 13.364 arquivos por SHA-256. Os 18 testes offline de coleta e auditoria passaram no WSL. O Khomp segue ativo. A nova carga aguarda a janela autorizada e nova checagem de disco e exclusividade. [Evidência](results/ryzen-bridge-c1000-disk-preflight-r5.json)
+
 O replay G.729 c1720/600 s verificou 267.356.802 registros. Durante 166,012 ms, os 49 fluxos de ida afetados ficaram sem RTP no ingresso da NG 22253. Os 379 controles de ida da mesma instância e os sentidos reversos das 49 chamadas receberam RTP nessa janela. A mesma instância apresentou 47 egressos de ida dos fluxos afetados e 50 egressos reversos de controle sem RTP na janela. Houve pausas em outras instâncias. A rodada permanece FAIL. [Evidência](results/ryzen-g729-c1720-w600-gap-cohort.json)
 
 O retorno direto da RC.1 4×1 para o destino Essential v1 passou em VM com journal em disco de evidências. Os quatro trunks tiveram RTP bidirecional. O replay após desligar a VM confirmou 15 eventos e a posição do cursor, e rejeitou a cópia alterada. A rodada anterior reprovou RTP no canário após rollback interno 1×4, antes do retorno. [Evidência](results/rc1-cdr-v1-4x1-replay.json)

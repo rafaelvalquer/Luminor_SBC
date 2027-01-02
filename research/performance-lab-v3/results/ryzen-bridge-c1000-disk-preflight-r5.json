@@ -1,0 +1,106 @@
+{
+  "classification": "PASS_PREFLIGHT_ONLY",
+  "diagnostic_checkout_revision": "0b9acc60569177a1876ccb5e27100c6293b3ed57",
+  "diagnostic_patch": "candidate/bridge-c1000-2x2-sched-two-recuts.patch",
+  "minimum_free_c_bytes": 1304077403,
+  "initial_rejected_free_c_bytes": 111386624,
+  "qualified_free_c_bytes": 1438998528,
+  "capture_destination": "E: evidence bind mount",
+  "compression_free_before_bytes": 24150016,
+  "compression_free_after_bytes": 1438965760,
+  "compression_copies": [
+    {
+      "worktree": "wsltap-order-control",
+      "git_tree": "964ff29633642f9f43ce02ae5df297f0448ac326",
+      "verified_sha256": 1028,
+      "free_delta_bytes": 176017408
+    },
+    {
+      "worktree": "pcmu-c848-baseline",
+      "git_tree": "964ff29633642f9f43ce02ae5df297f0448ac326",
+      "verified_sha256": 1028,
+      "free_delta_bytes": 178647040
+    },
+    {
+      "worktree": "pcma-cdr-nice",
+      "git_tree": "964ff29633642f9f43ce02ae5df297f0448ac326",
+      "verified_sha256": 1028,
+      "free_delta_bytes": 117407744
+    },
+    {
+      "worktree": "pcma-c1248-paired-control",
+      "git_tree": "964ff29633642f9f43ce02ae5df297f0448ac326",
+      "verified_sha256": 1028,
+      "free_delta_bytes": 120406016
+    },
+    {
+      "worktree": "bridge-native-service-roster",
+      "git_tree": "964ff29633642f9f43ce02ae5df297f0448ac326",
+      "verified_sha256": 1028,
+      "free_delta_bytes": 13430784
+    },
+    {
+      "worktree": "bridge-native-c32-udp-preflight",
+      "git_tree": "964ff29633642f9f43ce02ae5df297f0448ac326",
+      "verified_sha256": 1028,
+      "free_delta_bytes": 177348608
+    },
+    {
+      "worktree": "bridge-c32-udp-preflight",
+      "git_tree": "964ff29633642f9f43ce02ae5df297f0448ac326",
+      "verified_sha256": 1028,
+      "free_delta_bytes": 72548352
+    },
+    {
+      "worktree": "bridge-native-c1000-launch-contract",
+      "git_tree": "964ff29633642f9f43ce02ae5df297f0448ac326",
+      "verified_sha256": 1028,
+      "free_delta_bytes": 155045888
+    },
+    {
+      "worktree": "rc2-speech-canary",
+      "git_tree": "964ff29633642f9f43ce02ae5df297f0448ac326",
+      "verified_sha256": 1028,
+      "free_delta_bytes": 107081728
+    },
+    {
+      "worktree": "rc2-speech-media",
+      "git_tree": "964ff29633642f9f43ce02ae5df297f0448ac326",
+      "verified_sha256": 1028,
+      "free_delta_bytes": 42217472
+    },
+    {
+      "worktree": "bridge-native-c1000-udp",
+      "git_tree": "964ff29633642f9f43ce02ae5df297f0448ac326",
+      "verified_sha256": 1028,
+      "free_delta_bytes": 165703680
+    },
+    {
+      "worktree": "rc1-package-next",
+      "git_tree": "964ff29633642f9f43ce02ae5df297f0448ac326",
+      "verified_sha256": 1028,
+      "free_delta_bytes": 118607872
+    },
+    {
+      "worktree": "rc1-research-notes",
+      "git_tree": "964ff29633642f9f43ce02ae5df297f0448ac326",
+      "verified_sha256": 1028,
+      "free_delta_bytes": 57663488
+    }
+  ],
+  "files_deleted": 0,
+  "windows_contenders": 0,
+  "wsl_contenders_outside_docker_desktop": 0,
+  "images_and_binaries_verified": true,
+  "unmodified_sources_verified": 13,
+  "diagnostic_sources_verified": 7,
+  "offline_tests": {
+    "platform": "LuminorP7Recovery (WSL)",
+    "tracefs": 5,
+    "rtp_audit": 13,
+    "windows_tracefs_error": "Linux procfs boot_id is absent on Windows"
+  },
+  "khomp_running": true,
+  "pause_attempted": false,
+  "benchmark_started": false
+}

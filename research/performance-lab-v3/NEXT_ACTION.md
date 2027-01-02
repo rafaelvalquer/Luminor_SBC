@@ -1,5 +1,7 @@
 # Próxima ação
 
+O preflight Bridge 2×2 c1000/120 s a 10 CAPS passou com 1.372 MiB livres em C:. A compactação NTFS reversível de 13 cópias históricas conferiu 13.364 arquivos por SHA-256. Os 18 testes offline de coleta e auditoria passaram no WSL. O Khomp segue ativo. A nova carga aguarda a janela autorizada e nova checagem de disco e exclusividade. [Evidência](results/ryzen-bridge-c1000-disk-preflight-r5.json)
+
 Concluído o replay de coortes G.729. A lacuna de ingresso foi seletiva por fluxo. A causa exige cruzar cadência de envio, ingresso e fila de recepção no mesmo relógio. Priorizar o Bridge 2×2 c1000/120 s a 10 CAPS quando C: voltar ao mínimo do preflight (1.304.077.403 bytes), com exclusividade e janela autorizada. A Hostinger recusa SSH em BatchMode. A Lightsail tem duas vCPUs. [Evidência](results/ryzen-g729-c1720-w600-gap-cohort.json)
 
 O CDR genérico v1 está comprovado para o retorno direto da RC.1 4×1, incluindo replay em disco. Bridge 2×2 c1000/120 s a 10 CAPS com dois recortes permanece como próxima carga na janela autorizada, após revalidar disco e exclusividade. Persistência por reboot, CDR v2, Routing r2 e RTCP W2 têm gates próprios. [Evidência](results/rc1-cdr-v1-4x1-replay.json)
