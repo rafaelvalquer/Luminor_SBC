@@ -415,7 +415,7 @@ test("Direção oferece Entrada, Saída e Bidirecional e cadastra ambas as perna
       profile.trunks[0],
       { ...profile.trunks[1], transport: "udp" },
       { id: "operadora-in", direction: "inbound", address: "192.168.60.30", port: 5060, transport: "udp",
-        max_session_duration_seconds: 43200 },
+        max_session_duration_seconds: 43200, called_number_source: "to" },
     ]);
     expect(next.trunk_pairs).toEqual({ operadora: { ingress: "operadora-in", egress: "operadora" } });
     expect(next.trunk_probes).toEqual({ interval: 30, trunks: ["operadora"], intervals: { operadora: 7 }, report_state: true });
@@ -442,15 +442,20 @@ test("Direção oferece Entrada, Saída e Bidirecional e cadastra ambas as perna
   const selector = dialog.getByLabel("Direção", { exact: true });
   await expect(selector.locator("option")).toHaveText(["Saída", "Bidirecional"]);
   const duration = dialog.getByLabel("Duração máxima após atendimento (s)");
+  const requestUri = dialog.getByRole("checkbox", { name: "Utilizar número chamado da Request-URI", exact: true });
   await expect(duration).toHaveCount(0);
+  await expect(requestUri).toHaveCount(0);
   await selector.selectOption("bidirectional");
   await expect(dialog.getByRole("heading", { name: "Limites e timeouts" })).toBeVisible();
+  await expect(requestUri).toBeChecked();
+  await requestUri.press("Space");
   await duration.fill("43200");
   await dialog.getByLabel("Modo de operação").selectOption("options");
   await dialog.getByLabel("Intervalo entre verificações").fill("7");
   await dialog.getByRole("button", { name: "Revisar alterações" }).click();
   await expect(dialog.locator("dd").getByText("Bidirecional", { exact: true })).toBeVisible();
   await expect(dialog.locator("dd").getByText("43200 s", { exact: true })).toBeVisible();
+  await expect(dialog.locator("dd").getByText("Usuário do cabeçalho To", { exact: true })).toBeVisible();
   await dialog.getByRole("button", { name: "Criar rascunho" }).click();
   await expect(dialog.getByText(/Rascunho #13 criado/)).toBeVisible();
   await dialog.getByRole("button", { name: "Validar com a engine" }).click();
@@ -788,3 +793,36 @@ test("duração máxima rejeita valores inválidos e permite restaurar o padrão
   await editor.getByRole("button", { name: "Criar rascunho" }).press("Enter");
   await expect(editor.getByText(/Rascunho #13 criado/)).toBeVisible();
 });
+
+for (const source of ["request_uri", "to"] as const) {
+  test(`número chamado preserva o perfil ao trocar a origem configurada de ${source}`, async ({ page }) => {
+    await login(page);
+    const incoming = {
+      ...profile.trunks[0], source_user_match: "from", called_number_source: source,
+    };
+    await page.route("**/api/v1/config/versions/12", (route) => route.fulfill({
+      json: { ...revision, profile: { ...profile, trunks: [incoming, profile.trunks[1]] } },
+    }));
+    const useRequestUri = source === "to";
+    const { called_number_source: _, ...baseIngress } = incoming;
+    const changed = useRequestUri ? baseIngress : { ...baseIngress, called_number_source: "to" };
+    await page.route("**/api/v1/config/drafts", (route) => {
+      expect(route.request().postDataJSON().profile).toEqual({
+        ...profile, trunks: [changed, profile.trunks[1]],
+      });
+      return route.fulfill({ status: 201, json: { ...revision, id: 13 } });
+    });
+    await page.getByRole("link", { name: "SIP Trunks", exact: true }).click();
+    await page.getByRole("button", { name: "Editar pbx", exact: true }).click();
+    const editor = page.getByRole("region", { name: "Editar pbx", exact: true });
+    const checkbox = editor.getByRole("checkbox", { name: "Utilizar número chamado da Request-URI", exact: true });
+    await expect(checkbox).toBeChecked({ checked: !useRequestUri });
+    await checkbox.press("Space");
+    await editor.getByRole("button", { name: "Revisar alterações" }).press("Enter");
+    await expect(editor.locator("dd").getByText(
+      useRequestUri ? "Usuário da Request-URI" : "Usuário do cabeçalho To", { exact: true },
+    )).toBeVisible();
+    await editor.getByRole("button", { name: "Criar rascunho" }).press("Enter");
+    await expect(editor.getByText(/Rascunho #13 criado/)).toBeVisible();
+  });
+}

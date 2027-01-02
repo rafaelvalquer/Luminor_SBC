@@ -347,3 +347,49 @@ class TrunkSessionDurationTests(unittest.TestCase):
         profile["trunks"][1]["max_session_duration_seconds"] = 60
         with self.assertRaisesRegex(ValueError, "requires ingress"):
             compile_profile(profile)
+
+
+class TrunkCalledNumberTests(unittest.TestCase):
+    def setUp(self):
+        self.profile = deepcopy(routing.EXAMPLE)
+        self.ingress = self.profile["trunks"][0]
+
+    def test_default_is_unchanged_and_to_is_applied_after_digest(self):
+        self.ingress["digest"] = {"username": "pbx", "realm": "preview", "secret_env": "LUMINOR_SIP_LAB"}
+        baseline = compile_profile(self.profile)
+        self.ingress["called_number_source"] = "request_uri"
+        self.assertEqual(compile_profile(self.profile), baseline)
+        self.ingress["called_number_source"] = "to"
+        config = compile_profile(self.profile)
+        self.assertLess(config.index('pv_proxy_authorize("preview")'), config.index('$hdrcnt(To) != 1'))
+        self.assertLess(config.index('$rU = $var(nap_called_number)'), config.index('$rU == "7000"'))
+
+    def test_rejects_invalid_source_and_egress_override(self):
+        for source in (True, [], "", "from", 1):
+            with self.subTest(source=source), self.assertRaisesRegex(ValueError, "called_number_source"):
+                self.ingress["called_number_source"] = source
+                compile_profile(self.profile)
+        self.ingress["called_number_source"] = "request_uri"
+        self.profile["trunks"][1]["called_number_source"] = "to"
+        with self.assertRaisesRegex(ValueError, "called_number_source"):
+            compile_profile(self.profile)
+
+    def test_invite_preview_selects_hmr_by_effective_number_from_to(self):
+        self.profile["header_rules"] = [{
+            "name": "called-number", "priority": 1, "direction": "outbound", "message": "request",
+            "method": "INVITE", "inbound": "pbx", "prefix": "7001", "header": "X-Test-Number",
+            "operation": "add", "value": "from-to", "enabled": True,
+        }]
+        simulate = routing.COMPILER["simulate_headers"]
+        raw = b"INVITE sip:7000@192.168.56.20 SIP/2.0\r\nTo: <tel:7001>\r\nCSeq: 1 INVITE\r\n\r\n"
+        self.assertEqual(simulate(self.profile, "pbx", raw)["added"], [])
+        self.ingress["called_number_source"] = "to"
+        for uri in (b"<tel:7001>", b'"PBX" <sip:7001@pbx.invalid>', b"<sips:7001@pbx.invalid>"):
+            with self.subTest(uri=uri):
+                invite = raw.replace(b"<tel:7001>", uri).replace(b"sip:7000@", b"sip:pbx-contact@")
+                result = simulate(self.profile, "pbx", invite)
+                self.assertIn("x-test-number: from-to", result["result"])
+        with self.assertRaisesRegex(ValueError, "numeric To user"):
+            simulate(self.profile, "pbx", raw.replace(b"tel:7001", b"sip:attendant@pbx.invalid"))
+        with self.assertRaisesRegex(ValueError, "single To URI"):
+            simulate(self.profile, "pbx", raw.replace(b"<tel:7001>", b"<tel:7000>, <tel:7001>"))

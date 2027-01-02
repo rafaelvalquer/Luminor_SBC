@@ -186,7 +186,6 @@ def simulate_headers(profile, inbound, raw, response_number=None, *, caller_numb
         raise ValueError("SIP message requires a consistently terminated header section")
     start, *header_lines = section.split(separator)
     response = response_number is not None
-    request = re.fullmatch(rf"INVITE sips?:({FORMATTED_NUMBER_PATTERN})@[^\s]+ SIP/2\.0", start)
     response_status = None
     if response:
         if not re.fullmatch(FORMATTED_NUMBER_PATTERN, response_number):
@@ -195,8 +194,8 @@ def simulate_headers(profile, inbound, raw, response_number=None, *, caller_numb
         if status_line is None:
             raise ValueError("expected a non-100 response to an initial INVITE")
         response_status = int(status_line[1])
-    elif request is None:
-        raise ValueError("expected an initial INVITE addressed to a numeric SIP user")
+    elif not re.fullmatch(r"INVITE sips?:[^\s<>]+ SIP/2\.0", start):
+        raise ValueError("expected an initial INVITE with a SIP Request-URI")
 
     headers = []
     for line in header_lines:
@@ -224,11 +223,37 @@ def simulate_headers(profile, inbound, raw, response_number=None, *, caller_numb
                     or int(lengths[0]) != len(body.encode("utf-8"))):
         raise ValueError("invalid SIP Content-Length")
 
-    number = response_number if response else request[1]
+    number = response_number
     if instant is None:
         instant = int(time.time())
     (_, _, _, _, _, _, routes, _, _, _, _, _, _, plan, _, header_rules, _, _) = read_profile(
         profile, rc2_affinity=rc2_affinity, negotiated_v3=negotiated_v3, negotiated_v5=negotiated_v5)
+    if not response:
+        number_from_to = any(row["id"] == inbound and row.get("called_number_source") == "to"
+                             for row in profile["trunks"])
+        if number_from_to:
+            value = to_fields[0]
+            if "<" in value:
+                display, _, tail = value.rpartition("<")
+                uri, closing, parameters = tail.partition(">")
+                quoted = r'"(?:[^"\\]|\\.)*"'
+                token = r"[A-Za-z0-9.!%*_+`'~\-]+"
+                if (not closing or not re.fullmatch(rf"(?:{quoted}|[A-Za-z0-9.!%*_+`'~ \-]*)", display.strip())
+                        or not re.fullmatch(rf"(?:[ \t]*;[ \t]*{token}(?:[ \t]*=[ \t]*"
+                                            rf"(?:{quoted}|[^ \t,;<>\"\\]+))?)*", parameters)):
+                    raise ValueError("expected a single To URI for the called number")
+            else:
+                uri = value
+            match = re.fullmatch(rf"(?:sips?:({FORMATTED_NUMBER_PATTERN})@[^\s<>,]+|"
+                                 rf"tel:({FORMATTED_NUMBER_PATTERN})(?:;[^\s<>,]*)?)", uri, re.IGNORECASE)
+            number = next((part for part in match.groups() if part), None) if match else None
+            if not number or not re.search("[0-9]", number):
+                raise ValueError("expected a numeric To user for the called number")
+        else:
+            request = re.fullmatch(rf"INVITE sips?:({FORMATTED_NUMBER_PATTERN})@[^\s]+ SIP/2\.0", start)
+            if request is None:
+                raise ValueError("expected an initial INVITE addressed to a numeric SIP user")
+            number = request[1]
     v2 = plan is not None and not any(route.inbound == inbound and not route.v2 for route in routes)
     if v2:
         if not response:
@@ -653,7 +678,7 @@ def read_trunks(rows, listener, sip_listeners=None, endpoints=None, *, groups=No
             fields += tuple(field for field in ("max_caps", "max_sessions", "caller_id", "source_group", "source_user_match",
                                                 "ignore_source_port", "hold_forwarding", "rtcp_mux", "egress_from",
                                                 "user_agent", "trust_asserted_identity", "fallback_timeout_ms",
-                                                "max_session_duration_seconds") if field in row)
+                                                "max_session_duration_seconds", "called_number_source") if field in row)
         require_fields(row, fields)
         name = row["id"]
         if not isinstance(name, str) or not re.fullmatch(r"[a-z][a-z0-9_-]{0,31}", name) or name in trunks:
@@ -745,6 +770,9 @@ def read_trunks(rows, listener, sip_listeners=None, endpoints=None, *, groups=No
             duration = row["max_session_duration_seconds"]
             if direction != "inbound" or type(duration) is not int or not 1 <= duration <= 43200:
                 raise ValueError(f"{name}: max_session_duration_seconds requires ingress and an integer from 1 to 43200")
+        if "called_number_source" in row:
+            if direction != "inbound" or row["called_number_source"] not in ("request_uri", "to"):
+                raise ValueError(f"{name}: called_number_source requires ingress and request_uri or to")
         if type(port) is not int or not 1024 <= port <= 65535:
             raise ValueError(f"{name}: expected an unprivileged SIP port")
         if ip in listener_addresses:
@@ -1987,7 +2015,7 @@ def render_routes(routes, listener, digest, caller_id, b2b_profiles, domain_prox
                   number_normalization, capture_hmr, *, source_user_matches=None, sip_inventory=False, routing_trace=False, routing_unmatched=False, routing_availability=False,
                   trace_provenance=False, trace_evaluation=False, advertised_ip=None, setup_timeout=None,
                   trunk_listeners=None, hold_blocked=None, rtcp_mux=None, nap_from=None, nap_ua=None,
-                  asserted_identity=None, fallback_timeouts=None, max_session_durations=None):
+                  asserted_identity=None, fallback_timeouts=None, max_session_durations=None, called_number_from_to=()):
     destination_check = f'$rd != "{listener}"'
     if advertised_ip is not None:
         destination_check += f' && $rd != "{advertised_ip}"'
@@ -2004,6 +2032,25 @@ def render_routes(routes, listener, digest, caller_id, b2b_profiles, domain_prox
     lines.extend(render_source_user_checks(source_user_matches or {}))
     v2_ingresses = {route.inbound for route in routes if route.v2}
     lines.extend(render_caller_id_policies(caller_id, listener, v2_ingresses, asserted_identity))
+    if called_number_from_to:
+        ingress = " || ".join(f'$var(ingress_trunk) == "{name}"' for name in sorted(called_number_from_to))
+        lines.extend([
+            f'if ({ingress}) {{',
+            '    if ($hdrcnt(To) != 1 || $tu == NULL || $tu =~ "," || !($(tu{s.tolower}) =~ "^(sip|sips|tel):")) {',
+            '        send_reply(400, "Invalid Called Party");',
+            '        exit;',
+            '    }',
+            '    $var(nap_called_number) = $(tu{uri.user});',
+            f'    if ($var(nap_called_number) == NULL || !($var(nap_called_number) =~ "^{FORMATTED_NUMBER_PATTERN}$") ||',
+            '        !($var(nap_called_number) =~ "[0-9]")) {',
+            '        send_reply(400, "Invalid Called Number");',
+            '        exit;',
+            '    }',
+            '    $rU = $var(nap_called_number);',
+        ])
+        if capture_hmr:
+            lines.append('    $var(hmr_number) = $rU;')
+        lines.append("}")
     for name, duration in sorted((max_session_durations or {}).items()):
         lines.extend([
             f'if ($var(ingress_trunk) == "{name}") {{',
@@ -3784,7 +3831,9 @@ def compile_profile(profile, config, *, ng_context_identity=False, rc2_affinity=
                                  setup_timeout=setup_timeout, trunk_listeners=trunk_listeners,
                                  hold_blocked=hold_blocked, rtcp_mux=rtcp_mux, nap_from=nap_from, nap_ua=nap_ua,
                                  asserted_identity=asserted_identity, fallback_timeouts=fallback_timeouts,
-                                 max_session_durations=max_session_durations)
+                                 max_session_durations=max_session_durations,
+                                 called_number_from_to={row["id"] for row in profile["trunks"]
+                                                        if row.get("called_number_source") == "to"})
     retry_caller_id = any(route.v2 and route.uses_retry_caller_id for route in routes)
     failover_trunks = {member.trunk for route in routes if route.group and route.group.failover_retries
                        for member in route.group.members[1:]}

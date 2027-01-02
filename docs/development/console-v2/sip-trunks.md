@@ -71,6 +71,16 @@ O pacote Alpha `luminor-alpha-4433cd39f0b3b3d9ba3fd50f1759390faa2f6e61.tar.gz` p
 
 A API retornou `not_provisioned` e o Console exibiu a indisponibilidade do cadastro. Em Debian isolado, `registrant.py check` recusou `{"registrations":[]}` com o código 1. O instalador atual exige uma inscrição inicial. A ativação sobre o nó existente também exige uma transição do artefato OpenSIPS com histórico e retorno coordenados, pois o executor só publica e restaura revisões compatíveis com o modo local vigente. Nenhum registro ou configuração SIP foi gravado durante essa verificação.
 
+## Origem do número chamado
+
+Em **Opções SIP**, **Utilizar número chamado da Request-URI** vem marcada em Entrada e Bidirecional. Ao desmarcar, a parte de usuário do cabeçalho To fornece o número B em um INVITE inicial. A mudança é aplicada após o controle de origem e Digest. O SBC verifica o destino local pela Request-URI recebida, usa normas de numeração e HMR sobre o número selecionado e envia ao endereço previsto pela rota configurada. O domínio no To serve apenas como parte da identidade SIP recebida. [Semântica do cabeçalho To na RFC 3261](https://www.rfc-editor.org/rfc/rfc3261.html#section-8.1.1.2)
+
+A opção aceita números em URI SIP, SIPS ou TEL conforme os formatos de numeração do SBC. To inválido, ambíguo ou duplicado recebe SIP 400. Se o número extraído ficar sem rota no trunk autorizado, a chamada recebe SIP 404. O perfil legado e o padrão explícito `request_uri` geram o mesmo artefato. A prévia HMR de INVITE também extrai o número do To quando configurado. A simulação por número e a prévia de resposta recebem o número efetivo como entrada.
+
+O roteiro executou seis casos em cada combinação de roteamento legado ou V2 com Standard ou W2. As chamadas de controle e as chamadas com To em SIP e TEL confirmaram o destino e o cabeçalho HMR no fio, RTP e RTCP PCMA bilaterais, BYE e drenagem. Os negativos confirmaram SIP 400 e 404 sem egresso. A prova usou OpenSIPS nap5 extraído do pacote e Digest no trunk com To. Cinco cenários Playwright passaram com API simulada, incluindo a troca de origem e a restauração do padrão.
+
+Os logs de rota legada estão em `LuminorP7Recovery:/var/tmp/luminor-nap-called-number.Fsnlmz4T/result.log` (Standard) e `LuminorP7Recovery:/var/tmp/luminor-nap-called-number.7rdkvXPK/result.log` (W2), ambos com SHA-256 `a1febab9eeb7dcd556aaa31c069b148200428708f57930ebb6554303438cc777`. Os logs de V2 estão em `LuminorP7Recovery:/var/tmp/luminor-nap-called-number.wRzaJNyt/result.log` (Standard) e `LuminorP7Recovery:/var/tmp/luminor-nap-called-number.dap9LYa7/result.log` (W2), com SHA-256 `9f508908b607d315f99271ba7ec0902d41dab6371cd11716a160972f1e54ae7f`.
+
 ## Contratos da configuração integrada
 
 O endereço remoto e a porta do domínio identificam o destino SIP da perna de saída. Para uma perna de entrada UDP, a porta configurada restringe a porta de origem por padrão. O listener determina bind, protocolo e destino local. Em saída, o compilador escolhe o socket SIP e a rota do Linux determina o caminho de rede. O compilador exige listeners compatíveis com o transporte, impede binds incompatíveis e rejeita listeners sem trunks associados.
@@ -256,7 +266,7 @@ O HTTPS autenticado mostrou a opção de exibição em desktop e celular, os doi
 | Forçar entrada por proxy | Depende de identificar proxies autorizados e preservar o controle de origem da NAP. |
 | Ignorar porta de origem | Disponível em ingresso UDP. A origem, o listener e o transporte continuam obrigatórios. O laboratório confirmou a porta alternativa e recusou IP e socket incorretos. |
 | Usar IP de origem em vez de Contact | Depende de validar a construção do destino no diálogo, a topologia NAT, as retransmissões e as duas pernas. |
-| Usar número chamado da URI | A seleção existente parte do usuário da Request-URI e da política de numeração da rota. Um modo alternativo ainda precisa de semântica e validação próprias. |
+| Usar número chamado da URI | Em Entrada e Bidirecional, a Request-URI é o padrão. Ao desmarcar, o número B vem do usuário do To após autorização de origem. [Provas](#origem-do-número-chamado) |
 | Solicitar RTCP mux na saída | O editor ajusta a política da perna de saída. As chamadas Standard e W2 passaram em laboratório, com aceite, recusa, failover e reofertas nos dois sentidos. A instalação tem validação própria. |
 | Adicionar proxy ao cabeçalho Route | O proxy de transporte do B2BUA e o cabeçalho Route têm efeitos distintos. A opção depende de comprovar o cabeçalho no fio e o próximo salto aplicado. |
 | Balancear entre proxies ativos | Depende do cadastro de proxies e de evidências de sondagem, seleção, falha e recuperação. A seleção de trunks por grupos permanece no gerenciador de rotas. |
