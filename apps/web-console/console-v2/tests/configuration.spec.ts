@@ -681,6 +681,55 @@ test("editor integrado altera apenas o listener exclusivo e as opções de ingre
   expect(created).toBe(1);
 });
 
+test("cria listener com anúncio fixo ao editar NAP com listener exclusivo", async ({ page }, testInfo) => {
+  const current = {
+    ...profile,
+    sip_listeners: {
+      acesso: { bind: profile.listener, port: 5062, transport: "udp" },
+      operadora: { bind: "192.168.60.21", port: 5072, transport: "udp" },
+    },
+    trunks: [{ ...profile.trunks[0], listener: "acesso" }, { ...profile.trunks[1], listener: "operadora" }],
+  };
+  await login(page);
+  await page.route("**/api/v1/config/versions/12", (route) => route.fulfill({ json: { ...revision, profile: current } }));
+  await page.route("**/api/v1/network/interfaces", (route) => route.fulfill({ json: { interfaces: [
+    { index: 2, name: "ens5", flags: ["up"], addresses: [{ address: "192.168.60.20" }, { address: "192.168.60.21" }] },
+  ] } }));
+  let created = 0;
+  await page.route("**/api/v1/config/drafts", (route) => {
+    created++;
+    expect(route.request().postDataJSON().profile).toEqual({
+      ...current,
+      trunks: [{ ...current.trunks[0], listener: "acesso_nat" }, current.trunks[1]],
+      sip_listeners: {
+        ...current.sip_listeners,
+        acesso_nat: { bind: profile.listener, port: 5063, transport: "udp", advertised_ip: "192.0.2.20", advertised_port: 6063 },
+      },
+    });
+    return route.fulfill({ status: 201, json: { ...revision, id: 13 } });
+  });
+  await page.goto("/#/configuration");
+  await page.getByRole("button", { name: "Editar pbx", exact: true }).click();
+  const edit = page.getByRole("region", { name: "Editar pbx", exact: true });
+  await edit.getByLabel("Listener SIP", { exact: true }).selectOption({ label: "Criar listener" });
+  await edit.getByLabel("Nome do listener").fill("acesso_nat");
+  await edit.getByLabel("Interface e endereço IP de sinalização").selectOption(profile.listener);
+  await edit.getByLabel("Porta local de escuta SIP").fill("5062");
+  await edit.getByRole("button", { name: "Revisar alterações" }).click();
+  await expect(edit.getByText(/Já existe um listener deste transporte/)).toBeVisible();
+  expect(created).toBe(0);
+  await edit.getByLabel("Porta local de escuta SIP").fill("5063");
+  await edit.getByLabel("Anunciar endereço e porta SIP").check();
+  await edit.getByLabel("Endereço SIP anunciado").fill("192.0.2.20");
+  await edit.getByLabel("Porta SIP anunciada").fill("6063");
+  await edit.getByRole("button", { name: "Revisar alterações" }).click();
+  await expect(edit.getByText("192.168.60.20:5063 · Anúncio 192.0.2.20:6063")).toBeVisible();
+  await edit.screenshot({ path: testInfo.outputPath("listener-com-anuncio-fixo.png") });
+  await edit.getByRole("button", { name: "Criar rascunho" }).click();
+  await expect(edit.getByText(/Rascunho #13 criado/)).toBeVisible();
+  expect(created).toBe(1);
+});
+
 test("preserva listener compartilhado e copia perfil apenas para a rota direta selecionada", async ({ page }) => {
   const baseRoute = profile.routing_v2.routes[0];
   const current = {

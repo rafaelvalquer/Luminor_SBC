@@ -68,7 +68,6 @@ export function ListenerDraftControl({ access, profile, form, transport, listene
   const fields = record(selected);
   const existing = original === listener && selected !== undefined;
   const canEditExisting = existing && !profile.trunks.some((item) => !editedIDs.has(item.id) && usesNamedListener(item, listener));
-  const inUseByOthers = original && profile.trunks.some((item) => !editedIDs.has(item.id) && usesNamedListener(item, original));
   const inventory = useResource<NetworkInventory>(access, named ? "/network/interfaces" : null, 0);
   const interfaces = inventory && "data" in inventory ? inventory.data.interfaces : [];
   const addresses = new Map<string, string>();
@@ -88,7 +87,7 @@ export function ListenerDraftControl({ access, profile, form, transport, listene
         changeAnnounce(typeof item.advertised_ip === "string");
       }} options={[{ value: "", label: "Selecione" }, ...listed.map(({ name, address, port }) =>
         ({ value: name, label: `${name} · ${String(address)}:${String(port)}` })),
-        ...(((!original || inUseByOthers) && addresses.size && transport !== "tls") || listener === newListenerValue ?
+        ...((addresses.size > 0 && transport !== "tls") || listener === newListenerValue ?
           [{ value: newListenerValue, label: "Criar listener" }] : [])]} />
       {canEditExisting && <Check label="Editar o listener deste trunk" checked={edit} disabled={!addresses.size}
         onChange={(event) => changeEdit(event.target.checked)} />}

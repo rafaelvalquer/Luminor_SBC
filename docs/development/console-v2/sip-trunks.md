@@ -135,6 +135,16 @@ O Node Agent em laboratório identificou W2 em `20000–20999` e Standard em `22
 
 A mudança de intervalo ainda depende de aplicação e retorno próprios. Os arquivos de configuração pertencem às unidades de mídia. A publicação SIP mantém esses arquivos. O reinício exige drenagem dos diálogos e sessões, com novas chamadas bloqueadas pela operação de manutenção, além de verificação da faixa restaurada em caso de retorno.
 
+### Novo listener com anúncio SIP fixo na NAP
+
+Em **Rede, listeners e NAT**, selecione **Criar listener** para mover uma NAP UDP ou TCP para um novo socket. O editor usa os endereços locais observados e obriga a revisão da proposta. Em **Anunciar endereço e porta SIP**, informe o IPv4 e a porta do anúncio quando houver NAT fixo. A revisão preserva os listeners existentes e altera a associação da NAP editada. Se o socket anterior deixar de ter vínculos, ele permanece no inventário até uma remoção explícita. O compilador conserva as restrições de bind, anúncio e autorização SIP. Perfis legados e listeners TLS continuam sujeitos aos seus procedimentos de configuração. O endereço e a porta externos de mídia continuam configurados no relay.
+
+Em Chromium com API simulada, a nova regressão rejeitou o bind duplicado e conferiu o rascunho com o novo anúncio. Os dois listeners anteriores, o trunk de saída, as rotas e os demais recursos preservaram seus valores. A suíte passou 52 casos em desktop. O caso novo também passou em 390 px.
+
+Na VM Debian 13 sem NIC, o Node Agent nap8 compilou e aprovou um perfil equivalente. O OpenSIPS 3.6.11 recebeu o INVITE no novo listener UDP 5063 e anunciou `192.0.2.20:6063` no Contact. O socket anterior UDP 5062 continuou presente e a saída manteve UDP 5072. A chamada confirmou RTP 8/8, RTCP bilateral e drenagem. O roteiro restaurou a configuração SIP original da cópia. A prova observou os campos SIP no fio e usou conexões diretas aos sockets da VM. O ensaio de travessia NAT tem evidência própria.
+
+O log `nap-alpha-integrado-894bb39d/listener-fixed-nap8-894bb39d.kPys0PLI/listener.log` tem SHA-256 `67a4080c3390927e797147a552f1c4270c5250b0fd21f1abeae737eb4d2e9a19`.
+
 ### Listeners SIP e Perfis VoIP
 
 **Listeners SIP** usa o inventário da máquina para selecionar interface e IPv4 de bind. Endereço e porta anunciados são opcionais. A tela mostra as NAPs vinculadas, exige a revisão de impacto antes de alterar um socket compartilhado e impede remover um listener vinculado ou o último bind primário. Instalações legadas sem listeners nomeados podem consultar a configuração e precisam de migração explícita para editar o inventário. Do formulário da NAP, é possível abrir as áreas de listeners e perfis em outra aba.

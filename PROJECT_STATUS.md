@@ -1,5 +1,7 @@
 # Estado do projeto
 
+O editor de SIP Trunks permite criar um listener de substituição com anúncio SIP fixo, inclusive quando o listener anterior é exclusivo. A revisão mantém os listeners anteriores e migra a associação da NAP. A prova instalada confirmou Contact anunciado, saída e mídia. [Procedimento e evidências](docs/development/console-v2/sip-trunks.md#novo-listener-com-anúncio-sip-fixo-na-nap)
+
 A composição instalada `894bb39d` passou três chamadas de HOLD. O Node Agent compilou e aprovou os perfis padrão, bloqueio no ingresso e bloqueio no egresso. O OpenSIPS recusou doze reofertas localmente e o áudio voltou aos dois sentidos após a retomada da perna autorizada. [Prova instalada](docs/development/console-v2/sip-trunks.md#hold-nas-duas-pernas-na-composição-instalada-nap8)
 
 A ativação do REGISTER em Alpha existente valida o orçamento de conexões e desvincula o PostgreSQL do ciclo de vida administrativo antes do reinício da API. O executor confere o PID e recompõe o vínculo original em caso de retorno. A VM Debian 13 recusou a ativação com 11 slots para 22 necessários. Após ajuste de capacidade na VM, a ativação preservou PID, configuração do cluster e bytes do perfil SIP. Após reboot, o simulador e a chamada real confirmaram o trunk de destino e os números A e B na composição integrada `894bb39d`. [Prova instalada](docs/development/console-v2/sip-trunks.md#ativação-do-register-em-debian-13-isolado)

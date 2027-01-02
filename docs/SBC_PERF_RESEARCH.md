@@ -4,6 +4,8 @@ Estado corrente da pesquisa de performance do SBC. Este arquivo é a memória de
 deve ser lido antes de cada iteração (inclusive após troca automática de modelo) e atualizado
 ao final dela.
 
+O ensaio de anúncio fixo de um listener SIP foi funcional e usou uma chamada em VM sem NIC. A hipótese, os baselines e o próximo passo de performance seguem registrados abaixo.
+
 A validação instalada de HOLD nas duas pernas usou três chamadas funcionais de laboratório. A hipótese, os baselines e o próximo passo de performance seguem registrados abaixo.
 
 A ativação do REGISTER passou a conferir a capacidade do PostgreSQL antes da transição e preserva o processo do banco no ciclo de vida administrativo. A verificação funcional não alterou a hipótese de performance nem os baselines abaixo.
