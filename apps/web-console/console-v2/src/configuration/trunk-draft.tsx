@@ -719,7 +719,9 @@ export function TrunkDraft({ access, revision, trunk, logicalID, pair, registrat
         <Field label="Duração máxima após atendimento (s)" name="max_session_duration_seconds" form={form} type="number"
           min={1} max={43200} step={1} defaultValue={String(originalIngress.max_session_duration_seconds ?? "")}
           hint="Limita a chamada a partir do atendimento. Em branco, vale a duração padrão da engine." />
-        <Check label="Ilimitado" checked={channelUnlimited} onChange={(event) => setChannelUnlimited(event.target.checked)} />
+        <Check label="Ilimitado" checked={channelUnlimited} aria-describedby={form + "-channel-limit"}
+          onChange={(event) => setChannelUnlimited(event.target.checked)} />
+        <p className="muted" id={form + "-channel-limit"}>Ilimitado remove o teto individual de chamadas simultâneas do trunk. Os limites de grupo e de CPS continuam aplicáveis.</p>
         <Field label="Limite de canais alocados" name="max_sessions" form={form} type="number" min={1} max={2147483647}
           hint="Limite de chamadas simultâneas no ingresso."
           defaultValue={String(original.max_sessions ?? "")} disabled={channelUnlimited} required={!channelUnlimited} />

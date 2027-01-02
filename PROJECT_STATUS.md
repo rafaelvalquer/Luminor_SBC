@@ -1,5 +1,7 @@
 # Estado do projeto
 
+A VM nap8 confirmou o teto individual de canais da NAP e a opção **Ilimitado**. O OpenSIPS preservou mídia da primeira chamada ao recusar a segunda e liberou a vaga após BYE. Sem teto individual, duas tentativas coexistiram e o grupo recusou a terceira. [Prova e contrato](docs/development/console-v2/sip-trunks.md#limite-individual-de-canais-e-opção-ilimitado)
+
 O editor de SIP Trunks permite criar um listener de substituição com anúncio SIP fixo, inclusive quando o listener anterior é exclusivo. A revisão mantém os listeners anteriores e migra a associação da NAP. A prova instalada confirmou Contact anunciado, saída e mídia. [Procedimento e evidências](docs/development/console-v2/sip-trunks.md#novo-listener-com-anúncio-sip-fixo-na-nap)
 
 A composição instalada `894bb39d` passou três chamadas de HOLD. O Node Agent compilou e aprovou os perfis padrão, bloqueio no ingresso e bloqueio no egresso. O OpenSIPS recusou doze reofertas localmente e o áudio voltou aos dois sentidos após a retomada da perna autorizada. [Prova instalada](docs/development/console-v2/sip-trunks.md#hold-nas-duas-pernas-na-composição-instalada-nap8)

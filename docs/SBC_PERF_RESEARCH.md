@@ -4,6 +4,8 @@ Estado corrente da pesquisa de performance do SBC. Este arquivo é a memória de
 deve ser lido antes de cada iteração (inclusive após troca automática de modelo) e atualizado
 ao final dela.
 
+A validação da quota individual do trunk e do grupo usou chamadas funcionais em Debian 13 isolado. A hipótese, os baselines e o próximo passo de performance seguem registrados abaixo.
+
 O ensaio de anúncio fixo de um listener SIP foi funcional e usou uma chamada em VM sem NIC. A hipótese, os baselines e o próximo passo de performance seguem registrados abaixo.
 
 A validação instalada de HOLD nas duas pernas usou três chamadas funcionais de laboratório. A hipótese, os baselines e o próximo passo de performance seguem registrados abaixo.

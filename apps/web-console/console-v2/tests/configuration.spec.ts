@@ -767,6 +767,39 @@ test("preserva listener compartilhado e copia perfil apenas para a rota direta s
   expect(created).toBe(1);
 });
 
+test("Ilimitado remove apenas o teto individual de sessões da NAP", async ({ page }) => {
+  await login(page);
+  let created = 0;
+  await page.route("**/api/v1/config/drafts", (route) => {
+    created++;
+    const expectedIngress: Partial<typeof profile.trunks[0]> = { ...profile.trunks[0] };
+    delete expectedIngress.max_sessions;
+    expect(route.request().postDataJSON().profile).toEqual({
+      ...profile, trunks: [expectedIngress, profile.trunks[1]],
+    });
+    return route.fulfill({ status: 201, json: { ...revision, id: 13 } });
+  });
+  await page.goto("/#/configuration");
+  await page.getByRole("button", { name: "Editar pbx", exact: true }).click();
+  const edit = page.getByRole("region", { name: "Editar pbx", exact: true });
+  const unlimited = edit.getByRole("checkbox", { name: "Ilimitado", exact: true });
+  const cap = edit.getByLabel("Limite de canais alocados");
+  await expect(cap).toHaveValue("20");
+  await unlimited.check();
+  await expect(cap).toBeDisabled();
+  await expect(unlimited).toHaveAccessibleDescription(/limites de grupo e de CPS continuam aplicáveis/);
+  await unlimited.uncheck();
+  await expect(cap).toBeEnabled();
+  await expect(cap).toHaveValue("20");
+  await unlimited.check();
+  await expect(edit.getByLabel("Limite de CPS")).toHaveValue("10");
+  await edit.getByRole("button", { name: "Revisar alterações" }).click();
+  await expect(edit.getByText("Sem limite configurado", { exact: true })).toBeVisible();
+  await edit.getByRole("button", { name: "Criar rascunho" }).click();
+  await expect(edit.getByText(/Rascunho #13 criado/)).toBeVisible();
+  expect(created).toBe(1);
+});
+
 test("página completa funciona em celular e o cancelamento mantém a lista", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await login(page);

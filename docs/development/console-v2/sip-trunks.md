@@ -19,6 +19,18 @@ A página usa a revisão aplicada como referência. A edição cria um rascunho 
 - Interfaces de mídia, STUN, endereços externos, seleção de proxies e balanceamento precisam de contrato e prova próprios para configuração por trunk. O roteamento por grupos, a escolha de perfis de mídia e o NAT já existente mantêm seus fluxos próprios.
 - Transferência por REFER e inatividade ainda precisam de implementação e ensaios por trunk. From no destino e User-Agent por perna dependem dos módulos B2BUA compatíveis.
 
+### Limite individual de canais e opção Ilimitado
+
+Em **Limites e timeouts**, marcar **Ilimitado** retira `max_sessions` da perna de entrada no rascunho. O limite de CPS e as referências a grupos permanecem na revisão. Ao desmarcar antes de salvar, o formulário volta a exibir o valor individual anterior. Uma reserva de canal representa uma chamada lógica e é liberada no término ou na falha.
+
+Em Chromium com API simulada, o rascunho preservou o limite de CPS, o grupo e o restante do perfil. A suíte passou 53 cenários em desktop e o caso novo passou também em 390 px.
+
+Em QEMU Debian 13 sem NIC, o Node Agent da composição `894bb39d` compilou e aprovou dois perfis com o mesmo limite de CPS e uma quota de duas vagas no grupo. Com `max_sessions=1`, a segunda tentativa recebeu SIP 503 sem INVITE no destino. A chamada ativa preservou RTP 8/8 e encerrou com BYE. A tentativa seguinte foi admitida e recuperou RTP/RTCP. Com o campo ausente, duas tentativas do mesmo trunk coexistiram e o grupo recusou a terceira com SIP 503, sem egresso. Os dois casos terminaram com zero sessões de mídia. O roteiro restaurou a configuração SIP anterior e preservou os PIDs dos relays.
+
+O log `nap-alpha-integrado-894bb39d/channel-retry-nap8-894bb39d.2yDeCpox/channel.log` tem SHA-256 `74381a7124e50314e4a3122c32bd5f6fe55034e3e2909d0f71d1049c6ea2d410`. A primeira rodada recebeu HTTP 503 durante a validação do OpenSIPS. Na repetição, o agente retornou HTTP 200 para os dois perfis. O limite de CPS permaneceu configurado durante a prova. A saturação de CPS tem ensaios próprios.
+
+A duração máxima já suportada conta a partir do atendimento. O temporizador de inatividade SIP por NAP ainda depende de um prazo separado no B2BUA, renovado por atividade SIP válida nas pernas do diálogo. O coletor periódico do OpenSIPS não oferece esse prazo por si só. [OpenSIPS 3.6 B2B_LOGIC](https://docs.opensips.org/manual/3-6/modules/b2b_logic/#cleanup_period-int)
+
 ## Validação em laboratório
 
 Em Debian 13, o OpenSIPS 3.6.11 aceitou as configurações de teste e encaminhou a sinalização em ambos os sentidos do trunk em UDP e TCP. Os receptores retornaram SIP 486 de controle. Um peer não autorizado recebeu 403 e o teste conferiu a ausência de novo encaminhamento. As sondas OPTIONS no fio seguiram cadências de 1 e 4 segundos e recuperaram o estado após o peer voltar a responder.
