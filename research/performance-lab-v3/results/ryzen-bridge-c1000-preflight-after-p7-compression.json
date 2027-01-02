@@ -1,0 +1,48 @@
+{
+  "classification": "PASS_PREFLIGHT_ONLY",
+  "profile": {
+    "mode": "bridge",
+    "instances": 2,
+    "calls": 1000,
+    "caps": 10,
+    "sustained_seconds": 120,
+    "trace_recuts": 2
+  },
+  "executor_revision": "0b9acc60569177a1876ccb5e27100c6293b3ed57",
+  "diagnostic_patch": "candidate/bridge-c1000-2x2-sched-two-recuts.patch",
+  "free_c_bytes_at_admission": 1926606848,
+  "minimum_free_c_bytes": 1304077403,
+  "planned_capture_bytes": 1035641947,
+  "free_c_margin_over_minimum_bytes": 622529445,
+  "respects_capture_destination": "E: private evidence mount",
+  "storage_recovery": {
+    "mode": "Reversible NTFS compression, in place on C:",
+    "size_and_mtime_preserved": true,
+    "verified_before_after_sha256_count": 20,
+    "historical_campaign_files_by_group": {
+      "mixed-cdr-range-240": 1,
+      "mixed-cdr-range-240-batch": 1,
+      "p7-evi-wave-coverage-48cps-20261215-093641": 2,
+      "p7-evi-wave-loopback-48cps-20261215-093221": 4,
+      "p7-native-media-cost-20261215-123104": 4,
+      "sipp-3.8.0-bridge-counters-48cps-20261215-092355": 2,
+      "sipp-3.8.0-profiles-loopback-48cps-20261215-091922": 4
+    },
+    "pilot_free_c_before_bytes": 368402432,
+    "pilot_free_c_after_bytes": 479539200,
+    "bulk_free_c_before_bytes": 865730560,
+    "bulk_free_c_after_bytes": 1926733824,
+    "observed_free_space_can_vary_due_to_other_host_writes": true,
+    "private_inventory_sha256": "780bdf680e0f37144d9c3decae229708dcd8900fd9106832aa9e2346ed99ae73",
+    "private_pilot_sha256": "2ff28fd5c3589eb04b4f4aa2606ddb4eaba95208d062be5210d7b282c8e75a82",
+    "files_deleted": 0
+  },
+  "windows_contenders": 0,
+  "wsl_contenders_outside_docker_desktop": 0,
+  "images_and_executables_verified": true,
+  "unmodified_sources_verified": 13,
+  "diagnostic_sources_verified": 7,
+  "khomp_running": true,
+  "pause_attempted": false,
+  "benchmark_started": false
+}
