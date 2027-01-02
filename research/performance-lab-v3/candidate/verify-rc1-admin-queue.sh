@@ -10,6 +10,14 @@ work=/tmp/rc1-queue-pg
 cdr_unit=luminor-rc1-lab-cdr.service
 cdr_fixture=0
 target=${LUMINOR_LAB_RC1_TARGET:-vm}
+pg_unit=luminor-rc1-lab-postgres.service
+capture_unit=luminor-rc1-lab-capture.service
+pg_cpu=${LUMINOR_LAB_RC1_POSTGRES_CPU:-}
+capture_cpu=${LUMINOR_LAB_RC1_CAPTURE_CPU:-}
+if [[ -n $pg_cpu || -n $capture_cpu ]]; then
+    [[ $target == native && $pg_cpu == 4 && $capture_cpu == 14 && ${LUMINOR_LAB_RC1_SYSTEMD:-0} == 1 &&
+       -x /opt/luminor-rc1/bin/cdr-spool ]]
+fi
 if [[ ${LUMINOR_LAB_RC1_SYSTEMD:-0} == 1 && -x /opt/luminor-rc1/bin/cdr-spool ]]; then
     case "$target" in
         vm) [[ $(cat /proc/1/comm) == systemd && " $(cat /proc/cmdline) " == *' luminor.rc1_fixture=1 '* ]] ;;
@@ -38,16 +46,67 @@ if ((cdr_fixture)); then
     useradd --uid 65530 --gid 65530 --no-create-home --shell /usr/sbin/nologin luminor-rc1-cdr
     printf 'rc1_queue_accounts luminor-rc1-cdr luminor_rc1_lab_cdr\n' >> "$work/db/pg_ident.conf"
 fi
-runuser -u postgres -- pg_ctl -D "$work/db" -o "-h '' -k $PGHOST" -l "$work/db/server.log" -w start >/dev/null
+auxiliary_cpu_proof() {
+    local unit=$1 expected_cpu=$2 phase=$3 log=$4 cgroup pid invocation member live_cpu
+    invocation=$(systemctl show -p InvocationID --value "$unit")
+    pid=$(systemctl show -p MainPID --value "$unit")
+    cgroup=$(systemctl show -p ControlGroup --value "$unit")
+    [[ -n $invocation && $pid =~ ^[1-9][0-9]*$ && $cgroup == "/luminoraux.slice/$unit" ]]
+    live_cpu=$(<"/sys/fs/cgroup$cgroup/cpuset.cpus.effective")
+    [[ $live_cpu == "$expected_cpu" ]]
+    grep -qx "$pid" "/sys/fs/cgroup$cgroup/cgroup.procs"
+    {
+        printf '%s\t%s\t%s\t%s\t%s\n' "$phase" "$invocation" "$pid" "$cgroup" "$live_cpu"
+        while read -r member; do
+            if [[ -r /proc/$member/status ]]; then
+                live_cpu=$(awk '$1 == "Cpus_allowed_list:" {print $2}' "/proc/$member/status")
+                [[ $live_cpu == "$expected_cpu" ]]
+                printf '%s\tworker\t%s\t%s\n' "$phase" "$member" "$live_cpu"
+            fi
+        done < "/sys/fs/cgroup$cgroup/cgroup.procs"
+        systemctl show "$unit" -p CPUUsageNSec -p MemoryCurrent -p TasksCurrent
+    } >> "$log"
+}
 api= agent=
 cleanup() {
+    local status=$?
+    trap - EXIT
     for pid in "$api" "$agent"; do
         if [[ -n $pid ]]; then kill -TERM "$pid" 2>/dev/null || true; wait "$pid" || true; fi
     done
     if ((cdr_fixture)); then systemctl stop "$cdr_unit" || true; fi
-    runuser -u postgres -- pg_ctl -D "$work/db" -m fast -w stop >/dev/null
+    if [[ -n $capture_cpu && $(systemctl show -p LoadState --value "$capture_unit") != not-found ]]; then
+        systemctl stop "$capture_unit" || status=1
+    fi
+    if [[ -n $pg_cpu ]]; then
+        if systemctl stop "$pg_unit" &&
+            [[ $(systemctl show -p ActiveState --value "$pg_unit") == inactive &&
+               ! -S $PGHOST/.s.PGSQL.5432 ]]; then
+            printf 'postgres_socket_released\n' >> /proof/postgres-cpu.tsv
+        else
+            status=1
+        fi
+    else
+        runuser -u postgres -- pg_ctl -D "$work/db" -m fast -w stop >/dev/null || status=1
+    fi
+    exit "$status"
 }
 trap cleanup EXIT
+if [[ -n $pg_cpu ]]; then
+    systemd-run --quiet --unit="$pg_unit" --slice=luminoraux.slice --property=Type=exec \
+        --property=User=postgres --property=AllowedCPUs="$pg_cpu" --property=CPUAffinity="$pg_cpu" \
+        --property=KillSignal=SIGINT --property=TimeoutStopSec=20s -- \
+        /usr/lib/postgresql/17/bin/postgres -D "$work/db" -h '' -k "$PGHOST"
+    for attempt in {1..60}; do
+        pg_isready -q -t 1 && break
+        systemctl is-active --quiet "$pg_unit"
+        sleep .1
+    done
+    pg_isready -q -t 1
+    auxiliary_cpu_proof "$pg_unit" "$pg_cpu" startup /proof/postgres-cpu.tsv
+else
+    runuser -u postgres -- pg_ctl -D "$work/db" -o "-h '' -k $PGHOST" -l "$work/db/server.log" -w start >/dev/null
+fi
 createdb "$PGDATABASE"
 for migration in /repo/database/migrations/*.sql; do
     if grep -q '^-- +goose NO TRANSACTION' "$migration"; then set --; else set -- --single-transaction; fi
@@ -129,4 +188,24 @@ for attempt in {1..30}; do [[ ! -S $work/agent.sock ]] || break; kill -0 "$agent
 /evidence/management-api --rc1-lab-deploy --db-url-file "$work/db-url" --totp-key-file "$work/totp-key" \
     --agent-socket "$work/agent.sock" > /evidence/api.log 2>&1 &
 api=$!
+if [[ -n $capture_cpu ]]; then
+    systemd-run --quiet --unit="$capture_unit" --slice=luminoraux.slice --property=Type=exec \
+        --property=AllowedCPUs="$capture_cpu" --property=CPUAffinity="$capture_cpu" \
+        --property=KillSignal=SIGINT --property=TimeoutStopSec=20s \
+        --property=NoNewPrivileges=yes --property=CapabilityBoundingSet=CAP_NET_RAW \
+        --property=StandardError=append:/proof/capture.log -- \
+        /usr/bin/tcpdump --immediate-mode -p -i lo -s 0 -U -Z root -w /proof/rc1-mixed.pcap \
+        'udp and (port 5060 or port 15060 or portrange 22250-22253 or portrange 24000-32207)'
+    for attempt in {1..60}; do
+        if grep -Fq 'listening on lo' /proof/capture.log; then break; fi
+        systemctl is-active --quiet "$capture_unit"
+        sleep .1
+    done
+    grep -Fq 'listening on lo' /proof/capture.log
+    auxiliary_cpu_proof "$capture_unit" "$capture_cpu" startup /proof/capture-cpu.tsv
+fi
 python3 -B /repo/research/performance-lab-v3/candidate/verify-rc1-admin-queue.py
+if [[ -n $pg_cpu ]]; then
+    auxiliary_cpu_proof "$pg_unit" "$pg_cpu" drained /proof/postgres-cpu.tsv
+    auxiliary_cpu_proof "$capture_unit" "$capture_cpu" drained /proof/capture-cpu.tsv
+fi

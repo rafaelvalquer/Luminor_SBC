@@ -40,8 +40,11 @@ cleanup() {
 }
 trap cleanup EXIT
 cpus=16,18,20,22
-printf '%s\n' "$cpus" > "$delegated/cpuset.cpus"
-[[ $(<"$delegated/cpuset.cpus.effective") == "$cpus" ]]
+postgres_cpu=4
+capture_cpu=14
+parent_cpus="$postgres_cpu,$capture_cpu,$cpus"
+printf '%s\n' "$parent_cpus" > "$delegated/cpuset.cpus"
+[[ $(<"$delegated/cpuset.cpus.effective") == "$parent_cpus" ]]
 python3 -B - "$cpus" "$out/host-context.json" <<'HOST'
 import json
 import os
@@ -65,12 +68,14 @@ timeout --kill-after=10s 400s \
         printf "0\n" > "$1/cgroup.procs"
         shift
         exec unshare --cgroup -- /bin/bash -se -- "$@"
-    ' rc1-native "$delegated" "$root" "$input" "$out" "$cpus" > "$out/init.log" 2>&1 <<'NAMESPACE'
+    ' rc1-native "$delegated" "$root" "$input" "$out" "$cpus" "$postgres_cpu" "$capture_cpu" > "$out/init.log" 2>&1 <<'NAMESPACE'
 set -eu
 lower=$1
 fixture=$2
 out=$3
 cpus=$4
+postgres_cpu=$5
+capture_cpu=$6
 root=$out/root
 mount -t overlay overlay -o "lowerdir=$lower,upperdir=$out/upper,workdir=$out/work" "$root"
 for path in run tmp dev sys; do
@@ -103,7 +108,11 @@ ip link set lo up
 hostname luminor-rc1-native
 printf 'luminor-rc1-native\n' > "$root/etc/hostname"
 
-install -d "$root/run/systemd/system"
+install -d "$root/run/systemd/system" "$root/run/systemd/system/system.slice.d"
+cat > "$root/run/systemd/system/system.slice.d/rc1-sbc-cpus.conf" <<SLICE
+[Slice]
+AllowedCPUs=$cpus
+SLICE
 cat > "$root/run/systemd/system/luminor-rc1-native.target" <<'TARGET'
 [Unit]
 Description=Luminor native RC.1 disposable fixture
@@ -122,8 +131,11 @@ After=systemd-journald.service
 Type=oneshot
 AllowedCPUs=$cpus
 Environment=LUMINOR_LAB_RC1_TARGET=native
+Environment=LUMINOR_LAB_RC1_POSTGRES_CPU=$postgres_cpu
+Environment=LUMINOR_LAB_RC1_CAPTURE_CPU=$capture_cpu
 StandardOutput=append:/proof/native-exercise.log
 StandardError=append:/proof/native-exercise.log
+ExecStartPre=/usr/bin/systemctl set-property --runtime init.scope AllowedCPUs=$cpus
 ExecStart=/bin/bash /opt/luminor-rc1/exercise.sh
 ExecStopPost=/usr/bin/systemctl --no-block exit
 TimeoutStartSec=300
@@ -133,8 +145,23 @@ UNIT
 mount --make-rshared "$root"
 exec chroot "$root" /usr/bin/env -i container=luminor-lab \
     PATH=/usr/sbin:/usr/bin:/sbin:/bin SYSTEMD_LOG_TARGET=journal \
-    /usr/lib/systemd/systemd --system --unit=luminor-rc1-native.target
+    /usr/bin/taskset -c "$cpus" /usr/lib/systemd/systemd --system --unit=luminor-rc1-native.target
 NAMESPACE
 
 grep -Fx 'PASS package installed, selected and removed' "$out/proof/package-result.txt"
 grep -Fx "PASS_RC1_NATIVE_ADMISSION cpu=$cpus" "$out/proof/installed-native-admission.log"
+auxiliary_cpu_audit() {
+    awk -F '\t' -v expected_cpu="$1" '
+        $1 == "startup" && $2 != "worker" {startup = $2; pid = $3; start_cpu = $5; starts++}
+        $1 == "drained" && $2 != "worker" {drained = $2; final_pid = $3; final_cpu = $5; drains++}
+        END {exit !(starts == 1 && drains == 1 && startup == drained && pid == final_pid &&
+                   start_cpu == expected_cpu && final_cpu == expected_cpu)}
+    ' "$2"
+}
+auxiliary_cpu_audit "$postgres_cpu" "$out/proof/postgres-cpu.tsv"
+grep -Fxq postgres_socket_released "$out/proof/postgres-cpu.tsv"
+printf 'PASS_RC1_POSTGRES_ISOLATED cpu=%s\n' "$postgres_cpu"
+auxiliary_cpu_audit "$capture_cpu" "$out/proof/capture-cpu.tsv"
+grep -Eq '^[1-9][0-9]* packets captured$' "$out/proof/capture.log"
+grep -Fxq '0 packets dropped by kernel' "$out/proof/capture.log"
+printf 'PASS_RC1_CAPTURE_ISOLATED cpu=%s\n' "$capture_cpu"
