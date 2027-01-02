@@ -111,7 +111,17 @@ try {
         $sampleStatus = if ($khomp.Count -or $pauseMissing -or $wsl.Status -eq 0) { 'busy' }
                         elseif ($docker.TimedOut -or $docker.ExitCode -ne 0 -or $wsl.Status -ne 1) { 'unknown' }
                         else { 'quiet' }
+        $systemDrive = Get-PSDrive -Name C -ErrorAction SilentlyContinue
+        $evidenceDrive = Get-PSDrive -Name E -ErrorAction SilentlyContinue
+        $dockerDisk = Get-Item -LiteralPath (Join-Path $env:LOCALAPPDATA 'Docker/wsl/disk/docker_data.vhdx') -ErrorAction SilentlyContinue
+        $diskSample = [ordered]@{
+            c_free_bytes = $systemDrive.Free
+            e_free_bytes = $evidenceDrive.Free
+            default_docker_vhdx_length_bytes = $dockerDisk.Length
+            default_docker_vhdx_last_write_utc = if ($dockerDisk) { $dockerDisk.LastWriteTimeUtc.ToString('o') }
+        }
         $row = [ordered]@{
+            disks = $diskSample
             utc = $timestamp.ToString('o')
             status = $sampleStatus
             khomp = $khomp

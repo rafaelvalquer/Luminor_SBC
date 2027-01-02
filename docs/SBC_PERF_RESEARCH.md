@@ -1,5 +1,7 @@
 # SBC_PERF_RESEARCH.md
 
+A captura contínua comprimida do Bridge 2×2 já é gravada em E: via /evidence/wire. O observador passou a registrar espaço livre em C: e E: e tamanho e última escrita do VHDX padrão em cada amostra. O canário registrou o Khomp ativo. Logo depois, o preflight c1000/120 s a 10 CAPS passou com 412.581 bytes de margem em C:. Revalidar espaço e autorização antes da pausa. [Evidência](../research/performance-lab-v3/results/ryzen-bridge-c1000-disk-observer-canary.json)
+
 A auditoria estática do RTPengine 12.5.1.31 confirmou memória compartilhada de estatísticas por tabela. O fonte do módulo no pacote upstream tem o mesmo SHA-256 do fonte usado na compilação nativa da Lightsail. A leitura de RTP na interface de interceptação usa uma cópia separada. A verificação do mmap em execução, do encaminhamento e do custo de CPU na Lightsail permanece pendente. [Evidência](../research/performance-lab-v3/results/p3-native-shared-memory-interface.json)
 
 O preflight Bridge 2×2 c1000/120 s a 10 CAPS parou antes da pausa do Khomp. C: tinha 1.115.504.640 bytes livres diante dos 1.304.077.403 bytes exigidos. Revalidar espaço e janela autorizada antes da próxima carga.

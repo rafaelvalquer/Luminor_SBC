@@ -1,5 +1,7 @@
 # Próxima ação
 
+A captura contínua comprimida do Bridge 2×2 já é gravada em E: via /evidence/wire. O observador passou a registrar espaço livre em C: e E: e tamanho e última escrita do VHDX padrão em cada amostra. O canário registrou o Khomp ativo. Logo depois, o preflight c1000/120 s a 10 CAPS passou com 412.581 bytes de margem em C:. Revalidar espaço e autorização antes da pausa. [Evidência](results/ryzen-bridge-c1000-disk-observer-canary.json)
+
 Na prova funcional nativa da Lightsail, após autorização de carga temporária, registrar o mapeamento de /proc/rtpengine/<tabela>/control no daemon e cruzar os contadores por fluxo com o RTP observado nas duas direções antes do BYE. Verificar drenagem e remoção do módulo ao final. [Auditoria](results/p3-native-shared-memory-interface.json)
 
 O preflight Bridge 2×2 c1000/120 s a 10 CAPS parou antes da pausa do Khomp. C: tinha 1.115.504.640 bytes livres diante dos 1.304.077.403 bytes exigidos. Revalidar espaço e janela autorizada antes da próxima carga.

@@ -1,0 +1,26 @@
+{
+  "scope": "bridge_c1000_disk_admission_and_observer_canary",
+  "date": "2027-01-01",
+  "sample_utc": "2027-01-02T01:48:19.5714893+00:00",
+  "canary_status": "PASS",
+  "observed_khomp_active": true,
+  "expected_observer_state": "busy",
+  "observer_exit_code": 2,
+  "sample_sha256": "a85b99bfd8cd752168932f6da571aa5e45fa85d1bd3ff9dbde5a5a19a813acd2",
+  "sample_disks": {
+    "c_free_bytes": 1303588864,
+    "e_free_bytes": 273049059328,
+    "default_docker_vhdx_length_bytes": 684354174976,
+    "default_docker_vhdx_last_write_utc": "2027-01-02T01:48:18.5572224Z"
+  },
+  "preflight": {
+    "status": "PASS",
+    "c_free_bytes": 1304489984,
+    "minimum_c_free_bytes": 1304077403,
+    "margin_bytes": 412581
+  },
+  "continuous_capture_path": "/evidence/wire/rtp-headers.pcap.gz",
+  "evidence_volume": "E:",
+  "khomp_paused": false,
+  "benchmark_started": false
+}
