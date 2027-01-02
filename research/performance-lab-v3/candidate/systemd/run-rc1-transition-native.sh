@@ -18,9 +18,14 @@ out=$(realpath -m -- "$3")
 console=
 probe=
 c1640_preflight=0
+wire_canary=0
 if [[ -f $input/native-c1640-reference.json ]]; then
     [[ $# == 3 && -x $input/bin/sipp ]]
     c1640_preflight=1
+fi
+if [[ -f $input/native-wire-canary ]]; then
+    [[ $# == 3 && $c1640_preflight == 0 && -x $input/bin/sipp ]]
+    wire_canary=1
 fi
 if [[ $# == 5 ]]; then
     console=$(realpath -e -- "$4")
@@ -64,6 +69,9 @@ cpus=16,18,20,22
 postgres_cpu=4
 capture_cpu=14
 parent_cpus="$postgres_cpu,$capture_cpu,$cpus"
+if [[ $wire_canary == 1 ]]; then
+    parent_cpus="$postgres_cpu,10,12,$capture_cpu,$cpus"
+fi
 console_canary=0
 if [[ -n $console ]]; then
     console_canary=1
@@ -105,7 +113,7 @@ timeout --kill-after=10s 400s \
         shift
         exec unshare --cgroup -- /bin/bash -se -- "$@"
     ' rc1-native "$delegated" "$root" "$input" "$out" "$cpus" "$postgres_cpu" "$capture_cpu" "$sipp_canary" \
-    "$console_canary" "$console" "$probe" "$c1640_preflight" > "$out/init.log" 2>&1 <<'NAMESPACE'
+    "$console_canary" "$console" "$probe" "$c1640_preflight" "$wire_canary" > "$out/init.log" 2>&1 <<'NAMESPACE'
 set -eu
 lower=$1
 fixture=$2
@@ -118,6 +126,7 @@ console_canary=$8
 console=$9
 probe=${10}
 c1640_preflight=${11}
+wire_canary=${12}
 root=$out/root
 mount -t overlay overlay -o "lowerdir=$lower,upperdir=$out/upper,workdir=$out/work" "$root"
 for path in run tmp dev sys; do
@@ -136,6 +145,12 @@ ln -s pts/ptmx "$root/dev/ptmx"
 ln -s /proc/self/fd "$root/dev/fd"
 mount -t proc -o nosuid,nodev,noexec proc "$root/proc"
 mount -t cgroup2 -o nosuid,nodev,noexec cgroup2 "$root/sys/fs/cgroup"
+if [[ $wire_canary == 1 ]]; then
+    for cpu in 10 12 14 16 18 20 22 24 26 28 30; do
+        topology="/sys/devices/system/cpu/cpu$cpu/topology/thread_siblings_list"
+        install -D -m 0444 "$topology" "$root$topology"
+    done
+fi
 
 install -d "$root/run/luminor-rc1-native" "$root/opt/luminor-rc1" "$root/proof"
 guard="$root/run/luminor-rc1-native/host-context.json"
@@ -187,6 +202,7 @@ Environment=LUMINOR_LAB_RC1_POSTGRES_CPU=$postgres_cpu
 Environment=LUMINOR_LAB_RC1_CAPTURE_CPU=$capture_cpu
 Environment=LUMINOR_LAB_RC1_SIPP_CANARY=$sipp_canary
 Environment=LUMINOR_LAB_RC1_C1640_PREFLIGHT=$c1640_preflight
+Environment=LUMINOR_LAB_RC1_WIRE_CANARY=$wire_canary
 Environment=LUMINOR_LAB_RC1_CONSOLE_CANARY=$console_canary
 StandardOutput=append:/proof/native-exercise.log
 StandardError=append:/proof/native-exercise.log
@@ -240,4 +256,9 @@ assert proof["status"] == "PASS_INSTALLED_C1640_UAS_STARTUP_ONLY"
 assert proof["uas_started"] == 4 and proof["uac_started"] == 0
 print(proof["status"])
 VERIFY_C1640
+fi
+if [[ $wire_canary == 1 ]]; then
+    test -s "$out/proof/wire-canary.json"
+    (cd "$out/proof/wire"; sha256sum --strict --check manifest.sha256)
+    printf 'PASS_RC1_WIRE_CANARY\n'
 fi

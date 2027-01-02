@@ -12,6 +12,8 @@ cdr_fixture=0
 target=${LUMINOR_LAB_RC1_TARGET:-vm}
 pg_unit=luminor-rc1-lab-postgres.service
 capture_unit=luminor-rc1-lab-capture.service
+wire_unit=luminor-rc1-wire.service
+wire_canary=${LUMINOR_LAB_RC1_WIRE_CANARY:-0}
 pg_cpu=${LUMINOR_LAB_RC1_POSTGRES_CPU:-}
 capture_cpu=${LUMINOR_LAB_RC1_CAPTURE_CPU:-}
 if [[ -n $pg_cpu || -n $capture_cpu ]]; then
@@ -71,6 +73,9 @@ api= agent=
 cleanup() {
     local status=$?
     trap - EXIT
+    if [[ $wire_canary == 1 && $(systemctl show -p LoadState --value "$wire_unit") != not-found ]]; then
+        systemctl stop "$wire_unit" || status=1
+    fi
     for pid in "$api" "$agent"; do
         if [[ -n $pid ]]; then kill -TERM "$pid" 2>/dev/null || true; wait "$pid" || true; fi
     done
@@ -212,7 +217,33 @@ if [[ -n $capture_cpu ]]; then
     grep -Fq 'listening on lo' /proof/capture.log
     auxiliary_cpu_proof "$capture_unit" "$capture_cpu" startup /proof/capture-cpu.tsv
 fi
+if [[ $wire_canary == 1 ]]; then
+    [[ $target == native && ${LUMINOR_LAB_RC1_SIPP_CANARY:-0} == 1 ]]
+    systemd-run --quiet --unit="$wire_unit" --slice=luminoraux.slice --property=Type=exec \
+        --property=RemainAfterExit=yes --property=AllowedCPUs=10,12 --property=CPUAffinity=10,12 \
+        --property=RuntimeMaxSec=230s --property=TimeoutStopSec=8s \
+        --property=NoNewPrivileges=yes --property=CapabilityBoundingSet=CAP_NET_RAW \
+        --property=StandardError=append:/proof/wire-service.log -- \
+        /usr/bin/python3 -B /repo/research/performance-lab-v3/candidate/systemd/native_wire_canary.py
+    for attempt in {1..120}; do
+        [[ ! -f /proof/wire-ready ]] || break
+        systemctl is-active --quiet "$wire_unit"
+        sleep .1
+    done
+    [[ -f /proof/wire-ready ]]
+fi
 python3 -B /repo/research/performance-lab-v3/candidate/verify-rc1-admin-queue.py
+if [[ $wire_canary == 1 ]]; then
+    touch /proof/wire-stop
+    for attempt in {1..450}; do
+        [[ $(systemctl show -p SubState --value "$wire_unit") != exited ]] || break
+        systemctl is-active --quiet "$wire_unit"
+        sleep .1
+    done
+    [[ $(systemctl show -p SubState --value "$wire_unit") == exited &&
+       $(systemctl show -p Result --value "$wire_unit") == success &&
+       -s /proof/wire-canary.json ]]
+fi
 if [[ -n $pg_cpu ]]; then
     auxiliary_cpu_proof "$pg_unit" "$pg_cpu" drained /proof/postgres-cpu.tsv
     auxiliary_cpu_proof "$capture_unit" "$capture_cpu" drained /proof/capture-cpu.tsv

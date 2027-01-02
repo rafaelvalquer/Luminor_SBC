@@ -33,7 +33,7 @@ def marker(kind):
         peer.sendto(f"LUMINOR-P4-WIRE-{kind}".encode(), ("127.0.0.1", MARKER_PORT))
 
 
-def verify_recorder_resources(calls, window, directory, compressed, clock_enabled):
+def verify_recorder_resources(calls, window, directory, compressed, clock_enabled, cpu_set):
     mounts = Path("/proc/self/mountinfo").read_text().splitlines()
     mountpoint = directory.parent if compressed else directory
     if not any(line.split()[4] == str(mountpoint) and (
@@ -43,7 +43,7 @@ def verify_recorder_resources(calls, window, directory, compressed, clock_enable
         directory.mkdir(exist_ok=False)
     if any(directory.iterdir()):
         raise SystemExit(f"O diretório {directory} precisa estar vazio.")
-    cpuset = Path("/sys/fs/cgroup/cpuset.cpus.effective").read_text().strip()
+    cpuset = cpu_set.read_text().strip()
     ranges = [part.split("-") for part in cpuset.split(",")]
     recorder_cpus = (WIRE_CPU, ZIP_CPU) if compressed else (WIRE_CPU,)
     if clock_enabled:
@@ -105,9 +105,10 @@ def process_cpu_seconds(process):
 
 
 @contextmanager
-def record_wire(calls, window, compressed, clock_enabled=False, buffer_kib=8192):
-    directory = Path("/evidence/wire") if compressed else WIRE
-    verify_recorder_resources(calls, window, directory, compressed, clock_enabled)
+def record_wire(calls, window, compressed, clock_enabled=False, buffer_kib=8192, *,
+                compressed_root=Path("/evidence"), cpu_set=Path("/sys/fs/cgroup/cpuset.cpus.effective")):
+    directory = compressed_root / "wire" if compressed else WIRE
+    verify_recorder_resources(calls, window, directory, compressed, clock_enabled, cpu_set)
     pcap = directory / (CAPTURE + ".gz" if compressed else CAPTURE)
     log_path = directory / LOG
     argv = ["taskset", "-c", str(WIRE_CPU), "tcpdump", "-ni", "lo", "-Z", "root",

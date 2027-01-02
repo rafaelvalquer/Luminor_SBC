@@ -100,6 +100,7 @@ def main():
     parser.add_argument("--cdr-spool", type=Path, help="binário CDR verificado da bancada")
     parser.add_argument("--sipp", type=Path, help="SIPp fixado da referência G.729 para o canário nativo")
     parser.add_argument("--c1640-reference", type=Path, help="resultado selado para preparar somente os UAS c1640")
+    parser.add_argument("--wire-canary", action="store_true", help="qualifica o gravador no canário SIPp c4")
     parser.add_argument("--expand-g729", action="store_true", help="habilita só o perfil G.729 4×1 selado c1640")
     args = parser.parse_args()
     if (args.lab_deb is not None or args.cdr_spool is not None) and args.admin_binaries is None:
@@ -115,6 +116,8 @@ def main():
         parser.error("--sipp exige o pacote nativo")
     if args.c1640_reference is not None and (args.sipp is None or not args.c1640_reference.is_file()):
         parser.error("--c1640-reference exige um resultado regular e --sipp")
+    if args.wire_canary and (args.sipp is None or args.c1640_reference is not None):
+        parser.error("--wire-canary exige o canário SIPp c4")
     os.umask(0o022)
     copy_bundle(args.stage, args.runtime, args.mi_module, args.g729_library)
     if args.admin_binaries is None:
@@ -177,6 +180,19 @@ def main():
             shutil.copyfile(args.c1640_reference, args.stage / "native-c1640-reference.json")
             members.extend(("native-c1640-reference.json",
                             "repo/research/performance-lab-v3/candidate/systemd/native_sipp_c1640.py"))
+        if args.wire_canary:
+            (args.stage / "native-wire-canary").touch()
+            members.append("native-wire-canary")
+            network = "research/performance-lab-v3/network"
+            (args.stage / "repo" / network).mkdir()
+            for name in ("audit_ng_rtp_counters.py", "analyze_ng_capture.py", "snapshot_network.py"):
+                member = f"repo/{network}/{name}"
+                shutil.copyfile(REPO / network / name, args.stage / member)
+                members.append(member)
+            for name in ("docker-run.py", "docker_clock.py"):
+                shutil.copyfile(HERE.parent / name, candidate / name)
+                members.append(f"repo/research/performance-lab-v3/candidate/{name}")
+            members.append("repo/research/performance-lab-v3/candidate/systemd/native_wire_canary.py")
         (args.stage / "fixture-qualification.sha256").write_text("".join(
             f"{digest_bytes((args.stage / name).read_bytes())}  {name}\n" for name in members
         ))
