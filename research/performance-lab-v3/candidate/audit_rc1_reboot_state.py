@@ -6,7 +6,7 @@ from pathlib import Path
 import re
 
 
-def audit(output):
+def audit(output, *, require_media=False):
     serial = (output / "serial.log").read_bytes()
     text = serial.decode("utf-8", errors="replace")
     if (output / "qemu.status").read_text().strip() != "0" or not re.search(
@@ -24,18 +24,31 @@ def audit(output):
             or not all(report.get(field) is True for field in (
                 "boot_id_changed", "legacy_generation_link_resolved", "evidence_disk_read_only"))):
         raise ValueError("A nova inicialização não comprovou o estado persistido")
-    return {
+    result = {
         **report,
         "serial_sha256": sha256(serial).hexdigest(),
         "qemu_exit_code": 0,
         "guest_module_service_failed": "systemd-modules-load.service: Failed with result" in text,
     }
 
+    if require_media:
+        marker = "RC1_REBOOT_MEDIA="
+        media, = [json.JSONDecoder().raw_decode(line.split(marker, 1)[1])[0]
+                  for line in text.splitlines() if marker in line]
+        if (media["status"] != "PASS_GENERIC_SIP_RTP_AFTER_REBOOT"
+                or media["sip_dialogues"] != 1 or media["rtp_packets"] != [8, 8]
+                or media["session_residual"] != 0):
+            raise ValueError("O canário SIP/RTP ou a drenagem pós-reboot falhou")
+        result.update(post_reboot_sip_rtp_exercised=True, media=media)
+    return result
+
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path)
-    print(json.dumps(audit(parser.parse_args().output), sort_keys=True))
+    parser.add_argument("--require-media", action="store_true")
+    args = parser.parse_args()
+    print(json.dumps(audit(args.output, require_media=args.require_media), sort_keys=True))
 
 
 if __name__ == "__main__":

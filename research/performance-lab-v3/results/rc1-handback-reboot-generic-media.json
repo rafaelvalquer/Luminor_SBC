@@ -1,0 +1,56 @@
+{
+  "boot_id_changed": true,
+  "cursor_bytes": 3593,
+  "cursor_sha256": "669a8fd58136b6d6bd807beffb138ea06a0a6a651e124f6ca02138b6fa119eed",
+  "evidence_disk_read_only": true,
+  "journal_sha256": "ba970e122cb71b0c8ec65d46cfd194ec19ddfdae54de37bd092e03c3a060424c",
+  "legacy_generation_link_resolved": true,
+  "phase": "generic_committed",
+  "post_reboot_sip_rtp_exercised": true,
+  "postgres_counts_from_original_boot": {
+    "events": 15,
+    "milestones": 15,
+    "sessions": 3
+  },
+  "queue_sha256": "b8cb25ec27108af6cbd717bc6d104f15d825d423f5a93d8a534b324180b68226",
+  "return_state_sha256": "beb1bc17f9835a195dc2d8d75ac97980e9f44e95a31c58a56e9e6e9c90022779",
+  "status": "PASS_RETAINED_HANDBACK_STATE",
+  "serial_sha256": "3e846ad2829ce70dd11dee79f49ae08b6dd913b01a517939f46e83d4b3dffd5a",
+  "qemu_exit_code": 0,
+  "guest_module_service_failed": false,
+  "media": {
+    "artifact_sha256": "3a4f55fea9efa643657d2491891828699bbd443bb9a65dbdf5f4c250fff5b9cd",
+    "effective_sha256": "82296114e09499ec9d6eeb689077573c426604f9fbaf9955ccb2acf3a2cf5cde",
+    "original_database_reused": false,
+    "postgres_after_canary": {
+      "events": 20,
+      "milestones": 20,
+      "sessions": 4
+    },
+    "postgres_rebuilt_before_canary": {
+      "events": 15,
+      "milestones": 15,
+      "sessions": 3
+    },
+    "rtp_packets": [
+      8,
+      8
+    ],
+    "session_residual": 0,
+    "sip_dialogues": 1,
+    "status": "PASS_GENERIC_SIP_RTP_AFTER_REBOOT"
+  },
+  "capacity_eligible": false,
+  "fixture_only": true,
+  "original_disks_verified_after_run": true,
+  "candidate_services_started_manually": true,
+  "first_attempt": {
+    "serial_sha256": "4813094d1fb5b217ae217d64b93a2012e36629bd53e847b99705f646d82b55ff",
+    "cause": "Manifest mount in the fixture was not retained across boot",
+    "installed_exec_condition_skipped_signaling": true,
+    "persisted_manifest_restored_read_only": true
+  },
+  "launcher_sha256": "bd1d7f193f400bc191169efca5c1e4b0f969636592d6ae7647f479e5b72f4a99",
+  "guest_script_sha256": "f957dedd0cd0b413781fc0eadecc2b61fd820b8cedcd5b6220debe1349f2eeee",
+  "auditor_sha256": "344aff47bdb0a71aa6f01fcba8cc4f2d54c489663c4c629d2996f160612ff409"
+}
