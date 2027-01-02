@@ -18,6 +18,14 @@
   "reason": "observador interno detectou processo concorrente; janela interrompida",
   "private_evidence": "LuminorP7Recovery:/var/tmp/luminor-rc1-native-transition.load-20270102-033443-260138",
   "capacity_eligible": false,
+  "repeat": {
+    "source_revision": "cdccc2a3",
+    "status": "ABORTED_BEFORE_SIPP_HOST_CONTENTION",
+    "competing_pids_detected": 9,
+    "header_capture_manifest": "PASS",
+    "private_evidence": "LuminorP7Recovery:/var/tmp/luminor-rc1-native-transition.load-20270102-034419-285382",
+    "internal_observation_sha256": "24e590daca242d81790112061517c1f9e40ca02553c831ebaf97d664077c5"
+  },
   "hashes": {
     "plan.json": "0df3834028d5f2932f6dea408cf37ab76abb0c1d4ee9d745210cdb3fd98e8f42",
     "sampler.jsonl": "4a121dfe6b751be0fce292869f606e62667e736aa840f1e31134a79d5acb5093",

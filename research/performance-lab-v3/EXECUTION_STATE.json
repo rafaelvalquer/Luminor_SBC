@@ -3,6 +3,8 @@
     "status": "INVALID_HOST_CONTENTION",
     "source_revision": "6cfc9735",
     "audit_revision": "cdccc2a3",
+    "repeat_status": "ABORTED_BEFORE_SIPP_HOST_CONTENTION",
+    "observer_diagnostics_revision": "bab9da42",
     "package_revision": "f5400661",
     "evidence": "results/ryzen-rc1-installed-c1640-aborted.json",
     "capacity_eligible": false
