@@ -37,6 +37,10 @@ O pacote unificado `luminor-sbc-ad73f32d-debian13.tar.gz` inclui o SIP Trunks e 
 
 ## REGISTER gerenciado no Console
 
+### PostgreSQL compartilhado com REGISTER
+
+A instalação limpa com REGISTER usa 100 conexões no PostgreSQL compartilhado. Os processos do OpenSIPS abrem suas próprias conexões, além das usadas pela Management API e pelos coletores. A instalação limpa só com Alpha mantém o limite de 16 conexões. Ao atualizar uma instalação que já usa REGISTER, os perfis canônicos de 16 e 100 conexões são preservados integralmente. Uma divergência do arquivo ou do processo do cluster interrompe a atualização antes de escrever ou reiniciar o cluster. A ativação do REGISTER em instalações antigas é um fluxo separado e deve conferir a capacidade disponível antes da mudança.
+
 Um trunk UDP de saída ou bidirecional pode ter um REGISTER depois de publicado. No trunk bidirecional, o SBC envia o REGISTER pela perna de saída. As chamadas que chegam da operadora são tratadas pela perna de entrada, conforme sua identificação de origem e a rota de entrada configurada.
 
 Em **SIP Trunks**, abra **Registro SIP** em um trunk UDP de saída já aplicado. Para um trunk bidirecional, a tela usa a perna de saída. Cadastre o usuário SIP, o usuário de autorização, a senha e a expiração entre 60 e 3600 segundos. A senha aparece apenas como entrada e o campo vazio preserva a senha atual. O usuário que identifica uma inscrição ativa permanece vinculado ao AOR existente.

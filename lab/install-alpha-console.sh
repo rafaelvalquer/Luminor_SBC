@@ -552,10 +552,15 @@ restore_api() {
     exit "$status"
 }
 setting=/etc/postgresql/17/main/conf.d/luminor-alpha.conf
+alpha_connections=16
+shared_connections=100
+postgres_connections=$alpha_connections
+# REGISTER opens database connections from separate OpenSIPS workers.
+if ((shared_postgres)); then postgres_connections=$shared_connections; fi
 pending=$(mktemp)
-cat >"$pending" <<'PGCONF'
+cat >"$pending" <<PGCONF
 listen_addresses = ''
-max_connections = 16
+max_connections = $postgres_connections
 shared_buffers = 32MB
 work_mem = 1MB
 maintenance_work_mem = 16MB
@@ -563,9 +568,13 @@ max_parallel_workers = 0
 jit = off
 PGCONF
 if ((registrant)) && ! cmp -s "$pending" "$setting"; then
-    rm -f -- "$pending"
-    echo 'O cluster do REGISTER requer configuração PostgreSQL estável durante a atualização Alpha.' >&2
-    exit 69
+    # An administrative update must not resize or restart a running REGISTER cluster.
+    sed -i "s/^max_connections = $shared_connections$/max_connections = $alpha_connections/" "$pending"
+    if ! cmp -s "$pending" "$setting"; then
+        rm -f -- "$pending"
+        echo 'O cluster do REGISTER requer configuração PostgreSQL estável durante a atualização Alpha.' >&2
+        exit 69
+    fi
 fi
 if ((registrant)) && [[ " $(systemctl show -P PartOf "$cluster") " == *" $target "* ]]; then
     if [[ ! -f $cluster_dropin || -L $cluster_dropin ||
@@ -585,7 +594,13 @@ trap restore_api EXIT
 if [[ -n $previous ]]; then
     systemctl stop "${administrative_units[@]}"
 fi
-if ! cmp -s "$pending" "$setting"; then
+if ((registrant)); then
+    if ! cmp -s "$pending" "$setting" || ! shared_cluster_ready; then
+        rm -f -- "$pending"
+        echo 'A configuração ou o processo PostgreSQL do REGISTER mudou durante a atualização Alpha.' >&2
+        exit 69
+    fi
+elif ! cmp -s "$pending" "$setting"; then
     install -m 0644 "$pending" "$setting"
     systemctl restart "$cluster"
 else
