@@ -1,5 +1,7 @@
 # Estado do projeto
 
+A seleção nativa da interface de egresso no `local_route` do OpenSIPS passou chamadas com NAT, reofertas originadas pelas duas pernas e failover de destino interno para externo em Standard e W2 nap9. O teste com índice numérico continua reproduzindo o 503. A integração da política por NAP e a validação do instalador seguem pendentes. [Resultados](docs/development/console-v2/sip-trunks.md#seleção-nativa-da-interface-de-egresso)
+
 A bancada do IP RTP externo por perna confirmou o SDP, a tradução e o RTP/RTCP bilateral em Standard e W2. A reoferta da chamada com interfaces distintas recebeu SIP 503 no OpenSIPS, enquanto ambas as reofertas passaram no controle. A edição por NAP depende da correção da associação da perna e da validação do instalador. [Resultados](docs/development/console-v2/sip-trunks.md#gate-de-ip-rtp-externo-por-perna)
 
 A seção Mídia da NAP consulta as interfaces, endereços e faixas RTP observados nas instâncias. A lista de perfis identifica referências em pernas de NAP e destinos de rota. [Evidências e limites](docs/development/console-v2/sip-trunks.md#faixas-rtp-observadas)

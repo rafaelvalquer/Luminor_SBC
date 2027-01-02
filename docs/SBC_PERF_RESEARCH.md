@@ -4,6 +4,8 @@ Estado corrente da pesquisa de performance do SBC. Este arquivo é a memória de
 deve ser lido antes de cada iteração (inclusive após troca automática de modelo) e atualizado
 ao final dela.
 
+A seleção de interface no `local_route` passou reofertas e failover funcional com NAT em Standard e W2. Hipótese, baselines e próximo passo de performance seguem abaixo.
+
 O ensaio funcional de RTP com endereço anunciado por perna comparou chamadas com e sem seleção de interfaces no Standard e W2. Hipótese, baselines e próximo passo de performance seguem abaixo.
 
 A consulta de interfaces RTP na NAP foi validada funcionalmente com W2 e Standard em namespace isolado. Hipótese, baselines e próximo passo de performance seguem abaixo.

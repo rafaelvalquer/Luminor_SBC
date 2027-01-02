@@ -165,9 +165,19 @@ A bancada `lab/verify-nap-named-media.py` executa o OpenSIPS 3.6.11 nap9 com os 
 
 Sem seleção explícita, as duas pernas usaram a interface padrão e as reofertas de ambos os sentidos passaram. A seleção experimental no primeiro ramo confirmou INVITE, 200, ACK, RTP PCMA e RTCP nos dois sentidos. O re-INVITE iniciado na entrada recebeu SIP 503 antes do egresso. O log do OpenSIPS registrou `no established RTP leg for local re-INVITE`. O RTP/RTCP original continuou bilateral e o BYE deixou zero sessões nas duas engines.
 
-O laboratório usa `--reinvite default --expect-named-reoffer-refusal` para reproduzir essa limitação. O gate para a correção usa `--reinvite named` e exige reofertas iniciadas pelas duas pernas e preservação dos endereços e da mídia. A configuração da aplicação continua limitada ao anúncio por instância. A associação por NAP depende ainda do tratamento da tag da perna, da validação de interfaces no instalador e da cobertura de failover.
+A reprodução original usou a seleção numérica. A versão atual do laboratório requer `--indexed` para esse controle. O resultado da alternativa nativa está na seção seguinte.
 
 Os PCAPs ficam em `LuminorP7Recovery:/var/tmp/luminor-nap-named-media-proof.u0Ft9utW/proof/sip-rtp.pcap` (Standard, SHA-256 `6a7272aa3063688246a305cabbe413e7f8d3570be7a1b30bf0847ed6d4d0e7c6`) e `LuminorP7Recovery:/var/tmp/luminor-nap-named-media-proof.HBZ6xCei/proof/sip-rtp.pcap` (W2, SHA-256 `7ca25f3a662240ecef031c90214730bd4b3e021be999186aa8a542adca496983`). Ambos registraram o IP anunciado no INVITE, o SIP 503 da reoferta, 18 datagramas de mídia no bind externo e zero descartes na captura. SHA-256 do resultado estruturado em ambos os casos `ef1f9d69bcd055a30239ebbc824fbda2d51d70946ea5f27dd0932e333eaa8bc7`.
+
+### Seleção nativa da interface de egresso
+
+O seletor numérico do OpenSIPS 3.6.11 usa o índice também como tag provisória da perna. A resposta inicial preserva uma tag já preenchida, o que explica a recusa do re-INVITE quando a busca exige a tag SIP real. A seleção no `local_route` do INVITE inicial calcula o índice sem atribuir uma tag numérica. O callback pode associar a tag SIP recebida. A regra do laboratório escolhe a interface com base no destino de cada tentativa. [Código do seletor OpenSIPS 3.6.11](https://fossies.org/linux/misc/opensips-3.6.11.tar.gz/opensips-3.6.11/modules/rtp_relay/rtp_relay.c) · [Variáveis do rtp_relay](https://docs.opensips.org/manual/3-6/modules/rtp_relay/)
+
+O ensaio `--reinvite named --failover` usa SBC, roteador NAT e destino em namespaces distintos sem rota padrão. No failover, o primário recebeu o IP interno no SDP e respondeu 503. O alternativo recebeu o IP público de teste no SDP, com Call-ID distinto. Na chamada direta e no failover, os re-INVITEs originados nas duas pernas mantiveram endereço e porta RTP e completaram o ACK. Cada amostra entregou oito pacotes PCMA por sentido e RTCP nos dois sentidos, inclusive durante a oferta. O BYE deixou zero sessões. O controle `--indexed --reinvite default --expect-named-reoffer-refusal` voltou a reproduzir a recusa específica do índice.
+
+Os resultados estruturados têm SHA-256 `7ae06aa014ff35e3e7611d6779c83e10459d1a576e03f0b3f1cadf445fbbbcd5`. PCAP Standard em `LuminorP7Recovery:/var/tmp/luminor-nap-named-media-proof.VoQXvYZn/proof/sip-rtp.pcap`, SHA-256 `c4676bea429443690eeb07a1f47c3e4f41f8522c7a97e20074bc325973cf5883`. PCAP W2 em `LuminorP7Recovery:/var/tmp/luminor-nap-named-media-proof.9K5dY2eO/proof/sip-rtp.pcap`, SHA-256 `cbe099819ddb279768b0d8208a6ebb76f7fdb143986d0be2d4ab7daae980cef4`. As capturas registraram zero descartes.
+
+A configuração está restrita ao laboratório. A habilitação por NAP ainda requer integração no compilador, confirmação das interfaces em Standard e W2 no instalador e validação da revisão real no Console e no Node Agent.
 
 ### Faixas RTP observadas
 
