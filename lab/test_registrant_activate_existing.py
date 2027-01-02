@@ -26,6 +26,7 @@ STATE = {
     "source_sha": ACTIVATE["digest"](BASELINE),
     "profile_sha": ACTIVATE["digest"](PROFILE),
     "candidate_sha": ACTIVATE["digest"](CANDIDATE),
+    "postgres_part_of_alpha": False,
 }
 
 
@@ -79,7 +80,9 @@ class ActivationCapacityTests(unittest.TestCase):
             "prereqs": Mock(), "schema_files": Mock(), "drained": Mock(), "sip_ready": Mock(),
             "check_database_capacity": check_capacity, "create_journal": Mock(return_value={"release": str(release),
                 "active_mode": 0o640, "active_gid": 0}), "reserve": Mock(return_value=2),
-            "run": Mock(), "sql": Mock(return_value="0"), "systemctl": systemctl, "new_file_contents": Mock(return_value=dict.fromkeys(paths.values(), b"")),
+            "postgres_dropin": Mock(return_value=None), "postgres_part_of_alpha": Mock(return_value=False),
+            "postgres_pid": Mock(return_value=b"101"), "run": Mock(), "sql": Mock(return_value="0"),
+            "systemctl": systemctl, "new_file_contents": Mock(return_value=dict.fromkeys(paths.values(), b"")),
             "install_file": Mock(), "finish": finish, "restore": restore,
         }), patch.dict(ACTIVATE["PRE"], {
             "installed_launcher": Mock(), "read_root_file": Mock(return_value=BASELINE),
@@ -111,6 +114,7 @@ class TransitionRecoveryTests(unittest.TestCase):
             "operation": lambda _: [2, "applying", 2], "prepared_files": lambda: (BASELINE, CANDIDATE),
             "new_file_contents": lambda: {}, "systemctl": systemctl, "sip_ready": ready,
             "restore_postgres": restore_postgres, "finish": finish,
+            "postgres_pid": lambda: b"101", "postgres_part_of_alpha": lambda: False,
             "run": lambda *args, **kwargs: subprocess.CompletedProcess(args, 2),
         }), patch.dict(ACTIVATE["PRE"], {"read_root_file": lambda *_: BASELINE}), \
                 patch("os.path.lexists", return_value=False):
@@ -121,6 +125,48 @@ class TransitionRecoveryTests(unittest.TestCase):
         ready.assert_called_once_with()
         restore_postgres.assert_called_once_with({**STATE, "group_existed": True})
         finish.assert_called_once_with(2, "failed")
+
+    def test_recovery_reconciles_postgres_link_around_the_api_restart(self):
+        operations = Mock()
+        state = {**STATE, "group_existed": True, "postgres_part_of_alpha": True}
+        with patch.dict(GLOBALS, {
+            "operation": lambda _: [2, "applying", 2], "prepared_files": lambda: (BASELINE, CANDIDATE),
+            "new_file_contents": lambda: {}, "systemctl": operations.systemctl, "sip_ready": Mock(),
+            "restore_postgres": operations.restore_postgres, "finish": operations.finish,
+            "postgres_pid": lambda: b"101", "postgres_part_of_alpha": lambda: False,
+            "set_postgres_dropin": operations.set_postgres_dropin,
+        }), patch.dict(ACTIVATE["PRE"], {"read_root_file": lambda *_: BASELINE}), \
+                patch("os.path.lexists", return_value=False):
+            ACTIVATE["restore"](state)
+        relevant = [event for event in operations.mock_calls if event in (
+            call.set_postgres_dropin(ACTIVATE["PG_INDEPENDENT"]), call.systemctl("restart", ACTIVATE["API"]),
+            call.restore_postgres(state), call.set_postgres_dropin(ACTIVATE["PG_PART_OF_ALPHA"]),
+            call.finish(2, "failed"),
+        )]
+        self.assertEqual(relevant, [
+            call.set_postgres_dropin(ACTIVATE["PG_INDEPENDENT"]), call.systemctl("restart", ACTIVATE["API"]),
+            call.restore_postgres(state), call.set_postgres_dropin(ACTIVATE["PG_PART_OF_ALPHA"]),
+            call.finish(2, "failed"),
+        ])
+
+    def test_already_detached_file_still_reloads_systemd_after_interruption(self):
+        systemctl = Mock()
+        with patch.dict(GLOBALS, {
+            "postgres_dropin": lambda: ACTIVATE["PG_INDEPENDENT"], "postgres_part_of_alpha": lambda: False,
+            "systemctl": systemctl,
+        }):
+            ACTIVATE["set_postgres_dropin"](ACTIVATE["PG_INDEPENDENT"])
+        systemctl.assert_called_once_with("daemon-reload")
+
+    def test_api_restart_detects_database_pid_change(self):
+        systemctl = Mock()
+        with patch.dict(GLOBALS, {
+            "postgres_pid": Mock(side_effect=[b"101", b"102"]), "postgres_part_of_alpha": lambda: False,
+            "systemctl": systemctl,
+        }):
+            with self.assertRaisesRegex(ACTIVATE["TransitionError"], "PostgreSQL reiniciou"):
+                ACTIVATE["restart_api_with_postgres_running"](b"101")
+        systemctl.assert_has_calls([call("restart", ACTIVATE["API"]), call("is-active", "--quiet", ACTIVATE["API"])])
 
     def test_restore_reloads_postgres_even_when_access_files_match(self):
         state = {"pg_access": {path.name: [0, 0, 0o640] for path in (ACTIVATE["HBA"], ACTIVATE["IDENT"])}}

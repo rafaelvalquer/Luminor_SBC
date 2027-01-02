@@ -26,9 +26,14 @@ ADMIN_WRAPPER = PRE["ADMIN_LAUNCHER"]
 JOURNAL = Path("/var/lib/luminor-registrant-transition")
 SERVICE = "luminor-sbc-signaling.service"
 API = "luminor-sbc-api.service"
+POSTGRES = "postgresql@17-main.service"
+ALPHA = b"luminor-sbc-alpha.target"
 BROKER = "luminor-registrant-admin.service"
 GROUP = "luminor-registrant-api"
 UNIT_ROOT = Path("/etc/systemd/system")
+PG_DROPIN = UNIT_ROOT / (POSTGRES + ".d") / "luminor-alpha.conf"
+PG_INDEPENDENT = b"[Unit]\n"
+PG_PART_OF_ALPHA = PG_INDEPENDENT + b"PartOf=" + ALPHA + b"\n"
 RELEASE_HELPER = Path("/usr/lib/luminor/sbc/registrant.py")
 SIGNAL_POSTGRES = UNIT_ROOT / (SERVICE + ".d") / "registrant.conf"
 SIGNAL_EDITOR = UNIT_ROOT / (SERVICE + ".d") / "registrant-console.conf"
@@ -304,7 +309,7 @@ def prereqs():
         raise TransitionError("A seleção ou os serviços do REGISTER já existem ou precisam de recuperação.")
     if database_objects() != ("f", "f"):
         raise TransitionError("Já existe uma base ou conta PostgreSQL do registrante.")
-    for unit in (SERVICE, API, "postgresql@17-main.service"):
+    for unit in (SERVICE, API, POSTGRES):
         systemctl("is-active", "--quiet", unit)
     if (systemctl("show", "-P", "User", SERVICE).stdout.strip() != b"opensips"
             or systemctl("show", "-P", "DynamicUser", SERVICE).stdout.strip() != b"no"):
@@ -312,6 +317,57 @@ def prereqs():
     versions = run("/usr/bin/dpkg-query", "-W", "-f=${Version}\n", "opensips", "opensips-postgres-module")
     if versions.stdout.splitlines() != [b"3.6.11-1", b"3.6.11-1"]:
         raise TransitionError("As versões instaladas de OpenSIPS e do módulo PostgreSQL precisam ser 3.6.11-1.")
+
+
+def postgres_part_of_alpha():
+    targets = systemctl("show", "-P", "PartOf", POSTGRES).stdout.split()
+    if any(unit.encode("ascii") in targets for unit in (
+            SERVICE, API, BROKER, "luminor-sbc-agent.service")):
+        raise TransitionError("O PostgreSQL está vinculado diretamente a um serviço do REGISTER.")
+    return ALPHA in targets
+
+
+def postgres_dropin():
+    if not os.path.lexists(PG_DROPIN):
+        return None
+    contents = PRE["read_root_file"](PG_DROPIN, 4096)
+    info = PG_DROPIN.lstat()
+    metadata = (info.st_uid, info.st_gid, stat.S_IMODE(info.st_mode), info.st_nlink)
+    if metadata != (0, 0, 0o644, 1) or contents not in (PG_PART_OF_ALPHA, PG_INDEPENDENT):
+        raise TransitionError("Vínculo do PostgreSQL ao Alpha diverge da configuração do instalador.")
+    return contents
+
+
+def set_postgres_dropin(contents):
+    previous = postgres_dropin()
+    if previous is None:
+        raise TransitionError("O vínculo do PostgreSQL ao Alpha desapareceu durante a operação.")
+    if previous != contents:
+        install_file(PG_DROPIN, contents, 0o644)
+    systemctl("daemon-reload")
+    if postgres_part_of_alpha() != (contents == PG_PART_OF_ALPHA):
+        raise TransitionError("O systemd não confirmou o vínculo esperado do PostgreSQL ao Alpha.")
+
+
+def postgres_pid():
+    before = systemctl("show", "-P", "MainPID", POSTGRES).stdout.strip()
+    if not re.fullmatch(rb"[1-9][0-9]*", before):
+        raise TransitionError("O PostgreSQL não tem um processo principal ativo.")
+    return before
+
+
+def verify_postgres_pid(expected):
+    if postgres_pid() != expected:
+        raise TransitionError("O PostgreSQL reiniciou durante a transição do REGISTER.")
+
+
+def restart_api_with_postgres_running(expected):
+    if postgres_part_of_alpha():
+        raise TransitionError("O PostgreSQL ainda depende do Alpha e a API não pode ser reiniciada.")
+    verify_postgres_pid(expected)
+    systemctl("restart", API)
+    systemctl("is-active", "--quiet", API)
+    verify_postgres_pid(expected)
 
 
 def schema_files(directory):
@@ -338,11 +394,13 @@ def state_load():
     for field in ("source_deployment", "source_revision"):
         if type(state[field]) is not int or state[field] < 1:
             raise TransitionError("Revisão inválida no diário de recuperação.")
+    if "postgres_part_of_alpha" in state and type(state["postgres_part_of_alpha"]) is not bool:
+        raise TransitionError("Vínculo do PostgreSQL inválido no diário de recuperação.")
     operation_label(state["token"])
     return state
 
 
-def create_journal(source, artifact, candidate, launcher, schemas):
+def create_journal(source, artifact, candidate, launcher, schemas, detach_postgres):
     import tempfile
     source_deployment, source_revision, profile_sha, source_sha, profile = source
     temporary = Path(tempfile.mkdtemp(prefix=".luminor-registrant-transition-", dir=JOURNAL.parent))
@@ -360,6 +418,7 @@ def create_journal(source, artifact, candidate, launcher, schemas):
         "release": str(launcher.parents[1]),
         "group_existed": run("/usr/bin/getent", "group", GROUP, check=False).returncode == 0,
         "pg_access": {},
+        "postgres_part_of_alpha": detach_postgres,
     }
     private_write(temporary / "old.cfg", artifact)
     private_write(temporary / "candidate.cfg", candidate)
@@ -414,6 +473,7 @@ def prepared_files():
 
 
 def install_selected_runtime(state, candidate):
+    pg_pid = postgres_pid()
     files = new_file_contents()
     run("/usr/bin/python3", "-IB", str(JOURNAL / "registrant.py"), "--service-user", "opensips",
         "--bindings", str(JOURNAL / "bindings.json"), "provision", "--",
@@ -431,11 +491,12 @@ def install_selected_runtime(state, candidate):
     run("/usr/bin/bash", str(Path(state["release"]) / "registrant-admin/install.sh"), timeout=55)
     drained()
     check_database_capacity()
+    if state["postgres_part_of_alpha"]:
+        set_postgres_dropin(PG_INDEPENDENT)
     systemctl("restart", SERVICE)
     sip_ready()
     broker_ready()
-    systemctl("restart", API)
-    systemctl("is-active", "--quiet", API)
+    restart_api_with_postgres_running(pg_pid)
 
 
 def restore_postgres(state):
@@ -476,6 +537,12 @@ def restore(state):
         return
     if current_operation[1] not in {"applying", "recovery_required"}:
         raise TransitionError("A operação não está em estado recuperável.")
+    detach_postgres = state.get("postgres_part_of_alpha")
+    if detach_postgres is None:
+        # Older journals predate any changes to the cluster drop-in.
+        detach_postgres = postgres_dropin() == PG_PART_OF_ALPHA
+        state["postgres_part_of_alpha"] = detach_postgres
+        install_file(JOURNAL / "state.json", json.dumps(state, sort_keys=True).encode("ascii"), 0o600)
     old, candidate = prepared_files()
     active = PRE["read_root_file"](ACTIVE, PRE["MAX_ARTIFACT"])
     if (digest(old) != state["source_sha"] or digest(candidate) != state["candidate_sha"]
@@ -488,6 +555,11 @@ def restore(state):
             raise TransitionError("Um arquivo do REGISTER foi alterado fora da operação.")
     if os.path.lexists(BROKER_LINK) and BROKER_LINK.resolve(strict=True) != BROKER_FILE:
         raise TransitionError("O vínculo de inicialização do REGISTER está inconsistente.")
+    if detach_postgres:
+        set_postgres_dropin(PG_INDEPENDENT)
+    elif postgres_part_of_alpha():
+        raise TransitionError("O PostgreSQL passou a depender do Alpha durante a transição.")
+    pg_pid = postgres_pid()
     signaling_touched = active != old or bool(present & {ACTIVE_MARKER, SIGNAL_EDITOR, SIGNAL_POSTGRES})
     if signaling_touched:
         systemctl("stop", SERVICE)
@@ -506,11 +578,13 @@ def restore(state):
             systemctl("reset-failed", unit)
     systemctl("start", SERVICE)
     sip_ready()
-    systemctl("restart", API)
-    systemctl("is-active", "--quiet", API)
+    restart_api_with_postgres_running(pg_pid)
     if not state["group_existed"] and run("/usr/bin/getent", "group", GROUP, check=False).returncode == 0:
         run("/usr/sbin/groupdel", GROUP)
     restore_postgres(state)
+    if detach_postgres:
+        set_postgres_dropin(PG_PART_OF_ALPHA)
+    verify_postgres_pid(pg_pid)
     finish(current_operation[0], "failed")
 
 
@@ -534,7 +608,10 @@ def begin(schema_directory, expected_deployment):
     drained()
     sip_ready()
     check_database_capacity()
-    state = create_journal(source, artifact, candidate, launcher, schemas)
+    detach_postgres = postgres_dropin() == PG_PART_OF_ALPHA
+    if postgres_part_of_alpha() != detach_postgres:
+        raise TransitionError("O vínculo ativo do PostgreSQL ao Alpha diverge do arquivo do instalador.")
+    state = create_journal(source, artifact, candidate, launcher, schemas, detach_postgres)
     PRE["check_artifact"](launcher, "--check", ACTIVE)
     PRE["check_artifact"](launcher, "--check-registrant-artifact", JOURNAL / "candidate.cfg")
     if PRE["read_root_file"](ACTIVE, PRE["MAX_ARTIFACT"]) != artifact:

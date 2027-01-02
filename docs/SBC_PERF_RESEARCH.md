@@ -4,7 +4,7 @@ Estado corrente da pesquisa de performance do SBC. Este arquivo é a memória de
 deve ser lido antes de cada iteração (inclusive após troca automática de modelo) e atualizado
 ao final dela.
 
-A ativação do REGISTER passou a conferir a capacidade do PostgreSQL antes da transição. A verificação funcional não alterou a hipótese de performance nem os baselines abaixo.
+A ativação do REGISTER passou a conferir a capacidade do PostgreSQL antes da transição e preserva o processo do banco no ciclo de vida administrativo. A verificação funcional não alterou a hipótese de performance nem os baselines abaixo.
 
 A validação de elegibilidade na edição de perfis VoIP foi restrita ao Console. A hipótese, os baselines e o próximo passo de performance seguem registrados abaixo.
 

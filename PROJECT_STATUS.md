@@ -1,5 +1,7 @@
 # Estado do projeto
 
+A ativação do REGISTER em Alpha existente valida o orçamento de conexões e desvincula o PostgreSQL do ciclo de vida administrativo antes do reinício da API. O executor confere o PID e recompõe o vínculo original em caso de retorno. O bundle integrado organiza NAPs, perfis, configuração global e Gerenciador de Rotas sob uma única identidade Git.
+
 A prova de instalação limpa com REGISTER e listeners UDP/TCP revelou que os processos do OpenSIPS esgotavam as 16 conexões do PostgreSQL. O provisionamento compartilhado passa a definir 100 conexões. A atualização preserva o perfil e o processo do cluster ativo e recusa divergências tardias. O bundle nap8 de d4121138 passou na VM limpa e após reboot, com renovação do REGISTER e chamada V2 com RTP/RTCP nos dois sentidos.
 
 A ativação do REGISTER em instalação existente mede as conexões ordinárias disponíveis antes de reservar a publicação e novamente antes de reiniciar a sinalização. A falta de capacidade bloqueia a primeira tentativa sem alterar o PostgreSQL ou a sinalização. A prova com PostgreSQL 17 confirmou a recusa quando uma sessão tomou o último slot da estimativa. [Procedimento](docs/development/console-v2/sip-trunks.md#recuperação-da-ativação-inicial)
