@@ -1,0 +1,47 @@
+{
+  "status": "PASS_NATIVE_USERSPACE_MEDIA_CONTROL",
+  "capacity_eligible": false,
+  "full_sbc_signaling_tested": false,
+  "environment": {
+    "alias": "luminor-sbc-lab",
+    "kernel": "6.12.116+deb13-cloud-amd64",
+    "cpu_topology_from_lscpu": {
+      "logical_cpus": [
+        0,
+        1
+      ],
+      "exposed_cores": 1,
+      "exposed_sockets": 1
+    },
+    "cpu_credits_observed": false,
+    "namespace": "unprivileged user and network namespaces, only lo"
+  },
+  "rtpengine_version": "12.5.1.31-1+deb13u1",
+  "daemon_package_sha256": "f599ac62ab7a9b2b1fa8113f5b4ad58b878e2056ddb13a34edc2c52acc64dced",
+  "daemon_binary_sha256": "beb8d816da52d073b282ce047581b9c9d0704be5bf878cf0ff412b0dc7367bf6",
+  "daemon_table": -1,
+  "missing_dynamic_libraries": 0,
+  "package_installed": false,
+  "host_module_loaded_for_test": false,
+  "codecs": {
+    "PCMA": {
+      "rtp_packets_per_direction": 30,
+      "userspace_streams": 2,
+      "residual_sessions": 0
+    },
+    "PCMU": {
+      "rtp_packets_per_direction": 30,
+      "userspace_streams": 2,
+      "residual_sessions": 0
+    }
+  },
+  "lab_exclusive_lock": true,
+  "parent_network_namespace_preserved": true,
+  "residual_engine_processes": 0,
+  "remote_evidence": "/var/tmp/luminor-p3-native-control.kvT6rMIv",
+  "remote_summary_sha256": "e51c7439f3bb2f2856c404744dae24f316d86b79a3e66262f51901379c649ab2",
+  "module_build_evidence": "results/p3-lightsail-native-module-build.json",
+  "probe_source": "kernel-forwarding/probe-native-userspace-control.py",
+  "probe_source_sha256": "7342fb50d80293b956f20db8608c6c94a0f991c8c877fe631ef8457112baf8f1",
+  "kernel_runtime_pending_explicit_authorization": true
+}

@@ -1,5 +1,7 @@
 # Estado da pesquisa 3.0
 
+O controle nativo na Lightsail passou em PCMA e PCMU usando o daemon Debian 12.5.1.31 com table=-1. Cada sessão entregou 30 pacotes exatos de RTP por direção e drenou a zero. O isolamento preservou a rede do host. A topologia expõe duas CPUs lógicas no mesmo núcleo. A rodada qualifica o controle de mídia userspace e não fornece dados de capacidade ou do SBC completo. O braço em kernel aguarda autorização de carga temporária do módulo. [Evidência](results/p3-lightsail-native-userspace-control.json)
+
 A Lightsail de duas vCPUs compilou xt_RTPENGINE 12.5.1.31 para o kernel ativo 6.12.116+deb13-cloud-amd64. O módulo passou na conferência de vermagic e ficou descarregado em /var/tmp, com SHA-256 registrado. A Hostinger continua recusando SSH em BatchMode. Faltam autorização de carga do módulo e gerador qualificado para medir encaminhamento e custo em Linux nativo. [Evidência](results/p3-lightsail-native-module-build.json)
 
 PCMA, PCMU e G.729 passaram simultaneamente pelo OpenSIPS B2BUA e pela tabela 43 de kernel no guest Debian 13. O teste verificou 1.640 pacotes RTP e 20 RTCP. Após o BYE seletivo de PCMA, PCMU e G.729 passaram de 260 para 280 pacotes por perna no kernel. As regras nftables permaneceram iguais e a drenagem final deixou zero sessões. Capacidade nativa e CPU por chamada continuam pendentes. [Evidência](results/p3-kernel-sip-mixed-codecs.json)

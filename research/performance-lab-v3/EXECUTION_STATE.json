@@ -1,4 +1,9 @@
-{  "p3_lightsail_native_module_build": {
+{  "p3_lightsail_native_userspace_control": {
+    "status": "PASS_NATIVE_USERSPACE_MEDIA_CONTROL",
+    "evidence": "results/p3-lightsail-native-userspace-control.json",
+    "sha256": "de87f7e5c6400306b285cc8a638216b54b63ae6a171f43296f23cbed4cd57dca"
+  },
+  "p3_lightsail_native_module_build": {
     "status": "PASS_NATIVE_KERNEL_MODULE_BUILD_ONLY",
     "evidence": "results/p3-lightsail-native-module-build.json",
     "sha256": "6f8ba7c887c52e6af66397a62a285ecda1ac4c3593cab9da05877ca5beb8cc49"

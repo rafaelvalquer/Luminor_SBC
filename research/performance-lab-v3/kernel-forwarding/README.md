@@ -126,3 +126,7 @@ O mesmo guest abre diálogos PCMA, PCMU e G.729 em três pares de trunks. Envia 
 ## Preparação do módulo no Linux nativo
 
 O script `build-native-module-lab.sh` compila o pacote Debian fixado contra os headers do kernel ativo em um diretório temporário. Na bancada Lightsail usa a trava exclusiva de laboratório e verifica o `vermagic` e o SHA-256. A passagem dessa etapa confirma a build. A carga do módulo no host requer autorização específica. [Evidência da compilação](../results/p3-lightsail-native-module-build.json)
+
+### Controle nativo userspace da Lightsail
+
+O controle de mídia usa `probe-native-userspace-control.py` com o daemon RTPengine extraído do pacote Debian fixado e o cliente `rtpengine_ng.py` em `PYTHONPATH`. Execute em namespace novo de usuário e rede, com somente loopback, e mantenha a trava exclusiva AWS durante o teste. Os argumentos são o executável, o diretório privado de saída, o inode de namespace de rede do processo pai e o SHA-256 esperado do executável. O controle verifica a escolha de userspace nos contadores NG e o recebimento de bytes exatos. [Evidência e hashes](../results/p3-lightsail-native-userspace-control.json)
