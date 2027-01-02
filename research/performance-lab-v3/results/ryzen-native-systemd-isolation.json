@@ -1,0 +1,50 @@
+{
+  "status": "PASS_NATIVE_ISOLATED_SYSTEMD_AND_CPUSET",
+  "scope": "single_oneshot_systemd_service_only",
+  "kernel": "6.6.87.2-microsoft-standard-WSL2",
+  "systemd": "257.13-1~deb13u1",
+  "virtualization_accelerator": "none",
+  "rootfs_read_only": true,
+  "private_namespaces": [
+    "pid",
+    "net",
+    "mount",
+    "uts",
+    "ipc",
+    "cgroup"
+  ],
+  "guest_links": [
+    "lo"
+  ],
+  "default_routes": 0,
+  "cpu_absent_rejected": 999,
+  "runs": [
+    {
+      "cpu": 16,
+      "service_cpuset_effective": [
+        16
+      ],
+      "directory": "luminor-systemd-proof.gcm31XLN",
+      "log_sha256": "330e7a136dcdfeeade11cffff85be09bb3a5a65c4221a507e8536664bd606571"
+    },
+    {
+      "cpu": 22,
+      "service_cpuset_effective": [
+        22
+      ],
+      "directory": "luminor-systemd-proof.h9xEM0zK",
+      "log_sha256": "0cf12cc9caba820a36ab250a9fd1f344a48cf516d41b333a576319c88fb08a88"
+    }
+  ],
+  "isolated_cgroups_after_cleanup": 0,
+  "rootfs_mount_in_host": false,
+  "rc1_package_vm_only_condition": "ConditionKernelCommandLine=luminor.rc1_fixture=1",
+  "rc1_package_vm_only_condition_exit_in_namespace": 1,
+  "rc1_package_vm_only_condition_log": "test.service: ConditionKernelCommandLine=luminor.rc1_fixture=1 failed.",
+  "initial_cpuset_failure": {
+    "reason": "supervisors inside delegated cgroup prevented enabling cpuset for the service",
+    "log_sha256": "6ccbc0098195477e304041b8883cf10aaa350da78761d904560672069f3b85e5"
+  },
+  "auditor_sha256": "1da544baee065d60142907ee3766075cd67a905bb37973cf1d22513ab1322c5a",
+  "capacity_eligible": false
+}
