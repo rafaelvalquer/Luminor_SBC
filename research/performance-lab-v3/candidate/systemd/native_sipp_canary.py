@@ -48,14 +48,14 @@ def show(unit, *properties):
     return dict(line.split("=", 1) for line in output.splitlines())
 
 
-def start_sipp_unit(stack, out, unit_stem, name, cpus, args):
+def start_sipp_unit(stack, out, unit_stem, name, cpus, args, *, runtime_seconds=25):
     unit = f"{unit_stem}.service"
     cpu_list = ",".join(map(str, cpus))
     stack.callback(command, "systemctl", "stop", unit)
     command(
         "systemd-run", "--quiet", f"--unit={unit}", "--slice=luminoraux.slice",
         "-pType=exec", "-pRemainAfterExit=yes", f"-pAllowedCPUs={cpu_list}", f"-pCPUAffinity={cpu_list}",
-        "-pNoNewPrivileges=yes", "-pRuntimeMaxSec=25s", "-pTimeoutStopSec=8s",
+        "-pNoNewPrivileges=yes", f"-pRuntimeMaxSec={runtime_seconds}s", "-pTimeoutStopSec=8s",
         f"-pWorkingDirectory={out}",
         f"-pStandardOutput=append:{out / (name + '.log')}",
         f"-pStandardError=append:{out / (name + '.log')}",
@@ -75,6 +75,25 @@ def start_sipp_unit(stack, out, unit_stem, name, cpus, args):
             or any(os.sched_getaffinity(tid) != set(cpus) for tid in tasks)):
         raise RuntimeError(f"{unit} não respeitou o binário e a CPU selados")
     return {"unit": unit, "invocation": state["InvocationID"], "cpus": list(cpus), "threads": len(tasks)}
+
+
+def launch_scheduled(entries, start_endpoint, observe):
+    """Preserva o mesmo relógio de rampa para todos os originadores SIPp."""
+    offsets = [entry["offset_s"] for entry in entries]
+    if not offsets or offsets[0] != 0 or any(right <= left for left, right in zip(offsets, offsets[1:])):
+        raise ValueError("ordem de lançamento SIPp inválida")
+    origin = time.monotonic()
+    first_epoch = time.time()
+    units = {}
+    launches = []
+    for entry in entries:
+        offset = entry["offset_s"]
+        time.sleep(max(0, origin + offset - time.monotonic()))
+        observe()
+        stamp = time.monotonic() - origin
+        units[entry["label"]] = start_endpoint(entry)
+        launches.append({"name": entry["label"], "planned_offset_s": offset, "actual_offset_s": stamp})
+    return first_epoch, units, launches
 
 
 def start(stack, out, role, shard, ip, options):
@@ -203,17 +222,20 @@ def run_canary(out, with_console=False, with_samples=False, observation=None):
             if time.monotonic() >= deadline:
                 raise RuntimeError("faltam sockets dos quatro UAS")
             time.sleep(0.05)
-        first_epoch = time.time()
-        next_call = time.monotonic()
-        for shard, (uac, _, _) in enumerate(QUAD_PEERS):
-            observe()
-            time.sleep(max(0, next_call - time.monotonic()))
+        def originator(entry):
+            shard = entry["shard"]
             message_log = out / f"uac_{shard}.sip"
             options = [f"{SBC_IP}:5060", "-r", "1", "-rp", "100", "-d", str(duration_ms),
                        "-cid_str", f"rc1-native-sipp-{shard}-%u@fixture",
                        "-trace_msg", "-message_file", str(message_log)]
-            units[f"uac_{shard}"] = start(stack, out, "uac", shard, uac, options)
-            next_call += 0.1
+            return start(stack, out, "uac", shard, entry["ip"], options)
+
+        endpoints = [
+            {"shard": shard, "ip": uac, "label": f"uac_{shard}", "offset_s": shard / 10}
+            for shard, (uac, _, _) in enumerate(QUAD_PEERS)
+        ]
+        first_epoch, origins, launches = launch_scheduled(endpoints, originator, observe)
+        units.update(origins)
         if with_samples:
             (out.parent / "sample-media-ready").touch(exist_ok=False)
         for name, proof in units.items():
@@ -234,7 +256,7 @@ def run_canary(out, with_console=False, with_samples=False, observation=None):
             finish_console(out, console)
     proof = {"sipp_sha256": checksum, "calls_completed": len(trace_ids),
              "call_duration_ms": duration_ms, "window_epoch": [first_epoch, ended_epoch],
-             "origins": trace_ids, "units": units}
+             "origins": trace_ids, "units": units, "launches": launches}
     if with_samples:
         proof["frames_per_direction"] = frames
     if observation is not None:
