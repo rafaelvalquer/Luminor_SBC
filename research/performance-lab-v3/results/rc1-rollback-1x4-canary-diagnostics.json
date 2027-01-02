@@ -1,5 +1,5 @@
 {
-  "status": "OFFLINE_CHECKED_VM_RESULT_PENDING",
+  "status": "PASS_VM_ROLLBACK_1X4_AND_ORDINARY_CDR_V1_RETURN",
   "failed_historical_fixture": "fdc89c37",
   "historical_exercise_log_sha256": "eccedf670ec547f559ae8d77665a43638923371114fe508058bf38d25bbbab7d",
   "historical_systemd_log_sha256": "6c24ebe807c5058a694359ecc6be99bed20773e356b366451a3f40e7bb373f3a",
@@ -15,5 +15,52 @@
     "missing RTP packet remains a failure and writes counts",
     "diagnostic write failure preserves original exception"
   ],
-  "capacity_eligible": false
+  "capacity_eligible": false,
+  "verified_replay_inputs": {
+    "file_count": 389,
+    "only_changed_file": "exercise.py",
+    "fixture_manifest_sha256": "b2f4a034267f26c18116cc88ec80bce3e144070524327642e16597b908938df6",
+    "exercise_sha256": "4a6f0f480182705a53bc78bf64b36b112ee26c1d1a77532550d53a231e47adec",
+    "unchanged_original_package_sha256": "cfbc1bcd356075d23c79c8fa904fddae0aa302d59d6d568c6b6e9d17eb9fc487"
+  },
+  "first_launch_attempt": {
+    "guest_started": false,
+    "status": "HARNESS_DIFF_GUARD_EXITED_ON_EXPECTED_CHANGE",
+    "fix": "Require diff status 1 plus exactly one changed file, retaining failure for unexpected paths."
+  },
+  "replay": {
+    "guest": "Debian 13 sem NIC no Ryzen/WSL",
+    "guest_exit": 0,
+    "qemu_exit": 0,
+    "input_disk_hash_check": "PASS",
+    "candidate_deployment": 6,
+    "rollback_deployment": 7,
+    "return_deployment": 8,
+    "subsequent_ordinary_deployment": 9,
+    "rollback_rtp_canary": "PASS",
+    "failure_evidence_file": false,
+    "earlier_rtp_failure_reproduced": false,
+    "receipt_sha256": "7715a4d65a4d4aad6c0510bd9fb4d6c74feb678be8371dc900660d41a512f884",
+    "ordinary_cdr_v1": {
+      "sessions": 3,
+      "events": 15,
+      "milestones": 15,
+      "pending_events": 0,
+      "journal_bytes": 3593,
+      "cursor_bytes": 3593
+    },
+    "rc1_cdr": {
+      "sessions": 9,
+      "events": 45,
+      "milestones": 45
+    },
+    "offline_ordinary_v1_replay": "PASS",
+    "journal_sha256": "ba970e122cb71b0c8ec65d46cfd194ec19ddfdae54de37bd092e03c3a060424c",
+    "cursor_sha256": "669a8fd58136b6d6bd807beffb138ea06a0a6a651e124f6ca02138b6fa119eed",
+    "queue_sha256": "b8cb25ec27108af6cbd717bc6d104f15d825d423f5a93d8a534b324180b68226",
+    "serial_sha256": "84027b23917148967be2c58245f1ccba305b13341472260c44fccf11ed40789d",
+    "exercise_log_sha256": "2bfe42647dd3d15af56023d15548e79d3487aa92f407c292cfa4fb97f1a23f11",
+    "reboot_recovery_tested": false,
+    "khomp_paused": false
+  }
 }

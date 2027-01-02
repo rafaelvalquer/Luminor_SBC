@@ -1,6 +1,8 @@
 # Matriz de verificação 3.0
 
-O retorno interno 4×1 → 1×4 da fixture fdc89c37 aplicou a configuração, mas o canário reprovou RTP. O controle anterior em tmpfs passou. A nova fixture registra os totais por direção e a porta NG quando o canário falha. Três verificações offline passaram e a repetição em VM foi enfileirada. A baseline sustentada G.729 segue em c1640/600 s a 10 CAPS. Bridge 2×2 c1000/120 s a 10 CAPS permanece a próxima carga na janela autorizada. [Evidência](results/rc1-rollback-1x4-canary-diagnostics.json)
+A réplica da fixture fdc89c37 passou pelo rollback interno 4×1 → 1×4, pelo retorno genérico e pela revisão seguinte. O canário RTP passou. O CDR genérico em ext4 conciliou 15 eventos e 15 marcos de três chamadas, com cursor igual ao tamanho do journal, zero pendências e replay offline aprovado. O CDR da RC.1 conciliou 45 eventos de nove chamadas. A falha RTP da rodada histórica permanece registrada e não se repetiu nesta execução. Bridge 2×2 c1000/120 s a 10 CAPS aguarda espaço em C: e janela autorizada. [Evidência](results/rc1-rollback-1x4-canary-diagnostics.json)
+
+Bridge 2×2 c1000/120 s | Admissão voltou a bloquear por espaço em C:. O disco de dados do Docker fica em C: e a captura em E:. [Evidência](results/ryzen-bridge-docker-disk-pressure.json)
 
 O preflight Bridge 2×2 c1000/120 s a 10 CAPS passou com 1.372 MiB livres em C:. A compactação NTFS reversível de 13 cópias históricas conferiu 13.364 arquivos por SHA-256. Os 18 testes offline de coleta e auditoria passaram no WSL. O Khomp segue ativo. A nova carga aguarda a janela autorizada e nova checagem de disco e exclusividade. [Evidência](results/ryzen-bridge-c1000-disk-preflight-r5.json)
 
