@@ -1,0 +1,431 @@
+{
+  "coverage": {
+    "bridge": {
+      "capture_samples": 3900,
+      "matched_samples": 3773,
+      "capture_sip_p99_ms": 29.194
+    },
+    "transcode": {
+      "capture_samples": 3900,
+      "matched_samples": 3773,
+      "capture_sip_p99_ms": 29.017
+    }
+  },
+  "pearson": {
+    "sbc_steal_vs_bridge_sip_p99": 0.729,
+    "sbc_steal_vs_transcode_sip_p99": 0.679,
+    "bridge_vs_transcode_sip_p99": 0.993
+  },
+  "windows": [
+    {
+      "start_epoch": 1798477458.632515,
+      "end_epoch": 1798477468.63804,
+      "sbc_steal_pct": 9.453900709219859,
+      "postgres_iowait_pct": 16.413662239089184,
+      "bridge": {
+        "samples": 130,
+        "sip_p99_ms": 8.018
+      },
+      "transcode": {
+        "samples": 130,
+        "sip_p99_ms": 4.857
+      }
+    },
+    {
+      "start_epoch": 1798477468.63804,
+      "end_epoch": 1798477478.644617,
+      "sbc_steal_pct": 10.256459468113192,
+      "postgres_iowait_pct": 21.70616113744076,
+      "bridge": {
+        "samples": 130,
+        "sip_p99_ms": 6.288
+      },
+      "transcode": {
+        "samples": 130,
+        "sip_p99_ms": 4.58
+      }
+    },
+    {
+      "start_epoch": 1798477478.644617,
+      "end_epoch": 1798477488.65535,
+      "sbc_steal_pct": 13.827013671856994,
+      "postgres_iowait_pct": 24.326833797585888,
+      "bridge": {
+        "samples": 131,
+        "sip_p99_ms": 6.724
+      },
+      "transcode": {
+        "samples": 130,
+        "sip_p99_ms": 5.637
+      }
+    },
+    {
+      "start_epoch": 1798477488.65535,
+      "end_epoch": 1798477498.6618147,
+      "sbc_steal_pct": 9.842379483583251,
+      "postgres_iowait_pct": 22.889305816135085,
+      "bridge": {
+        "samples": 130,
+        "sip_p99_ms": 6.637
+      },
+      "transcode": {
+        "samples": 131,
+        "sip_p99_ms": 4.744
+      }
+    },
+    {
+      "start_epoch": 1798477498.6618147,
+      "end_epoch": 1798477508.671804,
+      "sbc_steal_pct": 37.30334185203536,
+      "postgres_iowait_pct": 34.09275834011391,
+      "bridge": {
+        "samples": 130,
+        "sip_p99_ms": 37.694
+      },
+      "transcode": {
+        "samples": 130,
+        "sip_p99_ms": 32.066
+      }
+    },
+    {
+      "start_epoch": 1798477508.671804,
+      "end_epoch": 1798477518.6792834,
+      "sbc_steal_pct": 24.769939360274037,
+      "postgres_iowait_pct": 30.74935400516796,
+      "bridge": {
+        "samples": 130,
+        "sip_p99_ms": 16.665
+      },
+      "transcode": {
+        "samples": 130,
+        "sip_p99_ms": 12.443
+      }
+    },
+    {
+      "start_epoch": 1798477518.6792834,
+      "end_epoch": 1798477528.6854737,
+      "sbc_steal_pct": 16.996502147920573,
+      "postgres_iowait_pct": 30.31390134529148,
+      "bridge": {
+        "samples": 130,
+        "sip_p99_ms": 7.073
+      },
+      "transcode": {
+        "samples": 130,
+        "sip_p99_ms": 6.753
+      }
+    },
+    {
+      "start_epoch": 1798477528.6854737,
+      "end_epoch": 1798477538.6925364,
+      "sbc_steal_pct": 17.458560550494475,
+      "postgres_iowait_pct": 31.855203619909503,
+      "bridge": {
+        "samples": 130,
+        "sip_p99_ms": 7.845
+      },
+      "transcode": {
+        "samples": 130,
+        "sip_p99_ms": 5.451
+      }
+    },
+    {
+      "start_epoch": 1798477538.6925364,
+      "end_epoch": 1798477548.6979687,
+      "sbc_steal_pct": 13.82710483713349,
+      "postgres_iowait_pct": 30.890538033395178,
+      "bridge": {
+        "samples": 130,
+        "sip_p99_ms": 6.049
+      },
+      "transcode": {
+        "samples": 130,
+        "sip_p99_ms": 5.474
+      }
+    },
+    {
+      "start_epoch": 1798477548.6979687,
+      "end_epoch": 1798477558.7058916,
+      "sbc_steal_pct": 15.093260108918257,
+      "postgres_iowait_pct": 28.714676390154967,
+      "bridge": {
+        "samples": 130,
+        "sip_p99_ms": 6.29
+      },
+      "transcode": {
+        "samples": 130,
+        "sip_p99_ms": 5.993
+      }
+    },
+    {
+      "start_epoch": 1798477558.7058916,
+      "end_epoch": 1798477568.7170699,
+      "sbc_steal_pct": 30.756272703388085,
+      "postgres_iowait_pct": 34.5,
+      "bridge": {
+        "samples": 130,
+        "sip_p99_ms": 33.937
+      },
+      "transcode": {
+        "samples": 130,
+        "sip_p99_ms": 30.728
+      }
+    },
+    {
+      "start_epoch": 1798477568.7170699,
+      "end_epoch": 1798477578.7257705,
+      "sbc_steal_pct": 22.08233038690121,
+      "postgres_iowait_pct": 32.04903677758319,
+      "bridge": {
+        "samples": 131,
+        "sip_p99_ms": 11.274
+      },
+      "transcode": {
+        "samples": 130,
+        "sip_p99_ms": 9.257
+      }
+    },
+    {
+      "start_epoch": 1798477578.7257705,
+      "end_epoch": 1798477588.732568,
+      "sbc_steal_pct": 17.444169197829012,
+      "postgres_iowait_pct": 30.13574660633484,
+      "bridge": {
+        "samples": 130,
+        "sip_p99_ms": 7.442
+      },
+      "transcode": {
+        "samples": 130,
+        "sip_p99_ms": 7.019
+      }
+    },
+    {
+      "start_epoch": 1798477588.732568,
+      "end_epoch": 1798477598.739756,
+      "sbc_steal_pct": 15.733285501700681,
+      "postgres_iowait_pct": 30.748422001803426,
+      "bridge": {
+        "samples": 130,
+        "sip_p99_ms": 7.111
+      },
+      "transcode": {
+        "samples": 131,
+        "sip_p99_ms": 7.22
+      }
+    },
+    {
+      "start_epoch": 1798477598.739756,
+      "end_epoch": 1798477608.74873,
+      "sbc_steal_pct": 18.303253362413667,
+      "postgres_iowait_pct": 31.57894736842105,
+      "bridge": {
+        "samples": 130,
+        "sip_p99_ms": 8.319
+      },
+      "transcode": {
+        "samples": 130,
+        "sip_p99_ms": 9.979
+      }
+    },
+    {
+      "start_epoch": 1798477608.74873,
+      "end_epoch": 1798477618.7537062,
+      "sbc_steal_pct": 18.99433943972482,
+      "postgres_iowait_pct": 31.216457960644007,
+      "bridge": {
+        "samples": 130,
+        "sip_p99_ms": 11.022
+      },
+      "transcode": {
+        "samples": 130,
+        "sip_p99_ms": 9.232
+      }
+    },
+    {
+      "start_epoch": 1798477618.7537062,
+      "end_epoch": 1798477628.7656045,
+      "sbc_steal_pct": 33.26183968415599,
+      "postgres_iowait_pct": 36.04651162790697,
+      "bridge": {
+        "samples": 130,
+        "sip_p99_ms": 49.703
+      },
+      "transcode": {
+        "samples": 130,
+        "sip_p99_ms": 52.741
+      }
+    },
+    {
+      "start_epoch": 1798477628.7656045,
+      "end_epoch": 1798477638.7728648,
+      "sbc_steal_pct": 28.70784229438422,
+      "postgres_iowait_pct": 33.107535986452156,
+      "bridge": {
+        "samples": 130,
+        "sip_p99_ms": 15.307
+      },
+      "transcode": {
+        "samples": 130,
+        "sip_p99_ms": 12.03
+      }
+    },
+    {
+      "start_epoch": 1798477638.7728648,
+      "end_epoch": 1798477648.778943,
+      "sbc_steal_pct": 26.069889593932338,
+      "postgres_iowait_pct": 30.529054640069383,
+      "bridge": {
+        "samples": 130,
+        "sip_p99_ms": 14.576
+      },
+      "transcode": {
+        "samples": 130,
+        "sip_p99_ms": 12.893
+      }
+    },
+    {
+      "start_epoch": 1798477648.778943,
+      "end_epoch": 1798477658.7859125,
+      "sbc_steal_pct": 26.60162529232298,
+      "postgres_iowait_pct": 33.706896551724135,
+      "bridge": {
+        "samples": 130,
+        "sip_p99_ms": 26.534
+      },
+      "transcode": {
+        "samples": 130,
+        "sip_p99_ms": 20.185
+      }
+    },
+    {
+      "start_epoch": 1798477658.7859125,
+      "end_epoch": 1798477668.793957,
+      "sbc_steal_pct": 26.133432994317428,
+      "postgres_iowait_pct": 32.42553191489362,
+      "bridge": {
+        "samples": 130,
+        "sip_p99_ms": 17.692
+      },
+      "transcode": {
+        "samples": 130,
+        "sip_p99_ms": 15.546
+      }
+    },
+    {
+      "start_epoch": 1798477668.793957,
+      "end_epoch": 1798477678.799895,
+      "sbc_steal_pct": 18.523790661979504,
+      "postgres_iowait_pct": 29.891304347826086,
+      "bridge": {
+        "samples": 131,
+        "sip_p99_ms": 7.622
+      },
+      "transcode": {
+        "samples": 130,
+        "sip_p99_ms": 7.337
+      }
+    },
+    {
+      "start_epoch": 1798477678.799895,
+      "end_epoch": 1798477688.8055613,
+      "sbc_steal_pct": 35.72656921754084,
+      "postgres_iowait_pct": 37.57085020242915,
+      "bridge": {
+        "samples": 130,
+        "sip_p99_ms": 110.977
+      },
+      "transcode": {
+        "samples": 130,
+        "sip_p99_ms": 124.959
+      }
+    },
+    {
+      "start_epoch": 1798477688.8055613,
+      "end_epoch": 1798477698.8122754,
+      "sbc_steal_pct": 30.05176130885043,
+      "postgres_iowait_pct": 32.097725358045494,
+      "bridge": {
+        "samples": 130,
+        "sip_p99_ms": 14.76
+      },
+      "transcode": {
+        "samples": 131,
+        "sip_p99_ms": 14.685
+      }
+    },
+    {
+      "start_epoch": 1798477698.8122754,
+      "end_epoch": 1798477708.8183713,
+      "sbc_steal_pct": 25.678468998082685,
+      "postgres_iowait_pct": 28.253424657534246,
+      "bridge": {
+        "samples": 130,
+        "sip_p99_ms": 16.174
+      },
+      "transcode": {
+        "samples": 130,
+        "sip_p99_ms": 12.336
+      }
+    },
+    {
+      "start_epoch": 1798477708.8183713,
+      "end_epoch": 1798477718.8242338,
+      "sbc_steal_pct": 31.768021218149094,
+      "postgres_iowait_pct": 33.50083752093802,
+      "bridge": {
+        "samples": 130,
+        "sip_p99_ms": 29.49
+      },
+      "transcode": {
+        "samples": 130,
+        "sip_p99_ms": 23.929
+      }
+    },
+    {
+      "start_epoch": 1798477718.8242338,
+      "end_epoch": 1798477728.8330529,
+      "sbc_steal_pct": 37.963379604926075,
+      "postgres_iowait_pct": 38.37489943684634,
+      "bridge": {
+        "samples": 130,
+        "sip_p99_ms": 38.876
+      },
+      "transcode": {
+        "samples": 130,
+        "sip_p99_ms": 34.368
+      }
+    },
+    {
+      "start_epoch": 1798477728.8330529,
+      "end_epoch": 1798477738.8450716,
+      "sbc_steal_pct": 32.13572355937281,
+      "postgres_iowait_pct": 34.217067108533556,
+      "bridge": {
+        "samples": 130,
+        "sip_p99_ms": 20.461
+      },
+      "transcode": {
+        "samples": 130,
+        "sip_p99_ms": 22.709
+      }
+    },
+    {
+      "start_epoch": 1798477738.8450716,
+      "end_epoch": 1798477748.8557441,
+      "sbc_steal_pct": 41.8363977572038,
+      "postgres_iowait_pct": 41.74454828660436,
+      "bridge": {
+        "samples": 130,
+        "sip_p99_ms": 124.12
+      },
+      "transcode": {
+        "samples": 130,
+        "sip_p99_ms": 154.532
+      }
+    }
+  ],
+  "capture_sha256": "5c9487d8453b8a4fad115560ce469b2b7e00192ed3c1a050ba1f4d0ae0faa642",
+  "cpu_tsv_sha256": "d2e378271193b10ffe9f2e467b87c6931b884fc9a1fb9e53f4d350d88a07010c",
+  "cpu_window_sha256": "23de896e15d57513fa96212fd4fc264787fa7efe94219df88b714d63d3e2c0e4",
+  "historical_audit_sha256": "651a9e0ebdbdaa450ada8bc19676e08796cf7df9d5f1cf4cf5a2594d1eebad97"
+}

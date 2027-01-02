@@ -164,3 +164,19 @@ O Standard concluiu 3.900 chamadas por classe, sem falhas registradas pelo gerad
 | Iowait médio na vCPU do PostgreSQL | 31,16% | 31,04% |
 
 O replay amostral do Standard confirmou zero perda de sequência, duplicação e reordenação nos fluxos completos. Ambos os braços da ordem inversa reprovaram o limite interno de 5 ms. O steal foi elevado e variou entre os braços. A ordem inversa é inconclusiva para atribuição de diferença à engine e fica fora do ranking de eficiência. O Standard permanece como referência aprovada da primeira ordem nesse perfil de oferta. A Hostinger ficou com 914.736 KiB livres após a drenagem. [Manifestos e hashes](../EXECUTION_STATE.json)
+
+### Concentração da latência SIP na repetição Optimized
+
+O [replay](../capacity/audit_profile_f_sip_steal.py) verificou o SHA-256 do PCAP privado e reproduziu a contagem de 3.900 chamadas por classe na perna de ingresso. O filtro aceita INVITE e sua resposta final 200 e associa a primeira ocorrência pelo Call-ID, CSeq e origem de laboratório. O p99 da captura foi de 29,194 ms em Bridge e 29,017 ms em transcoding. A diferença para a análise histórica ficou abaixo de 0,003 ms.
+
+A junção por época atribuiu cada chamada ao intervalo de CPU que continha seu INVITE. As 29 janelas completas de cerca de 10 s cobriram 3.773 de 3.900 chamadas por classe, ou 96,7%. A cauda foi mais alta nas janelas de maior steal. Na tabela, cada p99 é calculado por janela e a coluna mostra a mediana dos sete p99 de cada grupo.
+
+| Grupo | Mediana de steal do SBC | SIP p99 Bridge | SIP p99 transcoding |
+| --- | ---: | ---: | ---: |
+| Sete janelas de menor steal | 13,827% | 6,637 ms | 5,474 ms |
+| Sete janelas de maior steal | 35,727% | 38,876 ms | 34,368 ms |
+| Janela de maior steal | 41,836% | 124,120 ms | 154,532 ms |
+
+A correlação de Pearson do steal com o p99 por janela foi de 0,729 em Bridge e 0,679 em transcoding. A correlação entre os p99 foi de 0,993. Excluir a janela de maior steal preservou a associação, com 0,692, 0,634 e 0,992, respectivamente. O iowait da CPU do PostgreSQL também acompanhou o steal, com correlação de 0,850. As séries são observacionais e não isolam o efeito do escalonamento, do I/O ou da engine.
+
+O diagnóstico aponta pressão compartilhada no caminho SIP durante essa rodada. O p99 aqui é INVITE→200 na perna de ingresso. O gate interno SIP/NG de 5 ms continua sendo aplicado aos resultados da campanha. O braço Optimized permanece reprovado e a comparação de eficiência da ordem inversa permanece inconclusiva. Para decidir sobre a engine, é necessário um par no mesmo Perfil F com telemetria de host comparável e gates aprovados. [Agregados e hashes](hostinger-rc2-reverse-sip-steal.json)
