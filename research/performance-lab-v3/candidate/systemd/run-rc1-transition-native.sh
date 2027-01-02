@@ -236,7 +236,13 @@ printf 'luminor-rc1-native\n' > "$root/etc/hostname"
 
 install -d "$root/run/systemd/system" "$root/run/systemd/system/system.slice.d"
 exercise_timeout=300
-if [[ $load_c1640 == 1 ]]; then exercise_timeout=2050; fi
+exercise_cpus=$cpus
+exercise_slice=system.slice
+if [[ $load_c1640 == 1 ]]; then
+    exercise_timeout=2050
+    exercise_cpus="$capture_cpu,$cpus"
+    exercise_slice=luminoraux.slice
+fi
 cat > "$root/run/systemd/system/system.slice.d/rc1-sbc-cpus.conf" <<SLICE
 [Slice]
 AllowedCPUs=$cpus
@@ -257,7 +263,9 @@ After=systemd-journald.service
 
 [Service]
 Type=oneshot
-AllowedCPUs=$cpus
+Slice=$exercise_slice
+AllowedCPUs=$exercise_cpus
+CPUAffinity=$cpus
 Environment=LUMINOR_LAB_RC1_TARGET=native
 Environment=LUMINOR_LAB_RC1_POSTGRES_CPU=$postgres_cpu
 Environment=LUMINOR_LAB_RC1_CAPTURE_CPU=$capture_cpu

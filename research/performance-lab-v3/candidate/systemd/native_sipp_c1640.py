@@ -1,6 +1,7 @@
 """Prepara o perfil selado c1640 e executa as unidades SIPp do pacote instalado."""
 from contextlib import ExitStack
 import json
+import os
 from pathlib import Path
 import sys
 import time
@@ -20,6 +21,7 @@ from system_sampler import Sampler, process_start_ticks
 
 REFERENCE_SHA256 = "b3167179092692878ae10e90332a9e9a9ab93abff41d6c218b88272aebec0912"
 CALLS = 1640
+CONTROL_CPU = 14
 
 
 def save(path, value):
@@ -100,8 +102,12 @@ def listeners():
 def begin_endpoint(stack, out, item, runtime_seconds):
     label = item["label"]
     stem = f"luminor-rc1-c1640-{label.replace('_', '-')}"
-    return start_sipp_unit(stack, out, stem, label, CPUS, item["argv"][1:],
-                           runtime_seconds=runtime_seconds, minimum_nofile=1024)
+    proof = start_sipp_unit(stack, out, stem, label, CPUS, item["argv"][1:],
+                            runtime_seconds=runtime_seconds, minimum_nofile=1024)
+    proof["start_ticks"] = process_start_ticks(proof["pid"])
+    if proof["start_ticks"] is None:
+        raise RuntimeError(f"{label} saiu antes de registrar a identidade do processo")
+    return proof
 
 
 def start_receivers(stack, out, receivers, before, runtime_seconds):
@@ -137,12 +143,22 @@ def preflight(out, reference):
 class CaptureAdmission:
     def __init__(self, evidence):
         self.evidence = evidence
+        self.identity = None
 
     def check(self):
         if not (self.evidence / "wire-ready").is_file():
             raise RuntimeError("gravador contínuo sem prontidão")
-        if show("luminor-rc1-wire.service", "SubState", "Result") != {"SubState": "running", "Result": "success"}:
-            raise RuntimeError("coletor da campanha deixou de executar")
+        if self.identity is None:
+            state = show("luminor-rc1-wire.service", "SubState", "Result", "MainPID")
+            pid = int(state["MainPID"])
+            ticks = process_start_ticks(pid)
+            if state["SubState"] != "running" or state["Result"] != "success" or ticks is None:
+                raise RuntimeError("coletor da campanha deixou de executar")
+            self.identity = pid, ticks
+        else:
+            pid, ticks = self.identity
+            if process_start_ticks(pid) != ticks:
+                raise RuntimeError("a identidade do coletor mudou durante a campanha")
 
     def arm(self, plan, window):
         save(self.evidence / "load-window.json", {
@@ -159,6 +175,8 @@ def wait_endpoints(units, observe, deadline, window_end):
             raise RuntimeError("tempo máximo de drenagem SIPp excedido")
         for name in sorted(remaining):
             unit = units[name]
+            if process_start_ticks(unit["pid"]) == unit["start_ticks"]:
+                continue
             state = show(unit["unit"], "SubState", "Result", "ExecMainStatus", "InvocationID")
             if state["InvocationID"] != unit["invocation"] or state["Result"] != "success":
                 raise RuntimeError(f"falha ou troca da invocação SIPp {name}")
@@ -186,6 +204,15 @@ def collect_endpoint_stats(out, units, timing):
 
 def run_sustained(out, reference, active, observation, capture, drain):
     """Executa o plano instalado com armamento obrigatório de captura e observação."""
+    original = os.sched_getaffinity(0)
+    os.sched_setaffinity(0, {CONTROL_CPU})
+    try:
+        return measure_sustained(out, reference, active, observation, capture, drain)
+    finally:
+        os.sched_setaffinity(0, original)
+
+
+def measure_sustained(out, reference, active, observation, capture, drain):
     plan = prepare(out, reference)
     timing = plan["schedule"]
     roots = {row["pid"]: row["start_ticks"] for row in [active["sip"], *active["media"].values()]}
@@ -223,13 +250,13 @@ def run_sustained(out, reference, active, observation, capture, drain):
         sampler = Sampler(out / "sampler.jsonl", (16, 18, 20, 22, *CPUS),
                           process_roots=roots.copy(), ng_ports=tuple(map(int, active["media"])), sipp_tasks=True)
         for item in units.values():
-            sampler.process_roots[item["pid"]] = process_start_ticks(item["pid"])
+            sampler.process_roots[item["pid"]] = item["start_ticks"]
         sampler.start()
         stack.callback(sampler.stop)
 
         def start_originator(item):
             unit = begin_endpoint(stack, out, item, runtime_seconds)
-            sampler.process_roots[unit["pid"]] = process_start_ticks(unit["pid"])
+            sampler.process_roots[unit["pid"]] = unit["start_ticks"]
             return unit
 
         first_epoch, senders, launches = launch_scheduled(originators, start_originator, observe, arm=arm)
@@ -248,6 +275,7 @@ def run_sustained(out, reference, active, observation, capture, drain):
         "status": "RUN_COMPLETE_PENDING_REPLAY", "capacity_eligible": False,
         "plan_sha256": digest(out / "plan.json"), "window": window,
         "units": units, "launches": launches, "generation": active,
+        "control_cpu": CONTROL_CPU,
         "sipp": collect_endpoint_stats(out, units, timing),
         "sampler_records": sampler.samples, "drain": drained,
         "observation": observation.cover(first_epoch, time.time()),
