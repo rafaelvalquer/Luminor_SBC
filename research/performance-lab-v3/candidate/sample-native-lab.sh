@@ -15,7 +15,8 @@ if [[ ${1:-} == --check-external ]]; then
     exit
 fi
 
-own_net=$(readlink /proc/self/ns/net)
+own_net=${LUMINOR_NATIVE_OBSERVED_NET:-$(readlink /proc/self/ns/net)}
+[[ $own_net =~ ^net:\[[0-9]+\]$ ]]
 pattern='qemu-system-x86|sipp|rtpengine|opensips'
 vm_suite='(^|[[:space:]])([^[:space:]]*/)?(run|retry)-v[0-9]{3}-[^[:space:]/]+\.sh([[:space:]]|$)'
 while :; do

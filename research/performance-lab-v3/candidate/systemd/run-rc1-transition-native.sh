@@ -17,6 +17,7 @@ out=$(realpath -m -- "$3")
 (cd "$input/runtime"; sha256sum --strict --check --quiet SHA256SUMS)
 console=
 probe=
+external=${LUMINOR_NATIVE_EXTERNAL_OBSERVATIONS:-}
 c1640_preflight=0
 wire_canary=0
 clock_canary=0
@@ -31,6 +32,9 @@ fi
 if [[ -f $input/native-clock-canary ]]; then
     [[ $wire_canary == 1 ]]
     clock_canary=1
+fi
+if [[ -n $external ]]; then
+    [[ $clock_canary == 1 && $external == /* && -f $external && ! -L $external ]]
 fi
 if [[ $# == 5 ]]; then
     console=$(realpath -e -- "$4")
@@ -58,7 +62,14 @@ mkdir -m 0755 -- "$out/upper"
 mkdir -m 0711 -- "$out/proof"
 printf 'Evidência %s\n' "$out"
 delegated=$(mktemp -d /sys/fs/cgroup/luminor-rc1-native.XXXXXXXX)
+monitor=
 cleanup() {
+    if [[ -n $monitor ]]; then
+        kill -TERM "$monitor" 2>/dev/null || true
+        wait "$monitor" || true
+        cp -- "$external" "$out/proof/native-external-host-observations.tsv" ||
+            printf 'Falha ao preservar observação externa.\n' >&2
+    fi
     if grep -qx 'populated 1' "$delegated/cgroup.events"; then
         printf '1\n' > "$delegated/cgroup.kill"
         for ((attempt=0; attempt<50; attempt++)); do
@@ -105,6 +116,21 @@ Path(sys.argv[2]).write_text(json.dumps({
 }, sort_keys=True) + "\n")
 HOST
 chmod 0444 "$out/host-context.json"
+if [[ -n $external ]]; then
+    here=$(cd -- "$(dirname -- "$0")" && pwd -P)
+    : > "$out/proof/native-host-observations.tsv"
+    (
+        for attempt in {1..100}; do
+            [[ ! -s $out/trial-net ]] || break
+            sleep .1
+        done
+        [[ -s $out/trial-net ]]
+        export LUMINOR_NATIVE_OBSERVED_NET
+        LUMINOR_NATIVE_OBSERVED_NET=$(<"$out/trial-net")
+        exec taskset -c 2 bash "$here/../sample-native-lab.sh"
+    ) > "$out/proof/native-host-observations.tsv" 2> "$out/host-observer.log" &
+    monitor=$!
+fi
 sha256sum -- "$0" "$input/rc1-lab.deb" "$input/native-admission.py" "$input/fixture-qualification.sha256" \
     > "$out/inputs.sha256"
 if [[ $console_canary == 1 ]]; then
@@ -121,7 +147,8 @@ timeout --kill-after=10s 400s \
         shift
         exec unshare --cgroup -- /bin/bash -se -- "$@"
     ' rc1-native "$delegated" "$root" "$input" "$out" "$cpus" "$postgres_cpu" "$capture_cpu" "$sipp_canary" \
-    "$console_canary" "$console" "$probe" "$c1640_preflight" "$wire_canary" "$clock_canary" > "$out/init.log" 2>&1 <<'NAMESPACE'
+    "$console_canary" "$console" "$probe" "$c1640_preflight" "$wire_canary" "$clock_canary" "$external" \
+    > "$out/init.log" 2>&1 <<'NAMESPACE'
 set -eu
 lower=$1
 fixture=$2
@@ -136,6 +163,7 @@ probe=${10}
 c1640_preflight=${11}
 wire_canary=${12}
 clock_canary=${13}
+external=${14}
 root=$out/root
 mount -t overlay overlay -o "lowerdir=$lower,upperdir=$out/upper,workdir=$out/work" "$root"
 for path in run tmp dev sys; do
@@ -180,6 +208,16 @@ if [[ $console_canary == 1 ]]; then
     mount -o remount,bind,ro "$root/browser/probe/p4_console_probe.cjs"
 fi
 [[ $(ip -o link show | awk -F ': ' '{print $2}') == lo ]]
+if [[ -n $external ]]; then
+    observations="$root/run/luminor-observations"
+    mkdir "$observations"
+    touch "$observations/internal.tsv" "$observations/external.tsv"
+    mount --bind "$out/proof/native-host-observations.tsv" "$observations/internal.tsv"
+    mount -o remount,bind,ro "$observations/internal.tsv"
+    mount --bind "$external" "$observations/external.tsv"
+    mount -o remount,bind,ro "$observations/external.tsv"
+    readlink /proc/self/ns/net > "$out/trial-net"
+fi
 ip link set lo up
 hostname luminor-rc1-native
 printf 'luminor-rc1-native\n' > "$root/etc/hostname"

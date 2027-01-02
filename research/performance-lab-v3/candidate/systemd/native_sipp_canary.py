@@ -90,9 +90,10 @@ def start(stack, out, role, shard, ip, options):
     return proof
 
 
-def verify_finished(unit, invocation):
+def verify_finished(unit, invocation, observe=lambda: None):
     deadline = time.monotonic() + 22
     while time.monotonic() < deadline:
+        observe()
         state = show(unit, "SubState", "Result", "ExecMainStatus", "InvocationID")
         if state["InvocationID"] != invocation or state["Result"] != "success":
             raise RuntimeError(f"{unit} falhou ou reiniciou")
@@ -172,7 +173,7 @@ def finish_console(out, state):
     (out.parent / "console.json").write_text(json.dumps(result, indent=2) + "\n")
 
 
-def run_canary(out, with_console=False, with_samples=False):
+def run_canary(out, with_console=False, with_samples=False, observation=None):
     checksum = digest(SIPP)
     if checksum != SIPP_SHA256:
         raise RuntimeError("SIPp do canário diverge do binário da referência")
@@ -188,7 +189,9 @@ def run_canary(out, with_console=False, with_samples=False):
                     tone, frames * 0.02, exact_rtp_packets=frames)
     units = {}
     trace_ids = []
+    observe = observation.check if observation is not None else lambda: None
     with ExitStack() as stack:
+        observe()
         console = start_console(stack, out) if with_console else None
         for shard, (_, uas, _) in enumerate(QUAD_PEERS):
             units[f"uas_{shard}"] = start(stack, out, "uas", shard, uas, [])
@@ -203,6 +206,7 @@ def run_canary(out, with_console=False, with_samples=False):
         first_epoch = time.time()
         next_call = time.monotonic()
         for shard, (uac, _, _) in enumerate(QUAD_PEERS):
+            observe()
             time.sleep(max(0, next_call - time.monotonic()))
             message_log = out / f"uac_{shard}.sip"
             options = [f"{SBC_IP}:5060", "-r", "1", "-rp", "100", "-d", str(duration_ms),
@@ -213,7 +217,7 @@ def run_canary(out, with_console=False, with_samples=False):
         if with_samples:
             (out.parent / "sample-media-ready").touch(exist_ok=False)
         for name, proof in units.items():
-            verify_finished(proof["unit"], proof["invocation"])
+            verify_finished(proof["unit"], proof["invocation"], observe)
             stats = parse_sipp_csv(out / f"{name}.csv")
             if (not stats["present"] or stats["total_created"] != 1 or stats["successful_cumulative"] != 1
                     or stats["failed_cumulative"] != 0):
@@ -233,6 +237,8 @@ def run_canary(out, with_console=False, with_samples=False):
              "origins": trace_ids, "units": units}
     if with_samples:
         proof["frames_per_direction"] = frames
+    if observation is not None:
+        proof["observation"] = observation.cover(first_epoch, ended_epoch)
     (out / "signaling.json").write_text(json.dumps(proof, indent=2) + "\n")
     return proof
 

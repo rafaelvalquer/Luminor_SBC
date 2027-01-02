@@ -202,12 +202,16 @@ for attempt in {1..30}; do [[ ! -S $work/agent.sock ]] || break; kill -0 "$agent
     --agent-socket "$work/agent.sock" "${console_args[@]}" > /evidence/api.log 2>&1 &
 api=$!
 if [[ -n $capture_cpu ]]; then
+    capture_buffer=()
+    if [[ $wire_canary == 1 ]]; then
+        capture_buffer=(-B 131072)
+    fi
     systemd-run --quiet --unit="$capture_unit" --slice=luminoraux.slice --property=Type=exec \
         --property=AllowedCPUs="$capture_cpu" --property=CPUAffinity="$capture_cpu" \
         --property=KillSignal=SIGINT --property=TimeoutStopSec=20s \
         --property=NoNewPrivileges=yes --property=CapabilityBoundingSet=CAP_NET_RAW \
         --property=StandardError=append:/proof/capture.log -- \
-        /usr/bin/tcpdump --immediate-mode -p -i lo -s 0 -U -Z root -w /proof/rc1-mixed.pcap \
+        /usr/bin/tcpdump --immediate-mode -p -i lo -s 0 -U -Z root "${capture_buffer[@]}" -w /proof/rc1-mixed.pcap \
         'udp and (port 5060 or port 15060 or portrange 22250-22253 or portrange 24000-32207)'
     for attempt in {1..60}; do
         if grep -Fq 'listening on lo' /proof/capture.log; then break; fi

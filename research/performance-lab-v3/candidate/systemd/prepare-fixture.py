@@ -179,6 +179,7 @@ def main():
             shutil.copy2(args.sipp, bin_dir / "sipp")
             (bin_dir / "sipp").chmod(0o755)
             members.extend(("bin/sipp", "repo/research/performance-lab-v3/candidate/systemd/native_sipp_canary.py"))
+            members.append("repo/research/performance-lab-v3/candidate/systemd/native_observation.py")
         if args.c1640_reference is not None:
             shutil.copyfile(args.c1640_reference, args.stage / "native-c1640-reference.json")
             members.extend(("native-c1640-reference.json",
