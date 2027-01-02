@@ -1555,3 +1555,16 @@ A fixture P2 executou uma chamada OpenSIPS/B2BUA com SNAT IPv4 real em três nam
 Cada lado recebeu 200 pacotes PCMA sem perdas ou duplicação. O chamador recebeu 880 Hz e o receptor 440 Hz em 20/20 janelas. Os dois fluxos NG seguiram em userspace. As capturas interna e externa registraram zero descartes e zero pacotes de comunicação direta entre os endpoints. A oferta com endereço privado, a porta-fonte RTP traduzido, os dois diálogos SIP, a recusa 403 da porta SIP fora do trunk e o encerramento com zero sessões NG foram verificados.
 
 A reprodução usa `run-bridge-poller-pin-nat.sh CHECKOUT RUNTIME SIPP NFT_ROOT DIRETÓRIO_EVIDÊNCIA`. Use a árvore do canário de afinidade Bridge sobre `0b9acc60569177a1876ccb5e27100c6293b3ed57`, o runtime e o SIPp selados e os pacotes Debian `nftables` e `libnftables1` extraídos em `NFT_ROOT`. O ensaio cobre RTP claro e a compatibilidade de cada máscara com o NAT. NAT simultâneo em 2×2, TLS e capacidade seguem fora da prova. As interfaces e regras do ensaio existem apenas nos namespaces próprios. [Evidência](ryzen-bridge-pinned-nat-functional.json)
+
+### NAT simultâneo em Bridge 2×2
+
+No canário WSL2 com três namespaces privados, um OpenSIPS B2BUA roteou duas chamadas simultâneas pelos sets 50 e 51. O roteador aplicou SNAT para dois endereços no lado externo da fixture e traduziu as portas RTP 21000 → 41000 e 21010 → 41010. As portas SIP 5060 e 5064 foram preservadas. Cada ligação teve um Call-ID NG exclusivo, um set distinto e dois fluxos RTP em userspace.
+
+| NG | CPUs dos pollers | PCMA recebido por ponta | Tom recebido no chamador / receptor | Sessões residuais |
+| --- | --- | ---: | --- | ---: |
+| 22250 | 16, 18 | 200 | 880 / 440 Hz | 0 |
+| 22251 | 20, 22 | 200 | 1040 / 520 Hz | 0 |
+
+As quatro pontas aprovaram o tom esperado em 20/20 janelas, sem duplicação ou perda. As máscaras permaneceram iguais na partida, durante as duas chamadas ativas e após a drenagem. O replay verificou os dois diálogos SIP por chamada, endereço privado na oferta, portas RTP traduzidas, zero comunicação direta entre as pontas e zero descartes de captura.
+
+Uma tentativa com tradução da porta de origem SIP 5064 → 5060 deixou as respostas ao segundo INVITE na porta anunciada pelo Via e o segundo diálogo ficou sem ACK observado. A prova aprovada usa NAT de endereço no SIP e NAT de endereço e porta no RTP. A reprodução usa `run-bridge-poller-pin-nat.sh CHECKOUT RUNTIME SIPP NFT_ROOT DIRETÓRIO_EVIDÊNCIA --dual`. TLS, mudança de porta SIP com rport e capacidade sustentada permanecem em seus gates próprios. [Evidências e hashes](ryzen-bridge-pinned-nat-dual-functional.json)

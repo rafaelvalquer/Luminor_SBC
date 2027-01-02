@@ -1,5 +1,7 @@
 # Matriz de verificação 3.0
 
+O Bridge 2×2 com afinidade por poller aprovou duas chamadas NAT simultâneas em um OpenSIPS, com um diálogo por NG 22250/22251, 200 pacotes PCMA por ponta, quatro tons distintos e zero sessões residuais. O canário manteve as portas SIP e traduziu endereços e portas RTP. A próxima carga permanece Bridge 2×2 c1000/120 s a 10 CAPS na janela autorizada. [Evidência](results/ryzen-bridge-pinned-nat-dual-functional.json)
+
 A fixture P2 aprovou NAT IPv4 real com as máscaras 16/18 e 20/22 da candidata Bridge, em chamadas separadas. Houve 200 pacotes PCMA por sentido, tons esperados, zero descartes, zero tráfego direto e drenagem NG. O próximo diagnóstico de capacidade continua Bridge 2×2 c1000/120 s a 10 CAPS na janela autorizada. [Evidência](results/ryzen-bridge-pinned-nat-functional.json)
 
 O pareamento do Bridge c1000 separou o hiato tardio de 12 ms do acúmulo central. No tardio, as duas NGs tinham zero pares de ida acima de 5 ms no ponto médio. Os 18 ingressos tardios da NG 22251 saíram em até 0,638 ms. No central havia 357 pares de ida envelhecidos no ponto médio. O trace central segue como prioridade no Bridge 2×2 c1000/120 s a 10 CAPS, na janela autorizada. [Evidência](results/ryzen-bridge-c1000-late-prefix-pairs.json)
