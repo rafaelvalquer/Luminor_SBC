@@ -78,3 +78,9 @@ Sobre `d4d7e828`, o guest Debian 13 sem NIC executou OpenSIPS 3.6.10 e RTPengine
 O fio entregou 520 pacotes PCMA e quatro RTCP íntegros. As portas RTP 30012 e 30046 da tabela 43 avançaram de 240 para 260 pacotes por fluxo. As consultas NG registraram ambas as direções em kernel e zero erros. A troca BYE/200 nas duas pernas deixou a lista NG e a tabela vazias. As regras nftables conferiram antes e depois de todas as fixtures no guest. A revisão independente levou aos controles de correlação, SDP e partida. Passaram 217 regressões gerais e sete testes P3, incluindo PT 8 explícito, redefinido e duplicado.
 
 Os arquivos estão em `E:/Luminor-SBC-evidence/P3-kernel-local.6VEDrbcp/kernel-proof.xI0rBOvR`. O manifesto de 151 entradas tem SHA-256 `16d19e3f6ae60951533f61924ddf44ad976cd44c13d3f3fb1852cb667729f32b`. O SHA-256 de `guest/sip/result.json` é `1516cdbb4693ef7a9d4046ad1fe971652d6f8c91948bd90c6d66c6e485940d24`. A execução qualifica o caminho SIP e o encaminhamento em kernel. A medição de chamadas por núcleo requer CPU nativa e um gerador externo qualificado.
+
+## Três codecs pelo OpenSIPS B2BUA
+
+O guest Debian 13 com OpenSIPS B2BUA confirmou kernel forwarding PCMA, PCMU e G.729 em três diálogos executados em sequência. Foram 520 pacotes RTP e quatro RTCP íntegros por diálogo, contadores da tabela 43 de 240 para 260 por sentido, BYE/200 e zero sessões residuais. As regras nftables permaneceram iguais. A prova funcional em QEMU TCG não cobre tráfego misto simultâneo nem capacidade nativa.
+
+A raiz Debian veio da imagem P3 local já verificada. O guest encerrou com código zero e 169 arquivos passaram no manifesto. O host preservou o Khomp ativo. Passaram oito testes offline P3. [Resultado e hashes](../results/p3-kernel-sip-three-codecs.json)

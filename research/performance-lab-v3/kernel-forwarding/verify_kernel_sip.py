@@ -1,6 +1,7 @@
-"""Prove the kernel media path for a single SIP B2BUA dialog."""
+"""Prove the kernel media path for SIP B2BUA dialogs in three codecs."""
 
 import argparse
+from types import SimpleNamespace
 from contextlib import ExitStack, contextmanager
 from dataclasses import asdict
 import os
@@ -14,11 +15,12 @@ import time
 
 from verify_additional_media import (
     CHECK_FRAMES, INSTANCES, RELAY, WARMUP, Call, Codec, calls_on, check_quiet, emit,
-    relay_endpoints, require_delta, require_empty, rtp_batch, rtcp_round, snapshot,
+    load_codec, relay_endpoints, require_delta, require_empty, rtp_batch, rtcp_round, snapshot,
 )
 
 
 PCMA = Codec("PCMA", 8, 160)
+PCMU = Codec("PCMU", 0, 160)
 INSTANCE = INSTANCES[0]
 
 
@@ -90,19 +92,20 @@ def compile_profile(runtime, evidence, sbc, endpoints):
     return config
 
 
-def negotiated_endpoints(message):
+def negotiated_endpoints(message, codec=PCMA):
+    attribute = f"a=rtpmap:{codec.payload_type}"
     mappings = [line.lower().split() for line in message.body.splitlines()
-                if line.lower().split(maxsplit=1)[:1] == ["a=rtpmap:8"]]
-    if mappings not in ([], [["a=rtpmap:8", "pcma/8000"]]):
-        raise ValueError("SDP PT 8 redefinido ou duplicado")
-    return relay_endpoints({"sdp": message.body}, PCMA, INSTANCE)
+                if line.lower().split(maxsplit=1)[:1] == [attribute]]
+    if mappings not in ([], [[attribute, f"{codec.name.lower()}/8000"]]):
+        raise ValueError(f"SDP PT {codec.payload_type} redefinido ou duplicado")
+    return relay_endpoints({"sdp": message.body}, codec, INSTANCE)
 
 
-def prove_dialog(evidence, fixture):
+def prove_dialog(evidence, fixture, codec=PCMA):
     require_empty(INSTANCE)
     with ExitStack() as stack:
         dialog = fixture["Call"](stack)
-        invite, answer, ack = dialog.establish(relay_host=RELAY)
+        invite, answer, ack = dialog.establish(codec.name, relay_host=RELAY)
         emit(evidence / "setup.json", {"outbound_invite": asdict(invite), "inbound_answer": asdict(answer),
                                      "outbound_ack": asdict(ack)})
         inbound, outbound = (leg.call_id for leg in dialog.legs)
@@ -115,19 +118,19 @@ def prove_dialog(evidence, fixture):
             raise RuntimeError("o diálogo SIP não criou exatamente uma sessão NG")
         ng_call_id, = active
 
-        endpoints = tuple(negotiated_endpoints(message) for message in (answer, invite))
+        endpoints = tuple(negotiated_endpoints(message, codec) for message in (answer, invite))
         if endpoints[0][0] == endpoints[1][0]:
             raise RuntimeError("as pernas SIP receberam a mesma porta RTP")
         peers = tuple((leg.rtp, leg.rtcp) for leg in dialog.legs)
         for rtp, _ in peers:
             rtp.settimeout(2)
         media = Call(INSTANCE, ng_call_id, peers, endpoints, (0x12000001, 0x12000002))
-        rtp_batch([media], PCMA, 1, WARMUP)
-        before = snapshot(evidence, "warmup", media, PCMA, WARMUP, 0)
-        rtp_batch([media], PCMA, WARMUP + 1, CHECK_FRAMES)
+        rtp_batch([media], codec, 1, WARMUP)
+        before = snapshot(evidence, "warmup", media, codec, WARMUP, 0)
+        rtp_batch([media], codec, WARMUP + 1, CHECK_FRAMES)
         sent = WARMUP + CHECK_FRAMES
-        rtcp_round([media], sent, PCMA)
-        after = snapshot(evidence, "measured", media, PCMA, sent, 2)
+        rtcp_round([media], sent, codec)
+        after = snapshot(evidence, "measured", media, codec, sent, 2)
         require_delta(before, after, CHECK_FRAMES)
         check_quiet([media])
 
@@ -141,7 +144,7 @@ def prove_dialog(evidence, fixture):
         emit(evidence / "ng-after-bye.json", calls_on(INSTANCE))
         (evidence / "kernel-after-bye.txt").write_text(INSTANCE.kernel_list.read_text())
     return {"sip_call_ids": {"inbound": inbound, "outbound": outbound}, "ng_call_id": ng_call_id,
-            "table": INSTANCE.table,
+            "table": INSTANCE.table, "codec": codec.name, "payload_type": codec.payload_type,
             "rtp_verified": 2 * sent, "rtcp_verified": 4, "warmup": before, "measured": after,
             "residual_sessions": 0}
 
@@ -150,7 +153,18 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("runtime", type=Path)
     parser.add_argument("evidence", type=Path)
+    parser.add_argument("--g729-fixture", type=Path)
+    parser.add_argument("--g729-sha256")
     args = parser.parse_args()
+    if (args.g729_fixture is None) != (args.g729_sha256 is None):
+        parser.error("informe a fixture G.729 e seu SHA-256 em conjunto")
+    codecs = [PCMA]
+    if args.g729_fixture is not None:
+        g729, g729_source = load_codec(SimpleNamespace(codec="g729", g729_fixture=args.g729_fixture,
+                                                       g729_sha256=args.g729_sha256))
+        codecs.extend((PCMU, g729))
+    else:
+        g729_source = None
     runtime, evidence = args.runtime, args.evidence
     evidence.mkdir()
     manifest = runtime / "runtime.sha256"
@@ -158,9 +172,14 @@ def main():
     subprocess.run(["sha256sum", "--check", "--quiet", str(manifest)], cwd=runtime, check=True)
     fixture = run_path(str(runtime / "lab" / "check-p2-deferred-reinvite-sip.py"))
     config = compile_profile(runtime, evidence, fixture["SBC"], fixture["ENDPOINTS"])
+    cases = {}
     with opensips(runtime, config, evidence, fixture["SBC"]):
-        result = prove_dialog(evidence, fixture)
-    emit(evidence / "result.json", {"status": "PASS", **result})
+        for codec in codecs:
+            directory = evidence if codec == PCMA else evidence / codec.name.lower()
+            directory.mkdir(exist_ok=True)
+            cases[codec.name] = prove_dialog(directory, fixture, codec)
+    emit(evidence / "result.json", {"status": "PASS", **cases["PCMA"], "codecs": cases,
+                                     "g729_fixture": g729_source})
 
 
 if __name__ == "__main__":

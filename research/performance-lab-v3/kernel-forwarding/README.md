@@ -117,4 +117,4 @@ sudo unshare --mount --propagation private bash \
     /mnt/e/Luminor-SBC-evidence /caminho/do/runtime-opensips
 ```
 
-O veredito exige Call-IDs distintos e correlacionados nas duas pernas, SDP ancorado, RTP PCMA e RTCP íntegros, incremento esperado por porta no kernel e esvaziamento da lista NG e da tabela após o BYE. A pasta `guest/sip/` contém configuração, rastros da sinalização recebida, consultas NG, contadores por fluxo e hashes do runtime.
+O veredito exige Call-IDs distintos e correlacionados nas duas pernas, SDP ancorado, RTP PCMA, PCMU e G.729 e RTCP íntegros, incremento esperado por porta no kernel e esvaziamento da lista NG e da tabela após cada BYE. Os três diálogos são executados em sequência. A pasta `guest/sip/` contém configuração, rastros da sinalização recebida, consultas NG, contadores por fluxo e hashes do runtime.

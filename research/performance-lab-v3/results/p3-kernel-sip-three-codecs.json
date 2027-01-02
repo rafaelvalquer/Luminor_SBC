@@ -1,0 +1,59 @@
+{
+  "status": "PASS_FUNCTIONAL_SIP_B2BUA_KERNEL_THREE_CODECS",
+  "capacity_eligible": false,
+  "environment": {
+    "guest": "Debian 13 amd64, QEMU TCG sem NIC",
+    "qemu": "10.0.13",
+    "kernel": "6.12.122+deb13-amd64",
+    "rtpengine": "12.5.1.31-1+deb13u1",
+    "opensips": "3.6.10"
+  },
+  "input_image_sha256": "3479be91ed91ca7a6ee08cd6332c58c0633cdda544b1125a161063c735ecaa6b",
+  "input_guest_tar_sha256": "db49f3eabff9a7df913a7ecc5712f94ef55d9fe43d1066264e03d4ff921610bf",
+  "kernel_sha256": "13ded5fca1b02fa7d147024193ada49840330bbd75383be2559ad0d68a49a04b",
+  "qemu_exit": 0,
+  "guest_status": "PASS",
+  "manifest_verified_files": 169,
+  "manifest_sha256": "253b34be689ae0993cbca1f05df24efc8e96a7e1f2a6d0966920e90e5ad12277",
+  "sip_result_sha256": "3ebb91d44f06d629f723da30924c0a284077b90c2a15e844766a101b3274dfbe",
+  "g729_fixture": {
+    "name": "uac.g729",
+    "sha256": "7b8bfbf94c4730cdf8a526119a7b044f521ebbe37d98a520fa19b42a4bf277b4",
+    "bytes": 15520
+  },
+  "dialogs": [
+    {
+      "codec": "PCMA",
+      "payload_type": 8,
+      "table": 43,
+      "rtp_verified": 520,
+      "rtcp_verified": 4,
+      "residual_sessions": 0
+    },
+    {
+      "codec": "PCMU",
+      "payload_type": 0,
+      "table": 43,
+      "rtp_verified": 520,
+      "rtcp_verified": 4,
+      "residual_sessions": 0
+    },
+    {
+      "codec": "G729",
+      "payload_type": 18,
+      "table": 43,
+      "rtp_verified": 520,
+      "rtcp_verified": 4,
+      "residual_sessions": 0
+    }
+  ],
+  "kernel_packets_per_direction_before_after": [
+    240,
+    260
+  ],
+  "firewall_rules_preserved": true,
+  "simultaneous_mixed_codecs_tested": false,
+  "native_capacity_measured": false,
+  "khomp_paused": false,
+  "offline_p3_tests_passed": 8
+}

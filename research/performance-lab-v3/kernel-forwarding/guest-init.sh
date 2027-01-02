@@ -137,7 +137,9 @@ if [[ -d /opt/luminor-sip ]]; then
     done
     sip=/opt/luminor-sip
     PYTHONPATH="$proof:$sip/lab" \
-        python3 -B "$sip/research/performance-lab-v3/kernel-forwarding/verify_kernel_sip.py" "$sip" "$out/sip"
+        python3 -B "$sip/research/performance-lab-v3/kernel-forwarding/verify_kernel_sip.py" "$sip" "$out/sip" \
+            --g729-fixture "$proof/uac.g729" \
+            --g729-sha256 7b8bfbf94c4730cdf8a526119a7b044f521ebbe37d98a520fa19b42a4bf277b4
 fi
 nft -s list ruleset > "$out/rules-after.txt"
 cmp -- "$out/rules-before.txt" "$out/rules-after.txt"

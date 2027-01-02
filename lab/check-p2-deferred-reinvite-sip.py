@@ -127,11 +127,12 @@ class Leg:
 
     def sdp(self, direction, *, codec="PCMA"):
         self.version += 1
-        payload_type = {"PCMA": 8, "PCMU": 0}[codec]
+        payload_type = {"PCMA": 8, "PCMU": 0, "G729": 18}[codec]
         return "\r\n".join(("v=0", f"o=lab {9000 + self.side} {self.version} IN IP4 {self.address}",
                             "s=luminor-reinvite", f"c=IN IP4 {self.address}", "t=0 0",
                             f"m=audio {MEDIA[self.side]} RTP/AVP {payload_type}",
                             f"a=rtpmap:{payload_type} {codec}/8000",
+                            *(("a=fmtp:18 annexb=no",) if codec == "G729" else ()),
                             f"a={direction}", ""))
 
     def send_request(self, method, *, branch=None, body="", cseq=None, uri=None, headers=()):
@@ -183,7 +184,7 @@ class Call:
     def establish(self, codec="PCMA", *, relay_host=SBC[0]):
         caller, callee = self.legs
         self.codec = codec
-        self.payload_type = {"PCMA": 8, "PCMU": 0}[codec]
+        self.payload_type = {"PCMA": 8, "PCMU": 0, "G729": 18}[codec]
         cseq, _ = caller.send_request("INVITE", body=caller.sdp("sendrecv", codec=codec))
         invite = forwarded_invite(caller, callee)
         callee.relay_port = validate_sdp(invite.body, "sendrecv", self.payload_type, relay_host=relay_host)

@@ -1,4 +1,9 @@
-{  "bridge_c1000_affinity_pair_preflight": {
+{  "p3_kernel_sip_three_codecs": {
+    "status": "PASS_FUNCTIONAL_SIP_B2BUA_KERNEL_THREE_CODECS",
+    "evidence": "results/p3-kernel-sip-three-codecs.json",
+    "sha256": "f2ba0937d263af5c20616ced6dd778cad2f1e110b5add9e6f373e7152ca593fe"
+  },
+  "bridge_c1000_affinity_pair_preflight": {
     "status": "PASS_SHARED_AND_PINNED_PREFLIGHT_ONLY",
     "evidence": "results/ryzen-bridge-c1000-affinity-paired-preflight.json",
     "sha256": "4608eb79e7e46184bc4247a7051639a2e742da77fbca0aa2f04b7bac1edc0062"
